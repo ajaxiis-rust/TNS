@@ -49,6 +49,9 @@ type GenerateOptions struct {
 	// TwoPass — двухпроходный режим ролей прозы: сначала сухие факты, затем
 	// проза (п.6.2, шаг 5).
 	TwoPass bool
+	// JSONOutput — роль отвечает строгим JSON: ступень 1 не добавляет
+	// художественную рамку, иначе модель уходит в прозу (МК-4.1).
+	JSONOutput bool
 }
 
 // PromptFunc — строитель промпта прохода: pass 1 — сухие факты «что происходит»,
@@ -94,7 +97,7 @@ func ladder(ctx context.Context, lit *db.Handle, opts GenerateOptions, base stri
 		if slot == nil {
 			return "", errors.New("workshop: слот генерации не подключён")
 		}
-		out, err := slot.Generate(ctx, opts.Role, ladderPrompt(base, step))
+		out, err := slot.Generate(ctx, opts.Role, ladderPrompt(base, step, opts.JSONOutput))
 		if err != nil {
 			return "", err
 		}
@@ -113,15 +116,18 @@ func ladder(ctx context.Context, lit *db.Handle, opts GenerateOptions, base stri
 }
 
 // ladderPrompt строит промпт ступени лестницы: ступень 1 добавляет художественную
-// рамку и рейтинг, ступени 2–3 уводят трудную часть за кадр.
-func ladderPrompt(base string, step int) string {
+// рамку и рейтинг, ступени 2–3 уводят трудную часть за кадр. JSON-роли рамку
+// прозы не получают — контракт JSON в промпте удерживает форму ответа (МК-4.1).
+func ladderPrompt(base string, step int, jsonOutput bool) string {
 	var m map[string]any
 	if err := json.Unmarshal([]byte(base), &m); err != nil || m == nil {
 		m = map[string]any{"prompt": base}
 	}
 	switch step {
 	case 1:
-		m[frameKey] = artisticFrame
+		if !jsonOutput {
+			m[frameKey] = artisticFrame
+		}
 		if r := ActiveRating(); r != "" {
 			m[ratingKey] = r
 		}

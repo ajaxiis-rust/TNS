@@ -10,7 +10,6 @@ import (
 
 	"tns65/internal/db"
 	"tns65/internal/sediment"
-	"tns65/internal/testkit"
 	"tns65/internal/workshop"
 )
 
@@ -72,7 +71,7 @@ func TestEpoch(t *testing.T) {
 		t.Fatalf("эпоха = %q, want %q", epoch, "Средневековая Англия, IX век")
 	}
 
-	slot := testkit.NewFakeSlot()
+	slot := newPromptSlot()
 	slot.SetResponse("autocritic", `{"verdict":"clean"}`)
 	workshop.SetSlot(slot)
 	defer workshop.SetSlot(nil)
@@ -83,7 +82,7 @@ func TestEpoch(t *testing.T) {
 	ctx := context.Background()
 
 	// Запись с запретным словом в банк не попадает (W-19.3, «Проверка»).
-	slot.SetResponse(workshop.EpochRole, "Он сказал дурак.")
+	slot.SetResponse(workshop.EpochRole, fencedJSON("Вот справочник:", `{"reference":"Он сказал дурак."}`))
 	if _, err := workshop.ForgeEpoch(ctx, world, lit, nil); !errors.Is(err, workshop.ErrCensorReject) {
 		t.Fatalf("запись с запретным словом = %v, want ErrCensorReject", err)
 	}
@@ -95,7 +94,7 @@ func TestEpoch(t *testing.T) {
 	// локальный источник вызывается один раз, внешних вызовов нет (шаги 2–3).
 	localSrc := &countingSource{material: "реалии из книг-источников"}
 	external := &countingSource{material: "внешняя разведка"}
-	slot.SetResponse(workshop.EpochRole, "Реалии эпохи: дороги, замки, рынки.")
+	slot.SetResponse(workshop.EpochRole, fencedJSON("Вот справочник:", `{"reference":"Реалии эпохи: дороги, замки, рынки."}`))
 
 	id, err := workshop.ForgeEpoch(ctx, world, lit, localSrc)
 	if err != nil {
@@ -104,6 +103,7 @@ func TestEpoch(t *testing.T) {
 	if localSrc.calls != 1 {
 		t.Fatalf("вызовов локального ResearchSource: %d, want 1", localSrc.calls)
 	}
+	assertJSONContractPrompt(t, workshop.EpochRole, slot.LastPrompt(workshop.EpochRole), "reference")
 	if external.calls != 0 {
 		t.Fatalf("внешних вызовов ResearchSource: %d, want 0", external.calls)
 	}

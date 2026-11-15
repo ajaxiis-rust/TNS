@@ -145,12 +145,21 @@ func ForgeEpoch(ctx context.Context, world *db.Handle, lit *db.Handle, source Re
 		return 0, errors.New("workshop: слот ковки справочника эпохи не подключён")
 	}
 	reference, err := GenerateWithRetry(ctx, lit, GenerateOptions{
-		Role:     EpochRole,
-		Lang:     epochLang,
-		Provider: DefaultProvider,
+		Role:       EpochRole,
+		Lang:       epochLang,
+		Provider:   DefaultProvider,
+		JSONOutput: true,
 	}, func(_ int, _ string) string { return EpochPrompt(epoch, material) })
 	if err != nil {
 		return 0, err
+	}
+	var eo EpochOutput
+	if err := ParseJSONOutput(reference, &eo); err != nil {
+		return 0, err
+	}
+	reference = strings.TrimSpace(eo.Reference)
+	if reference == "" {
+		return 0, errors.New("workshop: выход ковки справочника эпохи без reference")
 	}
 
 	// Авто-критик (W-19.3): справочник проходит ревью, текст моделью не меняется.
@@ -167,14 +176,29 @@ func ForgeEpoch(ctx context.Context, world *db.Handle, lit *db.Handle, source Re
 	return writeEpochRecord(lit, epoch, reference)
 }
 
-// EpochPrompt строит промпт ковки справочника эпохи: тема эпохи и материал источника.
+// EpochOutput — строгий JSON ковки справочника эпохи (W-19.2): текст реалий
+// эпохи, который идёт в bank_pool.
+type EpochOutput struct {
+	Reference string `json:"reference"`
+}
+
+// EpochPrompt строит промпт ковки справочника эпохи: тема эпохи, материал
+// источника и контракт вывода со схемой EpochOutput (МК-4.1).
 func EpochPrompt(epoch, material string) string {
 	raw, _ := json.Marshal(map[string]any{
 		"task":     EpochRole,
 		"epoch":    epoch,
 		"material": material,
+		"output":   JSONContract(epochFields()),
 	})
 	return string(raw)
+}
+
+// epochFields — схема ответа EpochOutput для контракта промпта.
+func epochFields() []FieldSpec {
+	return []FieldSpec{
+		{Name: "reference", Type: "string", Note: "справочник реалий эпохи, непустой текст"},
+	}
 }
 
 // writeEpochRecord пишет справочник эпохи в bank_pool хэндлом forge (шаг 5):

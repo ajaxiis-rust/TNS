@@ -133,16 +133,25 @@ func EnsureHoroscopeOrder(h *db.Handle, payload HoroscopePayload) (bool, error) 
 	return true, nil
 }
 
-// HoroscopePrompt строит промпт ковки гороскопа: сцена, карта игрока и прогноз
-// Пилы (шаг 1).
+// HoroscopePrompt строит промпт ковки гороскопа: сцена, карта игрока, прогноз
+// Пилы и контракт вывода со схемой HoroscopeOutput (МК-4.1).
 func HoroscopePrompt(p HoroscopePayload) string {
 	raw, _ := json.Marshal(map[string]any{
 		"task":     HoroscopeRole,
 		"scene_id": p.SceneID,
 		"pythia":   p.Pythia,
 		"forecast": p.Forecast,
+		"output":   JSONContract(horoscopeFields()),
 	})
 	return string(raw)
+}
+
+// horoscopeFields — схема ответа HoroscopeOutput для контракта промпта.
+func horoscopeFields() []FieldSpec {
+	return []FieldSpec{
+		{Name: "branches", Type: "object[]", Note: "ветки ответа, не меньше одной; поля ветки: id (neg|pos|aside), kind (bank_ref|weaver_prompt), ref, theme, probe_text (непустая целевая реплика-предикат)"},
+		{Name: "forecast", Type: "string", Values: []string{"echo", "contrapunt"}},
+	}
 }
 
 // RunHoroscopeForge — ковка гороскопа Гефестом по заказу Пифии (шаги 2–4):
@@ -163,16 +172,17 @@ func RunHoroscopeForge(world *db.Handle, literary *db.Handle, payload HoroscopeP
 		return 0, errors.New("workshop: слот ковки гороскопа не подключён")
 	}
 	out, err := GenerateWithRetry(context.Background(), literary, GenerateOptions{
-		Role:     HoroscopeRole,
-		Lang:     horoscopeLang,
-		Provider: provider,
+		Role:       HoroscopeRole,
+		Lang:       horoscopeLang,
+		Provider:   provider,
+		JSONOutput: true,
 	}, func(_ int, _ string) string { return HoroscopePrompt(payload) })
 	if err != nil {
 		return 0, err
 	}
 
 	var ho HoroscopeOutput
-	if err := json.Unmarshal([]byte(out), &ho); err != nil {
+	if err := ParseJSONOutput(out, &ho); err != nil {
 		return 0, fmt.Errorf("workshop: выход ковки гороскопа не JSON: %w", err)
 	}
 	if err := validateHoroscopeOutput(ho); err != nil {

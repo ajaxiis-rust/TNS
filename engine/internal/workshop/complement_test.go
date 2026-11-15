@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"tns65/internal/db"
-	"tns65/internal/testkit"
 	"tns65/internal/workshop"
 )
 
@@ -82,8 +81,8 @@ func TestComplement(t *testing.T) {
 		t.Fatalf("EnsureComplementOrder (исполнение): %v", err)
 	}
 
-	slot := testkit.NewFakeSlot()
-	slot.SetResponse(workshop.ForgeCardRole, validCardJSON(arcB.Archetypes[0]))
+	slot := newPromptSlot()
+	slot.SetResponse(workshop.ForgeCardRole, fencedJSON("Вот карточка:", validCardJSON(arcB.Archetypes[0])))
 	workshop.SetSlot(slot)
 	defer workshop.SetSlot(nil)
 
@@ -95,6 +94,8 @@ func TestComplement(t *testing.T) {
 	if slot.Calls() < 1 {
 		t.Fatal("ковка не вызвала слот (swarm-задачу)")
 	}
+	assertJSONContractPrompt(t, workshop.ForgeCardRole, slot.LastPrompt(workshop.ForgeCardRole),
+		"psychotype", "layers", "hidden")
 	if err := workshop.WriteComplementCard(world, cardJSON); err != nil {
 		t.Fatalf("WriteComplementCard: %v", err)
 	}

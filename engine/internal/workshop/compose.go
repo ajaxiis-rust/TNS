@@ -96,15 +96,16 @@ func Compose(ctx context.Context, lit *db.Handle, text string, fams []structural
 
 	for attempt := 0; attempt <= composeMaxRetries; attempt++ {
 		out, err := GenerateWithRetry(ctx, lit, GenerateOptions{
-			Role:     ComposeRole,
-			Lang:     "ru",
-			Provider: DefaultProvider,
+			Role:       ComposeRole,
+			Lang:       "ru",
+			Provider:   DefaultProvider,
+			JSONOutput: true,
 		}, func(_ int, _ string) string { return composePrompt(text) })
 		if err != nil {
 			continue // тайм-аут/отказ слота.
 		}
 		var po ComposeOutput
-		if err := json.Unmarshal([]byte(out), &po); err != nil {
+		if err := ParseJSONOutput(out, &po); err != nil {
 			continue // мусор.
 		}
 		if po.FamilyPrimary != "" && po.FamilyPrimary != "none" && po.FamilyPrimary != codeFamily {
@@ -185,13 +186,27 @@ func familyInRegistry(name string, fams []structural.Family) bool {
 	return false
 }
 
-// composePrompt строит промпт слота compose: чанк книги, строгий JSON на выходе.
+// composePrompt строит промпт слота compose: чанк книги и контракт вывода со
+// схемой ComposeOutput (МК-4.1) — внешний провайдер системного промпта роли не
+// получает, требование JSON живёт в промпте.
 func composePrompt(text string) string {
 	raw, _ := json.Marshal(map[string]any{
-		"task":  ComposeRole,
-		"chunk": text,
+		"task":   ComposeRole,
+		"chunk":  text,
+		"output": JSONContract(composeFields()),
 	})
 	return string(raw)
+}
+
+// composeFields — схема ответа ComposeOutput для контракта промпта.
+func composeFields() []FieldSpec {
+	return []FieldSpec{
+		{Name: "family_primary", Type: "string"},
+		{Name: "pattern_secondary", Type: "string", Note: "не совпадает с family_primary"},
+		{Name: "technique", Type: "string", Values: structural.Techniques},
+		{Name: "moral_stance", Type: "string", Values: structural.MoralStances},
+		{Name: "inversion", Type: "bool"},
+	}
 }
 
 // writeComposeLog помечает отказ/расхождение шага compose строкой forge_log
