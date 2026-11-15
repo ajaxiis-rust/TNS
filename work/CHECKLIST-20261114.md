@@ -115,6 +115,7 @@ mechanics-from-chat.md. Статусы сверены с кодом на HEAD `8
 | МК-4 Проверка на живой модели | todo | Перековать одну книгу после выкладки: `via_model` > 0, `heroes` > 0, у сцен участники |
 | МК-4.1 Строгий JSON-контракт промптов мастерской | ✅ закрыт (4d1a6bf, 2026-11-15) | JSON-роли (compose/pythia/horoscope/epoch/complement) получают контракт вывода + `ParseJSONOutput` (фенced/прозовый JSON); Проверка: `gates.sh` + `go test ./internal/workshop -race` + ручной промпт через gemini |
 | МК-4.2 Парсинг потока Gemini в провайдерном клиенте | ✅ закрыт (6c5ae67, 2026-11-15) | `ProviderClient.Stream` декодирует поток JSON-массивов `[{...}]` через `json.Decoder` (не построчно как объект), берёт все `parts[].text`; Проверка: `gates.sh` + `go test ./internal/models ./internal/workshop -race` + `via_model` > 0 |
+| МК-4.3 Закрытый список pattern_secondary и непадающая валидация | ✅ закрыт (2b746d4, 2026-11-15) | `composePrompt(text, fams)` даёт модели слаги семей как `Values` для `pattern_secondary`; провал `validateComposition` → повтор → fallback, не ошибка; Проверка: `gates.sh` + `go test ./internal/workshop -race` + `via_model` > 0 без `forge.launch_failed` |
 
 ## 3. Работы по маршрутизации провайдеров (Э1–Э6 закрыты 2026-11-14)
 

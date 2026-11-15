@@ -228,6 +228,32 @@ gemini: compose-промпт возвращает строгий JSON без ф�
 ./internal/models ./internal/workshop -race -count=1` зелёный; живой
 compose-промпт через gemini, `via_model` > 0 в карточке после перековки.
 
+### МК-4.3. Закрытый список pattern_secondary и непадающая валидация
+
+> ✅ Выполнено 2026-11-15 (коммит 2b746d4): закрытый список pattern_secondary без codeFamily, валидация уходит в fallback.
+
+Найдено на живой ковке МК-4.2 (2026-11-15): поток и JSON разобрались, модель
+вернула `pattern_secondary: "the_quest"`, но это не слага из реестра 14 семей —
+`validateComposition` вернул ошибку, и ковка упала целиком на чанке 0
+(`forge.launch_failed`, `exit status 1`). Промпт compose не даёт модели закрытого
+списка `pattern_secondary`, модель выдумывает значения.
+
+**Файлы:**
+- `engine/internal/workshop/compose.go` — `composePrompt(text, fams)` передаёт в
+  `composeFields(fams)` список слагов семей как `Values` для `pattern_secondary`
+  (без `codeFamily`, чтобы secondary не совпадал с primary); `Compose` передаёт
+  `fams` в колбэк промпта.
+- `engine/internal/workshop/compose.go` — `Compose`: провал `validateComposition`
+  теперь `continue` (ещё попытка), после исчерпания повторов —
+  `writeComposeLog("fallback")` и `base` (family-only), а не жёсткая ошибка.
+  Один плохой чанк не роняет ковку 165 глав.
+- `compose_test.go` — кейс: промпт содержит слаги семей; валидация вне реестра
+  уходит в повтор и затем в fallback, не в ошибку.
+
+**Проверка:** `cd engine && bash scripts/gates.sh` зелёный; `go test
+./internal/workshop -race -count=1` зелёный; живая ковка: `via_model` > 0 без
+`forge.launch_failed`.
+
 ## Порядок
 
 1. МК-1: gates, ui-check, сборка, выкладка, коммит (код уже готов).
@@ -237,3 +263,4 @@ compose-промпт через gemini, `via_model` > 0 в карточке по
 5. МК-4: живая проверка на одной книге.
 6. МК-4.1: строгий JSON-контракт промптов мастерской (найден на живой проверке МК-4).
 7. МК-4.2: парсинг потока Gemini в провайдерном клиенте (найден на живой проверке МК-4.1).
+8. МК-4.3: закрытый список pattern_secondary и непадающая валидация (найден на живой ковке МК-4.2).
