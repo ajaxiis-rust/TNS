@@ -619,7 +619,9 @@
     var frequent = byId(IDS.atlasGenresFrequent);
     if (frequent) {
       frequent.innerHTML = FREQUENT_GENRES.map(function (genre) {
-        return '<button type="button" class="choice choice--quick" data-genre="' + escapeHTML(genre) + '">' +
+        return '<button type="button" class="choice choice--quick" data-genre="' + escapeHTML(genre) + '" title="' +
+          escapeHTML(dict["atlas.genres.quick.hint"] || "Быстрый выбор: один клик отмечает жанр.") +
+          '" aria-label="' + escapeHTML(displayChoice(genre)) + '">' +
           escapeHTML(displayChoice(genre)) + "</button>";
       }).join("");
     }
@@ -865,7 +867,9 @@
     shelf.innerHTML = books.map(function (b) {
       var isSelected = b.id === selected;
       var cast = castSummary(b.cast, "atlas.fanfic.heroes", "atlas.fanfic.roles");
-      return '<button type="button" class="fanfic-book' + (isSelected ? " is-selected" : "") + '" data-book-id="' + escapeHTML(b.id) + '">' +
+      return '<button type="button" class="fanfic-book' + (isSelected ? " is-selected" : "") + '" data-book-id="' + escapeHTML(b.id) + '" title="' +
+        escapeHTML(dict["atlas.fanfic.book.hint"] || "Выбрать эту книгу источником фанфика.") +
+        '" aria-label="' + escapeHTML(b.name || b.id) + '">' +
         '<span class="fanfic-book__name">' + escapeHTML(b.name || b.id) + "</span>" +
         '<span class="fanfic-book__meta">' + escapeHTML(b.format || "") + " · " + escapeHTML(fanficStatusLabel(b.status, b.progress)) +
         (cast ? " · " + escapeHTML(cast) : "") + "</span>" +
@@ -1280,7 +1284,9 @@
     }
     var dict = window.I18N || {};
     var worlds = data.worlds || [];
-    var createCard = '<button type="button" class="atlas-card atlas-card--create" data-action="create">' +
+    var createCard = '<button type="button" class="atlas-card atlas-card--create" data-action="create" title="' +
+      escapeHTML(dict["atlas.create.hint"] || "Анкета в окне") +
+      '" aria-label="' + escapeHTML(dict["atlas.create"] || "Создать мир") + '">' +
       '<span class="atlas-card__plus" aria-hidden="true">+</span>' +
       '<span class="atlas-card__name">' + (dict["atlas.create"] || "Создать мир") + "</span>" +
       '<span class="atlas-card__meta">' + (dict["atlas.create.hint"] || "Анкета в окне") + "</span>" +
@@ -1300,12 +1306,24 @@
         html += '<div class="atlas-card__status">' + (dict["atlas.language.preparing"] || "Язык книги ещё готовится…") + "</div>";
       }
       html += '<div class="atlas-card__actions">';
-      html += '<button type="button" data-action="new-life" data-slug="' + escapeHTML(w.slug) + '">' + (dict["atlas.actions.new_life"] || "Начать новую жизнь") + "</button>";
+      html += '<button type="button" data-action="new-life" data-slug="' + escapeHTML(w.slug) + '" title="' +
+        escapeHTML(dict["atlas.actions.new_life.hint"] || "Анкета новой жизни в этом мире.") +
+        '" aria-label="' + escapeHTML(dict["atlas.actions.new_life"] || "Начать новую жизнь") + '">' +
+        (dict["atlas.actions.new_life"] || "Начать новую жизнь") + "</button>";
       if (!w.active) {
-        html += '<button type="button" data-action="switch" data-slug="' + escapeHTML(w.slug) + '">' + (dict["atlas.actions.switch"] || "Переключить мир") + "</button>";
+        html += '<button type="button" data-action="switch" data-slug="' + escapeHTML(w.slug) + '" title="' +
+          escapeHTML(dict["atlas.actions.switch.hint"] || "Сделать мир активным.") +
+          '" aria-label="' + escapeHTML(dict["atlas.actions.switch"] || "Переключить мир") + '">' +
+          (dict["atlas.actions.switch"] || "Переключить мир") + "</button>";
       }
-      html += '<button type="button" data-action="delete" data-slug="' + escapeHTML(w.slug) + '">' + (dict["atlas.actions.delete"] || "Удалить мир") + "</button>";
-      html += '<button type="button" data-action="play" data-slug="' + escapeHTML(w.slug) + '">' + (dict["atlas.actions.play"] || "Играть сейчас") + "</button>";
+      html += '<button type="button" data-action="delete" data-slug="' + escapeHTML(w.slug) + '" title="' +
+        escapeHTML(dict["atlas.actions.delete.hint"] || "Удалить мир вместе с историей.") +
+        '" aria-label="' + escapeHTML(dict["atlas.actions.delete"] || "Удалить мир") + '">' +
+        (dict["atlas.actions.delete"] || "Удалить мир") + "</button>";
+      html += '<button type="button" data-action="play" data-slug="' + escapeHTML(w.slug) + '" title="' +
+        escapeHTML(dict["atlas.actions.play.hint"] || "Открыть чат этого мира.") +
+        '" aria-label="' + escapeHTML(dict["atlas.actions.play"] || "Играть сейчас") + '">' +
+        (dict["atlas.actions.play"] || "Играть сейчас") + "</button>";
       html += "</div></div>";
       return html;
     }).join("");
@@ -1645,6 +1663,7 @@
   bookButton.id = IDS.bookButton;
   bookButton.className = "book-btn";
   bookButton.setAttribute("aria-label", (window.I18N && window.I18N["book.title"]) || "Моя книга");
+  bookButton.title = bookButton.getAttribute("aria-label");
   bookButton.innerHTML = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6.5C9.8 5 6.8 4.6 4 5v13c2.8-.4 5.8 0 8 1.5 2.2-1.5 5.2-1.9 8-1.5V5c-2.8-.4-5.8 0-8 1.5Z"/></svg>';
   bookButton.addEventListener("click", openBookWindow);
   var composerDock = document.querySelector(".composer-in");
@@ -1823,7 +1842,10 @@
       if (item.status === "error") {
         // Причина отказа конвейера (IMP-8): карточка показывает её дословно.
         html += '<div class="mcp-book__counters mcp-book__error">' + escapeHTML(item.error || "") + "</div>";
-        html += '<button type="button" class="mcp-book__delete" data-action="reforge-source">' + (dict["mcp.books.reforge"] || "Перековать") + "</button>";
+        html += '<button type="button" class="mcp-book__delete" data-action="reforge-source" title="' +
+          escapeHTML(dict["mcp.books.reforge.hint"] || "Собрать книгу заново после отказа конвейера.") +
+          '" aria-label="' + escapeHTML(dict["mcp.books.reforge"] || "Перековать") + '">' +
+          (dict["mcp.books.reforge"] || "Перековать") + "</button>";
       }
       // Отказы модели видны и на готовой книге: ковка могла пройти на
       // деградации (family-only), а ключ/провайдер при этом не отвечали.
@@ -1835,9 +1857,15 @@
         html += '<div class="mcp-book__counters mcp-book__warn">' + escapeHTML(note) + "</div>";
       }
       if (item.status === "done") {
-        html += '<button type="button" class="mcp-book__delete" data-action="reprocess-source" data-id="' + escapeHTML(item.id || item.name) + '">' + (dict["mcp.books.reprocess"] || "Обработать заново") + "</button>";
+        html += '<button type="button" class="mcp-book__delete" data-action="reprocess-source" data-id="' + escapeHTML(item.id || item.name) + '" title="' +
+          escapeHTML(dict["mcp.books.reprocess.hint"] || "Очистить выкованное по книге и пройти конвейер с нуля.") +
+          '" aria-label="' + escapeHTML(dict["mcp.books.reprocess"] || "Обработать заново") + '">' +
+          (dict["mcp.books.reprocess"] || "Обработать заново") + "</button>";
       }
-      html += '<button type="button" class="mcp-book__delete" data-action="delete-source" data-id="' + escapeHTML(item.id || item.name) + '">' + (dict["mcp.books.delete"] || "Удалить сырьё") + "</button>";
+      html += '<button type="button" class="mcp-book__delete" data-action="delete-source" data-id="' + escapeHTML(item.id || item.name) + '" title="' +
+        escapeHTML(dict["mcp.books.delete.hint"] || "Убрать сырьё и выкованную по книге базу.") +
+        '" aria-label="' + escapeHTML(dict["mcp.books.delete"] || "Удалить сырьё") + '">' +
+        (dict["mcp.books.delete"] || "Удалить сырьё") + "</button>";
       html += "</div>";
       return html;
     }).join("");
@@ -3038,8 +3066,11 @@
         '<label for="' + selectID + '">' + (dict["settings.providers.model"] || "Модель") + "</label>" +
         '<select class="settings-provider__model" id="' + selectID + '" data-provider-model="' + escapeHTML(p.name) + '">' +
         '<option value="' + escapeHTML(model) + '" selected>' + escapeHTML(modelLabel) + "</option></select>" +
-        '<button type="button" class="btn btn--ghost settings-provider__refresh" data-provider-refresh="' +
-        escapeHTML(p.name) + '">' + (dict["settings.providers.refresh"] || "Список") + "</button>" +
+        '<button type="button" class="btn btn--ghost settings-provider__refresh" title="' +
+        escapeHTML(dict["settings.providers.refresh.hint"] || "Запросить список моделей у провайдера.") +
+        '" aria-label="' + escapeHTML(dict["settings.providers.refresh"] || "Список") +
+        '" data-provider-refresh="' + escapeHTML(p.name) + '">' +
+        (dict["settings.providers.refresh"] || "Список") + "</button>" +
         "</div>" +
         '<div class="settings-provider__row settings-provider__price" data-provider-price="' +
         escapeHTML(p.name) + '">' + escapeHTML(priceText) + "</div>" +
@@ -3120,15 +3151,17 @@
       return '<li class="settings-route__item">' +
         '<span class="settings-route__name">' + escapeHTML(providerRouteLabel(name)) + '</span>' +
         '<span class="settings-route__actions">' +
-        '<button type="button" class="btn btn--ghost" data-route-action="up" data-route-task="' +
-        escapeHTML(task.id) + '" data-route-index="' + index + '"' + (index === 0 ? " disabled" : "") +
-        ' title="' + escapeHTML(routeText("settings.routes.up", "Выше")) + '">↑</button>' +
-        '<button type="button" class="btn btn--ghost" data-route-action="down" data-route-task="' +
-        escapeHTML(task.id) + '" data-route-index="' + index + '"' + (index === list.length - 1 ? " disabled" : "") +
-        ' title="' + escapeHTML(routeText("settings.routes.down", "Ниже")) + '">↓</button>' +
-        '<button type="button" class="btn btn--ghost" data-route-action="remove" data-route-task="' +
-        escapeHTML(task.id) + '" data-route-index="' + index + '"' +
-        ' title="' + escapeHTML(routeText("settings.routes.remove", "Убрать")) + '">×</button>' +
+        '<button type="button" class="btn btn--ghost" title="' + escapeHTML(routeText("settings.routes.up", "Выше")) +
+        '" aria-label="' + escapeHTML(routeText("settings.routes.up", "Выше")) +
+        '" data-route-action="up" data-route-task="' + escapeHTML(task.id) + '" data-route-index="' + index + '"' +
+        (index === 0 ? " disabled" : "") + '>↑</button>' +
+        '<button type="button" class="btn btn--ghost" title="' + escapeHTML(routeText("settings.routes.down", "Ниже")) +
+        '" aria-label="' + escapeHTML(routeText("settings.routes.down", "Ниже")) +
+        '" data-route-action="down" data-route-task="' + escapeHTML(task.id) + '" data-route-index="' + index + '"' +
+        (index === list.length - 1 ? " disabled" : "") + '>↓</button>' +
+        '<button type="button" class="btn btn--ghost" title="' + escapeHTML(routeText("settings.routes.remove", "Убрать")) +
+        '" aria-label="' + escapeHTML(routeText("settings.routes.remove", "Убрать")) +
+        '" data-route-action="remove" data-route-task="' + escapeHTML(task.id) + '" data-route-index="' + index + '">×</button>' +
         "</span></li>";
     }).join("");
     var empty = list.length === 0
@@ -3475,8 +3508,14 @@
       '<span class="st st--err">' + (dict["settings.roles.inactive"] || "неактивна") + "</span>" +
       '<small class="settings-role__problem">' + escapeHTML(b.problem || "") + "</small>" +
       '<span class="settings-role__actions">' +
-      "<button type=\"button\" data-binding-repair>" + (dict["settings.roles.repair"] || "Подключить") + "</button>" +
-      "<button type=\"button\" data-binding-forget>" + (dict["settings.roles.forget"] || "Забыть") + "</button>" +
+      "<button type=\"button\" data-binding-repair title=\"" +
+      escapeHTML(dict["settings.roles.repair.hint"] || "Привязать роль к модели заново.") +
+      "\" aria-label=\"" + escapeHTML(dict["settings.roles.repair"] || "Подключить") + "\">" +
+      (dict["settings.roles.repair"] || "Подключить") + "</button>" +
+      "<button type=\"button\" data-binding-forget title=\"" +
+      escapeHTML(dict["settings.roles.forget.hint"] || "Отвязать роль от модели и провайдера.") +
+      "\" aria-label=\"" + escapeHTML(dict["settings.roles.forget"] || "Забыть") + "\">" +
+      (dict["settings.roles.forget"] || "Забыть") + "</button>" +
       "</span></div>";
   }
 
@@ -3623,11 +3662,14 @@
       }
       var actions = "";
       if (m.has_previous && hasWorld) {
-        actions += '<button type="button" data-model-role="' +
-          escapeHTML(m.role) + '">Откатить</button>';
+        actions += '<button type="button" data-model-role="' + escapeHTML(m.role) + '" title="' +
+          escapeHTML(dict["settings.models.rollback.hint"] || "Вернуть предыдущую модель роли.") +
+          '" aria-label="' + escapeHTML(dict["settings.models.rollback"] || "Откатить") + '">Откатить</button>';
       }
       if (!downloading) {
-        actions += '<button type="button" data-model-delete="' + escapeHTML(m.role) + '">' +
+        actions += '<button type="button" data-model-delete="' + escapeHTML(m.role) + '" title="' +
+          escapeHTML(dict["settings.models.delete.hint"] || "Удалить файл модели без восстановления.") +
+          '" aria-label="' + escapeHTML(dict["settings.models.delete"] || "Удалить") + '">' +
           (window.I18N && window.I18N["settings.models.delete"] || "Удалить") + "</button>";
       }
       if (actions) {
@@ -3742,12 +3784,19 @@
         (tip ? ' data-tip="' + escapeHTML(tip) + '" title="' + escapeHTML(tip) + '"' : "") + ">" +
         escapeHTML(dict["settings.models.download_browser"] || "Скачать в браузере") + "</a>" +
         '<code class="model-card__path"' + (savePath ? "" : " hidden") + ">" + escapeHTML(savePath) + "</code>" +
-        '<div class="model-card__actions"><button type="button" data-model-adopt>' +
+        '<div class="model-card__actions"><button type="button" data-model-adopt title="' +
+        escapeHTML(dict["settings.models.adopt.hint"] || "Зарегистрировать скачанный файл модели.") +
+        '" aria-label="' + escapeHTML(dict["settings.models.adopt"] || "Подключить") + '">' +
         escapeHTML(dict["settings.models.adopt"] || "Подключить") + "</button>" +
-        '<button type="button" data-model-copy>' +
+        '<button type="button" data-model-copy title="' +
+        escapeHTML(dict["settings.models.copy_path.hint"] || "Скопировать путь к файлу модели.") +
+        '" aria-label="' + escapeHTML(dict["settings.models.copy_path"] || "Скопировать путь") + '">' +
         escapeHTML(dict["settings.models.copy_path"] || "Скопировать путь") + "</button>" +
         (isInstalled
-          ? '<button type="button" data-model-delete>' + (dict["settings.models.delete"] || "Удалить") + "</button>"
+          ? '<button type="button" data-model-delete title="' +
+            escapeHTML(dict["settings.models.delete.hint"] || "Удалить файл модели без восстановления.") +
+            '" aria-label="' + escapeHTML(dict["settings.models.delete"] || "Удалить") + '">' +
+            (dict["settings.models.delete"] || "Удалить") + "</button>"
           : "") + "</div>" +
         "</article>";
     }).join("");
@@ -4588,7 +4637,9 @@
       return;
     }
     list.innerHTML = paths.map(function (path) {
-      return '<li><button type="button" class="btn btn--ghost" data-llama-pick="' + escapeHTML(path) + '">' +
+      return '<li><button type="button" class="btn btn--ghost" data-llama-pick="' + escapeHTML(path) + '" title="' +
+        escapeHTML(dict["wizard.engine.pick.hint"] || "Подставить этот путь в поле «Указать путь к llama-server».") +
+        '" aria-label="' + escapeHTML(path) + '">' +
         escapeHTML(path) + "</button></li>";
     }).join("");
   }
@@ -4764,9 +4815,13 @@
           (tip ? ' data-tip="' + escapeHTML(tip) + '" title="' + escapeHTML(tip) + '"' : "") + ">" +
           escapeHTML(dict["settings.models.download_browser"] || "Скачать в браузере") + "</a>" +
           '<code class="model-card__path"' + (savePath ? "" : " hidden") + ">" + escapeHTML(savePath) + "</code>" +
-          '<div class="model-card__actions"><button type="button" data-model-adopt>' +
+          '<div class="model-card__actions"><button type="button" data-model-adopt title="' +
+          escapeHTML(dict["settings.models.adopt.hint"] || "Зарегистрировать скачанный файл модели.") +
+          '" aria-label="' + escapeHTML(dict["settings.models.adopt"] || "Подключить") + '">' +
           escapeHTML(dict["settings.models.adopt"] || "Подключить") + "</button>" +
-          '<button type="button" data-model-copy>' +
+          '<button type="button" data-model-copy title="' +
+          escapeHTML(dict["settings.models.copy_path.hint"] || "Скопировать путь к файлу модели.") +
+          '" aria-label="' + escapeHTML(dict["settings.models.copy_path"] || "Скопировать путь") + '">' +
           escapeHTML(dict["settings.models.copy_path"] || "Скопировать путь") + "</button></div>" +
           "</article>";
       }).join("") +

@@ -162,6 +162,9 @@
             btn.type = "button";
             btn.className = "btn btn--ghost";
             btn.textContent = path;
+            btn.title = (window.I18N && window.I18N["wizard.engine.pick.hint"]) ||
+              "Подставить этот путь в поле «Указать путь к llama-server».";
+            btn.setAttribute("aria-label", path);
             btn.addEventListener("click", function () {
               var input = $("wizard-engine-path");
               if (input) { input.value = path; }
