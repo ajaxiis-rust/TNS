@@ -43,6 +43,10 @@ type ForgeBookResult struct {
 type ForgeBookOptions struct {
 	Families []structural.Family
 	Progress func(done, total int)
+	// Stage — текущая фаза ковки: «чанки» перед циклом кусков и «разбор книги»
+	// перед разбором; внутри разбора фазы идут через deepread.RunInput.Stage.
+	// Задача роя пишет их в карточку MCP.
+	Stage func(name string)
 	// Deepread — прогнать разбор книги после цикла чанков (T-14-13): разбор
 	// пишет векторы в literary.db, таблица vectors приходит миграцией shared.
 	Deepread bool
@@ -89,6 +93,9 @@ func RunForgeBook(ctx context.Context, world, lit *db.Handle, inputPath string, 
 		report(0)
 		return res, nil
 	}
+	if opts.Stage != nil {
+		opts.Stage("чанки")
+	}
 
 	for i, chunk := range parsed.Chunks {
 		bankID, err := ForgeComposition(ctx, world, lit, ForgeMaterial{
@@ -109,6 +116,9 @@ func RunForgeBook(ctx context.Context, world, lit *db.Handle, inputPath string, 
 		report(i + 1)
 	}
 	if opts.Deepread {
+		if opts.Stage != nil {
+			opts.Stage("разбор книги")
+		}
 		runChunks := make([]deepread.RunChunk, len(parsed.Chunks))
 		for i, chunk := range parsed.Chunks {
 			runChunks[i] = deepread.RunChunk{Ord: i, Chapter: chunk.Chapter, Text: chunk.Text}
@@ -117,6 +127,7 @@ func RunForgeBook(ctx context.Context, world, lit *db.Handle, inputPath string, 
 			BookID: bookID,
 			Author: parsed.Meta.Author,
 			Chunks: runChunks,
+			Stage:  opts.Stage,
 		}); err != nil {
 			return res, fmt.Errorf("workshop: разбор книги %d: %w", bookID, err)
 		}

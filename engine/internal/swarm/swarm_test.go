@@ -24,21 +24,22 @@ const (
 	envTaskVersion = "TNS65_SWARM_TEST_VERSION"
 	envTaskWork    = "TNS65_SWARM_TEST_WORK"
 	envTaskDelay   = "TNS65_SWARM_TEST_DELAY"
+	envTaskFail    = "TNS65_SWARM_TEST_FAIL"
 )
 
 // TestMain: когда тестовый бинарник запущен с envTaskHelper, он играет роль
 // подставной задачи роя, а не набора тестов.
 func TestMain(m *testing.M) {
 	if os.Getenv(envTaskHelper) != "" {
-		fakeTaskMain()
-		os.Exit(0)
+		os.Exit(fakeTaskMain())
 	}
 	os.Exit(m.Run())
 }
 
 // fakeTaskMain — подставная задача: первое действие — рукопожатие в stdout,
-// затем (после заданной задержки) работа и результат.
-func fakeTaskMain() {
+// затем (после заданной задержки) работа и результат. envTaskFail печатает
+// строку в stderr и завершает задачу с кодом 1 — как реальный отказ ребёнка.
+func fakeTaskMain() int {
 	hs, _ := json.Marshal(Handshake{Version: os.Getenv(envTaskVersion)})
 	fmt.Println(string(hs))
 
@@ -48,11 +49,34 @@ func fakeTaskMain() {
 		}
 	}
 
+	if msg := os.Getenv(envTaskFail); msg != "" {
+		fmt.Fprintln(os.Stderr, msg)
+		return 1
+	}
+
 	if work := os.Getenv(envTaskWork); work != "" {
 		_ = os.WriteFile(work, []byte(os.Getenv(EnvPackageVersion)), 0o644)
 	}
 
 	fmt.Println("done")
+	return 0
+}
+
+// TestLaunchErrorCarriesChildStderr — причина отказа ребёнка (netgate, отказ
+// провайдера, ошибка разбора) уходит в текст ошибки запуска, а не только в
+// журнал станка: карточка MCP показывает её дословно.
+func TestLaunchErrorCarriesChildStderr(t *testing.T) {
+	logger, _ := newTestLogger(t)
+
+	spec := taskSpec(t, "1.0.0", "", 0)
+	spec.Env = append(spec.Env, envTaskFail+"=netgate: denied host")
+	_, err := Launch(logger, spec, "1.0.0")
+	if err == nil {
+		t.Fatal("Launch err = nil, want ошибку задачи")
+	}
+	if !strings.Contains(err.Error(), "netgate: denied host") {
+		t.Fatalf("ошибка запуска не содержит stderr ребёнка: %v", err)
+	}
 }
 
 func TestVersionMismatch(t *testing.T) {

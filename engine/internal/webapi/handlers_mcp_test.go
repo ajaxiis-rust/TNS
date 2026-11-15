@@ -3,6 +3,7 @@ package webapi
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	textenc "golang.org/x/text/encoding"
@@ -74,6 +76,9 @@ func seedMcpWorld(t *testing.T) {
 	oldLogger := mcpLogger
 	oldHub := mcpHub
 	t.Cleanup(func() {
+		// Фоновая очередь читает mcpRoot/worldDBPath/mcpHub: дождаться её конца
+		// до восстановления подмен, иначе -race ловит гонку с тестом.
+		waitForgeIdle(t)
 		mcpRoot = oldRoot
 		worldDBPath = oldWorld
 		litDBPath = oldLit
@@ -125,6 +130,141 @@ func writeTestManifest(t *testing.T, items []sourceManifest) {
 	t.Helper()
 	if err := writeSourceManifest("alpha", items); err != nil {
 		t.Fatalf("writeSourceManifest: %v", err)
+	}
+}
+
+// waitForgeIdle ждёт, пока фоновая очередь ковки отпустит глобальные подмены.
+func waitForgeIdle(t *testing.T) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for forgeActive.Load() {
+		if time.Now().After(deadline) {
+			t.Fatal("фоновая очередь ковки не завершилась за 3 с")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// waitForgeStatus ждёт, пока фоновая ковка доведёт карточку до want: POST
+// отвечает сразу, исход пишется в манифест из горутины.
+func waitForgeStatus(t *testing.T, slug, name, want string) sourceManifest {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		items, err := readSourceManifest(slug)
+		if err != nil {
+			t.Fatalf("readSourceManifest: %v", err)
+		}
+		for _, it := range items {
+			if it.Name != name {
+				continue
+			}
+			if it.Status == want {
+				return it
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("карточка %s не дошла до статуса %q за 3 с", name, want)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// TestSetForgeStateWritesPhaseAndErrors — карточка MCP получает от задачи роя
+// фазу, счётчики внутри фазы и последнюю ошибку модели: «ключ сохранён, а
+// вызов не прошёл» видно на месте, без журнала станка.
+func TestSetForgeStateWritesPhaseAndErrors(t *testing.T) {
+	seedMcpWorld(t)
+	writeTestManifest(t, []sourceManifest{
+		{ID: "book.txt", Name: "book.txt", Format: "txt", Status: sourceStatusForging},
+	})
+
+	if err := SetForgeState("alpha", "book.txt", ForgeState{
+		Progress:     0.42,
+		Phase:        "разбор книги",
+		PhaseDone:    3,
+		PhaseTotal:   7,
+		LLMErrors:    2,
+		LastLLMError: "compose: status 429",
+	}); err != nil {
+		t.Fatalf("SetForgeState: %v", err)
+	}
+
+	items, err := readSourceManifest("alpha")
+	if err != nil {
+		t.Fatalf("readSourceManifest: %v", err)
+	}
+	if len(items) != 1 {
+		t.Fatalf("карточек = %d, want 1", len(items))
+	}
+	it := items[0]
+	if it.Status != sourceStatusForging || it.Progress != 0.42 {
+		t.Fatalf("status/progress = %q/%v, want forging/0.42", it.Status, it.Progress)
+	}
+	if it.Phase != "разбор книги" || it.PhaseDone != 3 || it.PhaseTotal != 7 {
+		t.Fatalf("фаза = %q %d/%d, want разбор книги 3/7", it.Phase, it.PhaseDone, it.PhaseTotal)
+	}
+	if it.LLMErrors != 2 || it.LastLLMError != "compose: status 429" {
+		t.Fatalf("ошибки = %d %q, want 2 и текст отказа", it.LLMErrors, it.LastLLMError)
+	}
+	if it.LastErrorAt == "" {
+		t.Fatal("last_error_at пуст — время отказа не записано")
+	}
+}
+
+// TestMcpForgeErrorCarriesReason — отказ ковки показывает дословную причину
+// ребёнка (netgate, провайдер, разбор), а не «exit status 1».
+func TestMcpForgeErrorCarriesReason(t *testing.T) {
+	seedMcpWorld(t)
+	writeTestManifest(t, []sourceManifest{
+		{ID: "bad.txt", Name: "bad.txt", Format: "txt", Status: sourceStatusQueued},
+	})
+	forgeLaunch = func(_ *journal.Logger, _ swarm.Spec, _ string) (swarm.Result, error) {
+		return swarm.Result{}, errors.New("swarm: task forge-book: exit status 1: netgate: denied host")
+	}
+	body, _ := json.Marshal(map[string]string{"world": "alpha"})
+	rr := mcpRequest(t, handleMcpForge, http.MethodPost, mcpForgePath, body, "application/json")
+	if rr.Code != http.StatusOK {
+		t.Fatalf("POST forge: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
+	}
+	it := waitForgeStatus(t, "alpha", "bad.txt", sourceStatusError)
+	if !strings.Contains(it.Error, "netgate: denied host") {
+		t.Fatalf("error карточки = %q, want текст причины", it.Error)
+	}
+}
+
+// TestMcpForgeKeepsChildLLMErrors — итог ковки не затирает счётчики модели,
+// которые ребёнок записал во время работы: готовая книга с отказами модели
+// остаётся с предупреждением в карточке.
+func TestMcpForgeKeepsChildLLMErrors(t *testing.T) {
+	seedMcpWorld(t)
+	writeTestManifest(t, []sourceManifest{
+		{ID: "book.txt", Name: "book.txt", Format: "txt", Status: sourceStatusQueued},
+	})
+	forgeLaunch = func(_ *journal.Logger, _ swarm.Spec, _ string) (swarm.Result, error) {
+		if err := SetForgeState("alpha", "book.txt", ForgeState{
+			Progress:     0.5,
+			Phase:        "чанки",
+			PhaseDone:    1,
+			PhaseTotal:   2,
+			LLMErrors:    3,
+			LastLLMError: "compose: status 429",
+		}); err != nil {
+			t.Errorf("SetForgeState: %v", err)
+		}
+		return swarm.Result{PID: 1}, nil
+	}
+	body, _ := json.Marshal(map[string]string{"world": "alpha"})
+	rr := mcpRequest(t, handleMcpForge, http.MethodPost, mcpForgePath, body, "application/json")
+	if rr.Code != http.StatusOK {
+		t.Fatalf("POST forge: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
+	}
+	it := waitForgeStatus(t, "alpha", "book.txt", sourceStatusDone)
+	if it.LLMErrors != 3 || !strings.Contains(it.LastLLMError, "status 429") {
+		t.Fatalf("счётчики модели после ковки = %d %q, want 3 и текст отказа", it.LLMErrors, it.LastLLMError)
+	}
+	if it.Phase != "" || it.PhaseDone != 0 || it.PhaseTotal != 0 {
+		t.Fatalf("фаза после ковки = %q %d/%d, want пусто", it.Phase, it.PhaseDone, it.PhaseTotal)
 	}
 }
 
@@ -280,10 +420,11 @@ func TestBookImport(t *testing.T) {
 	}
 
 	// Запуск ковки — реальный однозадачный запуск через рой, а не строка
-	// workshop_queue. Фейковый лаунчер фиксирует Spec и возвращает успех.
-	var gotSpec *swarm.Spec
+	// workshop_queue. POST отвечает сразу: книги помечены forging, ковка идёт
+	// фоном (прогресс виден в манифесте). Фейковый лаунчер фиксирует Spec.
+	specCh := make(chan swarm.Spec, 1)
 	forgeLaunch = func(_ *journal.Logger, spec swarm.Spec, coreVersion string) (swarm.Result, error) {
-		gotSpec = &spec
+		specCh <- spec
 		return swarm.Result{PID: 1, Output: []byte("{}")}, nil
 	}
 	body, _ := json.Marshal(map[string]string{"world": "alpha"})
@@ -295,12 +436,16 @@ func TestBookImport(t *testing.T) {
 	if err := json.Unmarshal(rr.Body.Bytes(), &forged); err != nil {
 		t.Fatalf("bad JSON: %v", err)
 	}
-	if forged.Sources[0].Status != sourceStatusDone {
-		t.Fatalf("status после ковки = %q, want done", forged.Sources[0].Status)
+	if forged.Sources[0].Status != sourceStatusForging {
+		t.Fatalf("status в ответе на POST = %q, want forging (ковка идёт фоном)", forged.Sources[0].Status)
 	}
-	if gotSpec == nil {
+	var gotSpec swarm.Spec
+	select {
+	case gotSpec = <-specCh:
+	case <-time.After(3 * time.Second):
 		t.Fatal("forgeLaunch не вызван")
 	}
+	waitForgeStatus(t, "alpha", "book.txt", sourceStatusDone)
 	if gotSpec.Name != workshop.ForgeBookRole {
 		t.Fatalf("Spec.Name = %q, want %q", gotSpec.Name, workshop.ForgeBookRole)
 	}

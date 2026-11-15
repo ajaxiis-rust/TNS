@@ -146,7 +146,11 @@ func chunkByChapters(body string) []Chunk {
 			return
 		}
 		cur.Text = strings.TrimSpace(cur.Text)
-		chunks = append(chunks, *cur)
+		// Заголовок без тела — пустой чанк: разбор и ковка его не берут, а
+		// раньше он валил весь прогон («чанк N без текста»).
+		if cur.Text != "" {
+			chunks = append(chunks, *cur)
+		}
 		cur = nil
 	}
 

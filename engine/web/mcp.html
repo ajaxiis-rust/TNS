@@ -4,6 +4,8 @@
     <div class="mcp-dash">
       <p class="mcp-dash__line" id="mcp-dash-queue"></p>
       <p class="mcp-dash__line" id="mcp-dash-current"></p>
+      <p class="mcp-dash__line" id="mcp-dash-phase"></p>
+      <p class="mcp-dash__line mcp-dash__line--err" id="mcp-dash-error"></p>
     </div>
     <dl class="mcp-stats" id="mcp-dash-stats"></dl>
   </section>
@@ -16,6 +18,7 @@
         <span data-i18n="mcp.routes.hint">Разбор книги и её карта: порядок провайдеров.</span>
       </div>
       <div class="settings-routes__list mcp-routes__list" id="mcp-routes-list"></div>
+      <p class="mcp-routes__keys" id="mcp-routes-keys"></p>
     </div>
     <form class="mcp-import" id="mcp-import-form">
       <input type="file" id="mcp-import-file" accept=".txt,.md,.fb2">

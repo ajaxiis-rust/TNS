@@ -10,10 +10,46 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strings"
+	"sync"
 	"syscall"
 
 	"tns65/internal/journal"
 )
+
+// maxTailBytes — сколько байт stderr задачи держим для текста ошибки: причина
+// отказа ребёнка (netgate, провайдер, разбор) должна попасть в карточку MCP,
+// а не остаться только в журнале станка.
+const maxTailBytes = 2048
+
+// tailBuffer — последние байты stderr задачи.
+type tailBuffer struct {
+	mu  sync.Mutex
+	buf []byte
+}
+
+func (b *tailBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.buf = append(b.buf, p...)
+	if len(b.buf) > maxTailBytes {
+		b.buf = append([]byte(nil), b.buf[len(b.buf)-maxTailBytes:]...)
+	}
+	return len(p), nil
+}
+
+// lastLine — последняя непустая строка stderr; пусто, если ребёнок молчал.
+func (b *tailBuffer) lastLine() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	lines := strings.Split(strings.TrimSpace(string(b.buf)), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if s := strings.TrimSpace(lines[i]); s != "" {
+			return s
+		}
+	}
+	return ""
+}
 
 // Spec — описание однозадачного запуска роя: бинарник задачи, аргументы и
 // дополнительные переменные окружения (EnvPackageVersion добавляет ядро).
@@ -50,7 +86,8 @@ func Launch(logger *journal.Logger, spec Spec, coreVersion string) (Result, erro
 	if err != nil {
 		return Result{}, err
 	}
-	cmd.Stderr = stderr
+	tail := &tailBuffer{}
+	cmd.Stderr = io.MultiWriter(stderr, tail)
 
 	if err := cmd.Start(); err != nil {
 		_ = closeWriter(stderr)
@@ -85,18 +122,27 @@ func Launch(logger *journal.Logger, spec Spec, coreVersion string) (Result, erro
 		waitErr := cmd.Wait()
 		_ = closeWriter(stderr)
 		if waitErr != nil {
-			return Result{}, fmt.Errorf("swarm: task %s: %w", spec.Name, waitErr)
+			return Result{}, launchError(spec.Name, waitErr, tail)
 		}
 		return Result{}, fmt.Errorf("swarm: task %s: read result: %w", spec.Name, err)
 	}
 
 	if err := cmd.Wait(); err != nil {
 		_ = closeWriter(stderr)
-		return Result{}, fmt.Errorf("swarm: task %s: %w", spec.Name, err)
+		return Result{}, launchError(spec.Name, err, tail)
 	}
 	_ = closeWriter(stderr)
 
 	return Result{PID: cmd.Process.Pid, Output: out}, nil
+}
+
+// launchError добавляет к отказу задачи последнюю строку её stderr — дословную
+// причину (netgate.deny, отказ провайдера, ошибка разбора).
+func launchError(name string, err error, tail *tailBuffer) error {
+	if line := tail.lastLine(); line != "" {
+		return fmt.Errorf("swarm: task %s: %w: %s", name, err, line)
+	}
+	return fmt.Errorf("swarm: task %s: %w", name, err)
 }
 
 // logMismatch пишет строку event=swarm.version_mismatch (шаг 2).

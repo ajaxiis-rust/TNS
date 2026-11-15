@@ -77,6 +77,28 @@ func TestForgeInput(t *testing.T) {
 	}
 }
 
+// TestChapterWithoutBodyDropped — заголовок без тела не становится чанком:
+// пустой чанк валил разбор книги («чанк N без текста»), хотя текста в главе нет.
+func TestChapterWithoutBodyDropped(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "empty-chapter.txt")
+	if err := os.WriteFile(path, []byte("Глава 1\n\nГлава 2\nТекст второй главы.\n"), 0o644); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	parsed, err := workshop.ParseBookInput(path)
+	if err != nil {
+		t.Fatalf("ParseBookInput: %v", err)
+	}
+	if len(parsed.Chunks) != 1 {
+		t.Fatalf("чанков = %d, want 1 (глава без тела отброшена)", len(parsed.Chunks))
+	}
+	if parsed.Chunks[0].Chapter != "Глава 2" {
+		t.Fatalf("Chapter = %q, want Глава 2", parsed.Chunks[0].Chapter)
+	}
+	if strings.TrimSpace(parsed.Chunks[0].Text) == "" {
+		t.Fatal("единственный чанк пуст")
+	}
+}
+
 // charsetSample — русский текст фикстур кодировок (IMP-8): две главы, чтобы
 // после перекодировки чанкер видел ту же разметку.
 const charsetSample = `Глава 1. Встреча

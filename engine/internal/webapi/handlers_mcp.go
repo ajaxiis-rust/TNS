@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"tns65/internal/db"
 	"tns65/internal/journal"
@@ -104,6 +106,17 @@ type sourceManifest struct {
 	// Error — причина отказа конвейера (IMP-8): пустая строка значит «ошибки
 	// нет», непустая уходит в карточку и в журнал станка дословно.
 	Error string `json:"error"`
+	// Phase — что именно сейчас делает задача роя («чанки», «разбор: сцены»):
+	// по одному проценту не видно, на чём стоит книга.
+	Phase      string `json:"phase,omitempty"`
+	PhaseDone  int64  `json:"phase_done,omitempty"`
+	PhaseTotal int64  `json:"phase_total,omitempty"`
+	// LLMErrors — сколько запросов к модели отказало за прогон, LastLLMError —
+	// текст последнего отказа: ключ сохранён, а вызов не прошёл (netgate,
+	// 401/429, тайм-аут) — это видно в карточке, как и деградация ковки.
+	LLMErrors    int64  `json:"llm_errors,omitempty"`
+	LastLLMError string `json:"last_llm_error,omitempty"`
+	LastErrorAt  string `json:"last_error_at,omitempty"`
 }
 
 const sourceManifestName = "sources.json"
@@ -148,10 +161,15 @@ func writeSourceManifest(slug string, items []sourceManifest) error {
 // mcpDashResponse — дашборд ковки: очередь и текущая работа плюс статистика
 // ковки из literary.db.
 type mcpDashResponse struct {
-	World   string        `json:"world"`
-	Queue   int           `json:"queue"`
-	Current float64       `json:"current"`
-	Stats   mcpForgeStats `json:"stats"`
+	World   string  `json:"world"`
+	Queue   int     `json:"queue"`
+	Current float64 `json:"current"`
+	Phase   string  `json:"phase,omitempty"`
+	// LastError — последняя ошибка обработки: отказ запуска, ковки или вызова
+	// модели (ключ есть, а провайдер не ответил). Пусто — ошибок нет.
+	LastError     string        `json:"last_error,omitempty"`
+	LastErrorBook string        `json:"last_error_book,omitempty"`
+	Stats         mcpForgeStats `json:"stats"`
 }
 
 type mcpForgeStats struct {
@@ -200,11 +218,72 @@ func handleMcpDash(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, mcpDashResponse{
-		World:   slug,
-		Queue:   countQueuedSources(items),
-		Current: current,
-		Stats:   stats,
+		World:         slug,
+		Queue:         countQueuedSources(items),
+		Current:       current,
+		Phase:         currentForgePhase(items),
+		LastError:     lastForgeError(items),
+		LastErrorBook: lastForgeErrorBook(items),
+		Stats:         stats,
 	})
+}
+
+// currentForgePhase — фаза книги, которая куётся сейчас: «чанки 12/57»,
+// «разбор книги · сцены». Пусто, если работы нет.
+func currentForgePhase(items []sourceManifest) string {
+	for _, it := range items {
+		if it.Status != sourceStatusForging {
+			continue
+		}
+		if it.Phase == "" {
+			return ""
+		}
+		if it.PhaseTotal > 0 {
+			return it.Phase + " " + strconv.FormatInt(it.PhaseDone, 10) + "/" + strconv.FormatInt(it.PhaseTotal, 10)
+		}
+		return it.Phase
+	}
+	return ""
+}
+
+// lastForgeBook — карточка с самой свежей ошибкой: отказ конвейера главнее
+// отказа модели, при равенстве времени — более поздняя запись.
+func lastForgeBook(items []sourceManifest) *sourceManifest {
+	var best *sourceManifest
+	for i := range items {
+		it := &items[i]
+		if it.Error == "" && it.LastLLMError == "" {
+			continue
+		}
+		if best == nil || it.LastErrorAt > best.LastErrorAt {
+			best = it
+		}
+	}
+	return best
+}
+
+// lastForgeError — текст последней ошибки обработки для строки дашборда.
+func lastForgeError(items []sourceManifest) string {
+	it := lastForgeBook(items)
+	if it == nil {
+		return ""
+	}
+	if it.Error != "" {
+		return it.Error
+	}
+	if it.LLMErrors > 1 {
+		return it.LastLLMError + " (отказов модели: " + strconv.FormatInt(it.LLMErrors, 10) + ")"
+	}
+	return it.LastLLMError
+}
+
+// lastForgeErrorBook — имя книги, к которой относится последняя ошибка.
+func lastForgeErrorBook(items []sourceManifest) string {
+	it := lastForgeBook(items)
+	if it == nil {
+		return ""
+	}
+	return it.Name
 }
 
 // openMcpReaders открывает оперативную и литературную базы мира только на чтение.
@@ -466,10 +545,25 @@ func sourceFormat(name string) (string, bool) {
 	}
 }
 
-// SetForgeProgress обновляет прогресс карточки сырья мира (P11 §5.6, шаг 5):
-// статус forging и процент. Вызывается однозадачной задачей forge-book, чтобы
-// вкладка MCP показывала живой прогресс; ошибка записи ковку не гасит.
-func SetForgeProgress(slug, name string, progress float64) error {
+// ForgeState — состояние карточки сырья от задачи роя: фаза, прогресс внутри
+// фазы и последняя ошибка модели. Задачу выполняет ребёнок роя, поэтому
+// состояние едет через манифест сырья, а вкладка MCP читает его оттуда.
+type ForgeState struct {
+	Status       string
+	Progress     float64
+	Phase        string
+	PhaseDone    int64
+	PhaseTotal   int64
+	LLMErrors    int64
+	LastLLMError string
+	LastErrorAt  string
+}
+
+// SetForgeState обновляет карточку сырья мира (P11 §5.6, шаг 5; P11-UI):
+// статус, процент, фазу и ошибку модели. Вызывается однозадачной задачей
+// forge-book, чтобы вкладка MCP показывала живой прогресс; ошибка записи ковку
+// не гасит.
+func SetForgeState(slug, name string, st ForgeState) error {
 	items, err := readSourceManifest(slug)
 	if err != nil {
 		return err
@@ -479,9 +573,23 @@ func SetForgeProgress(slug, name string, progress float64) error {
 		if items[i].Name != name {
 			continue
 		}
-		items[i].Status = sourceStatusForging
-		items[i].Progress = progress
-		changed = true
+		before := items[i]
+		if st.Status != "" {
+			items[i].Status = st.Status
+		}
+		if st.Progress > 0 || st.Status == sourceStatusForging {
+			items[i].Progress = st.Progress
+		}
+		items[i].Phase = st.Phase
+		items[i].PhaseDone = st.PhaseDone
+		items[i].PhaseTotal = st.PhaseTotal
+		items[i].LLMErrors = st.LLMErrors
+		items[i].LastLLMError = st.LastLLMError
+		items[i].LastErrorAt = st.LastErrorAt
+		if items[i].LastLLMError != "" && items[i].LastErrorAt == "" {
+			items[i].LastErrorAt = time.Now().UTC().Format(time.RFC3339)
+		}
+		changed = items[i] != before
 	}
 	if !changed {
 		return nil
@@ -493,9 +601,92 @@ func SetForgeProgress(slug, name string, progress float64) error {
 	return nil
 }
 
-// handleMcpForge — POST /api/mcp/forge: запускает ковку всех книг в очереди.
-// Каждая книга — отдельный однозадачный запуск через рой (ForgeBookSpec →
-// swarm.Launch), как forge-card (T-05-06); очередь мастерской не трогается.
+// SetForgeProgress обновляет прогресс карточки сырья мира (P11 §5.6, шаг 5):
+// статус forging и процент. Оставлен обёрткой над SetForgeState для вызовов,
+// которым нужен только процент.
+func SetForgeProgress(slug, name string, progress float64) error {
+	return SetForgeState(slug, name, ForgeState{
+		Status:   sourceStatusForging,
+		Progress: progress,
+	})
+}
+
+// forgeActive не даёт запустить вторую очередь книг поверх идущей: книги уже
+// помечены forging, и второй обход взял бы их повторно.
+var forgeActive atomic.Bool
+
+// forgeQueuedBooks берёт в работу книги в статусе forging по одной: запуск,
+// запись исхода в манифест, рассылка. Ошибка запуска несёт дословную причину
+// от ребёнка (swarm.Launch добавляет последнюю строку его stderr).
+func forgeQueuedBooks(slug, exe string) {
+	for {
+		items, err := readSourceManifest(slug)
+		if err != nil {
+			return
+		}
+		idx := -1
+		for i := range items {
+			if items[i].Status == sourceStatusForging {
+				idx = i
+				break
+			}
+		}
+		if idx < 0 {
+			return
+		}
+		name := items[idx].Name
+		spec := workshop.ForgeBookSpec(exe, workshop.ForgeBookPayload{
+			InputPath: filepath.Join(mcpSourcesDir(slug), name),
+			WorldSlug: slug,
+		})
+		_, launchErr := forgeLaunch(mcpLogger, spec, version.Version)
+		// Ребёнок писал в манифест фазу и ошибки модели во время работы —
+		// перечитываем, иначе его счётчики затрутся старой копией.
+		if fresh, rerr := readSourceManifest(slug); rerr == nil {
+			items = fresh
+		}
+		idx = manifestIndex(items, name)
+		if idx < 0 {
+			continue // карточку удалили, пока книга куётся
+		}
+		if launchErr != nil {
+			items[idx].Status = sourceStatusError
+			items[idx].Progress = 0
+			items[idx].Phase = ""
+			items[idx].PhaseDone = 0
+			items[idx].PhaseTotal = 0
+			items[idx].Error = launchErr.Error()
+			logMcpEvent(journal.EventForgeLaunchFailed,
+				journal.Field{Key: "name", Value: name},
+				journal.Field{Key: "reason", Value: launchErr.Error()})
+		} else {
+			items[idx].Status = sourceStatusDone
+			items[idx].Progress = 1
+			items[idx].Phase = ""
+			items[idx].PhaseDone = 0
+			items[idx].PhaseTotal = 0
+			items[idx].Error = ""
+		}
+		if err := writeSourceManifest(slug, items); err != nil {
+			return
+		}
+		broadcastMcp(slug, "forge")
+	}
+}
+
+// manifestIndex — позиция карточки по имени; -1, если карточки больше нет.
+func manifestIndex(items []sourceManifest, name string) int {
+	for i := range items {
+		if items[i].Name == name {
+			return i
+		}
+	}
+	return -1
+}
+
+// handleMcpForge — POST /api/mcp/forge: ставит книги из очереди в работу и
+// отвечает сразу. Сама ковка идёт фоном: раньше запрос висел до конца книги, и
+// вкладка MCP не показывала ни прогресса, ни ошибки до самого финала.
 func handleMcpForge(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		World string `json:"world"`
@@ -532,41 +723,36 @@ func handleMcpForge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	changed := false
+	queued := 0
 	for i := range items {
 		if items[i].Status != sourceStatusQueued {
 			continue
 		}
 		items[i].Status = sourceStatusForging
 		items[i].Progress = 0
-		if err := writeSourceManifest(slug, items); err != nil {
-			writeError(w, http.StatusInternalServerError, codeInternal, "source manifest write failed")
-			return
-		}
-		spec := workshop.ForgeBookSpec(exe, workshop.ForgeBookPayload{
-			InputPath: filepath.Join(mcpSourcesDir(slug), items[i].Name),
-			WorldSlug: slug,
-		})
-		if _, err := forgeLaunch(mcpLogger, spec, version.Version); err != nil {
-			items[i].Status = sourceStatusError
-			items[i].Progress = 0
-			items[i].Error = err.Error()
-			logMcpEvent(journal.EventForgeLaunchFailed,
-				journal.Field{Key: "name", Value: items[i].Name},
-				journal.Field{Key: "reason", Value: err.Error()})
-		} else {
-			items[i].Status = sourceStatusDone
-			items[i].Progress = 1
-			items[i].Error = ""
-		}
-		changed = true
+		items[i].Error = ""
+		items[i].Phase = ""
+		items[i].PhaseDone = 0
+		items[i].PhaseTotal = 0
+		items[i].LLMErrors = 0
+		items[i].LastLLMError = ""
+		items[i].LastErrorAt = ""
+		queued++
 	}
-	if changed {
-		if err := writeSourceManifest(slug, items); err != nil {
-			writeError(w, http.StatusInternalServerError, codeInternal, "source manifest write failed")
-			return
-		}
-		broadcastMcp(slug, "forge")
+	if queued == 0 {
+		writeJSON(w, http.StatusOK, mcpSourcesResponse{World: slug, Sources: items})
+		return
+	}
+	if err := writeSourceManifest(slug, items); err != nil {
+		writeError(w, http.StatusInternalServerError, codeInternal, "source manifest write failed")
+		return
+	}
+	broadcastMcp(slug, "forge")
+	if forgeActive.CompareAndSwap(false, true) {
+		go func() {
+			defer forgeActive.Store(false)
+			forgeQueuedBooks(slug, exe)
+		}()
 	}
 	writeJSON(w, http.StatusOK, mcpSourcesResponse{World: slug, Sources: items})
 }

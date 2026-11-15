@@ -87,6 +87,8 @@
     bookExportStatus: "book-export-status",
     mcpDashQueue: "mcp-dash-queue",
     mcpDashCurrent: "mcp-dash-current",
+    mcpDashPhase: "mcp-dash-phase",
+    mcpDashError: "mcp-dash-error",
     mcpDashStats: "mcp-dash-stats",
     mcpImportForm: "mcp-import-form",
     mcpImportFile: "mcp-import-file",
@@ -94,6 +96,7 @@
     mcpForge: "mcp-forge",
     mcpBooks: "mcp-books",
     mcpRoutesList: "mcp-routes-list",
+    mcpRoutesKeys: "mcp-routes-keys",
     mcpRings: "mcp-rings",
     mcpTools: "mcp-tools",
     settingsGeneralForm: "settings-general-form",
@@ -1730,6 +1733,20 @@
     if (current) {
       current.textContent = (dict["mcp.forge.current"] || "Текущая работа") + ": " + Math.round((data.current || 0) * 100) + "%";
     }
+    var phaseBox = byId(IDS.mcpDashPhase);
+    if (phaseBox) {
+      phaseBox.hidden = !data.phase;
+      phaseBox.textContent = data.phase ? (dict["mcp.forge.phase"] || "Фаза") + ": " + data.phase : "";
+    }
+    var errBox = byId(IDS.mcpDashError);
+    if (errBox) {
+      errBox.hidden = !data.last_error;
+      errBox.textContent = data.last_error
+        ? (dict["mcp.forge.error"] || "Последняя ошибка") + ": "
+          + (data.last_error_book ? data.last_error_book + " — " : "") + data.last_error
+        : "";
+    }
+    scheduleMcpPoll();
     var stats = byId(IDS.mcpDashStats);
     if (stats) {
       var s = data.stats || {};
@@ -1772,6 +1789,8 @@
     if (!box) {
       return;
     }
+    var items = data.sources || [];
+    lastMcpSources = items;
     var castByBase = {};
     ((lib && lib.books) || []).forEach(function (b) {
       castByBase[b.name] = b.cast;
@@ -1780,6 +1799,7 @@
     var items = data.sources || [];
     if (items.length === 0) {
       box.innerHTML = '<p data-i18n="mcp.books.empty">' + (dict["mcp.books.empty"] || "Книг пока нет.") + "</p>";
+      scheduleMcpPoll();
       return;
     }
     box.innerHTML = items.map(function (item) {
@@ -1792,6 +1812,7 @@
       var html = '<div class="mcp-book" data-id="' + escapeHTML(item.id || item.name) + '">';
       html += '<div class="mcp-book__name">' + escapeHTML(item.name) + ' <span class="mcp-book__format">' + escapeHTML(item.format) + "</span></div>";
       html += mcpSourceStatusPill(item.status, item.progress);
+      html += mcpBookProgress(item);
       html += '<div class="mcp-book__counters">' + (item.chapters || 0) + " " + (dict["mcp.books.chapters"] || "глав") + " · " + (item.templates || 0) + " " + (dict["mcp.books.templates"] || "шаблонов") + "</div>";
       if (castLine) {
         html += '<div class="mcp-book__counters">' + escapeHTML(castLine) + "</div>";
@@ -1802,10 +1823,73 @@
         html += '<div class="mcp-book__counters mcp-book__error">' + escapeHTML(item.error || "") + "</div>";
         html += '<button type="button" class="mcp-book__delete" data-action="reforge-source">' + (dict["mcp.books.reforge"] || "Перековать") + "</button>";
       }
+      // Отказы модели видны и на готовой книге: ковка могла пройти на
+      // деградации (family-only), а ключ/провайдер при этом не отвечали.
+      if (item.llm_errors) {
+        var note = (dict["mcp.books.llm_errors"] || "Отказов модели") + ": " + item.llm_errors;
+        if (item.last_llm_error) {
+          note += " · " + (dict["mcp.books.llm_last"] || "последний") + ": " + item.last_llm_error;
+        }
+        html += '<div class="mcp-book__counters mcp-book__warn">' + escapeHTML(note) + "</div>";
+      }
       html += '<button type="button" class="mcp-book__delete" data-action="delete-source" data-id="' + escapeHTML(item.id || item.name) + '">' + (dict["mcp.books.delete"] || "Удалить сырьё") + "</button>";
       html += "</div>";
       return html;
     }).join("");
+    scheduleMcpPoll();
+  }
+
+  // Полоса прогресса и фаза книги: пока задача роя не отдаёт фазу, видно хотя
+  // бы процент; после — на чём именно стоит книга («чанки 12/57»).
+  function mcpBookProgress(item) {
+    if (item.status !== "forging" && item.status !== "queued") {
+      return "";
+    }
+    var dict = window.I18N || {};
+    var pct = Math.round((item.progress || 0) * 100);
+    if (pct < 0) {
+      pct = 0;
+    }
+    if (pct > 100) {
+      pct = 100;
+    }
+    var phase = item.phase || "";
+    var counters = item.phase_total > 0 ? (item.phase_done || 0) + "/" + item.phase_total : "";
+    var label = phase;
+    if (counters) {
+      label += (label ? " · " : "") + counters;
+    }
+    if (!label) {
+      label = item.status === "queued"
+        ? (dict["mcp.books.status.queued"] || "в очереди")
+        : (dict["mcp.books.phase.start"] || "подготовка");
+    }
+    return '<div class="mcp-book__progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '">' +
+      '<span class="mcp-book__bar" style="width:' + pct + '%"></span></div>' +
+      '<div class="mcp-book__phase">' + escapeHTML(label) + " · " + pct + "%</div>";
+  }
+
+  // Живое обновление карточек: ребёнок роя пишет прогресс в манифест, WS из
+  // него не приходит — пока есть что обрабатывать, вкладка опрашивает сервер.
+  var lastMcpSources = [];
+  var mcpPollTimer = null;
+
+  function scheduleMcpPoll() {
+    var active = (lastMcpSources || []).some(function (it) {
+      return it.status === "forging" || it.status === "queued";
+    });
+    if (!active || mcpPollTimer) {
+      return;
+    }
+    mcpPollTimer = setTimeout(function () {
+      mcpPollTimer = null;
+      var view = byId(IDS.viewMcp);
+      if (view && view.hidden) {
+        return; // вкладка закрыта — опрос возобновится при возврате
+      }
+      loadMcpSources();
+      loadMcpData();
+    }, 2000);
   }
 
   function mcpCastHeroes(cast) {
@@ -1871,8 +1955,14 @@
   }
 
   function startMcpForge() {
-    postJSON("/api/mcp/forge", { world: activeSlugValue() }).then(function () {
-      loadMcpSources();
+    postJSON("/api/mcp/forge", { world: activeSlugValue() }).then(function (data) {
+      // Ответ приходит сразу: книги уже в статусе forging, прогресс и ошибки
+      // подтягиваются опросом, пока очередь не опустеет.
+      if (data && data.sources) {
+        renderMcpSources(data);
+      } else {
+        loadMcpSources();
+      }
       loadMcpData();
     }).catch(function (err) {
       var box = byId(IDS.mcpBooks);
@@ -1952,6 +2042,7 @@
       }
       if (msg && msg.topic === "mcp") {
         loadMcpData();
+        loadMcpSources();
       }
     };
     ws.onclose = function () {
@@ -2984,7 +3075,47 @@
       mcpBox.innerHTML = ROUTE_TASKS.filter(function (task) {
         return task.place === "mcp";
       }).map(routeCardHTML).join("");
+      renderMcpRouteKeys();
     }
+  }
+
+  // Ключи провайдеров маршрутов обработки книг: сохранённый ключ и рабочий
+  // вызов — разные вещи, и это должно быть видно рядом с маршрутом.
+  function renderMcpRouteKeys() {
+    var box = byId(IDS.mcpRoutesKeys);
+    if (!box) {
+      return;
+    }
+    var dict = window.I18N || {};
+    var names = [];
+    ["sources", "sources_map"].forEach(function (task) {
+      (providerRoutesState.routes[task] || []).forEach(function (name) {
+        if (name && names.indexOf(name) < 0) {
+          names.push(name);
+        }
+      });
+    });
+    if (names.length === 0) {
+      box.innerHTML = '<span class="mcp-key mcp-key--err">' +
+        escapeHTML(dict["mcp.routes.no_route"] || "маршрут не задан — модель не вызовется") + "</span>";
+      return;
+    }
+    box.innerHTML = escapeHTML(dict["mcp.routes.keys"] || "Ключи") + ": " + names.map(function (name) {
+      if (name === "local") {
+        return '<span class="mcp-key mcp-key--ok">local</span>';
+      }
+      var meta = null;
+      providerRoutesState.providers.forEach(function (p) {
+        if (p.name === name) {
+          meta = p;
+        }
+      });
+      var ok = !!(meta && meta.key_set);
+      var label = meta && meta.label ? meta.label : name;
+      return '<span class="mcp-key ' + (ok ? "mcp-key--ok" : "mcp-key--err") + '">' +
+        escapeHTML(label + (ok ? " · " + (dict["mcp.routes.key_ok"] || "ключ есть")
+          : " · " + (dict["mcp.routes.key_missing"] || "нет ключа"))) + "</span>";
+    }).join(" ");
   }
 
   function renderRouteWarnings(warnings) {

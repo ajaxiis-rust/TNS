@@ -60,6 +60,10 @@ type RunInput struct {
 	Slot       DisputeSlot
 	Logger     *journal.Logger
 	Now        string
+	// Stage — что сейчас делает разбор («сцены», «спорные места»): задача роя
+	// отдаёт фазу в карточку MCP, чтобы по одному проценту не гадать о причине
+	// долгой паузы. nil — фазы не репортятся.
+	Stage func(name string)
 }
 
 // Summary — сводка прогона разбора (шаг 4 T-14-13): число чанков, полосы тегов
@@ -176,6 +180,14 @@ func validateRatingConfig(cfg RatingConfig) error {
 // порядке лемма → salience → персонажи → сцены → стиль → staging → спорные
 // слоту; неизменный ключ прогон пропускает, завершённый — пишет сводку в
 // forge_log. Имя Run занято лемма-слоем (lemmas.go), оркестратор — RunPipeline.
+// stage сообщает фазу разбора, если задача её слушает: вкладка MCP показывает,
+// на чём стоит книга.
+func (in RunInput) stage(name string) {
+	if in.Stage != nil {
+		in.Stage(name)
+	}
+}
+
 func RunPipeline(lit, world *db.Handle, in RunInput) (RunReport, error) {
 	if lit == nil || world == nil {
 		return RunReport{}, ErrNoStore
@@ -273,6 +285,7 @@ func runLayers(lit, world *db.Handle, in RunInput, chunks []runChunk, packDir, c
 	for i, chunk := range chunks {
 		texts[i] = chunk.Text
 	}
+	in.stage("словари и леммы")
 	lemmaRun, err := OpenRun(packDir)
 	if err != nil {
 		return Summary{}, err
@@ -309,6 +322,7 @@ func runLayers(lit, world *db.Handle, in RunInput, chunks []runChunk, packDir, c
 		}
 	}
 
+	in.stage("персонажи")
 	groups, disputedAliases, err := BuildCharacters(lit, world, CharacterInput{
 		BookID:  in.BookID,
 		Chunks:  salChunks,
@@ -331,6 +345,7 @@ func runLayers(lit, world *db.Handle, in RunInput, chunks []runChunk, packDir, c
 		}
 	}
 
+	in.stage("сцены")
 	scenes, err := BuildScenes(lit, world, SceneInput{
 		BookID:     in.BookID,
 		Chunks:     salChunks,
@@ -357,6 +372,7 @@ func runLayers(lit, world *db.Handle, in RunInput, chunks []runChunk, packDir, c
 	for i := range styleChunks {
 		styleChunks[i].Salience = salienceByChunk[styleChunks[i].ID]
 	}
+	in.stage("стиль книги")
 	style, err := BuildBookStyle(StyleInput{
 		Author: in.Author,
 		Text:   joinChunkTexts(chunks),
@@ -377,6 +393,7 @@ func runLayers(lit, world *db.Handle, in RunInput, chunks []runChunk, packDir, c
 		}
 	}
 
+	in.stage("словарные кандидаты")
 	if _, err := StageDictionaries(lit, world, StagingInput{
 		BookID: in.BookID,
 		Chunks: salChunks,
@@ -391,6 +408,7 @@ func runLayers(lit, world *db.Handle, in RunInput, chunks []runChunk, packDir, c
 	for _, chunk := range salChunks {
 		windows[chunk.ID] = chunk.Text
 	}
+	in.stage("спорные места")
 	questions, err := BuildDisputes(DisputeInput{
 		BookID:     in.BookID,
 		Tags:       tags,

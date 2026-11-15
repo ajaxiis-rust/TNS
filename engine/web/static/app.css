@@ -1828,6 +1828,71 @@ body {
   color: var(--muted, #6f717a);
 }
 
+/* Прогресс книги: полоса и текущая фаза («чанки 12/57», «разбор книги»). */
+.mcp-book__progress {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--line, rgba(166, 132, 74, 0.18));
+}
+
+.mcp-book__bar {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brass-2, #d0ab6b);
+  transition: width 0.4s ease;
+}
+
+.mcp-book__phase {
+  font-size: 0.64rem;
+  color: var(--muted, #6f717a);
+  overflow-wrap: anywhere;
+}
+
+.mcp-book__warn {
+  color: var(--wait, #c9a35c);
+  overflow-wrap: anywhere;
+}
+
+.mcp-book__error {
+  color: var(--err, #c66752);
+  overflow-wrap: anywhere;
+}
+
+.mcp-dash__line--err {
+  color: var(--err, #c66752);
+  overflow-wrap: anywhere;
+}
+
+/* Ключи провайдеров маршрутов обработки книг. */
+.mcp-routes__keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 0;
+  font-size: 0.62rem;
+}
+
+.mcp-key {
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.mcp-key--ok {
+  color: var(--ok);
+  border-color: rgba(127, 174, 136, 0.32);
+  background: rgba(127, 174, 136, 0.08);
+}
+
+.mcp-key--err {
+  color: var(--err);
+  border-color: rgba(198, 103, 82, 0.35);
+  background: rgba(198, 103, 82, 0.09);
+}
+
 .mcp-book__delete {
   align-self: flex-start;
   padding: 3px 10px;

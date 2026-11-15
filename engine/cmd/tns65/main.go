@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"sync"
 	"syscall"
+	"time"
 
 	"tns65/internal/birth"
 	"tns65/internal/book"
@@ -636,7 +637,9 @@ func launchSwarmTask(name string, args []string) error {
 // ключи и модели читаются здесь один раз, на старте процесса. Конфиг не
 // прочитался — слот не подключён, ковка идёт существующей деградацией, а отказ
 // виден событием slot.wiring_fail.
-func wireWorkshopSlot(logger *journal.Logger) {
+// Возвращает обёртку-счётчик отказов модели: задача роя отдаёт её данные в
+// карточку MCP, ядру возврат не нужен.
+func wireWorkshopSlot(logger *journal.Logger) *workshop.SlotRecorder {
 	cfg, err := providerroute.LoadSettings("config.yaml", "settings.toml")
 	if err != nil {
 		if logger != nil {
@@ -644,11 +647,13 @@ func wireWorkshopSlot(logger *journal.Logger) {
 				journal.Field{Key: "role", Value: "forge-book"},
 				journal.Field{Key: "error", Value: err.Error()})
 		}
-		return
+		return nil
 	}
 	router := providerroute.NewRouter(cfg, providercfg.Load("providers.toml"), logger)
-	workshop.SetSlot(workshop.NewRoutedWorkshopSlot(router.Slot(providerroute.TaskSources)).
+	recorder := workshop.NewSlotRecorder(workshop.NewRoutedWorkshopSlot(router.Slot(providerroute.TaskSources)).
 		RouteRoles(router.Slot(providerroute.TaskEditor), workshop.EditorRoles()...))
+	workshop.SetSlot(recorder)
+	return recorder
 }
 
 // runSwarmTask — скрытая точка входа однозадачной задачи роя: первой строкой
@@ -658,6 +663,13 @@ func wireWorkshopSlot(logger *journal.Logger) {
 func runSwarmTask(args []string) int {
 	hs, _ := json.Marshal(swarm.Handshake{Version: version.Version})
 	fmt.Println(string(hs))
+	// T-01-11: ребёнок роя выходит наружу сам (провайдеры LLM). Без загрузки
+	// белого списка netgate его список пуст, и каждый внешний вызов получает
+	// netgate.deny — ключи есть, а книга не куётся.
+	if err := netgate.Load("config.yaml"); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
 	switch {
 	case len(args) == 3 && args[0] == "forge-card":
 		return runForgeCardTask(args[1], args[2])
@@ -692,6 +704,14 @@ func runForgeCardTask(literaryPath, payloadJSON string) int {
 	}
 	fmt.Print(card)
 	return 0
+}
+
+// slotErrorStats отдаёт счётчик отказов модели; слот не подключён — нули.
+func slotErrorStats(r *workshop.SlotRecorder) (count int64, role, msg string, at time.Time) {
+	if r == nil {
+		return 0, "", "", time.Time{}
+	}
+	return r.Stats()
 }
 
 // runForgeBookTask выполняет задачу ковки книги (P11 §5.6): открывает базы мира
@@ -740,22 +760,49 @@ func runForgeBookTask(payloadJSON string) int {
 	// Э3: ковка чанков книги идёт по маршруту sources этого процесса —
 	// отдельный запуск роя собирает слот сам, слот ядра сюда не переходит.
 	forgeLogger, _ := journal.New(filepath.Join("state", "journal", "engine.log"))
-	wireWorkshopSlot(forgeLogger)
+	recorder := wireWorkshopSlot(forgeLogger)
 
 	name := filepath.Base(payload.InputPath)
-	_ = webapi.SetForgeProgress(slug, name, 0)
+	stage := ""
+	doneN, totalN := 0, 0
+	lastProgress := 0.0
+	report := func() {
+		count, role, msg, at := slotErrorStats(recorder)
+		st := webapi.ForgeState{
+			Progress:   lastProgress,
+			Phase:      stage,
+			PhaseDone:  int64(doneN),
+			PhaseTotal: int64(totalN),
+			LLMErrors:  count,
+		}
+		if msg != "" {
+			st.LastLLMError = msg
+			if role != "" {
+				st.LastLLMError = role + ": " + msg
+			}
+			if !at.IsZero() {
+				st.LastErrorAt = at.Format(time.RFC3339)
+			}
+		}
+		if err := webapi.SetForgeState(slug, name, st); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
+	}
+	report()
 
 	_, err = workshop.RunForgeBook(context.Background(), world, lit, payload.InputPath, workshop.ForgeBookOptions{
 		Families: fams,
 		Deepread: true,
+		Stage: func(name string) {
+			stage = name
+			report()
+		},
 		Progress: func(done, total int) {
-			p := 0.0
+			doneN, totalN = done, total
 			if total > 0 {
-				p = float64(done) / float64(total)
+				lastProgress = float64(done) / float64(total)
 			}
-			if err := webapi.SetForgeProgress(slug, name, p); err != nil {
-				fmt.Fprintln(os.Stderr, err)
-			}
+			report()
 		},
 	})
 	if err != nil {
