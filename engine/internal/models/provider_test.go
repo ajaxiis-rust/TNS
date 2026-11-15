@@ -300,6 +300,73 @@ func TestProviderContract(t *testing.T) {
 		for range ch {
 		}
 	})
+
+	t.Run("поток gemini — массивы ответов, переносы строк и префикс data:", func(t *testing.T) {
+		allowLoopback(t)
+		stream := "[\n" +
+			`{"candidates":[{"content":{"parts":[{"text":"Пе"}]}}]}` + "\n" +
+			",\n" +
+			` {"candidates":[{"content":{"parts":[{"text":"рвый"}]}}]}` + "\n" +
+			"]\n" +
+			"data: [\n" +
+			`{"candidates":[{"content":{"parts":[{"text":" ответ"}]}}]}` + "\n" +
+			"]\n" +
+			`[{"candidates":[{"content":{"parts":[{"text":" целиком"}]}}]}]` + "\n"
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			fl, _ := w.(http.Flusher)
+			for _, line := range strings.SplitAfter(stream, "\n") {
+				if line == "" {
+					continue
+				}
+				_, _ = w.Write([]byte(line))
+				if fl != nil {
+					fl.Flush()
+				}
+			}
+		}))
+		defer srv.Close()
+
+		c, err := NewProviderClient(srv.URL, "", "")
+		if err != nil {
+			t.Fatalf("NewProviderClient: %v", err)
+		}
+		ch, err := c.Stream(context.Background(), "промпт")
+		if err != nil {
+			t.Fatalf("Stream: %v", err)
+		}
+		var got strings.Builder
+		for chunk := range ch {
+			got.WriteString(chunk)
+		}
+		if want := "Первый ответ целиком"; got.String() != want {
+			t.Fatalf("собранный текст = %q, ожидался %q", got.String(), want)
+		}
+	})
+
+	t.Run("поток gemini — все части кандидатов по порядку", func(t *testing.T) {
+		allowLoopback(t)
+		stream := `[{"candidates":[{"content":{"parts":[{"text":"а"},{"text":"б"}]}},{"content":{"parts":[{"text":"в"}]}}]}]` + "\n"
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(stream))
+		}))
+		defer srv.Close()
+
+		c, err := NewProviderClient(srv.URL, "", "")
+		if err != nil {
+			t.Fatalf("NewProviderClient: %v", err)
+		}
+		ch, err := c.Stream(context.Background(), "промпт")
+		if err != nil {
+			t.Fatalf("Stream: %v", err)
+		}
+		var chunks []string
+		for chunk := range ch {
+			chunks = append(chunks, chunk)
+		}
+		if want := []string{"а", "б", "в"}; strings.Join(chunks, "") != strings.Join(want, "") || len(chunks) != len(want) {
+			t.Fatalf("чанки = %q, ожидались %q", chunks, want)
+		}
+	})
 }
 
 func TestPresetDefault(t *testing.T) {
