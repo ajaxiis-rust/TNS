@@ -111,6 +111,7 @@ mechanics-from-chat.md. Статусы сверены с кодом на HEAD `8
 | DOC-4 `ui-check release`: веб-разметка | ✅ закрыт (57b526f, 2026-11-14) | Инлайн-скрипт → `static/wizard.js`; семь id сняты или оживлены; `ui-check release` зелёный |
 | МК-2 Карта книги: герои, роли, сцены с участниками | ✅ закрыт (fdc5100, 2026-11-15) | Новый `internal/cast/build.go` + вызов в `forge_book.go` после чанков до deepread + герои по `shelf_id` в `/api/library`; Проверка: `gates.sh` + `go test ./internal/cast ./internal/workshop ./internal/deepread -race` + синтетика и прогон на `/tmp` |
 | МК-3 Повторная обработка готовой книги | ✅ закрыт (a696de9, 2026-11-15) | «Обработать заново» для `done`: бэкап + очистка `bank_pool`/`book_chunk*`/scenes/places/style/characters/vectors по книге, карточка в `queued`, ковка заново; кнопка и подтверждение в UI |
+| МК-3.1 Всплывающие подсказки на кнопках интерфейса | todo | Нативные `title`+`aria-label` на всех кнопках (app.js/chat.js/wizard.js) с ключами `.hint` в i18n.js; Проверка: `ui-check.sh release` + grep полноты + браузер |
 | МК-4 Проверка на живой модели | todo | Перековать одну книгу после выкладки: `via_model` > 0, `heroes` > 0, у сцен участники |
 
 ## 3. Работы по маршрутизации провайдеров (Э1–Э6 закрыты 2026-11-14)
