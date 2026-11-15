@@ -761,6 +761,9 @@ func runForgeBookTask(payloadJSON string) int {
 	// Э3: ковка чанков книги идёт по маршруту sources этого процесса —
 	// отдельный запуск роя собирает слот сам, слот ядра сюда не переходит.
 	forgeLogger, _ := journal.New(filepath.Join("state", "journal", "engine.log"))
+	// Журнал станка этого процесса — приёмник событий мастерской: ковка и карта
+	// книги (МК-2) пишут в engine.log ребёнка, а не только ядра.
+	workshop.SetLogger(forgeLogger)
 	recorder := wireWorkshopSlot(forgeLogger)
 
 	name := filepath.Base(payload.InputPath)

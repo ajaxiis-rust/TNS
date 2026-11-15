@@ -1,0 +1,275 @@
+package cast_test
+
+import (
+	"encoding/json"
+	"path/filepath"
+	"testing"
+
+	"tns65/internal/cast"
+	"tns65/internal/db"
+	"tns65/internal/journal"
+)
+
+// castEvents — приёмник событий карты книги: имена событий журнала станка.
+type castEvents struct{ names []string }
+
+// count копит имена событий карты: сборка пишет начало, итоги шагов и запись.
+func (e *castEvents) count(event string) { e.names = append(e.names, event) }
+
+// has сообщает, было ли событие с таким именем.
+func (e *castEvents) has(event string) bool {
+	for _, name := range e.names {
+		if name == event {
+			return true
+		}
+	}
+	return false
+}
+
+// reset очищает накопленные события перед следующим прогоном.
+func (e *castEvents) reset() { e.names = nil }
+
+// newCastJournal открывает журнал станка во временном каталоге с наблюдателем.
+func newCastJournal(t *testing.T) (*journal.Logger, *castEvents) {
+	t.Helper()
+	logger, err := journal.New(filepath.Join(t.TempDir(), "engine.log"))
+	if err != nil {
+		t.Fatalf("journal.New: %v", err)
+	}
+	events := &castEvents{}
+	logger.OnEvent(events.count)
+	return logger, events
+}
+
+// buildChunks — синтетическая книга на три главы с четырьмя заведомыми именами
+// (P12 §5.9): Снейп меняет роль по главам, описания берутся словарём.
+func buildChunks() []cast.Chunk {
+	return []cast.Chunk{
+		{Ord: 0, Chapter: "Глава 1", Text: "Снейп был высокий и тучный. Снейп угрожал Гарри."},
+		{Ord: 1, Chapter: "Глава 2", Text: "Снейпа видели у двери. Он спас Гарри, высокий и тучный. Гермиона и Рон говорили."},
+		{Ord: 2, Chapter: "Глава 3", Text: "Снейпу учил Гермионе. На столе лежал пергамент."},
+	}
+}
+
+// buildForms — словоформы синтетической книги: падежи сливаются по лемме,
+// служебные слова отсеиваются профилем, маркеры описаний и ролей — словарём.
+func buildForms() map[string]fakeLemma {
+	return map[string]fakeLemma{
+		"Снейп":     {lemma: "снейп", pos: "NOUN", tags: []string{"Surn"}},
+		"Снейпа":    {lemma: "снейп", pos: "NOUN", tags: []string{"Surn"}},
+		"Снейпу":    {lemma: "снейп", pos: "NOUN", tags: []string{"Surn"}},
+		"Гарри":     {lemma: "гарри", pos: "NOUN", tags: []string{"Name"}},
+		"Гермиона":  {lemma: "гермиона", pos: "NOUN", tags: []string{"Name"}},
+		"Гермионе":  {lemma: "гермиона", pos: "NOUN", tags: []string{"Name"}},
+		"Рон":       {lemma: "рон", pos: "NOUN", tags: []string{"Name"}},
+		"Он":        {lemma: "он", pos: "NPRO"},
+		"И":         {lemma: "и", pos: "CONJ"},
+		"На":        {lemma: "на", pos: "PR"},
+		"был":       {lemma: "быть", pos: "VERB"},
+		"высокий":   {lemma: "высокий", pos: "ADJF"},
+		"тучный":    {lemma: "тучный", pos: "ADJF"},
+		"угрожал":   {lemma: "угрожать", pos: "VERB"},
+		"видели":    {lemma: "видеть", pos: "VERB"},
+		"спас":      {lemma: "спасти", pos: "VERB"},
+		"говорили":  {lemma: "говорить", pos: "VERB"},
+		"учил":      {lemma: "учить", pos: "VERB"},
+		"лежал":     {lemma: "лежать", pos: "VERB"},
+		"пергамент": {lemma: "пергамент", pos: "NOUN"},
+	}
+}
+
+// buildOptions — вход сборки карты синтетической книги: словарь пака ru и
+// подменённый лемматизатор.
+func buildOptions(bookID int64, dictVersion string) cast.BuildOptions {
+	return cast.BuildOptions{
+		BookID:      bookID,
+		Chunks:      buildChunks(),
+		PackDir:     "../../packs/ru",
+		DictVersion: dictVersion,
+		Lemmatizer:  fakeLemmatizer{forms: buildForms()},
+	}
+}
+
+// countCastRows считает строки литературной базы по запросу.
+func countCastRows(t *testing.T, lit *db.Handle, query string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := lit.QueryRow(query, args...).Scan(&n); err != nil {
+		t.Fatalf("COUNT: %v", err)
+	}
+	return n
+}
+
+// heroByName читает героя карты по имени книги.
+func heroByName(t *testing.T, lit *db.Handle, bookID int64, name string) cast.BookCharacter {
+	t.Helper()
+	var c cast.BookCharacter
+	err := lit.QueryRow(
+		`SELECT id, book_id, name, aliases, appearance, description, traits, confidence, first_chunk, last_chunk, mentions, status, created_at
+		 FROM book_character WHERE book_id = ? AND name = ?`, bookID, name).
+		Scan(&c.ID, &c.BookID, &c.Name, &c.Aliases, &c.Appearance, &c.Description,
+			&c.Traits, &c.Confidence, &c.FirstChunk, &c.LastChunk, &c.Mentions, &c.Status, &c.CreatedAt)
+	if err != nil {
+		t.Fatalf("герой %q: %v", name, err)
+	}
+	return c
+}
+
+// TestBuildCastMap — «Проверка» МК-2: синтетическая книга из трёх глав с четырьмя
+// заведомыми именами даёт строки карты — героев, упоминания по кускам, описания
+// и роли отрезками; повторный прогон по тому же ключу дублей не даёт и карту не
+// пересчитывает.
+func TestBuildCastMap(t *testing.T) {
+	lit := newLit(t)
+	defer lit.Close()
+	bookID := insertBook(t, lit, "Карта книги")
+
+	logger, events := newCastJournal(t)
+	opts := buildOptions(bookID, "dict-1")
+	opts.Logger = logger
+	rep, err := cast.Build(lit, opts)
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	if rep.Skipped {
+		t.Fatalf("первая сборка пропущена: %+v", rep)
+	}
+	if rep.Characters != 4 {
+		t.Fatalf("героев = %d, want 4 (Снейп, Гарри, Гермиона, Рон)", rep.Characters)
+	}
+	if got := countCastRows(t, lit, `SELECT COUNT(*) FROM book_chunk WHERE book_id = ?`, bookID); got != 3 {
+		t.Fatalf("кусков карты = %d, want 3", got)
+	}
+	// События сборки идут в журнал станка: начало каста, итоги Scan и
+	// Describe/ChunkRoles, запись карты.
+	for _, event := range []string{
+		journal.EventCastStart, journal.EventCastScan,
+		journal.EventCastDescribe, journal.EventCastWrite,
+	} {
+		if !events.has(event) {
+			t.Errorf("события %q нет в журнале станка: %v", event, events.names)
+		}
+	}
+
+	snape := heroByName(t, lit, bookID, "Снейп")
+	if snape.Mentions != 4 || snape.FirstChunk != 0 || snape.LastChunk != 2 {
+		t.Fatalf("Снейп: упоминаний %d, куски %d-%d; want 4, 0-2", snape.Mentions, snape.FirstChunk, snape.LastChunk)
+	}
+	var aliases []string
+	if err := json.Unmarshal([]byte(snape.Aliases), &aliases); err != nil {
+		t.Fatalf("алиасы Снейпа %q: %v", snape.Aliases, err)
+	}
+	if len(aliases) != 3 {
+		t.Fatalf("алиасов Снейпа = %v, want три словоформы", aliases)
+	}
+	if snape.Description != "рост — высокий; телосложение — тучный" {
+		t.Errorf("описание Снейпа = %q, want оси роста и телосложения", snape.Description)
+	}
+	if snape.Status != cast.StatusCandidate {
+		t.Errorf("статус Снейпа = %q, want %q", snape.Status, cast.StatusCandidate)
+	}
+
+	if got := countCastRows(t, lit,
+		`SELECT COUNT(*) FROM book_character_mention WHERE character_id = ?`, snape.ID); got != 3 {
+		t.Errorf("упоминаний Снейпа по кускам = %d, want 3", got)
+	}
+	roles := heroRoles(t, lit, snape.ID)
+	if len(roles) != 3 {
+		t.Fatalf("ролей Снейпа = %v, want три отрезка", roles)
+	}
+	want := []string{"антагонист", "союзник", "наставник"}
+	for i, r := range roles {
+		if r != want[i] {
+			t.Errorf("роль на отрезке %d = %q, want %q", i, r, want[i])
+		}
+	}
+	if rep.Roles < 3 {
+		t.Errorf("записано ролей = %d, want ≥ 3 (отрезки Снейпа)", rep.Roles)
+	}
+
+	// Повтор по тому же ключу: карта не пересчитывается, дублей нет.
+	events.reset()
+	rep2, err := cast.Build(lit, opts)
+	if err != nil {
+		t.Fatalf("Build (повтор): %v", err)
+	}
+	if !rep2.Skipped || rep2.Reason != cast.ReasonUnchangedKey {
+		t.Fatalf("повтор по тому же ключу: %+v, want пропуск по неизменному ключу", rep2)
+	}
+	if !events.has(journal.EventCastSkip) {
+		t.Errorf("события %q нет в журнале станка: %v", journal.EventCastSkip, events.names)
+	}
+	assertNoDuplicates(t, lit, bookID, 3)
+	if got := countCastRows(t, lit, `SELECT COUNT(*) FROM forge_log WHERE kind = ?`, cast.KindCast); got != 1 {
+		t.Errorf("строк forge_log kind='cast' = %d, want 1", got)
+	}
+
+	// Смена версии словаря — новый ключ: карта пересобирается без дублей.
+	opts.DictVersion = "dict-2"
+	rep3, err := cast.Build(lit, opts)
+	if err != nil {
+		t.Fatalf("Build (новая версия словаря): %v", err)
+	}
+	if rep3.Skipped {
+		t.Fatalf("сборка по новой версии словаря пропущена: %+v", rep3)
+	}
+	assertNoDuplicates(t, lit, bookID, 3)
+	if got := countCastRows(t, lit, `SELECT COUNT(*) FROM forge_log WHERE kind = ?`, cast.KindCast); got != 2 {
+		t.Errorf("строк forge_log kind='cast' = %d, want 2 (два ключа)", got)
+	}
+
+	// Потолок карты: Limit сужает карту до ведущих героев по упоминаниям.
+	opts.DictVersion = "dict-3"
+	opts.Limit = 2
+	rep4, err := cast.Build(lit, opts)
+	if err != nil {
+		t.Fatalf("Build (потолок карты): %v", err)
+	}
+	if rep4.Characters != 2 {
+		t.Errorf("героев при потолке 2 = %d, want 2", rep4.Characters)
+	}
+	if got := countCastRows(t, lit, `SELECT COUNT(*) FROM book_character WHERE book_id = ?`, bookID); got != 2 {
+		t.Errorf("строк героев при потолке = %d, want 2", got)
+	}
+}
+
+// assertNoDuplicates проверяет, что карта книги держит четыре героя и не растит
+// строк при пересборке.
+func assertNoDuplicates(t *testing.T, lit *db.Handle, bookID int64, wantRoles int) {
+	t.Helper()
+	if got := countCastRows(t, lit, `SELECT COUNT(*) FROM book_character WHERE book_id = ?`, bookID); got != 4 {
+		t.Errorf("героев карты = %d, want 4", got)
+	}
+	snape := heroByName(t, lit, bookID, "Снейп")
+	if got := countCastRows(t, lit,
+		`SELECT COUNT(*) FROM book_character_mention WHERE character_id = ?`, snape.ID); got != 3 {
+		t.Errorf("упоминаний Снейпа = %d, want 3", got)
+	}
+	if got := countCastRows(t, lit,
+		`SELECT COUNT(*) FROM book_character_role WHERE character_id = ?`, snape.ID); got != wantRoles {
+		t.Errorf("ролей Снейпа = %d, want %d", got, wantRoles)
+	}
+}
+
+// heroRoles читает роли героя по отрезкам в порядке кусков.
+func heroRoles(t *testing.T, lit *db.Handle, characterID int64) []string {
+	t.Helper()
+	rows, err := lit.Query(
+		`SELECT role FROM book_character_role WHERE character_id = ? ORDER BY from_chunk, id`, characterID)
+	if err != nil {
+		t.Fatalf("SELECT роли: %v", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var role string
+		if err := rows.Scan(&role); err != nil {
+			t.Fatalf("Scan роли: %v", err)
+		}
+		out = append(out, role)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("роли: %v", err)
+	}
+	return out
+}
