@@ -1834,6 +1834,9 @@
         }
         html += '<div class="mcp-book__counters mcp-book__warn">' + escapeHTML(note) + "</div>";
       }
+      if (item.status === "done") {
+        html += '<button type="button" class="mcp-book__delete" data-action="reprocess-source" data-id="' + escapeHTML(item.id || item.name) + '">' + (dict["mcp.books.reprocess"] || "Обработать заново") + "</button>";
+      }
       html += '<button type="button" class="mcp-book__delete" data-action="delete-source" data-id="' + escapeHTML(item.id || item.name) + '">' + (dict["mcp.books.delete"] || "Удалить сырьё") + "</button>";
       html += "</div>";
       return html;
@@ -2038,6 +2041,30 @@
       });
   }
 
+  // «Обработать заново» готовой книги (МК-3): ковка идемпотентна по origin,
+  // поэтому без очистки выкованного повторный прогон не зовёт модель. Сервер
+  // снимает снимок строк книги, чистит её в обеих базах, ставит карточку в
+  // очередь и запускает ковку.
+  function reprocessMcpSource(id) {
+    var dict = window.I18N || {};
+    var question = dict["mcp.books.reprocess.confirm"]
+      || "Выкованное по книге будет очищено со снимком и выковано с нуля. Обработать заново?";
+    if (!window.confirm(question + "\n" + id)) {
+      return;
+    }
+    apiJSON("/api/mcp/reforge?world=" + encodeURIComponent(activeSlugValue()) + "&id=" + encodeURIComponent(id), { method: "POST" })
+      .then(function () {
+        loadMcpSources();
+        loadMcpData();
+      })
+      .catch(function (err) {
+        var box = byId(IDS.mcpBooks);
+        if (box) {
+          box.textContent = err.message;
+        }
+      });
+  }
+
   function onMcpBooksClick(event) {
     var btn = event.target.closest("button[data-action]");
     if (!btn) {
@@ -2045,6 +2072,10 @@
     }
     if (btn.getAttribute("data-action") === "reforge-source") {
       reforgeMcpSource();
+      return;
+    }
+    if (btn.getAttribute("data-action") === "reprocess-source") {
+      reprocessMcpSource(btn.getAttribute("data-id") || "");
       return;
     }
     if (btn.getAttribute("data-action") !== "delete-source") {

@@ -2,8 +2,10 @@ package webapi
 
 import (
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -15,6 +17,7 @@ import (
 	"time"
 
 	"tns65/internal/db"
+	"tns65/internal/deepread"
 	"tns65/internal/journal"
 	"tns65/internal/paganel"
 	"tns65/internal/swarm"
@@ -193,10 +196,13 @@ type mcpForgeStats struct {
 	Errors         int64 `json:"errors"`
 }
 
-// mcpSourcesResponse — список карточек книг-источников.
+// mcpSourcesResponse — список карточек книг-источников. Backup — путь снимка
+// строк, снятого перед очисткой книги («Обработать заново»); у прочих ответов
+// поля нет.
 type mcpSourcesResponse struct {
 	World   string           `json:"world"`
 	Sources []sourceManifest `json:"sources"`
+	Backup  string           `json:"backup,omitempty"`
 }
 
 // handleMcpDash — GET /api/mcp/dash?world=<slug>: живое состояние ковки.
@@ -785,18 +791,26 @@ func handleMcpForge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	items, _, err := startForgeQueue(slug)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, codeInternal, "forge start failed")
+		return
+	}
+	writeJSON(w, http.StatusOK, mcpSourcesResponse{World: slug, Sources: items})
+}
+
+// startForgeQueue берёт карточки из очереди в работу и запускает фоновую ковку:
+// одна ковка — один однозадачный запуск роя. Возвращает манифест с уже снятыми
+// в работу карточками и число взятых книг.
+func startForgeQueue(slug string) ([]sourceManifest, int, error) {
 	exe, err := os.Executable()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, codeInternal, "executable path failed")
-		return
+		return nil, 0, err
 	}
-
 	items, err := readSourceManifest(slug)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, codeInternal, "source manifest read failed")
-		return
+		return nil, 0, err
 	}
-
 	queued := 0
 	for i := range items {
 		if items[i].Status != sourceStatusQueued {
@@ -814,12 +828,10 @@ func handleMcpForge(w http.ResponseWriter, r *http.Request) {
 		queued++
 	}
 	if queued == 0 {
-		writeJSON(w, http.StatusOK, mcpSourcesResponse{World: slug, Sources: items})
-		return
+		return items, 0, nil
 	}
 	if err := writeSourceManifest(slug, items); err != nil {
-		writeError(w, http.StatusInternalServerError, codeInternal, "source manifest write failed")
-		return
+		return nil, 0, err
 	}
 	broadcastMcp(slug, "forge")
 	if forgeActive.CompareAndSwap(false, true) {
@@ -828,13 +840,14 @@ func handleMcpForge(w http.ResponseWriter, r *http.Request) {
 			forgeQueuedBooks(slug, exe)
 		}()
 	}
-	writeJSON(w, http.StatusOK, mcpSourcesResponse{World: slug, Sources: items})
+	return items, queued, nil
 }
 
-// handleMcpReforge — POST /api/mcp/reforge?world=<slug>: карточки с ошибкой, у
-// которых файл сырья на месте, возвращаются в очередь (IMP-8). Ковку не
-// запускает: «Перековать» ставит книгу обратно в очередь, ковку жмёт отдельная
-// кнопка. Карточка без файла остаётся с ошибкой.
+// handleMcpReforge — POST /api/mcp/reforge?world=<slug>[&id=<карточка>]: без id
+// карточки с ошибкой, у которых файл сырья на месте, возвращаются в очередь
+// (IMP-8). Ковку не запускает: «Перековать» ставит книгу обратно в очередь,
+// ковку жмёт отдельная кнопка. Карточка без файла остаётся с ошибкой. С id —
+// «Обработать заново» готовой книги (МК-3): см. handleMcpReprocess.
 func handleMcpReforge(w http.ResponseWriter, r *http.Request) {
 	slug := strings.TrimSpace(r.URL.Query().Get("world"))
 	if slug == "" {
@@ -843,6 +856,10 @@ func handleMcpReforge(w http.ResponseWriter, r *http.Request) {
 	}
 	if !mcpWorldReady(slug) {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
+		return
+	}
+	if id := strings.TrimSpace(r.URL.Query().Get("id")); id != "" {
+		handleMcpReprocess(w, slug, id)
 		return
 	}
 	items, err := readSourceManifest(slug)
@@ -871,6 +888,390 @@ func handleMcpReforge(w http.ResponseWriter, r *http.Request) {
 		broadcastMcp(slug, "reforge")
 	}
 	writeJSON(w, http.StatusOK, mcpSourcesResponse{World: slug, Sources: items})
+}
+
+// handleMcpReprocess — «Обработать заново» готовой книги (МК-3): выкованное по
+// книге очищается в обеих базах со снимком строк, карточка идёт в очередь и
+// ковка запускается. Без очистки повторная ковка идемпотентна по origin
+// (forge-book:<id>:<n>) и по ключу разбора: модель не зовётся, строки не
+// перезаписываются.
+func handleMcpReprocess(w http.ResponseWriter, slug, id string) {
+	items, err := readSourceManifest(slug)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, codeInternal, "source manifest read failed")
+		return
+	}
+	idx := manifestIndexByKey(items, id)
+	if idx < 0 {
+		writeError(w, http.StatusNotFound, codeNotFound, "source not found")
+		return
+	}
+	if items[idx].Status != sourceStatusDone {
+		writeError(w, http.StatusConflict, codeConflict, "source is not done")
+		return
+	}
+	if err := ensureWorldSchema(slug); err != nil {
+		writeError(w, http.StatusInternalServerError, codeInternal, "world open failed")
+		return
+	}
+	backup, err := clearForgedBook(slug, items[idx])
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, codeInternal, "book cleanup failed")
+		return
+	}
+	card := &items[idx]
+	card.Status = sourceStatusQueued
+	card.Progress = 0
+	card.Error = ""
+	card.Phase = ""
+	card.PhaseDone = 0
+	card.PhaseTotal = 0
+	card.LLMCalls = 0
+	card.LLMErrors = 0
+	card.LastLLMError = ""
+	card.LastErrorAt = ""
+	if err := writeSourceManifest(slug, items); err != nil {
+		writeError(w, http.StatusInternalServerError, codeInternal, "source manifest write failed")
+		return
+	}
+	broadcastMcp(slug, "reprocess")
+	writeJSON(w, http.StatusOK, mcpSourcesResponse{World: slug, Sources: items, Backup: backup})
+	// Ответ ушёл с карточкой в очереди: дальше её берёт та же очередь, что и
+	// «Начать обработку».
+	if _, _, err := startForgeQueue(slug); err != nil {
+		logMcpEvent(journal.EventForgeLaunchFailed,
+			journal.Field{Key: "name", Value: card.Name},
+			journal.Field{Key: "reason", Value: err.Error()})
+	}
+}
+
+// manifestIndexByKey — позиция карточки по id или имени; -1, если карточки нет.
+func manifestIndexByKey(items []sourceManifest, key string) int {
+	for i := range items {
+		if items[i].ID == key || items[i].Name == key {
+			return i
+		}
+	}
+	return -1
+}
+
+// reprocessBackupsDir — каталог снимков очистки книги в папке мира.
+const reprocessBackupsDir = "backups"
+
+// mcpBankOwnerTable — owner_table векторов чанков книги в мире: владелец
+// вектора — строка bank_pool (писатель ковки workshop/forge_book.go).
+const mcpBankOwnerTable = "bank_pool"
+
+// reprocessSnapshot — снимок строк книги до очистки: таблица → строки со
+// значениями колонок. Блобы (векторы) сохранены base64.
+type reprocessSnapshot struct {
+	World     string                      `json:"world"`
+	Card      string                      `json:"card"`
+	BookID    int64                       `json:"book_id"`
+	CreatedAt string                      `json:"created_at"`
+	Literary  map[string][]map[string]any `json:"literary"`
+	WorldDB   map[string][]map[string]any `json:"world_db"`
+}
+
+// clearForgedBook очищает выкованное по книге в обеих базах: литературная
+// теряет записи банка книги, чанки с тегами, сцены, места, стиль и героев с
+// упоминаниями и ролями, мир — векторы записей банка. Записи forge_log книги
+// тоже уходят: без этого повторная ковка пропустит сборку карты и разбор по
+// неизменному ключу. Сначала пишется timestamped-снимок затронутых строк, потом
+// идёт удаление; ошибка снимка очистку останавливает. Возвращает путь снимка;
+// книги в реестре нет — чистить нечего (пустой путь, без ошибки).
+func clearForgedBook(slug string, card sourceManifest) (string, error) {
+	lit, err := db.OpenWriterAs(litDBPath(slug), db.DBLiterary, db.WriterForge, nil)
+	if err != nil {
+		return "", err
+	}
+	defer lit.Close()
+	world, err := db.OpenWriterAs(worldDBPath(slug), db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		return "", err
+	}
+	defer world.Close()
+
+	bookID, err := bookRecordID(lit, mcpSourceBaseName(card))
+	if err != nil {
+		return "", err
+	}
+	if bookID <= 0 {
+		return "", nil
+	}
+	bankIDs, err := bookBankIDs(lit, bookID)
+	if err != nil {
+		return "", err
+	}
+	logIDs, err := bookForgeLogIDs(lit, bookID, bookTextHash(filepath.Join(mcpSourcesDir(slug), card.Name)))
+	if err != nil {
+		return "", err
+	}
+
+	snapshot := reprocessSnapshot{
+		World:     slug,
+		Card:      card.Name,
+		BookID:    bookID,
+		CreatedAt: time.Now().UTC().Format(time.RFC3339),
+		Literary:  map[string][]map[string]any{},
+		WorldDB:   map[string][]map[string]any{},
+	}
+	for _, q := range literarySnapshotQueries(bookID, logIDs) {
+		if err := snapshotRows(lit, snapshot.Literary, q.table, q.query, q.args...); err != nil {
+			return "", err
+		}
+	}
+	if len(bankIDs) > 0 {
+		if err := snapshotRows(world, snapshot.WorldDB, "vectors",
+			`SELECT * FROM vectors WHERE owner_table = ? AND owner_id IN (`+placeholders(len(bankIDs))+`)`,
+			append([]any{mcpBankOwnerTable}, int64Args(bankIDs)...)...); err != nil {
+			return "", err
+		}
+	}
+	path, err := writeReprocessSnapshot(slug, bookID, snapshot)
+	if err != nil {
+		return "", err
+	}
+	// Векторы уходят первыми: если литературная база откажет на удалении,
+	// повторная ковка допишет недостающие векторы к уцелевшим записям банка.
+	if err := deleteBookVectors(world, bankIDs); err != nil {
+		return "", err
+	}
+	if err := deleteBookRows(lit, bookID, logIDs); err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
+// bookRecordID — строка реестра книги по имени файла сырья: shelf_id карточки
+// (main.go ставит его после ковки).
+func bookRecordID(lit *db.Handle, base string) (int64, error) {
+	if base == "" {
+		return 0, nil
+	}
+	var id int64
+	err := lit.QueryRow(`SELECT id FROM book WHERE shelf_id = ?`, base).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return id, nil
+}
+
+// bookBankIDs — номера записей банка книги: по ним чистятся векторы мира.
+func bookBankIDs(lit *db.Handle, bookID int64) ([]int64, error) {
+	rows, err := lit.Query(`SELECT id FROM bank_pool WHERE book_id = ?`, bookID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// bookForgeLogIDs — строки forge_log, которые принадлежат книге: записи с её
+// book_id в JSON (карта книги, сборка карты) и запись разбора с ключом текста
+// книги. Без последней повторный разбор пропустится как «неизменный ключ», и
+// слои книги не пересчитаются.
+func bookForgeLogIDs(lit *db.Handle, bookID int64, textHash string) ([]int64, error) {
+	rows, err := lit.Query(`SELECT id, kind, task FROM forge_log`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		var kind, task string
+		if err := rows.Scan(&id, &kind, &task); err != nil {
+			return nil, err
+		}
+		var rec struct {
+			BookID int64 `json:"book_id"`
+			Key    struct {
+				TextHash string `json:"text_hash"`
+			} `json:"key"`
+		}
+		if err := json.Unmarshal([]byte(task), &rec); err != nil {
+			continue // task не JSON-объект (теги шагов, сводки) — к книге не относится
+		}
+		if rec.BookID > 0 && rec.BookID == bookID {
+			ids = append(ids, id)
+			continue
+		}
+		if kind == deepread.KindDeepread && textHash != "" && rec.Key.TextHash == textHash {
+			ids = append(ids, id)
+		}
+	}
+	return ids, rows.Err()
+}
+
+// bookTextHash — ключ текста книги для строки разбора: куски файла сырья
+// склеены через пустую строку, как их склеивает разбор. Файл не разобрался —
+// пустой ключ, строка разбора по книге не находится и остаётся.
+func bookTextHash(path string) string {
+	parsed, err := workshop.ParseBookInput(path)
+	if err != nil {
+		return ""
+	}
+	parts := make([]string, len(parsed.Chunks))
+	for i, chunk := range parsed.Chunks {
+		parts[i] = chunk.Text
+	}
+	return deepread.TextHash(strings.Join(parts, "\n\n"))
+}
+
+// snapshotQuery — выборка строк одной таблицы для снимка.
+type snapshotQuery struct {
+	table string
+	query string
+	args  []any
+}
+
+// literarySnapshotQueries — строки литературной базы, которые снимет очистка
+// книги. Сама строка реестра остаётся и попадает в снимок для опоры.
+func literarySnapshotQueries(bookID int64, logIDs []int64) []snapshotQuery {
+	qs := []snapshotQuery{
+		{"book", `SELECT * FROM book WHERE id = ?`, []any{bookID}},
+		{"bank_pool", `SELECT * FROM bank_pool WHERE book_id = ?`, []any{bookID}},
+		{"book_chunk", `SELECT * FROM book_chunk WHERE book_id = ?`, []any{bookID}},
+		{"book_chunk_tag", `SELECT t.* FROM book_chunk_tag t JOIN book_chunk c ON c.id = t.chunk_id WHERE c.book_id = ?`, []any{bookID}},
+		{"book_scene", `SELECT * FROM book_scene WHERE book_id = ?`, []any{bookID}},
+		{"book_place", `SELECT * FROM book_place WHERE book_id = ?`, []any{bookID}},
+		{"book_style", `SELECT * FROM book_style WHERE book_id = ?`, []any{bookID}},
+		{"book_character", `SELECT * FROM book_character WHERE book_id = ?`, []any{bookID}},
+		{"book_character_mention", `SELECT m.* FROM book_character_mention m JOIN book_character c ON c.id = m.character_id WHERE c.book_id = ?`, []any{bookID}},
+		{"book_character_role", `SELECT r.* FROM book_character_role r JOIN book_character c ON c.id = r.character_id WHERE c.book_id = ?`, []any{bookID}},
+	}
+	if len(logIDs) > 0 {
+		qs = append(qs, snapshotQuery{
+			"forge_log",
+			`SELECT * FROM forge_log WHERE id IN (` + placeholders(len(logIDs)) + `)`,
+			int64Args(logIDs),
+		})
+	}
+	return qs
+}
+
+// snapshotRows кладёт строки запроса в снимок под именем таблицы; блобы
+// сохраняются base64, чтобы снимок остался JSON.
+func snapshotRows(h *db.Handle, dst map[string][]map[string]any, table, query string, args ...any) error {
+	rows, err := h.Query(query, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	cols, err := rows.Columns()
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		vals := make([]any, len(cols))
+		ptrs := make([]any, len(cols))
+		for i := range vals {
+			ptrs[i] = &vals[i]
+		}
+		if err := rows.Scan(ptrs...); err != nil {
+			return err
+		}
+		row := make(map[string]any, len(cols))
+		for i, col := range cols {
+			if raw, ok := vals[i].([]byte); ok {
+				row[col] = base64.StdEncoding.EncodeToString(raw)
+				continue
+			}
+			row[col] = vals[i]
+		}
+		dst[table] = append(dst[table], row)
+	}
+	return rows.Err()
+}
+
+// writeReprocessSnapshot пишет снимок в папку мира: файл с датой и номером книги
+// в имени, каталог создаётся.
+func writeReprocessSnapshot(slug string, bookID int64, snapshot reprocessSnapshot) (string, error) {
+	dir := filepath.Join(mcpWorldDir(slug), reprocessBackupsDir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, fmt.Sprintf("%s-book%d.json", time.Now().UTC().Format("20060102T150405Z"), bookID))
+	raw, err := json.MarshalIndent(snapshot, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(path, raw, 0o644); err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
+// deleteBookVectors убирает векторы чанков книги из мира.
+func deleteBookVectors(world *db.Handle, bankIDs []int64) error {
+	if len(bankIDs) == 0 {
+		return nil
+	}
+	return world.Tx(db.WriterCore, func(tx *db.Tx) error {
+		_, err := tx.Exec("vectors",
+			`DELETE FROM vectors WHERE owner_table = ? AND owner_id IN (`+placeholders(len(bankIDs))+`)`,
+			append([]any{mcpBankOwnerTable}, int64Args(bankIDs)...)...)
+		return err
+	})
+}
+
+// deleteBookRows удаляет выкованное по книге одной транзакцией литературной
+// базы: сначала строки, на которые ссылаются другие (теги, упоминания, роли,
+// сцены), затем места, стиль, герои, чанки и записи банка.
+func deleteBookRows(lit *db.Handle, bookID int64, logIDs []int64) error {
+	steps := []snapshotQuery{
+		{"book_chunk_tag", `DELETE FROM book_chunk_tag WHERE chunk_id IN (SELECT id FROM book_chunk WHERE book_id = ?)`, []any{bookID}},
+		{"book_character_mention", `DELETE FROM book_character_mention WHERE character_id IN (SELECT id FROM book_character WHERE book_id = ?)`, []any{bookID}},
+		{"book_character_role", `DELETE FROM book_character_role WHERE character_id IN (SELECT id FROM book_character WHERE book_id = ?)`, []any{bookID}},
+		{"book_scene", `DELETE FROM book_scene WHERE book_id = ?`, []any{bookID}},
+		{"book_place", `DELETE FROM book_place WHERE book_id = ?`, []any{bookID}},
+		{"book_style", `DELETE FROM book_style WHERE book_id = ?`, []any{bookID}},
+		{"book_character", `DELETE FROM book_character WHERE book_id = ?`, []any{bookID}},
+		{"book_chunk", `DELETE FROM book_chunk WHERE book_id = ?`, []any{bookID}},
+		{"bank_pool", `DELETE FROM bank_pool WHERE book_id = ?`, []any{bookID}},
+	}
+	return lit.Tx(db.WriterForge, func(tx *db.Tx) error {
+		for _, step := range steps {
+			if _, err := tx.Exec(step.table, step.query, step.args...); err != nil {
+				return err
+			}
+		}
+		if len(logIDs) == 0 {
+			return nil
+		}
+		_, err := tx.Exec("forge_log",
+			`DELETE FROM forge_log WHERE id IN (`+placeholders(len(logIDs))+`)`, int64Args(logIDs)...)
+		return err
+	})
+}
+
+// placeholders — список «?,?,?» под число аргументов IN.
+func placeholders(n int) string {
+	if n <= 0 {
+		return ""
+	}
+	return strings.TrimSuffix(strings.Repeat("?,", n), ",")
+}
+
+// int64Args — аргументы запроса из номеров строк.
+func int64Args(ids []int64) []any {
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	return args
 }
 
 // handleMcpSourceDelete — DELETE /api/mcp/source/{id}?world=<slug>: удаляет

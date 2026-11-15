@@ -138,6 +138,8 @@ window.I18N = {
   "mcp.books.templates": "шаблонов",
   "mcp.books.delete": "Удалить сырьё",
   "mcp.books.reforge": "Перековать",
+  "mcp.books.reprocess": "Обработать заново",
+  "mcp.books.reprocess.confirm": "Выкованное по книге будет очищено со снимком и выковано с нуля. Обработать заново?",
   "mcp.books.llm_errors": "Отказов модели",
   "mcp.books.llm_last": "последний",
   "mcp.books.phase.start": "подготовка",
