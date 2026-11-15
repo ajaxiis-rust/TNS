@@ -69,12 +69,15 @@ TNS-GAME с бэкапом бинаря и `web/`.
   словаря не пересчитывает (строка `forge_log kind='cast'`).
 - `engine/internal/workshop/forge_book.go` — после цикла чанков и **до**
   `deepread.RunPipeline` вызвать сборку карты; фаза отчёта «карта книги».
+- `engine/cmd/tns65/main.go` — в задаче роя `forge-book` выставить
+  `workshop.SetLogger(forgeLogger)`, чтобы события каста шли в engine.log ребёнка.
 - Лемматизатор в ребёнке роя: `deepread.OpenRun(packDir)` уже поднимает
   резидент; переиспользовать его клиент вместо второго процесса.
 - `engine/internal/deepread/run.go` — без изменений: слой «персонажи» получает
   готовые строки и считает центроиды.
-- `engine/internal/webapi/handlers_library.go` — героев и роли показывать по
-  `shelf_id` (МК-1 уже ставит его при ковке).
+- `engine/internal/webapi/handlers_library.go` — проверить, что герои/роли
+  показываются по `shelf_id` (`castByShelf` уже читает `book_character*`; МК-1
+  ставит `shelf_id`); править только если полка их не показывает.
 - `engine/internal/journal/events.go` — константы событий каста (контракт
   T-01-03: имена событий — константы).
 
