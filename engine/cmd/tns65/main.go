@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -706,10 +707,10 @@ func runForgeCardTask(literaryPath, payloadJSON string) int {
 	return 0
 }
 
-// slotErrorStats отдаёт счётчик отказов модели; слот не подключён — нули.
-func slotErrorStats(r *workshop.SlotRecorder) (count int64, role, msg string, at time.Time) {
+// slotErrorStats отдаёт счётчики слота; слот не подключён — нули.
+func slotErrorStats(r *workshop.SlotRecorder) workshop.SlotStats {
 	if r == nil {
-		return 0, "", "", time.Time{}
+		return workshop.SlotStats{}
 	}
 	return r.Stats()
 }
@@ -767,21 +768,22 @@ func runForgeBookTask(payloadJSON string) int {
 	doneN, totalN := 0, 0
 	lastProgress := 0.0
 	report := func() {
-		count, role, msg, at := slotErrorStats(recorder)
+		stats := slotErrorStats(recorder)
 		st := webapi.ForgeState{
 			Progress:   lastProgress,
 			Phase:      stage,
 			PhaseDone:  int64(doneN),
 			PhaseTotal: int64(totalN),
-			LLMErrors:  count,
+			LLMCalls:   stats.Calls,
+			LLMErrors:  stats.Failures,
 		}
-		if msg != "" {
-			st.LastLLMError = msg
-			if role != "" {
-				st.LastLLMError = role + ": " + msg
+		if stats.Message != "" {
+			st.LastLLMError = stats.Message
+			if stats.Role != "" {
+				st.LastLLMError = stats.Role + ": " + stats.Message
 			}
-			if !at.IsZero() {
-				st.LastErrorAt = at.Format(time.RFC3339)
+			if !stats.At.IsZero() {
+				st.LastErrorAt = stats.At.Format(time.RFC3339)
 			}
 		}
 		if err := webapi.SetForgeState(slug, name, st); err != nil {
@@ -790,7 +792,7 @@ func runForgeBookTask(payloadJSON string) int {
 	}
 	report()
 
-	_, err = workshop.RunForgeBook(context.Background(), world, lit, payload.InputPath, workshop.ForgeBookOptions{
+	res, err := workshop.RunForgeBook(context.Background(), world, lit, payload.InputPath, workshop.ForgeBookOptions{
 		Families: fams,
 		Deepread: true,
 		Stage: func(name string) {
@@ -809,8 +811,28 @@ func runForgeBookTask(payloadJSON string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
+	// Книга реестра привязывается к файлу сырья: вкладка MCP ищет по этому
+	// ключу счётчики книги (герои, сцены, места, теги) в литературной базе.
+	if err := setForgeShelf(lit, res.BookID, name); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+	}
 	fmt.Println("done")
 	return 0
+}
+
+// setForgeShelf записывает имя файла сырья в shelf_id книги реестра: у книг,
+// выкованных из вкладки MCP, полки нет, а карточке нужен ключ к литературной
+// базе. Уже занятый shelf_id не перезаписывается.
+func setForgeShelf(lit *db.Handle, bookID int64, fileName string) error {
+	if bookID <= 0 || fileName == "" {
+		return nil
+	}
+	shelf := strings.TrimSuffix(fileName, filepath.Ext(fileName))
+	if shelf == "" {
+		return nil
+	}
+	_, err := lit.Exec("book", `UPDATE book SET shelf_id = ? WHERE id = ? AND shelf_id = ''`, shelf, bookID)
+	return err
 }
 
 // runDeepreadTask выполняет задачу роя deepread (T-14-13): по ключу пересчёта

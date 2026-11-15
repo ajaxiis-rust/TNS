@@ -1856,6 +1856,42 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* Счётчики базы знаний и доля глав через модель: карточка показывает не только
+   статус конвейера, но и что уже легло в литературную базу. */
+.mcp-book__db {
+  color: var(--text, #2c2b26);
+}
+
+.mcp-book__model {
+  color: var(--muted, #6f717a);
+}
+
+/* Этапы конвейера: пройденные, текущий и ещё не начатые. */
+.mcp-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.mcp-stage {
+  padding: 1px 6px;
+  border: 1px solid var(--line, #d8d2c4);
+  border-radius: 999px;
+  font-size: 0.6rem;
+  color: var(--muted, #6f717a);
+}
+
+.mcp-stage--done {
+  color: var(--text, #2c2b26);
+  border-color: var(--ok, #6f8f5f);
+}
+
+.mcp-stage--current {
+  color: var(--bg, #f6f2e7);
+  background: var(--accent, #7a5c2e);
+  border-color: var(--accent, #7a5c2e);
+}
+
 .mcp-book__error {
   color: var(--err, #c66752);
   overflow-wrap: anywhere;

@@ -18,6 +18,15 @@ func (f failingSlot) Generate(context.Context, string, string) (string, error) {
 	return "", f.err
 }
 
+// okSlot — слот, который отвечает: вызов считается, отказов нет.
+type okSlot struct {
+	out string
+}
+
+func (s okSlot) Generate(context.Context, string, string) (string, error) {
+	return s.out, nil
+}
+
 // TestSlotRecorderCountsFailures — задача роя получает число отказов модели и
 // текст последнего: «ключ сохранён, а вызов не прошёл» объясняется в карточке
 // MCP, а не только в журнале станка.
@@ -30,29 +39,47 @@ func TestSlotRecorderCountsFailures(t *testing.T) {
 		}
 	}
 
-	count, role, msg, at := rec.Stats()
-	if count != 3 {
-		t.Fatalf("отказов = %d, want 3", count)
+	stats := rec.Stats()
+	if stats.Failures != 3 {
+		t.Fatalf("отказов = %d, want 3", stats.Failures)
 	}
-	if role != "compose" {
-		t.Fatalf("роль последнего отказа = %q, want compose", role)
+	if stats.Calls != 3 {
+		t.Fatalf("вызовов = %d, want 3", stats.Calls)
 	}
-	if !strings.Contains(msg, "netgate: denied host") {
-		t.Fatalf("текст последнего отказа = %q, want причину", msg)
+	if stats.Role != "compose" {
+		t.Fatalf("роль последнего отказа = %q, want compose", stats.Role)
 	}
-	if at.IsZero() {
+	if !strings.Contains(stats.Message, "netgate: denied host") {
+		t.Fatalf("текст последнего отказа = %q, want причину", stats.Message)
+	}
+	if stats.At.IsZero() {
 		t.Fatal("время отказа не записано")
 	}
 }
 
+// TestSlotRecorderCountsCalls — карточка MCP показывает вызовы модели и на
+// успешной ковке: иначе не отличить «через модель» от «словарями».
+func TestSlotRecorderCountsCalls(t *testing.T) {
+	rec := workshop.NewSlotRecorder(okSlot{out: "{}"})
+	for i := 0; i < 4; i++ {
+		if _, err := rec.Generate(context.Background(), "compose", "prompt"); err != nil {
+			t.Fatalf("Generate: %v", err)
+		}
+	}
+	stats := rec.Stats()
+	if stats.Calls != 4 || stats.Failures != 0 {
+		t.Fatalf("вызовов/отказов = %d/%d, want 4/0", stats.Calls, stats.Failures)
+	}
+}
+
 // TestSlotRecorderWithoutSlot — слот не подключён: отказ маршрута и ноль
-// отказов модели (вызова не было).
+// вызовов модели (вызова не было).
 func TestSlotRecorderWithoutSlot(t *testing.T) {
 	rec := workshop.NewSlotRecorder(nil)
 	if _, err := rec.Generate(context.Background(), "compose", "prompt"); !errors.Is(err, workshop.ErrRouteNotWired) {
 		t.Fatalf("err = %v, want ErrRouteNotWired", err)
 	}
-	if count, _, _, _ := rec.Stats(); count != 0 {
-		t.Fatalf("отказов = %d, want 0", count)
+	if stats := rec.Stats(); stats.Calls != 0 || stats.Failures != 0 {
+		t.Fatalf("вызовов/отказов = %d/%d, want 0/0", stats.Calls, stats.Failures)
 	}
 }

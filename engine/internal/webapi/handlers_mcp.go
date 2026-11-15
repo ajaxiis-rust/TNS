@@ -111,12 +111,24 @@ type sourceManifest struct {
 	Phase      string `json:"phase,omitempty"`
 	PhaseDone  int64  `json:"phase_done,omitempty"`
 	PhaseTotal int64  `json:"phase_total,omitempty"`
-	// LLMErrors — сколько запросов к модели отказало за прогон, LastLLMError —
-	// текст последнего отказа: ключ сохранён, а вызов не прошёл (netgate,
-	// 401/429, тайм-аут) — это видно в карточке, как и деградация ковки.
+	// LLMCalls — сколько раз за прогон звали модель, LLMErrors — сколько
+	// вызовов отказало: в карточке видно, шла обработка через модель или
+	// словарями, и почему ключ не спас.
+	LLMCalls     int64  `json:"llm_calls,omitempty"`
 	LLMErrors    int64  `json:"llm_errors,omitempty"`
 	LastLLMError string `json:"last_llm_error,omitempty"`
 	LastErrorAt  string `json:"last_error_at,omitempty"`
+	// Счётчики литературной базы по книге: сколько строк конвейер уже
+	// положил в базу знаний (главы, герои, сцены, места, теги) и сколько глав
+	// прошло через модель, а сколько выковано словарями (via_model / no_model).
+	// Заполняются чтением литературной базы при отдаче карточек.
+	Chunks   int64 `json:"chunks,omitempty"`
+	Heroes   int64 `json:"heroes,omitempty"`
+	Scenes   int64 `json:"scenes,omitempty"`
+	Places   int64 `json:"places,omitempty"`
+	Tags     int64 `json:"tags,omitempty"`
+	ViaModel int64 `json:"via_model,omitempty"`
+	NoModel  int64 `json:"no_model,omitempty"`
 }
 
 const sourceManifestName = "sources.json"
@@ -377,7 +389,67 @@ func handleMcpSources(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].ID < items[j].ID })
+	decorateSourceCounts(slug, items)
 	writeJSON(w, http.StatusOK, mcpSourcesResponse{World: slug, Sources: items})
+}
+
+// mcpSourceBaseName — имя файла сырья без расширения: оно же shelf_id книги
+// реестра, по которому карточка находит строки в литературной базе.
+func mcpSourceBaseName(item sourceManifest) string {
+	name := item.Name
+	if name == "" {
+		name = item.ID
+	}
+	if item.Format != "" {
+		name = strings.TrimSuffix(name, "."+item.Format)
+	}
+	return name
+}
+
+// decorateSourceCounts дописывает карточкам счётчики литературной базы: сколько
+// строк конвейер уже положил в базу знаний (чанки, герои, сцены, места, теги) и
+// сколько глав прошло через модель, а сколько выковано словарями. Базы нет или
+// таблиц ещё нет — счётчики остаются нулями, карточка не ломается.
+func decorateSourceCounts(slug string, items []sourceManifest) {
+	lit, err := db.OpenReaderAs(litDBPath(slug), db.DBLiterary, db.WriterForge, nil)
+	if err != nil {
+		return
+	}
+	defer lit.Close()
+	for i := range items {
+		base := mcpSourceBaseName(items[i])
+		if base == "" {
+			continue
+		}
+		var bookID int64
+		if err := lit.QueryRow(`SELECT id FROM book WHERE shelf_id = ?`, base).Scan(&bookID); err != nil {
+			continue
+		}
+		items[i].fillCounts(lit, bookID)
+	}
+}
+
+// fillCounts читает счётчики книги одним запросом. Разделение глав «через
+// модель / словарями» — по заготовкам банка: композиция от модели заполняет
+// pattern_secondary/technique/moral_stance, деградация family-only оставляет их
+// пустыми.
+func (it *sourceManifest) fillCounts(lit *db.Handle, bookID int64) {
+	var chunks, heroes, scenes, places, tags, via, off int64
+	err := lit.QueryRow(`SELECT
+		(SELECT COUNT(*) FROM book_chunk WHERE book_id = ?),
+		(SELECT COUNT(*) FROM book_character WHERE book_id = ?),
+		(SELECT COUNT(*) FROM book_scene WHERE book_id = ?),
+		(SELECT COUNT(*) FROM book_place WHERE book_id = ?),
+		(SELECT COUNT(*) FROM book_chunk_tag t JOIN book_chunk c ON c.id = t.chunk_id WHERE c.book_id = ?),
+		(SELECT COUNT(*) FROM bank_pool WHERE book_id = ? AND (COALESCE(pattern_secondary, '') <> '' OR COALESCE(technique, '') <> '' OR COALESCE(moral_stance, '') <> '')),
+		(SELECT COUNT(*) FROM bank_pool WHERE book_id = ? AND COALESCE(pattern_secondary, '') = '' AND COALESCE(technique, '') = '' AND COALESCE(moral_stance, '') = '')`,
+		bookID, bookID, bookID, bookID, bookID, bookID, bookID,
+	).Scan(&chunks, &heroes, &scenes, &places, &tags, &via, &off)
+	if err != nil {
+		return
+	}
+	it.Chunks, it.Heroes, it.Scenes, it.Places, it.Tags = chunks, heroes, scenes, places, tags
+	it.ViaModel, it.NoModel = via, off
 }
 
 // handleMcpImport — POST /api/mcp/import (multipart/form-data, поле file):
@@ -554,6 +626,7 @@ type ForgeState struct {
 	Phase        string
 	PhaseDone    int64
 	PhaseTotal   int64
+	LLMCalls     int64
 	LLMErrors    int64
 	LastLLMError string
 	LastErrorAt  string
@@ -583,6 +656,7 @@ func SetForgeState(slug, name string, st ForgeState) error {
 		items[i].Phase = st.Phase
 		items[i].PhaseDone = st.PhaseDone
 		items[i].PhaseTotal = st.PhaseTotal
+		items[i].LLMCalls = st.LLMCalls
 		items[i].LLMErrors = st.LLMErrors
 		items[i].LastLLMError = st.LastLLMError
 		items[i].LastErrorAt = st.LastErrorAt

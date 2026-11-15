@@ -6,17 +6,29 @@ import (
 	"time"
 )
 
-// SlotRecorder — обёртка слота генерации: считает отказы модели и помнит
-// последний. Задача роя отдаёт эти данные в карточку MCP, чтобы «ключ сохранён,
-// а ковка стоит» объяснялось на месте, без чтения журнала станка.
+// SlotRecorder — обёртка слота генерации: считает вызовы и отказы модели и
+// помнит последний. Задача роя отдаёт эти данные в карточку MCP, чтобы «ключ
+// сохранён, а ковка стоит» объяснялось на месте, без чтения журнала станка.
 type SlotRecorder struct {
 	inner Slot
 
-	mu    sync.Mutex
-	count int64
-	role  string
-	msg   string
-	at    time.Time
+	mu       sync.Mutex
+	calls    int64
+	failures int64
+	role     string
+	msg      string
+	at       time.Time
+}
+
+// SlotStats — счётчики слота за прогон. Calls — сколько раз модель звали,
+// Failures — сколько вызовов отказало: карточка MCP показывает, шла обработка
+// через модель или мимо неё.
+type SlotStats struct {
+	Calls    int64
+	Failures int64
+	Role     string
+	Message  string
+	At       time.Time
 }
 
 // NewSlotRecorder оборачивает слот; nil-слот остаётся заботой вызывающего.
@@ -33,23 +45,30 @@ func (r *SlotRecorder) Generate(ctx context.Context, role, prompt string) (strin
 		return "", ErrRouteNotWired
 	}
 	out, err := r.inner.Generate(ctx, role, prompt)
+	r.mu.Lock()
+	r.calls++
 	if err != nil {
-		r.mu.Lock()
-		r.count++
+		r.failures++
 		r.role = role
 		r.msg = err.Error()
 		r.at = time.Now().UTC()
-		r.mu.Unlock()
 	}
+	r.mu.Unlock()
 	return out, err
 }
 
-// Stats отдаёт число отказов и последний отказ: роль, текст, время.
-func (r *SlotRecorder) Stats() (count int64, role, msg string, at time.Time) {
+// Stats отдаёт счётчики за прогон и последний отказ: роль, текст, время.
+func (r *SlotRecorder) Stats() SlotStats {
 	if r == nil {
-		return 0, "", "", time.Time{}
+		return SlotStats{}
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.count, r.role, r.msg, r.at
+	return SlotStats{
+		Calls:    r.calls,
+		Failures: r.failures,
+		Role:     r.role,
+		Message:  r.msg,
+		At:       r.at,
+	}
 }

@@ -1814,6 +1814,8 @@
       html += mcpSourceStatusPill(item.status, item.progress);
       html += mcpBookProgress(item);
       html += '<div class="mcp-book__counters">' + (item.chapters || 0) + " " + (dict["mcp.books.chapters"] || "глав") + " · " + (item.templates || 0) + " " + (dict["mcp.books.templates"] || "шаблонов") + "</div>";
+      html += mcpBookDb(item);
+      html += mcpBookStages(item);
       if (castLine) {
         html += '<div class="mcp-book__counters">' + escapeHTML(castLine) + "</div>";
       }
@@ -1837,6 +1839,55 @@
       return html;
     }).join("");
     scheduleMcpPoll();
+  }
+
+  // Счётчики литературной базы: видно, как книга обогащает базу знаний, а не
+  // только статус конвейера. Вторая строка — сколько глав прошло через модель,
+  // а сколько выковано словарями (family-only).
+  function mcpBookDb(item) {
+    if (!item.chunks && !item.scenes && !item.places && !item.heroes && !item.tags) {
+      return "";
+    }
+    var dict = window.I18N || {};
+    var parts = [
+      (dict["mcp.books.chunks"] || "чанки") + ": " + (item.chunks || 0),
+      (dict["mcp.books.heroes_db"] || "герои") + ": " + (item.heroes || 0),
+      (dict["mcp.books.scenes"] || "сцены") + ": " + (item.scenes || 0),
+      (dict["mcp.books.places"] || "места") + ": " + (item.places || 0),
+      (dict["mcp.books.tags"] || "теги") + ": " + (item.tags || 0)
+    ];
+    var html = '<div class="mcp-book__counters mcp-book__db">' + escapeHTML(parts.join(" · ")) + "</div>";
+    var total = (item.via_model || 0) + (item.no_model || 0);
+    if (total > 0) {
+      var via = (dict["mcp.books.via_model"] || "через модель") + ": " + (item.via_model || 0);
+      var off = (dict["mcp.books.no_model"] || "словарями") + ": " + (item.no_model || 0);
+      html += '<div class="mcp-book__counters mcp-book__model">' + escapeHTML(via + " · " + off) + "</div>";
+    }
+    return html;
+  }
+
+  // Этапы конвейера: карточка показывает, что именно идёт сейчас — ковка глав,
+  // имена, сцены, стиль. Пока книга в работе, видно, на каком шаге она стоит.
+  var MCP_STAGES = ["чанки", "разбор книги", "словари и леммы", "персонажи", "сцены", "стиль книги", "словарные кандидаты", "спорные места"];
+
+  function mcpBookStages(item) {
+    if (item.status !== "forging") {
+      return "";
+    }
+    var phase = item.phase || "";
+    var idx = MCP_STAGES.indexOf(phase);
+    var html = '<div class="mcp-stages">';
+    MCP_STAGES.forEach(function (name, i) {
+      var cls = "mcp-stage";
+      if (idx >= 0 && i < idx) {
+        cls += " mcp-stage--done";
+      } else if (idx >= 0 && i === idx) {
+        cls += " mcp-stage--current";
+      }
+      html += '<span class="' + cls + '">' + escapeHTML(name) + "</span>";
+    });
+    html += "</div>";
+    return html;
   }
 
   // Полоса прогресса и фаза книги: пока задача роя не отдаёт фазу, видно хотя

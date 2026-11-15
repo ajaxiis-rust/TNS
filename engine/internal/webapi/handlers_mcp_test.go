@@ -268,6 +268,104 @@ func TestMcpForgeKeepsChildLLMErrors(t *testing.T) {
 	}
 }
 
+// TestMcpSourcesShowDbCounts — карточка книги показывает обогащение базы знаний
+// (чанки, герои, сцены, места, теги) и долю глав, прошедших через модель.
+// Связь карточки с книгой реестра — shelf_id, равный имени файла без расширения.
+func TestMcpSourcesShowDbCounts(t *testing.T) {
+	seedMcpWorld(t)
+	writeTestManifest(t, []sourceManifest{
+		{ID: "book.fb2", Name: "book.fb2", Format: "fb2", Status: sourceStatusDone, Progress: 1},
+	})
+	seedSourceBook(t, "book")
+
+	rr := mcpRequest(t, handleMcpSources, http.MethodGet, "/api/mcp/sources?world=alpha", nil, "")
+	if rr.Code != http.StatusOK {
+		t.Fatalf("GET sources: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
+	}
+	var got mcpSourcesResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &got); err != nil {
+		t.Fatalf("JSON: %v", err)
+	}
+	if len(got.Sources) != 1 {
+		t.Fatalf("карточек = %d, want 1", len(got.Sources))
+	}
+	it := got.Sources[0]
+	if it.Chunks != 2 || it.Heroes != 1 || it.Scenes != 1 || it.Places != 1 || it.Tags != 3 {
+		t.Fatalf("счётчики базы = чанки %d, герои %d, сцены %d, места %d, теги %d, want 2/1/1/1/3",
+			it.Chunks, it.Heroes, it.Scenes, it.Places, it.Tags)
+	}
+	if it.ViaModel != 1 || it.NoModel != 1 {
+		t.Fatalf("через модель/словарями = %d/%d, want 1/1", it.ViaModel, it.NoModel)
+	}
+}
+
+// seedSourceBook кладёт в литературную базу книгу реестра с полки и по одной
+// строке каждого слоя разбора: чанки, теги, место, сцена, герой, заготовки банка
+// (одна с композицией модели, одна family-only).
+func seedSourceBook(t *testing.T, shelf string) {
+	t.Helper()
+	lit, err := db.OpenWriterAs(litDBPath("alpha"), db.DBLiterary, db.WriterForge, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(literary): %v", err)
+	}
+	defer lit.Close()
+
+	if _, err := lit.Exec("book",
+		`INSERT INTO book (shelf_id, name, lang, chapters, status, created_at) VALUES (?, 'Книга', 'ru', 2, 'ready', '2026-01-01T00:00:00Z')`,
+		shelf); err != nil {
+		t.Fatalf("INSERT book: %v", err)
+	}
+	var bookID int64
+	if err := lit.QueryRow(`SELECT id FROM book WHERE shelf_id = ?`, shelf).Scan(&bookID); err != nil {
+		t.Fatalf("book id: %v", err)
+	}
+	chunkIDs := make([]int64, 0, 2)
+	for ord := 0; ord < 2; ord++ {
+		if _, err := lit.Exec("book_chunk",
+			`INSERT INTO book_chunk (book_id, ord, chapter, text_hash) VALUES (?, ?, 'Глава 1', 'hash')`,
+			bookID, ord); err != nil {
+			t.Fatalf("INSERT book_chunk: %v", err)
+		}
+		var id int64
+		if err := lit.QueryRow(`SELECT id FROM book_chunk WHERE book_id = ? AND ord = ?`, bookID, ord).Scan(&id); err != nil {
+			t.Fatalf("chunk id: %v", err)
+		}
+		chunkIDs = append(chunkIDs, id)
+	}
+	for _, key := range []string{"erotic", "violence", "battle"} {
+		if _, err := lit.Exec("book_chunk_tag",
+			`INSERT INTO book_chunk_tag (chunk_id, key, score, band) VALUES (?, ?, 0.8, 'confident')`,
+			chunkIDs[0], key); err != nil {
+			t.Fatalf("INSERT book_chunk_tag: %v", err)
+		}
+	}
+	if _, err := lit.Exec("book_place",
+		`INSERT INTO book_place (book_id, name, kind) VALUES (?, 'Замок', 'architecture')`, bookID); err != nil {
+		t.Fatalf("INSERT book_place: %v", err)
+	}
+	if _, err := lit.Exec("book_scene",
+		`INSERT INTO book_scene (book_id, ord, from_chunk, to_chunk) VALUES (?, 0, ?, ?)`,
+		bookID, chunkIDs[0], chunkIDs[1]); err != nil {
+		t.Fatalf("INSERT book_scene: %v", err)
+	}
+	if _, err := lit.Exec("book_character",
+		`INSERT INTO book_character (book_id, name, status, created_at) VALUES (?, 'Герой', 'candidate', '2026-01-01T00:00:00Z')`,
+		bookID); err != nil {
+		t.Fatalf("INSERT book_character: %v", err)
+	}
+	for i, comp := range []struct{ pattern, technique, stance string }{
+		{"romance", "dialogue", "neutral"},
+		{"", "", ""},
+	} {
+		if _, err := lit.Exec("bank_pool",
+			`INSERT INTO bank_pool (kind, text, lang, tags, trust_level, origin, created_at, pattern_secondary, technique, moral_stance, book_id)
+			 VALUES ('routine', 'текст', 'ru', '[]', 1, ?, '2026-01-01T00:00:00Z', ?, ?, ?, ?)`,
+			"seed:"+string(rune('a'+i)), comp.pattern, comp.technique, comp.stance, bookID); err != nil {
+			t.Fatalf("INSERT bank_pool: %v", err)
+		}
+	}
+}
+
 // seedFactMismatch вставляет реальную строку журнала ковки fact_check/mismatch
 // (единственный producer записей forge-book в workshop/forge_pipeline.go).
 func seedFactMismatch(t *testing.T) {
