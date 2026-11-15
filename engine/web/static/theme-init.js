@@ -1,17 +1,21 @@
 // Тема до первой отрисовки (W1): без зависимостей, ставит data-theme на <html>.
 (function () {
   var root = document.documentElement;
-  var query = new URLSearchParams(window.location.search).get("theme");
-  var theme = query === "dark" || query === "light" || query === "custom" ? query : "";
+  var THEMES = ["midnight", "parchment", "graphite"];
+  var ALIASES = { dark: "midnight", light: "parchment", custom: "graphite" };
+  function canonical(value) {
+    if (ALIASES[value]) {
+      return ALIASES[value];
+    }
+    return THEMES.indexOf(value) >= 0 ? value : "";
+  }
+  var theme = canonical(new URLSearchParams(window.location.search).get("theme"));
   if (!theme) {
     try {
-      theme = window.localStorage.getItem("tns65.theme") || "dark";
+      theme = canonical(window.localStorage.getItem("tns65.theme")) || "midnight";
     } catch (err) {
-      theme = "dark";
+      theme = "midnight";
     }
-  }
-  if (theme === "default") {
-    theme = "dark";
   }
   root.dataset.theme = theme;
 })();

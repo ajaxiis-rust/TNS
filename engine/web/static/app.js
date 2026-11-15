@@ -249,16 +249,16 @@
 
   var SETTINGS_SECTIONS = [
     "settings-section-general",
-    "settings-section-station",
+    "settings-section-world",
     "settings-section-llm",
     "settings-section-providers",
     "settings-section-models",
     "settings-section-roles",
-    "settings-section-world",
     "settings-section-channel",
+    "settings-section-station",
+    "settings-section-monitor",
     "settings-section-plugins",
-    "settings-section-advanced",
-    "settings-section-monitor"
+    "settings-section-advanced"
   ];
 
   var THEME_STORAGE_KEY = "tns65.theme";
@@ -2261,13 +2261,38 @@
         link.classList.toggle("active", link.getAttribute("href") === hash);
       });
     }
+    function showSection(id) {
+      SETTINGS_SECTIONS.forEach(function (section) {
+        var el = byId(section);
+        if (el) {
+          el.hidden = section !== id;
+        }
+      });
+      markActive("#" + id);
+    }
+    function sectionFromHash() {
+      var hash = (window.location.hash || "").replace(/^#/, "");
+      return SETTINGS_SECTIONS.indexOf(hash) >= 0 ? hash : "";
+    }
     nav.addEventListener("click", function (event) {
       var link = event.target.closest("a[href^='#settings-section-']");
-      if (link) {
-        markActive(link.getAttribute("href"));
+      if (!link) {
+        return;
+      }
+      event.preventDefault();
+      var id = link.getAttribute("href").replace(/^#/, "");
+      showSection(id);
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, "", "#" + id);
       }
     });
-    markActive("#" + SETTINGS_SECTIONS[0]);
+    window.addEventListener("hashchange", function () {
+      var id = sectionFromHash();
+      if (id) {
+        showSection(id);
+      }
+    });
+    showSection(sectionFromHash() || SETTINGS_SECTIONS[0]);
   }
 
   function bindChannelExtras() {
@@ -2390,12 +2415,19 @@
     }
   }
 
-  // Скриншот-параметр ?theme=dark|light|custom сильнее сохранённого выбора
-  // (DOCS/10-STATION-SETTINGS.md §8): он действует только на текущую сессию.
+  // Скриншот-параметр ?theme=midnight|parchment|graphite сильнее сохранённого
+  // выбора (DOCS/10-STATION-SETTINGS.md §8): он действует только на сессию.
+  function canonicalTheme(value) {
+    var aliases = { dark: "midnight", light: "parchment", custom: "graphite" };
+    if (aliases[value]) {
+      return aliases[value];
+    }
+    return value === "midnight" || value === "parchment" || value === "graphite" ? value : "";
+  }
+
   function readQueryTheme() {
     try {
-      var q = new URLSearchParams(window.location.search).get("theme");
-      return q === "dark" || q === "light" || q === "custom" ? q : "";
+      return canonicalTheme(new URLSearchParams(window.location.search).get("theme"));
     } catch (err) {
       return "";
     }
@@ -2414,10 +2446,7 @@
   }
 
   function normalizeTheme(value) {
-    if (value === "default") {
-      return "dark";
-    }
-    return value === "dark" || value === "light" || value === "custom" ? value : "dark";
+    return canonicalTheme(value) || "midnight";
   }
 
   function applyThemeClass(value) {
@@ -2658,24 +2687,21 @@
   }
 
   function updateSettingsStatuses(data, hasWorld) {
-    var dict = window.I18N || {};
-    setStatusText("settings-nav-general-status", "готово", "st--ok");
+    setStatusText("settings-nav-general-status", "✓", "st--ok");
     var channel = data.channel || {};
     var channelWorking = !!channel.telegram_configured && !!channel.bot_running;
     setStatusText("settings-nav-channel-status",
-      (channelWorking ? "✓ " : "✗ ") +
-        (channelWorking ? (dict["settings.channel.status_working"] || "работает")
-          : (dict["settings.channel.status_not_working"] || "не работает")),
+      channelWorking ? "✓" : "✗",
       channelWorking ? "st--ok" : "st--err");
     var llm = data.llm || {};
     setStatusText("settings-nav-llm-status", llm.local === false ? "внешний" : "локально", "");
     var keyed = (data.providers || []).filter(function (p) { return p.key_set; }).length;
-    setStatusText("settings-nav-providers-status", keyed ? String(keyed) : "нет ключей", keyed ? "st--ok" : "");
+    setStatusText("settings-nav-providers-status", String(keyed), keyed ? "st--ok" : "");
     var installed = (data.models || []).filter(function (m) { return m.status === "installed"; }).length;
     setStatusText("settings-nav-models-status", installed ? String(installed) : "0", installed ? "st--ok" : "");
-    setStatusText("settings-nav-world-status", hasWorld ? "активен" : "нет мира", hasWorld ? "st--ok" : "st--wait");
-    setStatusText("settings-nav-plugins-status", "нет", "");
-    setStatusText("settings-nav-monitor-status", "онлайн", "st--ok");
+    setStatusText("settings-nav-world-status", hasWorld ? "✓" : "—", hasWorld ? "st--ok" : "st--wait");
+    setStatusText("settings-nav-plugins-status", "—", "");
+    setStatusText("settings-nav-monitor-status", "✓", "st--ok");
   }
 
   function setStatusText(id, text, cls) {

@@ -1879,6 +1879,14 @@ body {
   margin-bottom: 10px;
 }
 
+.mcp-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
 /* --- Настройки: короткий верхний уровень и раскрываемые детали ---------- */
 
 .settings-section__head {

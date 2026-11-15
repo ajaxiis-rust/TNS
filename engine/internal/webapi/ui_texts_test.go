@@ -88,7 +88,7 @@ func TestChannelStatusesUseGlyphs(t *testing.T) {
 	src := string(app)
 	for _, want := range []string{
 		`el.textContent = ok ? "✓" : "✗";`,
-		`(channelWorking ? "✓ " : "✗ ")`,
+		`channelWorking ? "✓" : "✗"`,
 		`(c.ok ? "✓ " : "✗ ")`,
 	} {
 		if !strings.Contains(src, want) {
