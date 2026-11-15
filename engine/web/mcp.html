@@ -10,6 +10,13 @@
 
   <section class="mcp-section" aria-label="Книги-источники">
     <h2 data-i18n="mcp.books.title">Книги-источники</h2>
+    <div class="mcp-routes">
+      <div class="mcp-routes__head">
+        <b data-i18n="mcp.routes.title">Кто обрабатывает книгу</b>
+        <span data-i18n="mcp.routes.hint">Разбор книги и её карта: порядок провайдеров.</span>
+      </div>
+      <div class="settings-routes__list mcp-routes__list" id="mcp-routes-list"></div>
+    </div>
     <form class="mcp-import" id="mcp-import-form">
       <input type="file" id="mcp-import-file" accept=".txt,.md,.fb2">
       <button type="submit" id="mcp-import-submit" data-i18n="mcp.books.import">Импорт</button>

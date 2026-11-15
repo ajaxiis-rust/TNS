@@ -1887,6 +1887,31 @@ body {
   border-top: 1px solid var(--line);
 }
 
+/* Маршруты обработки книг живут на вкладке MCP рядом с книгами-источниками. */
+.mcp-routes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.mcp-routes__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.mcp-routes__head b {
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+}
+
+.mcp-routes__head span {
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
 /* --- Настройки: короткий верхний уровень и раскрываемые детали ---------- */
 
 .settings-section__head {

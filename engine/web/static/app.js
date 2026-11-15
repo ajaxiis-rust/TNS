@@ -93,6 +93,7 @@
     mcpImportSubmit: "mcp-import-submit",
     mcpForge: "mcp-forge",
     mcpBooks: "mcp-books",
+    mcpRoutesList: "mcp-routes-list",
     mcpRings: "mcp-rings",
     mcpTools: "mcp-tools",
     settingsGeneralForm: "settings-general-form",
@@ -1715,6 +1716,8 @@
     });
     loadMcpSources();
     loadMcpRings();
+    // Маршруты обработки книг живут рядом с книгами: карточки нужны провайдеры.
+    loadProvidersData();
   }
 
   function renderMcpDash(data) {
@@ -2875,13 +2878,14 @@
 
   // Задачи маршрутов: подписи и подсказки дублируют i18n.js, порядок — как в
   // providerroute.Tasks. Внутренние термины в подписи не выносятся.
+  // place="mcp" — карточка живёт на вкладке MCP рядом с книгами-источниками.
   var ROUTE_TASKS = [
     { id: "chat", label: "settings.routes.chat", text: "Чат",
       hint: "settings.routes.chat.hint", hintText: "Ответы в игре: каждый запрос — следующий провайдер списка." },
     { id: "sources", label: "settings.routes.sources", text: "Обработка источников",
-      hint: "settings.routes.sources.hint", hintText: "Разбор и варка книги-источника." },
+      hint: "settings.routes.sources.hint", hintText: "Разбор и варка книги-источника.", place: "mcp" },
     { id: "sources_map", label: "settings.routes.sources_map", text: "Карта книги-источника",
-      hint: "settings.routes.sources_map.hint", hintText: "По местам и временам, выписанным при разборе книги, строится карта книги-источника. Нужна при варке мира по книге, например для фанфика." },
+      hint: "settings.routes.sources_map.hint", hintText: "По местам и временам, выписанным при разборе книги, строится карта книги-источника. Нужна при варке мира по книге, например для фанфика.", place: "mcp" },
     { id: "editor", label: "settings.routes.editor", text: "Литературная обработка главы",
       hint: "settings.routes.editor.hint", hintText: "Правка и дайджест готовой главы." },
     { id: "scout_real", label: "settings.routes.scout_real", text: "Разведка: реальный мир",
@@ -2937,41 +2941,50 @@
     }).join("");
   }
 
-  function renderProviderRoutes() {
-    var box = byId(IDS.settingsRoutesList);
-    if (!box) {
-      return;
-    }
-    box.innerHTML = ROUTE_TASKS.map(function (task) {
-      var list = providerRoutesState.routes[task.id] || [];
-      var items = list.map(function (name, index) {
-        return '<li class="settings-route__item">' +
-          '<span class="settings-route__name">' + escapeHTML(providerRouteLabel(name)) + '</span>' +
-          '<span class="settings-route__actions">' +
-          '<button type="button" class="btn btn--ghost" data-route-action="up" data-route-task="' +
-          escapeHTML(task.id) + '" data-route-index="' + index + '"' + (index === 0 ? " disabled" : "") +
-          ' title="' + escapeHTML(routeText("settings.routes.up", "Выше")) + '">↑</button>' +
-          '<button type="button" class="btn btn--ghost" data-route-action="down" data-route-task="' +
-          escapeHTML(task.id) + '" data-route-index="' + index + '"' + (index === list.length - 1 ? " disabled" : "") +
-          ' title="' + escapeHTML(routeText("settings.routes.down", "Ниже")) + '">↓</button>' +
-          '<button type="button" class="btn btn--ghost" data-route-action="remove" data-route-task="' +
-          escapeHTML(task.id) + '" data-route-index="' + index + '"' +
-          ' title="' + escapeHTML(routeText("settings.routes.remove", "Убрать")) + '">×</button>' +
-          "</span></li>";
-      }).join("");
-      var empty = list.length === 0
-        ? '<p class="settings-route__empty">' + escapeHTML(routeText("settings.routes.empty", "не задан — работает запасной путь")) + "</p>"
-        : "";
-      return '<div class="settings-route" data-route-task="' + escapeHTML(task.id) + '">' +
-        '<div class="settings-route__head"><b>' + escapeHTML(routeText(task.label, task.text)) + "</b></div>" +
-        '<p class="settings-route__hint">' + escapeHTML(routeText(task.hint, task.hintText)) + "</p>" +
-        empty +
-        (list.length ? '<ol class="settings-route__items">' + items + "</ol>" : "") +
-        '<select class="settings-routes__add" data-route-add="' + escapeHTML(task.id) + '">' +
-        '<option value="">' + escapeHTML(routeText("settings.routes.add", "— добавить провайдера —")) + "</option>" +
-        routeOptions(list) +
-        "</select></div>";
+  function routeCardHTML(task) {
+    var list = providerRoutesState.routes[task.id] || [];
+    var items = list.map(function (name, index) {
+      return '<li class="settings-route__item">' +
+        '<span class="settings-route__name">' + escapeHTML(providerRouteLabel(name)) + '</span>' +
+        '<span class="settings-route__actions">' +
+        '<button type="button" class="btn btn--ghost" data-route-action="up" data-route-task="' +
+        escapeHTML(task.id) + '" data-route-index="' + index + '"' + (index === 0 ? " disabled" : "") +
+        ' title="' + escapeHTML(routeText("settings.routes.up", "Выше")) + '">↑</button>' +
+        '<button type="button" class="btn btn--ghost" data-route-action="down" data-route-task="' +
+        escapeHTML(task.id) + '" data-route-index="' + index + '"' + (index === list.length - 1 ? " disabled" : "") +
+        ' title="' + escapeHTML(routeText("settings.routes.down", "Ниже")) + '">↓</button>' +
+        '<button type="button" class="btn btn--ghost" data-route-action="remove" data-route-task="' +
+        escapeHTML(task.id) + '" data-route-index="' + index + '"' +
+        ' title="' + escapeHTML(routeText("settings.routes.remove", "Убрать")) + '">×</button>' +
+        "</span></li>";
     }).join("");
+    var empty = list.length === 0
+      ? '<p class="settings-route__empty">' + escapeHTML(routeText("settings.routes.empty", "не задан — работает запасной путь")) + "</p>"
+      : "";
+    return '<div class="settings-route" data-route-task="' + escapeHTML(task.id) + '">' +
+      '<div class="settings-route__head"><b>' + escapeHTML(routeText(task.label, task.text)) + "</b></div>" +
+      '<p class="settings-route__hint">' + escapeHTML(routeText(task.hint, task.hintText)) + "</p>" +
+      empty +
+      (list.length ? '<ol class="settings-route__items">' + items + "</ol>" : "") +
+      '<select class="settings-routes__add" data-route-add="' + escapeHTML(task.id) + '">' +
+      '<option value="">' + escapeHTML(routeText("settings.routes.add", "— добавить провайдера —")) + "</option>" +
+      routeOptions(list) +
+      "</select></div>";
+  }
+
+  function renderProviderRoutes() {
+    var settingsBox = byId(IDS.settingsRoutesList);
+    var mcpBox = byId(IDS.mcpRoutesList);
+    if (settingsBox) {
+      settingsBox.innerHTML = ROUTE_TASKS.filter(function (task) {
+        return task.place !== "mcp";
+      }).map(routeCardHTML).join("");
+    }
+    if (mcpBox) {
+      mcpBox.innerHTML = ROUTE_TASKS.filter(function (task) {
+        return task.place === "mcp";
+      }).map(routeCardHTML).join("");
+    }
   }
 
   function renderRouteWarnings(warnings) {
@@ -3003,13 +3016,15 @@
   }
 
   // bindProviderRoutes — ↑/↓/× и добавление из списка сразу пишут маршрут
-  // задачи в settings.toml (restart_required отвечает сервер).
+  // задачи в settings.toml (restart_required отвечает сервер). Слушаем документ:
+  // карточки маршрутов живут и в «Настройках», и на вкладке MCP.
+  var providerRoutesBound = false;
   function bindProviderRoutes() {
-    var box = byId(IDS.settingsRoutes);
-    if (!box) {
+    if (providerRoutesBound) {
       return;
     }
-    box.addEventListener("click", function (event) {
+    providerRoutesBound = true;
+    document.addEventListener("click", function (event) {
       var btn = event.target.closest("button[data-route-action]");
       if (!btn) {
         return;
@@ -3029,7 +3044,7 @@
       }
       saveProviderRoute(task, list);
     });
-    box.addEventListener("change", function (event) {
+    document.addEventListener("change", function (event) {
       var select = event.target.closest("select[data-route-add]");
       if (!select || !select.value) {
         return;
