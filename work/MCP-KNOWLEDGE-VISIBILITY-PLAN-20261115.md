@@ -75,6 +75,15 @@ TNS-GAME с бэкапом бинаря и `web/`.
   готовые строки и считает центроиды.
 - `engine/internal/webapi/handlers_library.go` — героев и роли показывать по
   `shelf_id` (МК-1 уже ставит его при ковке).
+- `engine/internal/journal/events.go` — константы событий каста (контракт
+  T-01-03: имена событий — константы).
+
+**Логирование:** сборка карты пишет в `state/journal/engine.log` (источник
+`workshop`) события: начало каста (`book_id`, чанков N), итог Scan (кандидатов
+N), итог Describe/ChunkRoles (описано N, ролей M), запись (героев N,
+упоминаний M, ролей R), пропуск повторного прогона (причина), ошибки
+лемматизатора/слота (поле `error`). Плюс `forge_log kind='cast'` для
+идемпотентности.
 
 **Проверка:** `cd engine && bash scripts/gates.sh` зелёный; `go test
 ./internal/cast ./internal/workshop ./internal/deepread -race -count=1` зелёный.
