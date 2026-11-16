@@ -562,6 +562,9 @@ func runWorldBirth(args []string) error {
 	// выключена или без ключа — nil.
 	cfg.Scout = paganel.LoadDeepScout("config.yaml", "providers.toml", "settings.toml",
 		models.CallJournalPath, nil)
+	// Лемматизатор синопсиса (шаг 2) — клиент языкового пакета по умолчанию:
+	// леммы участвуют в подборе якоря. Пакета нет — nil, якорь по косинусу.
+	cfg.Lemmatizer = webapi.DefaultPackLemmatizer(cfg.Logger)
 	res, err := birth.Birth(&a, cfg)
 	if err != nil {
 		return err

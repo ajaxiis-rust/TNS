@@ -2,7 +2,10 @@ package birth
 
 import (
 	"context"
+	"database/sql"
 	"encoding/binary"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -13,6 +16,7 @@ import (
 
 	"tns65/internal/db"
 	"tns65/internal/journal"
+	"tns65/internal/lemmarpc"
 	"tns65/internal/models"
 	"tns65/internal/testkit"
 )
@@ -26,7 +30,7 @@ func TestAnchorNearest(t *testing.T) {
 	// Два нарратива: близкий (косинус 1.0) и далёкий (косинус -1.0).
 	baseDB := writeAnchorBaseDB(t, filepath.Join(dir, "base.db"), [][]float32{synVec, negate(synVec)})
 
-	got, err := selectAnchor(ctx, embed, baseDB, validAncketa().Lang, validAncketa().Synopsis, 0)
+	got, err := selectAnchor(ctx, embed, baseDB, validAncketa().Lang, validAncketa().Synopsis, 0, nil)
 	if err != nil {
 		t.Fatalf("selectAnchor: %v", err)
 	}
@@ -62,7 +66,7 @@ func TestAnchorForced(t *testing.T) {
 	far2 := combine(synVec, orthUnit(synVec), 0.3, 0.95)
 	baseDB := writeAnchorBaseDB(t, filepath.Join(dir, "base.db"), [][]float32{far1, far2})
 
-	got, err := selectAnchor(ctx, embed, baseDB, validAncketa().Lang, validAncketa().Synopsis, 0)
+	got, err := selectAnchor(ctx, embed, baseDB, validAncketa().Lang, validAncketa().Synopsis, 0, nil)
 	if err != nil {
 		t.Fatalf("selectAnchor: %v", err)
 	}
@@ -132,10 +136,10 @@ func TestAnchorLangFilter(t *testing.T) {
 	}
 
 	// Вектор есть, но язык чужой — векторов языка анкеты нет, отказ.
-	if _, err := selectAnchor(context.Background(), embed, baseDB, "ru", validAncketa().Synopsis, 0); err == nil {
+	if _, err := selectAnchor(context.Background(), embed, baseDB, "ru", validAncketa().Synopsis, 0, nil); err == nil {
 		t.Fatal("selectAnchor с чужим языком ошибку не вернул")
 	}
-	got, err := selectAnchor(context.Background(), embed, baseDB, "en", validAncketa().Synopsis, 0)
+	got, err := selectAnchor(context.Background(), embed, baseDB, "en", validAncketa().Synopsis, 0, nil)
 	if err != nil {
 		t.Fatalf("selectAnchor: %v", err)
 	}
@@ -311,4 +315,211 @@ func normalize(v []float32) []float32 {
 		v[i] /= norm
 	}
 	return v
+}
+
+// TestAnchorLemmaBoost — шаг 2: нарратив с леммами синопсиса в стихе
+// выигрывает у чуть более близкого по косинусу, но без пересечения лемм.
+func TestAnchorLemmaBoost(t *testing.T) {
+	dir := t.TempDir()
+	embed := testkit.NewFakeEmbed()
+	ctx := context.Background()
+	synVec := synopsisVec(t, embed)
+	lemmas := []string{"тьма", "свет", "источник"}
+
+	// id1 — косинус 0.90, лемм синопсиса в текстах нет;
+	// id2 — косинус 0.85, но леммы синопсиса есть в стихе.
+	baseDB := writeLemmaBaseDB(t, filepath.Join(dir, "base.db"), []lemmaNarrative{
+		{name: "n1", arc: "поход через степь", vector: combine(synVec, orthUnit(synVec), 0.90, 0.43589)},
+		{name: "n2", arc: "поиск", verse: "над долиной встаёт тьма, гаснет свет и молчит источник",
+			vector: combine(synVec, orthUnit(synVec), 0.85, 0.52678)},
+	})
+
+	got, err := selectAnchor(ctx, embed, baseDB, validAncketa().Lang, validAncketa().Synopsis, 0, nil)
+	if err != nil {
+		t.Fatalf("selectAnchor без лемм: %v", err)
+	}
+	if got.narrativeID != 1 {
+		t.Fatalf("без лемм якорь = %d, want 1 (ближайший по косинусу)", got.narrativeID)
+	}
+
+	got, err = selectAnchor(ctx, embed, baseDB, validAncketa().Lang, validAncketa().Synopsis, 0, lemmas)
+	if err != nil {
+		t.Fatalf("selectAnchor с леммами: %v", err)
+	}
+	if got.narrativeID != 2 {
+		t.Fatalf("с леммами якорь = %d, want 2 (пересечение лемм)", got.narrativeID)
+	}
+	if got.forced {
+		t.Fatal("forced = true, want false: косинус лучшего кандидата выше порога")
+	}
+}
+
+// fakeSynopsisLemmatizer — подставной лемматизатор синопсиса (шаг 2): лемма —
+// слово в нижнем регистре. Поле err — отказ лемматизации.
+type fakeSynopsisLemmatizer struct{ err error }
+
+func (f fakeSynopsisLemmatizer) Lemmatize(text string) ([]lemmarpc.Token, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	out := make([]lemmarpc.Token, 0)
+	for _, w := range strings.Fields(text) {
+		w = strings.ToLower(strings.Trim(w, ".,;:!?«»()"))
+		if w == "" {
+			continue
+		}
+		out = append(out, lemmarpc.Token{Form: w, Lemma: w})
+	}
+	return out, nil
+}
+
+// TestAnchorSynopsisLemmas — шаг 2: рождение с живым лемматизатором пишет
+// world_meta.synopsis_lemmas и synopsis_bank_hits; без лемматизатора и при его
+// отказе якорь назначается как раньше, ключей лемм нет.
+func TestAnchorSynopsisLemmas(t *testing.T) {
+	dir := t.TempDir()
+
+	// Банк литературной базы: запись с леммами синопсиса — пересечение обязано
+	// попасть в world_meta.
+	litDB := filepath.Join(dir, "literary.db")
+	lw, err := db.OpenWriter(litDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(lw, "literary", "shared"); err != nil {
+		_ = lw.Close()
+		t.Fatal(err)
+	}
+	if _, err := lw.Exec(`INSERT INTO bank_pool (kind, text, lang, tags, trust_level, origin, created_at) VALUES (?,?,?,?,?,?,?)`,
+		"drama", "Видит тьмы предел и ищет света край", "ru", "[]", 2, "тест", "2026-01-01T00:00:00Z"); err != nil {
+		_ = lw.Close()
+		t.Fatal(err)
+	}
+	if err := lw.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := Birth(validAncketa(), Config{
+		WorldsRoot: dir,
+		BaseDBPath: testBaseDB(t, dir),
+		Embed:      testkit.NewFakeEmbed(),
+		Lemmatizer: fakeSynopsisLemmatizer{},
+	})
+	if err != nil {
+		t.Fatalf("Birth: %v", err)
+	}
+	d := openReader(t, res.WorldDB)
+	var lemmas []string
+	if err := json.Unmarshal([]byte(metaValue(t, d, synopsisLemmasKey)), &lemmas); err != nil {
+		t.Fatalf("разбор synopsis_lemmas: %v", err)
+	}
+	if len(lemmas) == 0 {
+		t.Fatal("synopsis_lemmas пуст при живом лемматизаторе")
+	}
+	var hits []bankHit
+	if err := json.Unmarshal([]byte(metaValue(t, d, synopsisBankHitsKey)), &hits); err != nil {
+		t.Fatalf("разбор synopsis_bank_hits: %v", err)
+	}
+	if len(hits) != 1 || hits[0].Kind != "drama" {
+		t.Fatalf("synopsis_bank_hits = %+v, want одна запись банка drama", hits)
+	}
+	if got := strings.Join(hits[0].Lemmas, ","); got != "света,ищет,тьмы" {
+		t.Fatalf("леммы пересечения банка = %q, want %q", got, "света,ищет,тьмы")
+	}
+	if ids := anchorIDs(t, res.WorldDB); len(ids) != 1 || ids[0] == 0 {
+		t.Fatalf("якорь = %v, want ровно один непустой", ids)
+	}
+
+	for _, l := range []Lemmatizer{nil, fakeSynopsisLemmatizer{err: errors.New("нет словаря")}} {
+		dir := t.TempDir()
+		res, err := Birth(validAncketa(), Config{
+			WorldsRoot: dir,
+			BaseDBPath: testBaseDB(t, dir),
+			Embed:      testkit.NewFakeEmbed(),
+			Lemmatizer: l,
+		})
+		if err != nil {
+			t.Fatalf("Birth без лемм-сигнала: %v", err)
+		}
+		d := openReader(t, res.WorldDB)
+		if !metaValueAbsent(t, d, synopsisLemmasKey) || !metaValueAbsent(t, d, synopsisBankHitsKey) {
+			t.Fatal("ключи лемм записаны без лемматизатора")
+		}
+		if ids := anchorIDs(t, res.WorldDB); len(ids) != 1 || ids[0] == 0 {
+			t.Fatalf("якорь без лемм = %v, want ровно один непустой", ids)
+		}
+	}
+}
+
+// lemmaNarrative — нарратив фикстуры с лемм-сигналом: тексты и вектор.
+type lemmaNarrative struct {
+	name   string
+	arc    string
+	verse  string
+	vector []float32
+}
+
+// writeLemmaBaseDB создаёт base.db с нарративами заданных текстов и векторов
+// dim=1024: фикстура лемм-сигнала не зависит от запечённого сида.
+func writeLemmaBaseDB(t *testing.T, path string, narratives []lemmaNarrative) string {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	w, err := db.OpenWriter(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(w, "base", "shared"); err != nil {
+		_ = w.Close()
+		t.Fatal(err)
+	}
+	for i, n := range narratives {
+		if len(n.vector) != models.EmbedDim {
+			_ = w.Close()
+			t.Fatalf("вектор фикстуры %d dim=%d, want %d", i+1, len(n.vector), models.EmbedDim)
+		}
+		res, err := w.Exec(`INSERT INTO narratives (name, arc_summary, lang, created_at) VALUES (?,?,?,?)`,
+			n.name, n.arc, validAncketa().Lang, "2026-01-01T00:00:00Z")
+		if err != nil {
+			_ = w.Close()
+			t.Fatal(err)
+		}
+		id, err := res.LastInsertId()
+		if err != nil {
+			_ = w.Close()
+			t.Fatal(err)
+		}
+		if n.verse != "" {
+			if _, err := w.Exec(`INSERT INTO verses (narrative_id, text, lang, ord) VALUES (?,?,?,?)`,
+				id, n.verse, validAncketa().Lang, 1); err != nil {
+				_ = w.Close()
+				t.Fatal(err)
+			}
+		}
+		if _, err := w.Exec(`INSERT INTO vectors (owner_table, owner_id, model, dim, lang, source_text, vec, created_at) VALUES (?,?,?,?,?,?,?,?)`,
+			"narratives", id, "bge-m3", models.EmbedDim, validAncketa().Lang, n.name, float32Blob(n.vector), "2026-01-01T00:00:00Z"); err != nil {
+			_ = w.Close()
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	writeFixtureSHA256(t, path)
+	return path
+}
+
+// metaValueAbsent — ключа world_meta нет (проверка деградации без лемм).
+func metaValueAbsent(t *testing.T, d *sql.DB, key string) bool {
+	t.Helper()
+	var raw string
+	err := d.QueryRow(`SELECT value FROM world_meta WHERE "key" = ?`, key).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return true
+	}
+	if err != nil {
+		t.Fatalf("world_meta %s: %v", key, err)
+	}
+	return false
 }
