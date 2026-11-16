@@ -213,6 +213,22 @@
     monitorDegradations: "monitor-degradations",
     monitorJournal: "monitor-journal",
     settingsNav: "settings-nav",
+    settingsContent: "settings-content",
+    settingsSearch: "settings-search",
+    settingsSearchEmpty: "settings-search-empty",
+    settingsDirty: "settings-dirty",
+    settingsTopbarStatus: "settings-topbar-status",
+    settingsTopbarRefresh: "settings-topbar-refresh",
+    settingsBlockModels: "settings-block-models",
+    settingsBlockSystem: "settings-block-system",
+    settingsQuickProvider: "settings-quickstart-provider",
+    settingsQuickKey: "settings-quickstart-key",
+    settingsQuickModel: "settings-quickstart-model",
+    settingsQuickModels: "settings-quickstart-models",
+    settingsQuickList: "settings-quickstart-list",
+    settingsQuickRole: "settings-quickstart-role",
+    settingsQuickApply: "settings-quickstart-apply",
+    settingsQuickResult: "settings-quickstart-result",
     settingsSectionGeneral: "settings-section-general",
     settingsSectionStation: "settings-section-station",
     settingsSectionLLM: "settings-section-llm",
@@ -265,18 +281,17 @@
     wizardWorldGenres: "wizard-world-genres"
   };
 
-  var SETTINGS_SECTIONS = [
-    "settings-section-general",
-    "settings-section-world",
-    "settings-section-llm",
-    "settings-section-providers",
-    "settings-section-models",
-    "settings-section-roles",
-    "settings-section-channel",
+  // SETTINGS_ANCHORS — блоки «Пульта» в порядке чтения. Это не переключатель
+  // экранов: все блоки живут на одной странице, рельса только прокручивает.
+  var SETTINGS_ANCHORS = [
     "settings-section-station",
-    "settings-section-monitor",
-    "settings-section-plugins",
-    "settings-section-advanced"
+    "settings-section-quickstart",
+    "settings-section-providers",
+    "settings-block-models",
+    "settings-section-llm",
+    "settings-section-world",
+    "settings-section-channel",
+    "settings-block-system"
   ];
 
   var THEME_STORAGE_KEY = "tns65.theme";
@@ -2505,8 +2520,43 @@
     bindChannelExtras();
     bindProviderModels();
     bindProviderRoutes();
+    bindSettingsSearch();
+    bindSettingsDirty();
+    bindSettingsAutosave();
+    bindQuickStart();
     applyFieldHints(viewSettings);
     renderRoleNameOptions();
+
+    var topbarRefresh = byId(IDS.settingsTopbarRefresh);
+    if (topbarRefresh) {
+      topbarRefresh.addEventListener("click", function () {
+        var release = setBusy(topbarRefresh);
+        loadSettingsData().catch(settingsError).then(release);
+      });
+    }
+
+    // Высота липкой шапки меняется от ширины окна; рельса держится под ней.
+    var topbar = byId("settings-topbar");
+    if (topbar) {
+      var syncTopbar = function () {
+        document.documentElement.style.setProperty("--settings-topbar-h", topbar.offsetHeight + "px");
+      };
+      syncTopbar();
+      if (typeof ResizeObserver === "function") {
+        new ResizeObserver(syncTopbar).observe(topbar);
+      } else {
+        window.addEventListener("resize", syncTopbar);
+      }
+    }
+
+    // Имя роли набрано вручную — подставляем её текущее назначение, чтобы
+    // форма не показывала «модель не задана» у работающей роли.
+    var roleName = byId(IDS.settingsRoleName);
+    if (roleName) {
+      roleName.addEventListener("change", function () {
+        fillRoleFormForRole(roleName.value.trim());
+      });
+    }
 
     var theme = byId(IDS.settingsTheme);
     if (theme) {
@@ -2624,44 +2674,421 @@
     if (!nav) {
       return;
     }
-    var links = nav.querySelectorAll("a");
-    function markActive(hash) {
+    var links = Array.prototype.slice.call(nav.querySelectorAll("a[href^='#settings-']"));
+
+    // blockFor — ближайший блок рельсы: старые ссылки на подраздел
+    // (#settings-section-roles) подсвечивают свой блок целиком.
+    function blockFor(id) {
+      if (SETTINGS_ANCHORS.indexOf(id) >= 0) {
+        return id;
+      }
+      var el = byId(id);
+      var block = el ? el.closest(".settings-block") : null;
+      return block ? block.id : "";
+    }
+
+    function markActive(id) {
+      var block = blockFor(id);
       links.forEach(function (link) {
-        link.classList.toggle("active", link.getAttribute("href") === hash);
+        link.classList.toggle("active", link.getAttribute("href") === "#" + block);
       });
     }
-    function showSection(id) {
-      SETTINGS_SECTIONS.forEach(function (section) {
-        var el = byId(section);
-        if (el) {
-          el.hidden = section !== id;
-        }
-      });
-      markActive("#" + id);
-    }
-    function sectionFromHash() {
+
+    function hashAnchor() {
       var hash = (window.location.hash || "").replace(/^#/, "");
-      return SETTINGS_SECTIONS.indexOf(hash) >= 0 ? hash : "";
+      return hash && byId(hash) ? hash : "";
     }
+
+    function scrollToAnchor(id, smooth) {
+      var el = byId(id);
+      if (!el) {
+        return;
+      }
+      el.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
+      markActive(id);
+    }
+
     nav.addEventListener("click", function (event) {
-      var link = event.target.closest("a[href^='#settings-section-']");
+      var link = event.target.closest("a[href^='#settings-']");
       if (!link) {
         return;
       }
       event.preventDefault();
+      var search = byId(IDS.settingsSearch);
+      if (search && search.value) {
+        search.value = "";
+        applySettingsSearch("");
+      }
       var id = link.getAttribute("href").replace(/^#/, "");
-      showSection(id);
+      scrollToAnchor(id, true);
       if (window.history && window.history.replaceState) {
         window.history.replaceState(null, "", "#" + id);
       }
     });
+
     window.addEventListener("hashchange", function () {
-      var id = sectionFromHash();
+      var id = hashAnchor();
       if (id) {
-        showSection(id);
+        scrollToAnchor(id, true);
       }
     });
-    showSection(sectionFromHash() || SETTINGS_SECTIONS[0]);
+
+    // Активный блок следует за прокруткой: рельса — оглавление, не режим.
+    if (typeof IntersectionObserver === "function") {
+      var observer = new IntersectionObserver(function (entries) {
+        var best = null;
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting && (!best || entry.intersectionRatio > best.intersectionRatio)) {
+            best = entry;
+          }
+        });
+        if (best) {
+          markActive(best.target.id);
+        }
+      }, { root: null, rootMargin: "-120px 0px -55% 0px", threshold: [0, 0.1, 0.5] });
+      SETTINGS_ANCHORS.forEach(function (id) {
+        var el = byId(id);
+        if (el) {
+          observer.observe(el);
+        }
+      });
+    }
+
+    var initial = hashAnchor();
+    if (initial) {
+      setTimeout(function () {
+        scrollToAnchor(initial, false);
+      }, 0);
+    }
+  }
+
+  // --- «Пульт»: поиск, черновики форм, быстрый старт ---------------------
+
+  var settingsBindingsState = [];
+
+  function settingsBlockFor(el) {
+    return el ? el.closest(".settings-block, .settings-section") : null;
+  }
+
+  function bindSettingsDirty() {
+    var content = byId(IDS.settingsContent);
+    if (!content) {
+      return;
+    }
+    function mark(event) {
+      var target = event.target;
+      if (!target || target.dataset.autosave === "1" || target.id === IDS.settingsSearch) {
+        return;
+      }
+      var block = settingsBlockFor(target);
+      if (!block) {
+        return;
+      }
+      block.classList.add("is-dirty");
+      updateSettingsDirty();
+    }
+    content.addEventListener("input", mark);
+    content.addEventListener("change", mark);
+  }
+
+  function updateSettingsDirty() {
+    var box = byId(IDS.settingsDirty);
+    if (!box) {
+      return;
+    }
+    var dirty = viewSettings.querySelectorAll(".settings-section.is-dirty, .settings-block.is-dirty");
+    if (dirty.length === 0) {
+      box.hidden = true;
+      box.textContent = "";
+      return;
+    }
+    box.hidden = false;
+    box.textContent = dirty.length === 1 ? "Есть несохранённые правки" : "Не сохранено блоков: " + dirty.length;
+    box.title = "Перейти к первому блоку с правками";
+    if (!box.dataset.bound) {
+      box.dataset.bound = "1";
+      box.addEventListener("click", function () {
+        var first = viewSettings.querySelector(".settings-section.is-dirty, .settings-block.is-dirty");
+        if (first) {
+          first.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      });
+    }
+  }
+
+  // Поля, у которых сохранение — одно действие, применяются сразу.
+  function bindSettingsAutosave() {
+    [[IDS.settingsLLMLocal, submitSettingsLLM],
+      [IDS.settingsLLMSampling, submitSettingsLLM],
+      [IDS.settingsPaganelEnabled, submitSettingsWorld],
+      [IDS.settingsScoutEnabled, submitSettingsWorld]].forEach(function (pair) {
+      var el = byId(pair[0]);
+      if (!el) {
+        return;
+      }
+      el.addEventListener("change", function () {
+        Promise.resolve().then(pair[1]).catch(settingsError);
+      });
+    });
+  }
+
+  function bindSettingsSearch() {
+    var input = byId(IDS.settingsSearch);
+    if (!input) {
+      return;
+    }
+    var timer = 0;
+    input.addEventListener("input", function () {
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        applySettingsSearch(input.value);
+      }, 120);
+    });
+    input.addEventListener("keydown", function (event) {
+      if (event.key === "Escape") {
+        input.value = "";
+        applySettingsSearch("");
+      }
+    });
+  }
+
+  function applySettingsSearch(query) {
+    var q = String(query || "").trim().toLowerCase();
+    var empty = byId(IDS.settingsSearchEmpty);
+    var found = 0;
+    SETTINGS_ANCHORS.forEach(function (id) {
+      var block = byId(id);
+      if (!block) {
+        return;
+      }
+      if (!q) {
+        block.hidden = false;
+        return;
+      }
+      var hit = settingsBlockText(block).indexOf(q) >= 0;
+      block.hidden = !hit;
+      if (hit) {
+        found += 1;
+      }
+    });
+    if (empty) {
+      empty.hidden = !q || found > 0;
+    }
+  }
+
+  function settingsBlockText(block) {
+    var parts = [block.textContent || ""];
+    block.querySelectorAll("input, select, textarea").forEach(function (el) {
+      if (el.type === "password") {
+        return;
+      }
+      parts.push(el.value || "");
+      parts.push(el.getAttribute("placeholder") || "");
+    });
+    return parts.join(" ").toLowerCase();
+  }
+
+  function renderTopbarStatus(data) {
+    var box = byId(IDS.settingsTopbarStatus);
+    if (!box) {
+      return;
+    }
+    var dict = window.I18N || {};
+    var checks = (data && data.station && data.station.checks) || [];
+    if (checks.length === 0) {
+      box.innerHTML = '<span class="settings-status-chip settings-status-chip--wait">Проверка недоступна</span>';
+      return;
+    }
+    box.innerHTML = checks.slice(0, 7).map(function (c) {
+      var label = dict["settings.station." + c.key] || c.key;
+      var text = label.replace(/\s*:\d+$/, "");
+      var title = label + ": " + (c.value || "—") + (c.hint ? " · " + c.hint : "");
+      return '<span class="settings-status-chip ' + (c.ok ? "settings-status-chip--ok" : "settings-status-chip--err") +
+        '" title="' + escapeHTML(title) + '">' + (c.ok ? "✓" : "✗") + " " + escapeHTML(text) + "</span>";
+    }).join("");
+  }
+
+  function renderQuickStartProviders(providers) {
+    var select = byId(IDS.settingsQuickProvider);
+    if (!select) {
+      return;
+    }
+    var current = select.value;
+    select.innerHTML = '<option value="">— выберите провайдера —</option>' +
+      (providers || []).map(function (p) {
+        var text = (p.label ? p.label + " (" + p.name + ")" : p.name) +
+          (p.key_set ? " · ключ задан" : " · без ключа");
+        return '<option value="' + escapeHTML(p.name) + '">' + escapeHTML(text) + "</option>";
+      }).join("");
+    select.value = current;
+  }
+
+  function renderQuickStartRoles() {
+    var select = byId(IDS.settingsQuickRole);
+    if (!select || select.options.length > 1) {
+      return;
+    }
+    var options = (typeof ROLE_NAME_OPTIONS !== "undefined" ? ROLE_NAME_OPTIONS : []).map(function (role) {
+      return '<option value="' + escapeHTML(role.name) + '">' + escapeHTML(role.name) + " — " +
+        escapeHTML(role.about) + "</option>";
+    }).join("");
+    select.innerHTML = '<option value="">— только сохранить ключ и модель —</option>' + options;
+  }
+
+  function bindQuickStart() {
+    var provider = byId(IDS.settingsQuickProvider);
+    var key = byId(IDS.settingsQuickKey);
+    var model = byId(IDS.settingsQuickModel);
+    var list = byId(IDS.settingsQuickList);
+    var apply = byId(IDS.settingsQuickApply);
+    if (!provider || !apply) {
+      return;
+    }
+    renderQuickStartRoles();
+
+    provider.addEventListener("change", function () {
+      var meta = null;
+      (providerRoutesState.providers || []).forEach(function (p) {
+        if (p.name === provider.value) {
+          meta = p;
+        }
+      });
+      if (key) {
+        key.value = "";
+        key.placeholder = meta && meta.key_set ? "ключ уже задан — можно заменить" : "вставьте ключ";
+      }
+      if (model) {
+        model.value = meta && meta.model ? meta.model : "";
+      }
+    });
+
+    if (list) {
+      list.addEventListener("click", function () {
+        var name = provider.value;
+        if (!name) {
+          toast("Сначала выберите провайдера", false);
+          return;
+        }
+        var release = setBusy(list);
+        apiJSON("/api/providers/models?provider=" + encodeURIComponent(name)).then(function (data) {
+          var models = data.models || [];
+          var box = byId(IDS.settingsQuickModels);
+          if (box) {
+            box.innerHTML = models.map(function (m) {
+              return '<option value="' + escapeHTML(m.id) + '">' +
+                escapeHTML(m.display_name || m.id) + "</option>";
+            }).join("");
+          }
+          if (model && !model.value && data.model) {
+            model.value = data.model;
+          }
+          if (models.length === 0) {
+            toast("Провайдер не вернул моделей", false);
+          }
+        }).catch(function (err) {
+          toast((err && err.message) || String(err), false);
+        }).then(release);
+      });
+    }
+
+    apply.addEventListener("click", function () {
+      var release = setBusy(apply);
+      var box = byId(IDS.settingsQuickResult);
+      applyQuickStart().then(function (text) {
+        if (box) {
+          box.hidden = false;
+          box.textContent = "✓ " + text;
+          box.classList.add("settings-quick__result--ok");
+        }
+      }).catch(function (err) {
+        if (box) {
+          box.hidden = false;
+          box.textContent = "✗ " + ((err && err.message) || String(err));
+          box.classList.remove("settings-quick__result--ok");
+        }
+      }).then(release);
+    });
+  }
+
+  function applyQuickStart() {
+    var provider = fieldValue(IDS.settingsQuickProvider);
+    var key = fieldValue(IDS.settingsQuickKey);
+    var model = fieldValue(IDS.settingsQuickModel);
+    var role = fieldValue(IDS.settingsQuickRole);
+    if (!provider) {
+      throw new Error("Выберите провайдера");
+    }
+    var steps = [];
+    if (key) {
+      steps.push(function () {
+        return putJSON("/api/settings/keys", { keys: keyPair(provider, key) });
+      });
+    }
+    if (model) {
+      steps.push(function () {
+        return putJSON("/api/providers/model", { provider: provider, model: model });
+      });
+    }
+    if (role) {
+      if (!model) {
+        throw new Error("Для назначения роли нужна модель");
+      }
+      var slug = activeSlugValue();
+      if (!slug) {
+        throw new Error("Сначала выберите мир");
+      }
+      steps.push(function () {
+        return putJSON("/api/settings/bindings", {
+          world: slug,
+          bindings: [{
+            role: role,
+            provider: provider,
+            model_ref: model,
+            temperature: 0,
+            prompts: "",
+            priority: 0
+          }]
+        });
+      });
+    }
+    if (steps.length === 0) {
+      throw new Error("Введите ключ или модель");
+    }
+    return steps.reduce(function (chain, step) {
+      return chain.then(step);
+    }, Promise.resolve()).then(function () {
+      return loadSettingsData();
+    }).then(function () {
+      return "Сохранено. Перезапустите движок, чтобы слот поднялся.";
+    });
+  }
+
+  function keyPair(name, value) {
+    var keys = {};
+    keys[name] = value;
+    return keys;
+  }
+
+  // Имя роли в форме подсвечивает её текущее назначение: иначе работающая
+  // роль выглядит как «модель не задана».
+  function fillRoleFormForRole(role) {
+    if (!role) {
+      return;
+    }
+    var found = null;
+    (settingsBindingsState || []).forEach(function (b) {
+      if (b.role === role) {
+        found = b;
+      }
+    });
+    if (!found) {
+      return;
+    }
+    setValue(IDS.settingsRoleProvider, ensureOption(IDS.settingsRoleProvider, found.provider || "local"));
+    setValue(IDS.settingsRoleModel, ensureOption(IDS.settingsRoleModel, found.model_ref || ""));
+    setValue(IDS.settingsRoleTemperature, String(found.temperature || 0));
+    setValue(IDS.settingsRolePrompts, found.prompts || "");
+    setValue(IDS.settingsRolePriority, String(found.priority || 0));
   }
 
   function bindChannelExtras() {
@@ -2741,6 +3168,13 @@
   function formResult(form, text, ok) {
     if (!form) {
       return;
+    }
+    if (ok) {
+      var owner = form.closest(".settings-section, .settings-block");
+      if (owner) {
+        owner.classList.remove("is-dirty");
+      }
+      updateSettingsDirty();
     }
     var box = form.querySelector(".form-result");
     if (!box) {
@@ -3042,6 +3476,14 @@
     renderSettingsPlugins();
     renderSettingsFlags(data.advanced ? data.advanced.feature_flags || [] : []);
     updateSettingsStatuses(data, hasWorld);
+    settingsBindingsState = data.bindings || [];
+    renderTopbarStatus(data);
+    renderQuickStartProviders(data.providers || []);
+    // Данные перечитаны с сервера — прежние пометки «не сохранено» сняты.
+    viewSettings.querySelectorAll(".is-dirty").forEach(function (el) {
+      el.classList.remove("is-dirty");
+    });
+    updateSettingsDirty();
   }
 
   function renderModelCatalogNote(hasWorld) {
@@ -3229,7 +3671,7 @@
         (p.key_set ? "ключ задан" : "без ключа") + '</span></div>' +
         '<div class="settings-provider__row settings-provider__model-row">' +
         '<label for="' + selectID + '">' + (dict["settings.providers.model"] || "Модель") + "</label>" +
-        '<select class="settings-provider__model" id="' + selectID + '" data-provider-model="' + escapeHTML(p.name) + '">' +
+        '<select class="settings-provider__model" id="' + selectID + '" data-provider-model="' + escapeHTML(p.name) + '" data-autosave="1">' +
         '<option value="' + escapeHTML(model) + '" selected>' + escapeHTML(modelLabel) + "</option></select>" +
         '<button type="button" class="btn btn--ghost settings-provider__refresh" title="' +
         escapeHTML(dict["settings.providers.refresh.hint"] || "Запросить список моделей у провайдера.") +
@@ -3337,7 +3779,7 @@
       '<p class="settings-route__hint">' + escapeHTML(routeText(task.hint, task.hintText)) + "</p>" +
       empty +
       (list.length ? '<ol class="settings-route__items">' + items + "</ol>" : "") +
-      '<select class="settings-routes__add" data-route-add="' + escapeHTML(task.id) + '">' +
+      '<select class="settings-routes__add" data-route-add="' + escapeHTML(task.id) + '" data-autosave="1">' +
       '<option value="">' + escapeHTML(routeText("settings.routes.add", "— добавить провайдера —")) + "</option>" +
       routeOptions(list) +
       "</select></div>";
@@ -3802,6 +4244,7 @@
   }
 
   function renderSettingsModels(models, hasWorld) {
+    var dict = window.I18N || {};
     var box = byId(IDS.settingsModels);
     if (!box) {
       return;

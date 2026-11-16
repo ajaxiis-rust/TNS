@@ -53,7 +53,9 @@
     var baseURL = option ? option.getAttribute("data-base-url") || "" : "";
     var known = !!(option && option.value);
     if (nameField && known) {
-      nameField.value = providerName(option.textContent);
+      // value — точное имя провайдера для settings.toml; подпись может быть
+      // человекочитаемой («Gemini Flash (gemini-flash)»).
+      nameField.value = option.value || providerName(option.textContent);
     }
     if (hint) {
       hint.textContent = known && baseURL ? baseURLHint(baseURL) : idleHint();
