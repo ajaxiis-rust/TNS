@@ -7,18 +7,18 @@
     "mcp.html": "12132b04cc148f994c9e2d1aa62358d87f7eac5f050bc5639444eef17ae20aea",
     "settings.html": "5f5ce2e031d61a1b187e26abd13661df0a3670927522c5ac1b8d2029857fc613",
     "static/app.css": "a35449c233d7a8616b4e4cd11f28fa9e6dec7186ff114b2ce4af6f2ddf2c6f19",
-    "static/app.js": "765422b254f6313177b3aba7c5f7899b6208c27ce665a082d96ec06b4d1a0998",
-    "static/chat.js": "d06cdcb38a380ba46235c02cb712de561ad796f9b6ab3628b52652121a971c0d",
+    "static/app.js": "dd753fa76b3eb1830938f1b47817c148b2bd197d0f5ed213192e31af78efd6d6",
+    "static/chat.js": "f6c0c22adcb9b40b462a72a5007b5c2b11bfdc8a8e43f316b557f76931cf5971",
     "static/coeffs.js": "d373c2746dbca4e4d67e4aaa4ba28e8cdbcc22f81edaa261ec2ecf0dedb29da0",
     "static/graph.js": "022bbc7767e6fe2fc129deec7c19e5e82b79b4c63999e8d8af32274152803daa",
-    "static/i18n.js": "f764a14dbaca37baf3244cd602f7bd049709560cc227f8fdad3459079a5b3139",
+    "static/i18n.js": "74f15fcd49dd6aa6c54c5f067cf71a057535e4052ccc57db6edfb941be14aefc",
     "static/map.js": "1b843cea247a738644567a5155d05e543b6eed695b92f10b513afae5c4f17558",
     "static/names.js": "c430cff8617b654b999e707f944cde66a001d3fe16c63430640b933e039b0f6e",
     "static/providers.js": "722e75bd6cc0de69a359851f139d3bc83dc8af2d3bca341ccd98c8d8323a91aa",
     "static/theme-init.js": "168fe3b713beadfa0ceb0dfdcd9ee4abddea61a128cd3419ac9ffc78152f21b4",
     "static/theme.css": "5f27986ef48d48747ec26167894a78edf1624020ed3b32cc10d529360efe518b",
     "static/tokenlimit.js": "1f450a76c2e83f899be6f733f623cff6748fdb5643ba72a29adbaa73042eb3d8",
-    "static/wizard.js": "af439499b69ebbbd55c2d9946fd9605407677b69ce4e66e8b0fd781a68c69251",
+    "static/wizard.js": "84db8d6f0e931c62c8470d849b484f378f67741bf95ed0848043b85bfe487389",
     "wizard.html": "226b7a1ee16af19b47967be8bd14ca5aaf8e130e583b10d687e0c5ba1a6163cf"
   }
 }
