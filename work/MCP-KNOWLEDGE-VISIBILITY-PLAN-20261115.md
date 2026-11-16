@@ -296,9 +296,10 @@ compose-промпт через gemini, `via_model` > 0 в карточке по
 - `engine/internal/turn/pipeline.go` (или `stages.go`) — определить культуру
   мира из `world_meta` (`title`/`description`/`synopsis`) и передать в труппу;
   признак «не фанфик» — отсутствие `source_book_id`/книги-источника.
-- `engine/internal/workshop/forge_book.go` — после `cast.Build` вызвать
-  `namepool.Fill`, чтобы новые книги сразу пополняли пул; для уже готовых
-  миров — backfill-команда CLI `tns65 namepool fill`.
+- `engine/internal/workshop/forge_book.go` — в конце обработки каждой книги
+  (после `cast.Build`) автоматически вызывать `namepool.Fill`, чтобы герои
+  каждой новой книги попадали в пул без ручного запуска; разовый CLI
+  `tns65 namepool fill` — только backfill для уже обработанных книг.
 
 **Проверка:** `cd engine && bash scripts/gates.sh` зелёный; `go test
 ./internal/namepool ./internal/turn ./internal/db -race -count=1` зелёный; на
