@@ -125,20 +125,11 @@
     settingsGeneralSave: "settings-general-save",
     settingsLLMForm: "settings-llm-form",
     settingsGenAddr: "settings-gen-addr",
-    settingsGenKey: "settings-gen-key",
-    settingsGenModel: "settings-gen-model",
-    settingsGenTimeout: "settings-gen-timeout",
-    settingsGenMaxTokens: "settings-gen-max-tokens",
-    settingsGenTemperature: "settings-gen-temperature",
-    settingsGenRetries: "settings-gen-retries",
-    settingsGenConcurrency: "settings-gen-concurrency",
+    settingsGenCtx: "settings-gen-ctx",
+    settingsGenThreads: "settings-gen-threads",
+    settingsGenParallel: "settings-gen-parallel",
+    settingsGenChain: "settings-gen-chain",
     settingsEmbAddr: "settings-emb-addr",
-    settingsEmbKey: "settings-emb-key",
-    settingsEmbModel: "settings-emb-model",
-    settingsEmbTimeout: "settings-emb-timeout",
-    settingsLLMLocal: "settings-llm-local",
-    settingsLLMSampling: "settings-llm-sampling",
-    settingsPresets: "settings-presets",
     settingsLLMSave: "settings-llm-save",
     settingsProviders: "settings-providers",
     settingsProvidersCount: "settings-providers-count",
@@ -150,7 +141,8 @@
     settingsRoutesWarnings: "settings-routes-warnings",
     settingsRoutesList: "settings-routes-list",
     settingsModels: "settings-models",
-    settingsModelsCurrent: "settings-models-current",
+    settingsModelCatalog: "settings-model-catalog",
+    settingsModelCatalogCount: "settings-model-catalog-count",
     settingsModelsForm: "settings-models-form",
     settingsModelRole: "settings-model-role",
     settingsModelSource: "settings-model-source",
@@ -248,7 +240,6 @@
     modelCatalogGrid: "model-catalog-grid",
     modelCatalogHint: "model-catalog-hint",
     modelCatalogNote: "model-catalog-note",
-    settingsInstalledModels: "settings-installed-models",
     modelFileBrowser: "model-file-browser",
     modelLocalPath: "model-local-path",
     modelLocalApply: "model-local-apply",
@@ -2434,21 +2425,14 @@
 
   // Подсказки к полям: всплывают при наведении на подпись (и при фокусе).
   var FIELD_HINTS = {
-    "settings-lang": "Язык пакетов интерфейса. Сейчас доступен только русский.",
     "settings-theme": "Тема применяется сразу и запоминается в этом браузере.",
     "settings-server-host": "Адрес, на котором слушает движок. Только 127.0.0.1 или localhost.",
     "settings-server-port": "Порт веб-интерфейса. После изменения нужен перезапуск движка.",
     "settings-gen-addr": "Локальный генератор (llama.cpp): хост:порт, например 127.0.0.1:5001.",
-    "settings-gen-key": "API-ключ генератора, если он внешний. Хранится в settings.toml, в config не попадает.",
-    "settings-gen-model": "Модель генерации: реплики игрока, проза мира.",
-    "settings-gen-timeout": "Сколько ждать ответа генератора (например 30s).",
-    "settings-gen-max-tokens": "Предел длины ответа в токенах. 0 — без ограничения.",
-    "settings-gen-temperature": "0 — строго по замыслу мира, выше — свободнее и неожиданнее.",
-    "settings-gen-retries": "Сколько раз повторить запрос при сбое генератора.",
-    "settings-gen-concurrency": "Сколько запросов к генератору можно держать параллельно.",
+    "settings-gen-ctx": "Потолок контекста llama-server (-c). Без него KV-кэш растёт до контекста модели и не влезает в память.",
+    "settings-gen-threads": "Потоки CPU для llama-server (-t/-tb). 0 — все ядра минус одно: одно остаётся системе.",
+    "settings-gen-parallel": "Слоты сервера llama-server (-np). Одному игроку хватает одного.",
     "settings-emb-addr": "Локальный эмбеддинг-сервер (BGE-M3): хост:порт, по умолчанию 127.0.0.1:5002.",
-    "settings-emb-key": "API-ключ эмбеддинг-сервера, если он внешний.",
-    "settings-emb-model": "Модель эмбеддингов для памяти и поиска.",
     "settings-provider-name": "Короткое имя провайдера, под ним хранится ключ.",
     "settings-provider-key": "Ключ провайдера. Сохраняется в settings.toml с правами 0600.",
     "settings-provider-base": "Базовый URL API провайдера, если он не из каталога.",
@@ -2555,9 +2539,9 @@
     return typeof dict[key] === "string" && dict[key] ? dict[key] : fallback;
   }
 
-  // bookRouteLabel — провайдер маршрута обработки книг с моделью и отметкой о
+  // routeChainLabel — провайдер маршрута обработки книг с моделью и отметкой о
   // ключе: спрашивают именно эту модель, а не привязку роли.
-  function bookRouteLabel(name) {
+  function routeChainLabel(name) {
     if (name === "local") {
       return roleText("settings.roles.book.local", "локальная модель :5001");
     }
@@ -2575,6 +2559,28 @@
       label += " · " + roleText("settings.providers.no_key_mark", "без ключа");
     }
     return label;
+  }
+
+  // renderGenChain — чем пишется живая проза: цепочка маршрута «Чат» с
+  // моделями провайдеров. Отдельного выбора модели у генерации нет — его
+  // делает маршрут, поэтому экран показывает маршрут, а не пустое поле.
+  function renderGenChain() {
+    var box = byId(IDS.settingsGenChain);
+    if (!box) {
+      return;
+    }
+    var chain = (providerRoutesState.routes || {}).chat || [];
+    if (chain.length === 0) {
+      box.textContent = roleText("settings.llm.chain.none", "маршрут «Чат» пуст — мир не ответит");
+      box.className = "settings-modelchain__value settings-modelchain__value--warn";
+      setStatusText("settings-nav-llm-status", "✗", "st--err");
+      return;
+    }
+    box.textContent = chain.map(routeChainLabel).join(" → ");
+    box.className = "settings-modelchain__value";
+    setStatusText("settings-nav-llm-status",
+      chain[0] === "local" ? "локально" : "провайдер",
+      chain[0] === "local" ? "" : "st--ok");
   }
 
   // renderBookPipeline — какая модель обрабатывает импортированные книги.
@@ -2595,7 +2601,7 @@
         "маршрут пуст — импортированная книга не обработается");
       sourcesBox.className = "settings-bookpipe__value settings-bookpipe__value--warn";
     } else {
-      sourcesBox.textContent = sources.map(bookRouteLabel).join(" → ");
+      sourcesBox.textContent = sources.map(routeChainLabel).join(" → ");
       sourcesBox.className = "settings-bookpipe__value";
     }
     if (!mapBox) {
@@ -2606,7 +2612,7 @@
         "тот же маршрут, что у обработки источников");
       mapBox.className = "settings-bookpipe__value settings-bookpipe__value--muted";
     } else {
-      mapBox.textContent = map.map(bookRouteLabel).join(" → ");
+      mapBox.textContent = map.map(routeChainLabel).join(" → ");
       mapBox.className = "settings-bookpipe__value";
     }
   }
@@ -2757,7 +2763,7 @@
       });
     }
 
-    renderModelCatalog([]);
+    renderModelCatalog(null);
     var grid = byId(IDS.modelCatalogGrid);
     if (grid) {
       grid.addEventListener("click", onModelCatalogClick);
@@ -2922,9 +2928,7 @@
 
   // Поля, у которых сохранение — одно действие, применяются сразу.
   function bindSettingsAutosave() {
-    [[IDS.settingsLLMLocal, submitSettingsLLM],
-      [IDS.settingsLLMSampling, submitSettingsLLM],
-      [IDS.settingsPaganelEnabled, submitSettingsWorld],
+    [[IDS.settingsPaganelEnabled, submitSettingsWorld],
       [IDS.settingsScoutEnabled, submitSettingsWorld]].forEach(function (pair) {
       var el = byId(pair[0]);
       if (!el) {
@@ -3036,7 +3040,7 @@
       return '<option value="' + escapeHTML(role.name) + '">' + escapeHTML(role.name) + " — " +
         escapeHTML(role.about) + "</option>";
     }).join("");
-    select.innerHTML = '<option value="">— только сохранить ключ и модель —</option>' + options;
+    select.innerHTML = '<option value="">— не закреплять —</option>' + options;
   }
 
   function bindQuickStart() {
@@ -3133,6 +3137,12 @@
         return putJSON("/api/providers/model", { provider: provider, model: model });
       });
     }
+    // Маршрут «Чат» — то, что действительно решает, кто отвечает игроку:
+    // выбранный провайдер встаёт первым, local остаётся запаской в конце.
+    var chatRoute = chatRouteWith(provider);
+    steps.push(function () {
+      return putJSON("/api/providers/routes", { task: "chat", providers: chatRoute });
+    });
     if (role) {
       if (!model) {
         throw new Error("Для назначения роли нужна модель");
@@ -3163,8 +3173,22 @@
     }, Promise.resolve()).then(function () {
       return loadSettingsData();
     }).then(function () {
-      return "Сохранено. Перезапустите движок, чтобы слот поднялся.";
+      return "Сохранено. Маршрут «Чат»: " + chatRoute.join(" → ") +
+        ". Перезапустите движок, чтобы изменения применились.";
     });
+  }
+
+  // chatRouteWith — маршрут чата, где выбранный провайдер идёт первым:
+  // local остаётся последним (требование ядра), повторов нет.
+  function chatRouteWith(provider) {
+    var others = providerRouteList("chat").filter(function (name) {
+      return name !== provider && name !== "local";
+    });
+    var list = provider === "local" ? others.slice() : [provider].concat(others);
+    if (provider !== "local" || list.length === 0) {
+      list.push("local");
+    }
+    return list;
   }
 
   function keyPair(name, value) {
@@ -3565,10 +3589,9 @@
     renderLLMSettings(data.llm || {});
     renderChannel(data.channel || {});
     renderSettingsStation(data.station || {});
-    renderSettingsPresets(data.presets || []);
+
     settingsBindingsState = data.bindings || [];
     renderSettingsBindings(data.bindings || [], hasWorld);
-    renderSettingsModelsCurrent(data.bindings || [], hasWorld);
     var rolesForm = byId(IDS.settingsRolesForm);
     if (rolesForm) {
       rolesForm.hidden = !hasWorld;
@@ -3608,8 +3631,9 @@
     setStatusText("settings-nav-channel-status",
       channelWorking ? "✓" : "✗",
       channelWorking ? "st--ok" : "st--err");
-    var llm = data.llm || {};
-    setStatusText("settings-nav-llm-status", llm.local === false ? "внешний" : "локально", "");
+    // Чем пишется проза, знает маршрут «Чат»: подпись ставит renderGenChain,
+    // когда маршруты прочитаны.
+    setStatusText("settings-nav-llm-status", "—", "");
     var keyed = (data.providers || []).filter(function (p) { return p.key_set; }).length;
     setStatusText("settings-nav-providers-status", String(keyed), keyed ? "st--ok" : "");
     var installed = (data.models || []).filter(function (m) { return m.status === "installed"; }).length;
@@ -3634,20 +3658,12 @@
   function renderLLMSettings(llm) {
     var gen = llm.gen || {};
     var embed = llm.embed || {};
+    var launch = llm.launch || {};
     setValue(IDS.settingsGenAddr, gen.addr || "");
-    setValue(IDS.settingsGenModel, gen.model || "");
-    setValue(IDS.settingsGenTimeout, gen.timeout || "");
-    setValue(IDS.settingsGenMaxTokens, String(gen.max_tokens || 0));
-    setValue(IDS.settingsGenTemperature, String(gen.temperature || 0));
-    setValue(IDS.settingsGenRetries, String(gen.retries || 0));
-    setValue(IDS.settingsGenConcurrency, String(gen.concurrency || 1));
     setValue(IDS.settingsEmbAddr, embed.addr || "");
-    setValue(IDS.settingsEmbModel, embed.model || "");
-    setValue(IDS.settingsEmbTimeout, embed.timeout || "");
-    setChecked(IDS.settingsLLMLocal, llm.local !== false);
-    setValue(IDS.settingsLLMSampling, llm.sampling || "greedy");
-    setKeyPlaceholder(IDS.settingsGenKey, gen.key_set);
-    setKeyPlaceholder(IDS.settingsEmbKey, embed.key_set);
+    setValue(IDS.settingsGenCtx, String(launch.ctx || 16384));
+    setValue(IDS.settingsGenThreads, String(launch.threads || 0));
+    setValue(IDS.settingsGenParallel, String(launch.parallel || 1));
   }
 
   function renderChannel(channel) {
@@ -3727,22 +3743,6 @@
     if (el) {
       el.placeholder = keySet ? "ключ задан" : "";
     }
-  }
-
-  function renderSettingsPresets(presets) {
-    var box = byId(IDS.settingsPresets);
-    if (!box) {
-      return;
-    }
-    if (presets.length === 0) {
-      box.textContent = "";
-      return;
-    }
-    box.innerHTML = presets.map(function (p) {
-      return '<div class="settings-preset">' + escapeHTML(p.provider) +
-        (p.gen_addr ? " · " + escapeHTML(p.gen_addr) : "") +
-        (p.embed_addr ? " · " + escapeHTML(p.embed_addr) : "") + "</div>";
-    }).join("");
   }
 
   // renderSettingsProviders — компактный список настроенных провайдеров: одна
@@ -3901,6 +3901,7 @@
   function renderProviderRoutes() {
     var settingsBox = byId(IDS.settingsRoutesList);
     var mcpBox = byId(IDS.mcpRoutesList);
+    renderGenChain();
     renderBookPipeline();
     if (settingsBox) {
       settingsBox.innerHTML = ROUTE_TASKS.filter(function (task) {
@@ -4274,38 +4275,6 @@
       "</span></div>";
   }
 
-  // Что сейчас привязано к ролям — чтобы не искать это по форме установки.
-  function renderSettingsModelsCurrent(bindings, hasWorld) {
-    var box = byId(IDS.settingsModelsCurrent);
-    if (!box) {
-      return;
-    }
-    if (!hasWorld) {
-      box.innerHTML = '<p class="settings-empty">Мир не выбран — привязка ролей появится после рождения мира.</p>';
-      return;
-    }
-    var all = bindings || [];
-    var active = all.filter(function (b) { return b.active !== false; });
-    var stale = all.length - active.length;
-    if (active.length === 0) {
-      box.innerHTML = '<p class="settings-empty">' +
-        (stale
-          ? "Активных привязок нет. Неактивных: " + stale + " — причина в разделе «Роли»."
-          : "Ни одна роль пока не привязана к модели.") + "</p>";
-      return;
-    }
-    box.innerHTML = active.map(function (b) {
-      return '<div class="settings-current__row"><span class="settings-current__role">' +
-        escapeHTML(b.role) + '</span><span>' + escapeHTML(b.provider) +
-        (b.model_ref ? ' · ' + escapeHTML(b.model_ref) : '') + '</span>' +
-        '<span class="st st--ok">' + ((window.I18N || {})["settings.roles.active"] || "активна") + '</span>' +
-        (b.temperature ? '<span class="chip">t=' + escapeHTML(String(b.temperature)) + '</span>' : '') +
-        '</div>';
-    }).join("") + (stale
-      ? '<p class="settings-note">Неактивных привязок: ' + stale + ' — причина и действия в разделе «Роли».</p>'
-      : "");
-  }
-
   // renderSettingsStation — панель «Состояние станции»: сервер уже сверил
   // файлы моделей, привязки, порты и каналы, экран только показывает.
   function renderSettingsStation(station) {
@@ -4365,6 +4334,9 @@
     var role = card.getAttribute("data-role") || "";
     var dict = window.I18N || {};
     if (provider === "local") {
+      // Каталог моделей свёрнут, когда модель уже стоит: раскрываем, иначе
+      // подсвеченная карточка осталась бы невидимой.
+      openDetailsFor(IDS.settingsModelCatalog);
       scrollToSection(IDS.settingsSectionModels);
       var target = null;
       document.querySelectorAll("#model-catalog-grid .model-card").forEach(function (el) {
@@ -4382,6 +4354,15 @@
     scrollToSection(IDS.settingsSectionProviders);
     setValue(IDS.settingsProviderName, provider);
     toast(formatPercentText(dict["settings.roles.repair_key"] || "Введите ключ провайдера %s и сохраните", [provider]), true);
+  }
+
+  // openDetailsFor — раскрывает свёрнутый блок, чтобы подсветка внутри него
+  // была видна.
+  function openDetailsFor(id) {
+    var el = byId(id);
+    if (el && el.tagName === "DETAILS") {
+      el.open = true;
+    }
   }
 
   function scrollToSection(id) {
@@ -4436,14 +4417,8 @@
     }).join("");
   }
 
-  // Набор известных ролей и установленных моделей для подсказок в формах.
+  // Список установленных моделей для выбора модели роли.
   function renderModelChoices(models) {
-    var list = byId(IDS.settingsInstalledModels);
-    if (list) {
-      list.innerHTML = (models || []).map(function (m) {
-        return '<option value="' + escapeHTML(m.model_ref || "") + '"></option>';
-      }).join("");
-    }
     var select = byId(IDS.settingsRoleModel);
     if (select) {
       var current = select.value;
@@ -4498,6 +4473,20 @@
       }).join("");
   }
 
+  // renderModelCatalogSummary — счётчик каталога и его раскрытие: каталог
+  // свёрнут, когда модель уже стоит; без моделей он раскрыт — это первый шаг.
+  function renderModelCatalogSummary(installed) {
+    var details = byId(IDS.settingsModelCatalog);
+    var count = byId(IDS.settingsModelCatalogCount);
+    if (count) {
+      count.textContent = String(MODEL_CATALOG.length);
+    }
+    // null — данные ещё не пришли (первый рендер при загрузке страницы).
+    if (details && Array.isArray(installed) && installed.length === 0) {
+      details.open = true;
+    }
+  }
+
   function renderModelCatalog(installed, ramGB, dirs) {
     var grid = byId(IDS.modelCatalogGrid);
     if (!grid) {
@@ -4513,6 +4502,7 @@
     var recommended = recommendedEmbedRef(ramGB);
     var dict = window.I18N || {};
     var saveTo = dict["settings.models.save_hint"] || "Сохраните в: %s — или оставьте в папке загрузок: «Подключить» перенесёт файл сам.";
+    renderModelCatalogSummary(installed);
     grid.innerHTML = MODEL_CATALOG.map(function (m) {
       var current = byRole[m.role];
       var isInstalled = !!current && (!current.model_ref || current.model_ref === m.ref);
@@ -4947,35 +4937,16 @@
   }
 
   function submitSettingsLLM() {
+    // Пишем только то, что движок действительно применяет: адреса слотов и
+    // флаги запуска llama-server. Остальные поля config.yaml живут в файле.
     var config = {
       gen_addr: fieldValue(IDS.settingsGenAddr),
-      gen_model: fieldValue(IDS.settingsGenModel),
-      gen_timeout: fieldValue(IDS.settingsGenTimeout),
-      gen_max_tokens: parseInt(fieldValue(IDS.settingsGenMaxTokens), 10) || 0,
-      gen_temperature: parseFloat(fieldValue(IDS.settingsGenTemperature)) || 0,
-      gen_retries: parseInt(fieldValue(IDS.settingsGenRetries), 10) || 0,
-      gen_concurrency: parseInt(fieldValue(IDS.settingsGenConcurrency), 10) || 1,
-      embed_addr: fieldValue(IDS.settingsEmbAddr),
-      embed_model: fieldValue(IDS.settingsEmbModel),
-      embed_timeout: fieldValue(IDS.settingsEmbTimeout),
-      local: byId(IDS.settingsLLMLocal) ? byId(IDS.settingsLLMLocal).checked : true,
-      sampling: fieldValue(IDS.settingsLLMSampling) || "greedy"
+      gen_ctx: parseInt(fieldValue(IDS.settingsGenCtx), 10) || 16384,
+      gen_threads: parseInt(fieldValue(IDS.settingsGenThreads), 10) || 0,
+      gen_parallel: parseInt(fieldValue(IDS.settingsGenParallel), 10) || 1,
+      embed_addr: fieldValue(IDS.settingsEmbAddr)
     };
-    var keys = {};
-    var genKey = fieldValue(IDS.settingsGenKey);
-    var embedKey = fieldValue(IDS.settingsEmbKey);
-    if (genKey) {
-      keys.llm_gen = genKey;
-    }
-    if (embedKey) {
-      keys.llm_embed = embedKey;
-    }
-    putJSON("/api/settings/config", config).then(function () {
-      if (Object.keys(keys).length === 0) {
-        return loadSettingsData();
-      }
-      return putJSON("/api/settings/keys", { keys: keys }).then(loadSettingsData);
-    });
+    return putJSON("/api/settings/config", config).then(loadSettingsData);
   }
 
   function submitSettingsWorld() {

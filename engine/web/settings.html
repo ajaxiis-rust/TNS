@@ -6,7 +6,7 @@
     <div class="settings-topbar__row">
       <div class="settings-topbar__title">
         <h1 data-i18n="menu.settings">Настройки</h1>
-        <p data-i18n="settings.pult.subtitle">Один экран: состояние, внешние модели, мир и канал.</p>
+        <p data-i18n="settings.pult.subtitle">Один экран: состояние, внешние модели, мир и канал. Поля без кнопки сохраняются сразу; где есть «Сохранить» — нажмите её после правки.</p>
       </div>
       <label class="settings-field settings-topbar__world">
         <span data-i18n="settings.worldbar.label">Мир настроек</span>
@@ -27,13 +27,13 @@
 
   <div class="settings-body">
     <nav class="settings-nav" id="settings-nav" aria-label="Разделы настроек">
-      <a href="#settings-section-station" class="settings-nav__link"><span data-i18n="settings.station">Состояние</span><span class="st" id="settings-nav-station-status" data-i18n="settings.nav.station">—</span></a>
+      <a href="#settings-section-station" class="settings-nav__link" title="Проверки: что работает, что требует внимания"><span data-i18n="settings.station">Состояние</span><span class="st" id="settings-nav-station-status" data-i18n="settings.nav.station">—</span></a>
       <a href="#settings-section-quickstart" class="settings-nav__link"><span>Быстрый старт</span></a>
-      <a href="#settings-section-providers" class="settings-nav__link"><span data-i18n="settings.providers">Провайдеры</span><span class="st" id="settings-nav-providers-status" data-i18n="settings.nav.providers">0</span></a>
-      <a href="#settings-block-models" class="settings-nav__link"><span>Модели и роли</span><span class="st" id="settings-nav-models-status" data-i18n="settings.nav.models">0</span></a>
-      <a href="#settings-section-llm" class="settings-nav__link"><span data-i18n="settings.llm">Генерация</span><span class="st" id="settings-nav-llm-status" data-i18n="settings.nav.llm">локально</span></a>
+      <a href="#settings-section-providers" class="settings-nav__link" title="Сколько провайдеров с ключом"><span data-i18n="settings.providers">Провайдеры</span><span class="st" id="settings-nav-providers-status" data-i18n="settings.nav.providers">0</span></a>
+      <a href="#settings-block-models" class="settings-nav__link" title="Сколько моделей установлено"><span>Модели и роли</span><span class="st" id="settings-nav-models-status" data-i18n="settings.nav.models">0</span></a>
+      <a href="#settings-section-llm" class="settings-nav__link" title="Кто пишет прозу: маршрут «Чат»"><span data-i18n="settings.llm">Генерация</span><span class="st" id="settings-nav-llm-status" data-i18n="settings.nav.llm">локально</span></a>
       <a href="#settings-section-world" class="settings-nav__link"><span data-i18n="settings.world">Мир</span><span class="st" id="settings-nav-world-status" data-i18n="settings.nav.world">—</span></a>
-      <a href="#settings-section-channel" class="settings-nav__link"><span data-i18n="settings.channel">Канал</span><span class="st" id="settings-nav-channel-status" data-i18n="settings.nav.channel">✗</span></a>
+      <a href="#settings-section-channel" class="settings-nav__link" title="Telegram и туннель: ✓ работает, ✗ нет"><span data-i18n="settings.channel">Канал</span><span class="st" id="settings-nav-channel-status" data-i18n="settings.nav.channel">✗</span></a>
       <a href="#settings-block-system" class="settings-nav__link"><span>Система</span><span class="st st--ok" id="settings-nav-general-status" data-i18n="settings.nav.general">✓</span></a>
     </nav>
 
@@ -44,8 +44,6 @@
             <h2 data-i18n="settings.station">Состояние</h2>
             <p class="settings-section__hint" data-i18n="settings.station.hint">Реальная картина на текущий момент: файлы моделей, привязки ролей, порты, llama-server и Telegram.</p>
           </div>
-          <span class="spacer"></span>
-          <button type="button" class="btn btn--ghost" id="settings-station-refresh" data-i18n="settings.station.check">Проверить</button>
         </div>
         <div class="station-grid" id="settings-station"></div>
       </section>
@@ -54,7 +52,7 @@
         <div class="settings-section__head">
           <div>
             <h2>Быстрый старт: внешняя модель</h2>
-            <p class="settings-section__hint">Ключ, модель и роль — в одном месте. После сохранения ключа и модели движок нужно перезапустить.</p>
+            <p class="settings-section__hint">Ключ, модель и маршрут чата — в одном месте. «Применить» ставит выбранного провайдера первым в маршрут «Чат»; после этого движок нужно перезапустить.</p>
           </div>
         </div>
         <div class="settings-quick">
@@ -77,9 +75,9 @@
             </span>
           </label>
           <label class="settings-field">
-            <span>Кто будет отвечать</span>
+            <span>Закрепить за ролью</span>
             <select id="settings-quickstart-role">
-              <option value="">— только сохранить ключ и модель —</option>
+              <option value="">— не закреплять —</option>
             </select>
           </label>
         </div>
@@ -135,14 +133,14 @@
       <div class="settings-block" id="settings-block-models">
         <div class="settings-block__head">
           <h2>Модели и роли</h2>
-          <p class="settings-section__hint">Кто отвечает и чем. Назначение меняется в строке роли; файлы моделей скачиваются ниже.</p>
+          <p class="settings-section__hint">Кто отвечает и чем. Назначение меняется в форме роли; файлы моделей скачиваются ниже.</p>
         </div>
 
         <section class="settings-section settings-section--sub" id="settings-section-roles">
           <div class="settings-section__head">
             <div>
               <h3 data-i18n="settings.roles">Кто отвечает</h3>
-              <p class="settings-section__hint" data-i18n="settings.roles.hint">Какая роль какой моделью отвечает. Настроенные роли — одной строкой, остальные ждут в выпадающем списке ниже.</p>
+              <p class="settings-section__hint" data-i18n="settings.roles.hint">Какая роль какой моделью отвечает. Настроенные роли — одной строкой, остальные ждут в выпадающем списке формы.</p>
             </div>
             <span class="settings-count" id="settings-roles-count"></span>
           </div>
@@ -209,11 +207,9 @@
           <div class="settings-section__head">
             <div>
               <h3 data-i18n="settings.models">Модели на диске</h3>
-              <p class="settings-section__hint" data-i18n="settings.models.hint">Скачайте файл браузером — подсказка у ссылки покажет путь. Файл можно оставить в загрузках (или сохранить по пути) и нажать «Подключить».</p>
+              <p class="settings-section__hint" data-i18n="settings.models.hint">Откройте «Каталог локальных моделей», скачайте файл браузером и нажмите «Подключить». Файл можно оставить в загрузках — движок перенесёт его сам.</p>
             </div>
           </div>
-          <div class="settings-current" id="settings-models-current"></div>
-
           <details class="settings-details">
             <summary data-i18n="settings.models.guide.title">Как скачать модель</summary>
             <ol>
@@ -224,15 +220,15 @@
             <p data-i18n="settings.models.guide.note">Можно сохранить сразу в каталог модели: «Скопировать путь» даёт адрес папки — сохраните туда под исходным именем.</p>
           </details>
 
-          <div class="model-catalog" id="model-catalog">
-            <div class="model-catalog__head">
-              <h3 data-i18n="settings.models.catalog">Локальные модели</h3>
-              <span class="settings-note" data-i18n="settings.models.catalog.hint">GGUF для llama.cpp. Размер примерный.</span>
+          <details class="settings-details settings-model-catalog" id="settings-model-catalog">
+            <summary><span data-i18n="settings.models.catalog">Каталог локальных моделей</span><span class="settings-count" id="settings-model-catalog-count"></span></summary>
+            <div class="model-catalog" id="model-catalog">
+              <p class="settings-note" data-i18n="settings.models.catalog.hint">GGUF для llama.cpp, размер примерный. Скачайте файл браузером и нажмите «Подключить».</p>
+              <p class="settings-note" data-i18n="settings.models.embed_hint">Эмбеддинг-модель BGE-M3 скачивается в world_db/models/embed/. Рекомендация по RAM подсказывает, какой вариант взять.</p>
+              <div class="model-catalog__grid" id="model-catalog-grid"></div>
+              <p class="model-catalog__note" id="model-catalog-note" hidden></p>
             </div>
-            <p class="settings-note" data-i18n="settings.models.embed_hint">Эмбеддинг-модель BGE-M3 скачивается в world_db/models/embed/. Рекомендация по RAM подсказывает, какой вариант взять.</p>
-            <div class="model-catalog__grid" id="model-catalog-grid"></div>
-            <p class="model-catalog__note" id="model-catalog-note" hidden></p>
-          </div>
+          </details>
 
           <div class="settings-models" id="settings-models"></div>
 
@@ -262,29 +258,17 @@
         <div class="settings-section__head">
           <div>
             <h2 data-i18n="settings.llm">Генерация</h2>
-            <p class="settings-section__hint">Чем пишется живая проза хода. Локально — llama.cpp на этой машине, внешне — провайдер из таблицы выше.</p>
+            <p class="settings-section__hint">Чем пишется живая проза хода. Модель выбирает маршрут «Чат»; здесь же — параметры локального сервера.</p>
           </div>
         </div>
         <form class="settings-form" id="settings-llm-form">
-          <label class="settings-field">
-            <span data-i18n="settings.llm.model">Модель генерации</span>
-            <input id="settings-gen-model" list="settings-installed-models" placeholder="Выберите установленную модель">
-            <datalist id="settings-installed-models"></datalist>
-          </label>
-          <label class="settings-field settings-field--check">
-            <input id="settings-llm-local" type="checkbox" checked data-autosave="1">
-            <span data-i18n="settings.llm.local">Локальные вычисления</span>
-          </label>
-          <label class="settings-field">
-            <span data-i18n="settings.llm.sampling">Семплирование</span>
-            <select id="settings-llm-sampling" data-autosave="1">
-              <option value="greedy">greedy</option>
-              <option value="top_p">top_p</option>
-            </select>
-          </label>
-          <div class="settings-presets" id="settings-presets"></div>
+          <div class="settings-modelchain">
+            <span class="settings-modelchain__label">Чем пишется проза</span>
+            <span class="settings-modelchain__value" id="settings-gen-chain">—</span>
+          </div>
+          <p class="settings-note">Провайдер и модель берутся из маршрута «Чат». Порядок провайдеров меняется в «Провайдеры → Маршруты».</p>
           <details class="settings-details">
-            <summary data-i18n="settings.llm.advanced">Адреса, ключи и лимиты</summary>
+            <summary data-i18n="settings.llm.advanced">Локальный сервер llama.cpp</summary>
             <div class="settings-form__inner">
               <fieldset class="settings-fieldset">
                 <legend data-i18n="settings.llm.generation">Слот генерации (:5001)</legend>
@@ -292,30 +276,19 @@
                   <span data-i18n="settings.llm.addr">Адрес</span>
                   <input id="settings-gen-addr" value=":5001">
                 </label>
-                <label class="settings-field">
-                  <span data-i18n="settings.llm.key">Ключ</span>
-                  <input id="settings-gen-key" type="password" autocomplete="off">
+                <label class="settings-field" data-tip="Потолок контекста llama-server: флаг -c. Без него сервер берёт контекст из модели, и KV-кэш не влезает в память.">
+                  <span>Предел контекста, токенов</span>
+                  <input id="settings-gen-ctx" type="number" min="256" max="262144" value="16384">
                 </label>
-                <label class="settings-field">
-                  <span data-i18n="settings.llm.timeout">Тайм-аут</span>
-                  <input id="settings-gen-timeout" value="30s">
+                <label class="settings-field" data-tip="Флаги -t/-tb: сколько ядер занимает llama-server. 0 — все ядра минус одно, одно остаётся системе.">
+                  <span>Потоки CPU</span>
+                  <input id="settings-gen-threads" type="number" min="0" max="64" value="0">
                 </label>
-                <label class="settings-field">
-                  <span data-i18n="settings.llm.max_tokens">Максимум токенов</span>
-                  <input id="settings-gen-max-tokens" type="number" min="0" value="0">
+                <label class="settings-field" data-tip="Флаг -np: сколько запросов сервер держит одновременно. Одному игроку хватает одного слота.">
+                  <span>Слотов сервера</span>
+                  <input id="settings-gen-parallel" type="number" min="1" max="8" value="1">
                 </label>
-                <label class="settings-field">
-                  <span data-i18n="settings.llm.temperature">Температура</span>
-                  <input id="settings-gen-temperature" type="number" step="0.1" value="0">
-                </label>
-                <label class="settings-field">
-                  <span data-i18n="settings.llm.retries">Повторы</span>
-                  <input id="settings-gen-retries" type="number" min="0" value="0">
-                </label>
-                <label class="settings-field">
-                  <span data-i18n="settings.llm.concurrency">Конкурентность</span>
-                  <input id="settings-gen-concurrency" type="number" min="1" value="1">
-                </label>
+                <p class="settings-note">Предел контекста держит память под контролем: 16384 — обычный ход, 32768 — длинная память. Потоки 0 — все ядра минус одно. Новые значения llama-server получит при следующем запуске модели.</p>
               </fieldset>
               <fieldset class="settings-fieldset">
                 <legend data-i18n="settings.llm.embedding">Слот эмбеддинга (:5002)</legend>
@@ -323,18 +296,7 @@
                   <span data-i18n="settings.llm.addr">Адрес</span>
                   <input id="settings-emb-addr" value=":5002">
                 </label>
-                <label class="settings-field">
-                  <span data-i18n="settings.llm.key">Ключ</span>
-                  <input id="settings-emb-key" type="password" autocomplete="off">
-                </label>
-                <label class="settings-field">
-                  <span data-i18n="settings.llm.embed_model">Модель эмбеддинга</span>
-                  <input id="settings-emb-model">
-                </label>
-                <label class="settings-field">
-                  <span data-i18n="settings.llm.timeout">Тайм-аут</span>
-                  <input id="settings-emb-timeout" value="30s">
-                </label>
+                <p class="settings-note">Модель памяти и поиска — BGE-M3: ставится в «Модели на диске».</p>
               </fieldset>
             </div>
           </details>
@@ -371,43 +333,44 @@
               </div>
             </details>
           </div>
-          <button type="submit" id="settings-world-save" data-i18n="settings.save">Сохранить</button>
+          <button type="submit" id="settings-world-save">Сохранить карту</button>
         </form>
 
         <form class="settings-form" id="settings-advanced-form">
           <h3>Параметры мира</h3>
           <div class="settings-form__inner settings-form__inner--grid">
-            <label class="settings-field">
-              <span data-i18n="settings.advanced.luck">globalLuck</span>
+            <label class="settings-field" title="globalLuck: 0…1, чем выше — тем чаще счастливые случайности">
+              <span data-i18n="settings.advanced.luck">Удача мира</span>
               <input id="settings-global-luck" type="number" step="0.01" min="0" max="1">
             </label>
-            <label class="settings-field">
-              <span data-i18n="settings.advanced.memory_max">maxMemoryEntries</span>
+            <label class="settings-field" title="maxMemoryEntries: сколько событий мир держит в памяти">
+              <span data-i18n="settings.advanced.memory_max">Записей в памяти</span>
               <input id="settings-memory-max" type="number" min="0">
             </label>
-            <label class="settings-field">
-              <span data-i18n="settings.advanced.similarity">similarityThreshold</span>
+            <label class="settings-field" title="similarityThreshold: 0…1, насколько похожим должно быть воспоминание">
+              <span data-i18n="settings.advanced.similarity">Порог похожести</span>
               <input id="settings-memory-similarity" type="number" step="0.01" min="0" max="1">
             </label>
-            <label class="settings-field">
-              <span data-i18n="settings.advanced.halflife">halfLifeDays</span>
+            <label class="settings-field" title="halfLifeDays: через сколько дней воспоминание слабеет вдвое">
+              <span data-i18n="settings.advanced.halflife">Память, дней</span>
               <input id="settings-memory-halflife" type="number" step="0.1" min="0">
             </label>
-            <label class="settings-field">
-              <span data-i18n="settings.advanced.day_norm">dayNormKm</span>
+            <label class="settings-field" title="dayNormKm: сколько километров пути считается одним днём">
+              <span data-i18n="settings.advanced.day_norm">День пути, км</span>
               <input id="settings-day-norm" type="number" step="0.1" min="20" max="30">
             </label>
-            <p class="settings-readonly">
-              <span data-i18n="settings.advanced.embedding">embeddingDimension</span>:
+            <p class="settings-readonly" title="embeddingDimension: размер вектора смысла, задан моделью эмбеддингов">
+              <span data-i18n="settings.advanced.embedding">Размер вектора</span>:
               <span id="settings-embed-dim"></span>
             </p>
           </div>
-          <button type="submit" id="settings-advanced-save" data-i18n="settings.save">Сохранить</button>
+          <button type="submit" id="settings-advanced-save">Сохранить параметры</button>
         </form>
       </section>
 
       <section class="settings-section settings-section--channel" id="settings-section-channel">
         <h2 data-i18n="settings.channel">Канал</h2>
+        <p class="settings-section__hint">Необязательно: чтобы играть с телефона и получать ответы в Telegram.</p>
         <form class="settings-form settings-form--channel" id="settings-channel-form">
           <div class="channel-grid">
             <section class="channel-panel">
@@ -497,12 +460,6 @@
           <h3 data-i18n="settings.general">Общее</h3>
           <form class="settings-form" id="settings-general-form">
             <label class="settings-field">
-              <span data-i18n="settings.general.lang">Язык интерфейса</span>
-              <select id="settings-lang" disabled data-autosave="1">
-                <option value="ru">Русский</option>
-              </select>
-            </label>
-            <label class="settings-field">
               <span data-i18n="settings.general.theme">Тема</span>
               <select id="settings-theme" data-autosave="1">
                 <option value="midnight">Полночь</option>
@@ -510,7 +467,8 @@
                 <option value="graphite">Графит</option>
               </select>
             </label>
-            <p class="settings-note" data-i18n="settings.general.lang_hint">Доступен только русский пакет (ru).</p>
+            <p class="settings-readonly"><span data-i18n="settings.general.lang">Язык интерфейса</span>: русский</p>
+            <p class="settings-note" data-i18n="settings.general.lang_hint">Другие языковые пакеты не установлены.</p>
             <details class="settings-details">
               <summary data-i18n="settings.general.system">Системные параметры</summary>
               <div class="settings-form__inner">

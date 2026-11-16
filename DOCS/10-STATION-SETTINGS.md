@@ -29,26 +29,26 @@
 | General — путь базы | Настройки → General (чтение) | `world_db/` (`db.WorldsRoot`) | `world_db/` | — | не редактируется |
 | General — аутентификация | Настройки → General (чтение) | — (`auth_none`) | `none` | — | входа нет (UI-03) |
 | General — внешний векторный поиск | Настройки → General | `settings.toml` `external_vector_search` | `false` | нет | сохранённое предпочтение; живой контур пока не использует |
-| LLM — адрес генерации (`llm.gen_addr`) | Настройки → LLM | `config.yaml` `llm.gen_addr` | `:5001` | да | локальный слот генерации |
-| LLM — модель генерации (`llm.gen_model`) | Настройки → LLM | `config.yaml` `llm.gen_model` | `` | да | имя модели слота |
-| LLM — тайм-аут генерации (`llm.gen_timeout`) | Настройки → LLM | `config.yaml` `llm.gen_timeout` | `30s` | да | |
-| LLM — максимум токенов (`llm.gen_max_tokens`) | Настройки → LLM | `config.yaml` `llm.gen_max_tokens` | `0` | да | `0` — без ограничения |
-| LLM — температура (`llm.gen_temperature`) | Настройки → LLM | `config.yaml` `llm.gen_temperature` | `0.0` | да | |
-| LLM — повторы (`llm.gen_retries`) | Настройки → LLM | `config.yaml` `llm.gen_retries` | `0` | да | |
-| LLM — конкурентность (`llm.gen_concurrency`) | Настройки → LLM | `config.yaml` `llm.gen_concurrency` | `1` | да | минимум 1 |
-| LLM — потолок контекста генерации (`llm.gen_ctx`) | — (только файл) | `config.yaml` `llm.gen_ctx` | `16384` | да | флаг `-c` llama-server; без него сервер берёт контекст из модели (156k у Qwen3.5) и KV-кэш не влезает в 8 ГБ RAM; допустимо 256…262144 |
-| LLM — потоки генерации (`llm.gen_threads`) | — (только файл) | `config.yaml` `llm.gen_threads` | `0` | да | флаги `-t`/`-tb`; `0` — все ядра минус одно, одно ядро остаётся системе |
-| LLM — слоты сервера генерации (`llm.gen_parallel`) | — (только файл) | `config.yaml` `llm.gen_parallel` | `1` | да | флаг `-np`; одному игроку хватает одного слота |
-| LLM — адрес эмбеддинга (`llm.embed_addr`) | Настройки → LLM | `config.yaml` `llm.embed_addr` | `:5002` | да | BGE-M3 |
-| LLM — модель эмбеддинга (`llm.embed_model`) | Настройки → LLM | `config.yaml` `llm.embed_model` | `` | да | |
-| LLM — тайм-аут эмбеддинга (`llm.embed_timeout`) | Настройки → LLM | `config.yaml` `llm.embed_timeout` | `30s` | да | |
+| LLM — адрес генерации (`llm.gen_addr`) | Настройки → Генерация | `config.yaml` `llm.gen_addr` | `:5001` | да | локальный слот генерации |
+| LLM — модель генерации (`llm.gen_model`) | — (только файл) | `config.yaml` `llm.gen_model` | `` | да | имя модели слота; живой контур берёт файл из манифеста, поэтому в интерфейсе поле убрано |
+| LLM — тайм-аут генерации (`llm.gen_timeout`) | — (только файл) | `config.yaml` `llm.gen_timeout` | `30s` | да | живой контур тайм-аут не читает — значение хранится в конфиге |
+| LLM — максимум токенов (`llm.gen_max_tokens`) | — (только файл) | `config.yaml` `llm.gen_max_tokens` | `0` | да | `0` — без ограничения; живой контур не читает |
+| LLM — температура (`llm.gen_temperature`) | — (только файл) | `config.yaml` `llm.gen_temperature` | `0.0` | да | температура хода живёт у роли; поле конфига не читается |
+| LLM — повторы (`llm.gen_retries`) | — (только файл) | `config.yaml` `llm.gen_retries` | `0` | да | повторы задаёт маршрут провайдеров |
+| LLM — конкурентность (`llm.gen_concurrency`) | — (только файл) | `config.yaml` `llm.gen_concurrency` | `1` | да | минимум 1; живой контур не читает |
+| LLM — потолок контекста генерации (`llm.gen_ctx`) | Настройки → Генерация → «Локальный сервер llama.cpp» | `config.yaml` `llm.gen_ctx` | `16384` | да | флаг `-c` llama-server; без него сервер берёт контекст из модели (156k у Qwen3.5) и KV-кэш не влезает в 8 ГБ RAM; допустимо 256…262144 |
+| LLM — потоки генерации (`llm.gen_threads`) | Настройки → Генерация → «Локальный сервер llama.cpp» | `config.yaml` `llm.gen_threads` | `0` | да | флаги `-t`/`-tb`; `0` — все ядра минус одно, одно ядро остаётся системе; допустимо 0…64 |
+| LLM — слоты сервера генерации (`llm.gen_parallel`) | Настройки → Генерация → «Локальный сервер llama.cpp» | `config.yaml` `llm.gen_parallel` | `1` | да | флаг `-np`; одному игроку хватает одного слота; допустимо 1…8 |
+| LLM — адрес эмбеддинга (`llm.embed_addr`) | Настройки → Генерация | `config.yaml` `llm.embed_addr` | `:5002` | да | BGE-M3 |
+| LLM — модель эмбеддинга (`llm.embed_model`) | — (только файл) | `config.yaml` `llm.embed_model` | `` | да | клиент эмбеддингов берёт `bge-m3` по умолчанию, поле не читается |
+| LLM — тайм-аут эмбеддинга (`llm.embed_timeout`) | — (только файл) | `config.yaml` `llm.embed_timeout` | `30s` | да | живой контур не читает |
 | LLM — путь `llama-server` (`llm.llama_server_path`) | Мастер, шаг 0 → «Движок»; Настройки → LLM (чтение) | `config.yaml` `llm.llama_server_path` | пусто | да | пусто — автоопределение: конфиг → `bin/` → PATH → типовые сборки; путь проверяется запуском `--version` (T-13-06) |
 | Движок — обнаружение и установка llama.cpp | Мастер, шаг 0 → «Движок» | — (`GET /api/settings/llama/detect`, `POST …/scan`) | — | нет | найденный бинарник показывается с путём и версией; скачивание — только при пустом обнаружении; без хостов GitHub в netgate установка отвечает 409 и мастер показывает команду скрипта |
 | Станция — дети :5001/:5002 по установленным моделям | Мастер, шаг 0 (чтение); Настройки → Модели (чтение) | `world_db/models/<роль>/manifest.json` | — | нет | дети собираются из манифестов до запуска надзирателя: роль `embed` → :5002, установленная роль генерации → :5001; `bin` ребёнка — путь обнаружения llama.cpp; готовность видна в `station.children` (`GET /api/first-run`) |
-| LLM — локальные вычисления (`llm.local`) | Настройки → LLM | `config.yaml` `llm.local` | `true` | да | |
-| LLM — семплирование (`llm.sampling`) | Настройки → LLM | `config.yaml` `llm.sampling` | `greedy` | да | `greedy`/`top_p` |
-| LLM — ключ слота генерации | Настройки → LLM | `settings.toml` `llm_gen` | пусто | нет | наружу не отдаётся (только `key_set`) |
-| LLM — ключ слота эмбеддинга | Настройки → LLM | `settings.toml` `llm_embed` | пусто | нет | наружу не отдаётся |
+| LLM — локальные вычисления (`llm.local`) | — (только файл) | `config.yaml` `llm.local` | `true` | да | кто отвечает, решает маршрут провайдеров; поле не читается |
+| LLM — семплирование (`llm.sampling`) | — (только файл) | `config.yaml` `llm.sampling` | `greedy` | да | `greedy`/`top_p`; поле не читается |
+| LLM — ключ слота генерации | — (только файл) | `settings.toml` `llm_gen` | пусто | нет | локальному llama-server ключ не нужен; наружу не отдаётся (только `key_set`) |
+| LLM — ключ слота эмбеддинга | — (только файл) | `settings.toml` `llm_embed` | пусто | нет | локальному серверу ключ не нужен; наружу не отдаётся |
 | Провайдеры — ключ внешнего провайдера | Настройки → Провайдеры | `settings.toml` `<имя>` | пусто | нет | ключ не отдаётся; остаток лимита/стоимость — чтение журнала вызовов |
 | Провайдеры — пресеты реестра | Настройки → LLM (только чтение) | код `workshop.Presets()` | `local` | — | `local`/`gemini-flash`/`gemini-pro`; выбор пресета — `slots.default` |
 | Провайдеры — модель | Настройки → Провайдеры | `providers.toml` `[[providers]]` + `settings.toml` `<имя>_model` | `default_model` провайдера | да | список моделей читается у провайдера по ключу (Gemini ListModels или OpenAI-совместимый `/models`) либо берётся из `models = […]`; цена — из `providers.toml`; выбор из `settings.toml` главнее |

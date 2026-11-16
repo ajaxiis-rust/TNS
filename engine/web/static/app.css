@@ -1407,37 +1407,6 @@ body {
   content: none;
 }
 
-/* Текущее состояние привязок и карточки провайдеров/ролей. */
-.settings-current {
-  margin-bottom: 14px;
-  padding: 10px 14px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--chip);
-}
-
-.settings-current__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 3px 0;
-  font-size: 12.5px;
-}
-
-.settings-current__role {
-  min-width: 130px;
-  font-weight: 600;
-}
-
-.chip {
-  padding: 2px 8px;
-  font-size: 10px;
-  color: var(--muted);
-  border: 1px solid var(--line);
-  border-radius: 99px;
-}
-
 /* Роли: настроенные — списком одной строкой, как провайдеры. */
 .settings-role-list {
   margin: 10px 0 0;
@@ -1519,6 +1488,36 @@ body {
   font-size: 11.5px;
   color: var(--muted);
   overflow-wrap: anywhere;
+}
+
+/* Чем пишется проза: маршрут «Чат» одной строкой. */
+.settings-modelchain {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--card-2) 55%, transparent);
+}
+
+.settings-modelchain__label {
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.settings-modelchain__value {
+  font-size: 12.5px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.settings-modelchain__value--warn {
+  color: var(--err);
 }
 
 /* Импортированные книги → literary.db: модель выбирает маршрут, поэтому
@@ -1603,8 +1602,7 @@ body {
 
 /* Бейджи состояния привязок и панели «Состояние станции». */
 .settings-role-row .st,
-.station-check .st,
-.settings-current .st {
+.station-check .st {
   padding: 2px 8px;
   font-size: 10px;
   color: var(--muted);
@@ -1614,8 +1612,7 @@ body {
 }
 
 .settings-role-row .st--ok,
-.station-check .st--ok,
-.settings-current .st--ok {
+.station-check .st--ok {
   color: var(--ok);
   border-color: rgba(127, 174, 136, 0.32);
   background: rgba(127, 174, 136, 0.08);
@@ -1954,7 +1951,6 @@ body {
 .settings-providers,
 .settings-models,
 .settings-roles,
-.settings-presets,
 .settings-plugins,
 .settings-flags {
   min-height: 0;
@@ -3065,8 +3061,7 @@ body {
 
 /* --- Улучшенные карточки моделей -------------------------------------- */
 
-.settings-model,
-.settings-preset {
+.settings-model {
   display: flex;
   flex-direction: column;
   gap: 6px;

@@ -247,6 +247,48 @@ func TestLLMSettingsUnquotesAddr(t *testing.T) {
 	}
 }
 
+// TestLLMLaunchKeysWrite — флаги запуска llama-server правятся из настроек:
+// gen_ctx/gen_threads/gen_parallel проходят PUT, читаются обратно в llm.launch
+// и уходят в аргументы сервера; вне диапазона — 400.
+func TestLLMLaunchKeysWrite(t *testing.T) {
+	seedSettingsWorld(t)
+
+	rr := mcpRequest(t, handleSettingsConfig, http.MethodPut, settingsConfigRoutePath,
+		[]byte(`{"gen_ctx":32768,"gen_threads":2,"gen_parallel":2}`), "application/json")
+	if rr.Code != http.StatusOK {
+		t.Fatalf("PUT launch keys: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
+	}
+
+	rr = mcpRequest(t, handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
+	if rr.Code != http.StatusOK {
+		t.Fatalf("GET settings: status = %d", rr.Code)
+	}
+	var out settingsResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
+		t.Fatalf("bad JSON: %v", err)
+	}
+	if out.LLM.Launch.Ctx != 32768 || out.LLM.Launch.Threads != 2 || out.LLM.Launch.Parallel != 2 {
+		t.Fatalf("llm.launch = %+v, want 32768/2/2", out.LLM.Launch)
+	}
+	args := strings.Join(genLaunchArgs(out.LLM), " ")
+	if args != "-c 32768 -np 2 -t 2 -tb 2" {
+		t.Fatalf("genLaunchArgs = %q", args)
+	}
+
+	for _, body := range []string{
+		`{"gen_ctx":100}`,
+		`{"gen_ctx":300000}`,
+		`{"gen_threads":-1}`,
+		`{"gen_parallel":0}`,
+	} {
+		rr = mcpRequest(t, handleSettingsConfig, http.MethodPut, settingsConfigRoutePath,
+			[]byte(body), "application/json")
+		if rr.Code != http.StatusBadRequest {
+			t.Fatalf("PUT %s: status = %d, want 400", body, rr.Code)
+		}
+	}
+}
+
 // TestTunablesWrite — «Проверка» T-08-09: globalLuck и параметры памяти NPC
 // меняются через /api/world/tunables и пишутся хэндлом forge.
 func TestTunablesWrite(t *testing.T) {

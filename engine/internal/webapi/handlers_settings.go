@@ -779,6 +779,26 @@ func validateSettingsConfig(raw map[string]json.RawMessage) (map[string]string, 
 				return nil, false
 			}
 			updates["llm."+key] = strconv.FormatFloat(f, 'f', -1, 64)
+		case "gen_ctx":
+			// Потолок контекста llama-server: вне диапазона движок молча
+			// вернул бы заводское значение, поэтому отказ виден сразу.
+			var n int
+			if err := json.Unmarshal(val, &n); err != nil || n < minGenCtx || n > maxGenCtx {
+				return nil, false
+			}
+			updates["llm.gen_ctx"] = strconv.Itoa(n)
+		case "gen_threads":
+			var n int
+			if err := json.Unmarshal(val, &n); err != nil || n < 0 || n > 64 {
+				return nil, false
+			}
+			updates["llm.gen_threads"] = strconv.Itoa(n)
+		case "gen_parallel":
+			var n int
+			if err := json.Unmarshal(val, &n); err != nil || n < 1 || n > 8 {
+				return nil, false
+			}
+			updates["llm.gen_parallel"] = strconv.Itoa(n)
 		case "local":
 			var b bool
 			if err := json.Unmarshal(val, &b); err != nil {
@@ -2329,9 +2349,31 @@ func updateConfigScalars(path string, updates map[string]string) error {
 		applied[full] = true
 	}
 	for full := range updates {
-		if !applied[full] {
+		if applied[full] {
+			continue
+		}
+		// Ключа в файле ещё нет (конфиг старой поставки): дописываем его в
+		// начало своей секции, иначе экран не смог бы сохранить флаги запуска.
+		sectionName, key, ok := strings.Cut(full, ".")
+		if !ok {
 			return fmt.Errorf("webapi: config key %s not found", full)
 		}
+		header := -1
+		for i, raw := range lines {
+			if len(raw)-len(strings.TrimLeft(raw, " \t")) != 0 {
+				continue
+			}
+			if strings.TrimSuffix(strings.TrimSpace(raw), ":") == sectionName {
+				header = i
+				break
+			}
+		}
+		if header < 0 {
+			return fmt.Errorf("webapi: config key %s not found", full)
+		}
+		insert := "  " + key + ": " + updates[full]
+		lines = append(lines[:header+1], append([]string{insert}, lines[header+1:]...)...)
+		applied[full] = true
 	}
 	return writeFileAtomic(path, []byte(strings.Join(lines, "\n")))
 }
