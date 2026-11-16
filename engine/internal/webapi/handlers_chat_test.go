@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"tns65/internal/book"
 	"tns65/internal/db"
 	"tns65/internal/turn"
 )
@@ -660,5 +661,226 @@ func TestTurnStream(t *testing.T) {
 	}
 	if len(st.Turns) != 1 || st.Turns[0].TurnID != turnRes.TurnID {
 		t.Fatalf("turns = %+v, want ход %d", st.Turns, turnRes.TurnID)
+	}
+}
+
+// seedChatPrologue пишет пролог мира в world_meta хэндлом forge — так его
+// кладёт рождение мира (15 полей анкеты, B-02.4).
+func seedChatPrologue(t *testing.T, path, prologue string) {
+	t.Helper()
+	h, err := db.OpenWriterAs(path, db.DBWorld, db.WriterForge, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	raw, err := json.Marshal(prologue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Exec("world_meta",
+		`INSERT INTO world_meta ("key", value) VALUES ('prologue', ?)`, string(raw)); err != nil {
+		t.Fatalf("INSERT world_meta.prologue: %v", err)
+	}
+}
+
+// seedChatBank создаёт литературную базу мира с записью банка рутины (bank_pool
+// пишет только хэндл forge) и подменяет путь литературной базы на неё.
+func seedChatBank(t *testing.T, entries ...struct{ text, tags string }) {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "literary.db")
+
+	raw, err := db.OpenWriter(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(raw, "literary"); err != nil {
+		_ = raw.Close()
+		t.Fatal(err)
+	}
+	_ = raw.Close()
+
+	lit, err := db.OpenWriterAs(path, db.DBLiterary, db.WriterForge, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if _, err := lit.Exec("bank_pool",
+			`INSERT INTO bank_pool (kind, text, lang, tags, trust_level, origin, created_at)
+			 VALUES ('routine', ?, 'ru', ?, 2, 'seed', '2026-01-01T00:00:00Z')`,
+			e.text, e.tags); err != nil {
+			_ = lit.Close()
+			t.Fatalf("INSERT bank_pool: %v", err)
+		}
+	}
+	_ = lit.Close()
+
+	oldLit := litDBPath
+	litDBPath = func(string) string { return path }
+	t.Cleanup(func() { litDBPath = oldLit })
+}
+
+// TestChatStatePrologue — шаг 3.1: пролог мира приходит в GET /api/state и после
+// первого хода остаётся тем же — чат ставит его первым сообщением всегда; без
+// пролога чат не падает.
+func TestChatStatePrologue(t *testing.T) {
+	path := seedChatWorld(t)
+
+	rr := chatRequest(t, handleChatState, http.MethodGet, chatStatePath+"?world=alpha", "")
+	if rr.Code != http.StatusOK {
+		t.Fatalf("GET /api/state без пролога: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
+	}
+	var empty chatStateResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &empty); err != nil {
+		t.Fatalf("bad JSON: %v", err)
+	}
+	if empty.Prologue != "" {
+		t.Fatalf("prologue = %q без пролога, want пусто", empty.Prologue)
+	}
+	if strings.Contains(rr.Body.String(), `"prologue"`) {
+		t.Fatalf("state без пролога содержит prologue: %s", rr.Body.String())
+	}
+
+	const prologue = "Тихое утро. Ты просыпаешься в доме у реки."
+	seedChatPrologue(t, path, prologue)
+
+	rr = chatRequest(t, handleChatState, http.MethodGet, chatStatePath+"?world=alpha", "")
+	if rr.Code != http.StatusOK {
+		t.Fatalf("GET /api/state: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
+	}
+	var out chatStateResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
+		t.Fatalf("bad JSON: %v", err)
+	}
+	if out.Prologue != prologue {
+		t.Fatalf("prologue = %q, want %q", out.Prologue, prologue)
+	}
+	if len(out.Turns) != 0 {
+		t.Fatalf("turns = %d до первой реплики, want 0", len(out.Turns))
+	}
+
+	// Пролог — первое сообщение и после хода он остаётся тем же в state.
+	rr = chatRequest(t, handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"Я выхожу к реке."}`)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("POST /api/turn: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
+	}
+	rr = chatRequest(t, handleChatState, http.MethodGet, chatStatePath+"?world=alpha", "")
+	var after chatStateResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &after); err != nil {
+		t.Fatalf("bad JSON после хода: %v", err)
+	}
+	if after.Prologue != prologue {
+		t.Fatalf("prologue после хода = %q, want %q", after.Prologue, prologue)
+	}
+	if len(after.Turns) != 1 {
+		t.Fatalf("turns после хода = %d, want 1", len(after.Turns))
+	}
+}
+
+// TestChelnokBank — шаг 3.2: по тишине Челнок отвечает записью банка рутины по
+// тегу сцены (настроение героя) и слот генерации не вызывает.
+func TestChelnokBank(t *testing.T) {
+	seedChatWorld(t) // настроение героя — «спокоен»
+	seedChatBank(t,
+		struct{ text, tags string }{"Ты сидишь у окна. День ровный.", "ярость"},
+		struct{ text, tags string }{"Ты в постели. Всё тихо, утро бережёт сон.", "спокоен"},
+	)
+
+	rr := chatRequest(t, handleChelnok, http.MethodPost, chelnokPath, `{"world":"alpha"}`)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("POST /api/chelnok: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
+	}
+	var out chelnokResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
+		t.Fatalf("bad JSON: %v", err)
+	}
+	if out.Source != chelnokSourceBank {
+		t.Fatalf("source = %q, want %q", out.Source, chelnokSourceBank)
+	}
+	if want := "Ты в постели. Всё тихо, утро бережёт сон."; out.Text != want {
+		t.Fatalf("text = %q, want запись банка %q", out.Text, want)
+	}
+}
+
+// seedChatWakeup выковывает пробуждение открытой главы мира (book.ForgeWakeup) и
+// возвращает главу и текст заготовки — так пробуждение кладёт мастерская (CB-01.2).
+func seedChatWakeup(t *testing.T, path string) (book.Chapter, string) {
+	t.Helper()
+	h, err := db.OpenWriterAs(path, db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+
+	ch, err := book.OpenChapter(h, 1, "2026-01-01T07:00:00Z")
+	if err != nil {
+		t.Fatalf("book.OpenChapter: %v", err)
+	}
+	const wake = "Утро встаёт над тихим портом. Воздух свеж, вода держит свет."
+	if err := book.ForgeWakeup(h, ch.ID, wake, "2026-01-01T07:00:00Z"); err != nil {
+		t.Fatalf("book.ForgeWakeup: %v", err)
+	}
+	return ch, wake
+}
+
+// TestChelnokWakeup — шаг 3.2: без готового банка Челнок подаёт нейтральное
+// пробуждение главы готовым помощником книги (book.DeliverWakeup, п.13) и своего
+// текста не выдумывает; пустой слаг и чужой мир — отказ.
+func TestChelnokWakeup(t *testing.T) {
+	path := seedChatWorld(t)
+	oldLit := litDBPath
+	litDBPath = func(string) string { return filepath.Join(t.TempDir(), "missing.db") }
+	t.Cleanup(func() { litDBPath = oldLit })
+
+	// Заготовки главы нет: книга пробуждение не подаёт, пустой ответ без выдумки.
+	rr := chatRequest(t, handleChelnok, http.MethodPost, chelnokPath, `{"world":"alpha"}`)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("POST /api/chelnok: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
+	}
+	var out chelnokResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
+		t.Fatalf("bad JSON: %v", err)
+	}
+	if out.Source != chelnokSourceWakeup {
+		t.Fatalf("source = %q, want %q", out.Source, chelnokSourceWakeup)
+	}
+	if out.Text != "" {
+		t.Fatalf("text = %q без выкованного пробуждения, want пусто", out.Text)
+	}
+
+	// Пробуждение выковано: Челнок отдаёт его текст и помечает подачу.
+	ch, wake := seedChatWakeup(t, path)
+	rr = chatRequest(t, handleChelnok, http.MethodPost, chelnokPath, `{"world":"alpha"}`)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("POST /api/chelnok с пробуждением: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
+		t.Fatalf("bad JSON с пробуждением: %v", err)
+	}
+	if out.Text != wake {
+		t.Fatalf("text = %q, want пробуждение главы %q", out.Text, wake)
+	}
+	if book.HasHooks(out.Text) {
+		t.Fatalf("нейтральное пробуждение несёт крючок: %q", out.Text)
+	}
+	h, err := db.OpenReaderAs(path, db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	var delivered string
+	if err := h.QueryRow(`SELECT COALESCE(delivered_at, '') FROM wakeups WHERE chapter_id = ?`,
+		ch.ID).Scan(&delivered); err != nil {
+		t.Fatalf("чтение wakeups: %v", err)
+	}
+	if delivered == "" {
+		t.Fatal("подача пробуждения не помечена delivered_at — book.DeliverWakeup не вызван")
+	}
+
+	if rr = chatRequest(t, handleChelnok, http.MethodPost, chelnokPath, `{"world":""}`); rr.Code != http.StatusBadRequest {
+		t.Fatalf("POST /api/chelnok без мира: status = %d, want 400", rr.Code)
+	}
+	if rr = chatRequest(t, handleChelnok, http.MethodPost, chelnokPath, `{"world":"ghost"}`); rr.Code != http.StatusNotFound {
+		t.Fatalf("POST /api/chelnok чужого мира: status = %d, want 404", rr.Code)
 	}
 }

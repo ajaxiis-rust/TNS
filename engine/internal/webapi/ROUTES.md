@@ -15,7 +15,8 @@
 | GET | `/api/world` | query `world=<slug>` | `{"world":"…","fields":{…}}` — замороженные поля анкеты из `world_meta` | `method_not_allowed`, `bad_request`, `internal` |
 | PUT | `/api/world/tunables` | `{"world":"…","tunables":{…}}` | `{"status":"ok"}` | `method_not_allowed`, `bad_request`, `internal` |
 | POST | `/api/turn` | `{"world":"<slug>","text":"…"}` — `text` не длиннее 2000 токенов (оценка с поправкой на язык, IMP-7), отказ — `bad_request` с подсказкой | `{"turn_id":N}` | `method_not_allowed`, `bad_request`, `not_found`, `internal` |
-| GET | `/api/state` | query `world=<slug>` | `{"world":"…","world_state":{…},"hero":{place_id,mood,status,health,health_known,place,place_kind},"system":{mode,session_id,started_at},"return_summary":"…","return_news":["…"],"turns":[…]}` — `return_news` — вести последнего возврата из журнала событий `events.kind=news`; `[]` — вестей не было | `method_not_allowed`, `bad_request`, `not_found`, `internal` |
+| POST | `/api/chelnok` | `{"world":"<slug>"}` | `{"text":"…","source":"bank|wakeup"}` — Челнок по тишине: запись банка рутины по настроению героя, записи нет — нейтральное пробуждение главы книги (`book.DeliverWakeup`); пробуждение не выковано — пустой `text` | `method_not_allowed`, `bad_request`, `not_found` |
+| GET | `/api/state` | query `world=<slug>` | `{"world":"…","world_state":{…},"hero":{place_id,mood,status,health,health_known,place,place_kind},"system":{mode,session_id,started_at},"return_summary":"…","return_news":["…"],"prologue":"…","turns":[…]}` — `return_news` — вести последнего возврата из журнала событий `events.kind=news`; `[]` — вестей не было; `prologue` — текст пролога мира, первое сообщение чата | `method_not_allowed`, `bad_request`, `not_found`, `internal` |
 | POST | `/api/scene/{id}/signal` | `{"kind":"like|dislike"}` | `{"status":"ok"}` | `method_not_allowed`, `bad_request`, `not_found`, `internal` |
 | GET | `/atlas.html` | — | `atlas.html` из embed | `method_not_allowed`, `not_found` |
 | GET | `/history.html` | — | `history.html` из embed | `method_not_allowed`, `not_found` |
@@ -79,6 +80,7 @@ GET /ws
 GET /api/world
 PUT /api/world/tunables
 POST /api/turn
+POST /api/chelnok
 GET /api/state
 POST /api/scene/
 GET /atlas.html
