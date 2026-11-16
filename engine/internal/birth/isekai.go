@@ -72,7 +72,7 @@ func replayBirth(a *Ancketa, root string, cfg Config) (*Result, error) {
 		Slug:       a.Slug,
 		Dir:        dir,
 		WorldDB:    worldDB,
-		LiteraryDB: filepath.Join(dir, "literary.db"),
+		LiteraryDB: filepath.Join(root, "literary.db"),
 	}, nil
 }
 

@@ -45,9 +45,10 @@ func (b *builder) seedLiteraryBase() error {
 }
 
 // seedLiteraryBase читает сид-банки пакета packDir и словарные шаблоны и пишет
-// их в литературную базу literaryDB хэндлом forge: bank_pool и lit_template с
-// trust_level=2, в forge_log отметка kind='seed' с путём к пакету и версией.
-// Повторное наполнение того же мира пропускается (запись seed уже есть).
+// их в общую литературную базу literaryDB хэндлом forge: bank_pool и
+// lit_template с trust_level=2, в forge_log отметка kind='seed' с путём к
+// пакету и версией. Повторное наполнение тем же пакетом пропускается, другой
+// язык дополняет общий банк (МК-6).
 func seedLiteraryBase(literaryDB, packDir string, logger *journal.Logger) error {
 	h, err := db.OpenWriterAs(literaryDB, db.DBLiterary, db.WriterForge, logger)
 	if err != nil {
@@ -55,7 +56,7 @@ func seedLiteraryBase(literaryDB, packDir string, logger *journal.Logger) error 
 	}
 	defer h.Close()
 
-	seeded, err := hasSeedRecord(h)
+	seeded, err := hasSeedRecord(h, packDir)
 	if err != nil {
 		return err
 	}
@@ -111,10 +112,12 @@ func seedLiteraryBase(literaryDB, packDir string, logger *journal.Logger) error 
 	})
 }
 
-// hasSeedRecord — запись наполнения сида уже есть в forge_log.
-func hasSeedRecord(h *db.Handle) (bool, error) {
+// hasSeedRecord — наполнение этим пакетом уже отмечено в forge_log: гвардия по
+// языку (log_path = каталог пакета), а не «есть любая запись seed», иначе общий
+// банк инстанса не дополнялся бы вторым языком (МК-6).
+func hasSeedRecord(h *db.Handle, packDir string) (bool, error) {
 	var n int
-	if err := h.QueryRow(`SELECT COUNT(*) FROM forge_log WHERE kind = ?`, seedKind).Scan(&n); err != nil {
+	if err := h.QueryRow(`SELECT COUNT(*) FROM forge_log WHERE kind = ? AND log_path = ?`, seedKind, packDir).Scan(&n); err != nil {
 		return false, err
 	}
 	return n > 0, nil

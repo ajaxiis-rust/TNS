@@ -67,7 +67,7 @@ type Troupe struct {
 	db         *db.Handle
 	baseDBPath string     // путь базы языка base.<lang>.db для пула имён (TUN-5).
 	lang       string     // язык мира для выбора имён; пусто — пул пропущен.
-	litDB      *db.Handle // литературная база мира для описаний по имени (T-12-25).
+	litDB      *db.Handle // общая литературная база инстанса: описания по имени (T-12-25).
 	// culture — культура мира для общего пула имён книг (МК-5); пусто — имена
 	// берутся без отбора по культуре.
 	culture string
@@ -90,9 +90,9 @@ func (t *Troupe) WithNamePool(baseDBPath, lang string) *Troupe {
 	return t
 }
 
-// WithLiterary подключает литературную базу мира (T-12-25): пустая карточка
-// отдаёт описание героя из книги по имени (LT-06.2, P12 §5.9 п.7). nil — описания
-// не подставляются.
+// WithLiterary подключает общую литературную базу инстанса (МК-6, T-12-25):
+// пустая карточка отдаёт описание героя из книги по имени (LT-06.2, P12 §5.9
+// п.7). nil — описания не подставляются.
 func (t *Troupe) WithLiterary(lit *db.Handle) *Troupe {
 	t.litDB = lit
 	return t

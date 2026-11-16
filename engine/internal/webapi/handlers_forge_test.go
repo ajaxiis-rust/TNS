@@ -34,7 +34,7 @@ func setupForge(t *testing.T) string {
 	oldWorld := worldDBPath
 	worldDBPath = func(slug string) string { return filepath.Join(dir, "worlds", slug, slug+".db") }
 	oldLit := litDBPath
-	litDBPath = func(slug string) string { return filepath.Join(dir, "worlds", slug, "literary.db") }
+	litDBPath = func(string) string { return filepath.Join(dir, "literary.db") }
 	t.Cleanup(func() {
 		libraryRoot = oldLib
 		worldDBPath = oldWorld
@@ -98,7 +98,7 @@ func languageMarker(t *testing.T, dir, slug string) bool {
 
 func bankPoolCount(t *testing.T, dir, slug string) int {
 	t.Helper()
-	d, err := db.OpenReader(filepath.Join(dir, "worlds", slug, "literary.db"))
+	d, err := db.OpenReader(filepath.Join(dir, "literary.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func seedConfirmedCast(t *testing.T, dir, slug string, n int) int64 {
 	if sourceBookID == 0 {
 		t.Fatalf("мир %s не фанфик: source_book_id = 0", slug)
 	}
-	lit, err := db.OpenWriterAs(filepath.Join(dir, "worlds", slug, "literary.db"), db.DBLiterary, db.WriterForge, nil)
+	lit, err := db.OpenWriterAs(filepath.Join(dir, "literary.db"), db.DBLiterary, db.WriterForge, nil)
 	if err != nil {
 		t.Fatalf("OpenWriterAs(literary): %v", err)
 	}

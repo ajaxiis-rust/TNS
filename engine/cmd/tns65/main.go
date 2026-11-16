@@ -417,6 +417,12 @@ func runWorldList() error {
 	return nil
 }
 
+// sharedLiteraryPath — общая литературная база инстанса (МК-6): одна на все
+// миры, слаг в пути не участвует.
+func sharedLiteraryPath(worldsRoot string) string {
+	return filepath.Join(worldsRoot, "literary.db")
+}
+
 // runNamePool — команды общего пула имён героев книг (МК-5): backfill pool_names
 // в литературной базе мира.
 func runNamePool(args []string) error {
@@ -432,7 +438,8 @@ func runNamePool(args []string) error {
 }
 
 // runNamePoolFill — подкоманда namepool fill --world <слаг>: сбор имён всех книг
-// готового мира в pool_names (МК-5). Печатает число имён в пуле.
+// инстанса в pool_names (МК-5). Печатает число имён в пуле. Литературная база
+// общая на инстанс (МК-6), --world остаётся для совместимости вызовов.
 func runNamePoolFill(args []string) error {
 	fs := flag.NewFlagSet("namepool fill", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -452,7 +459,7 @@ func runNamePoolFill(args []string) error {
 	if worldsRoot == "" {
 		worldsRoot = db.WorldsRoot
 	}
-	path := filepath.Join(worldsRoot, "worlds", *slug, "literary.db")
+	path := sharedLiteraryPath(worldsRoot)
 	lit, err := db.OpenWriterAs(path, db.DBLiterary, db.WriterForge, nil)
 	if err != nil {
 		return fmt.Errorf("tns65 namepool fill: %w", err)
@@ -798,7 +805,7 @@ func runForgeBookTask(payloadJSON string) int {
 	defer world.Close()
 
 	lit, err := db.OpenWriterAs(
-		filepath.Join(db.WorldsRoot, "worlds", slug, "literary.db"), db.DBLiterary, db.WriterForge, nil)
+		sharedLiteraryPath(db.WorldsRoot), db.DBLiterary, db.WriterForge, nil)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -909,9 +916,12 @@ func runDeepreadTask(literaryPath, payloadJSON string) int {
 		return 1
 	}
 
+	// Слаг мира приходит в payload: общая литературная база инстанса (МК-6) пути
+	// мира не содержит, угадать его по каталогу базы нельзя.
 	slug := payload.WorldSlug
 	if slug == "" {
-		slug = filepath.Base(filepath.Dir(literaryPath))
+		fmt.Fprintln(os.Stderr, "tns65 deepread: world slug required")
+		return 1
 	}
 	world, err := db.OpenWriterAs(
 		filepath.Join(db.WorldsRoot, "worlds", slug, slug+".db"), db.DBWorld, db.WriterCore, nil)

@@ -45,7 +45,7 @@ func TestINT4(t *testing.T) {
 	// Шаг 2: vectors.dim в трёх базах поимённо — значение 1024 в каждой строке.
 	baseDB := filepath.Join(engineRoot(t), "base", "base.ru.db")
 	worldDB := worldDBPath(dir, slug)
-	literaryDB := filepath.Join(dir, "world_db", "worlds", slug, "literary.db")
+	literaryDB := filepath.Join(dir, "world_db", "literary.db")
 
 	rowsBad := countBadDim(t, baseDB) + countBadDim(t, worldDB) + countBadDim(t, literaryDB)
 	report["rows_bad_dim"] = rowsBad

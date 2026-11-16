@@ -78,10 +78,12 @@ func broadcastMcp(slug, eventType string) {
 	mcpHub.Broadcast(WSMessage{Topic: mcpTopic, EventType: eventType, Payload: payload})
 }
 
-// litDBPath — литературная база мира. Рядом с оперативной базой <slug>.db
-// лежит literary.db (T-02-03).
-var litDBPath = func(slug string) string {
-	return filepath.Join(filepath.Dir(worldDBPath(slug)), "literary.db")
+// litDBPath — общая литературная база инстанса world_db/literary.db (МК-6):
+// книги, герои, банк и пул имён видны всем мирам, папка мира держит только
+// оперативную <slug>.db. Слаг принимается для единообразия вызовов и в пути не
+// участвует.
+var litDBPath = func(_ string) string {
+	return filepath.Join(db.WorldsRoot, "literary.db")
 }
 
 // mcpWorldDir возвращает папку мира по слагу.

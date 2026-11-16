@@ -426,7 +426,9 @@ func promotedCard(c cast.BookCharacter, i int, codes []birth.Code, estates []bir
 // handleAtlasDelete — DELETE /api/atlas/worlds/delete?world=<slug>&confirm=<slug>:
 // удаление мира целиком только по явному подтверждению (совпадение confirm и
 // slug). Писатель core: каталог world_db/worlds/<slug>/ удаляется, событие
-// world.deleted пишется в журнал.
+// world.deleted пишется в журнал. Общая литературная база инстанса
+// world_db/literary.db лежит вне папки мира и не трогается (МК-6): книги, герои
+// и пул имён переживают удаление мира.
 func handleAtlasDelete(w http.ResponseWriter, r *http.Request) {
 	slug := strings.TrimSpace(r.URL.Query().Get("world"))
 	confirm := strings.TrimSpace(r.URL.Query().Get("confirm"))
