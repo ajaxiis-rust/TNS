@@ -99,6 +99,7 @@ var writerMap = map[writerKey]Writer{
 	{DBWorld, "model_bindings"}:   WriterCore,
 	{DBWorld, "player_atlas"}:     WriterCore,
 	{DBWorld, "player_map"}:       WriterCore,
+	{DBWorld, "player_profile"}:   WriterCore,
 	{DBWorld, "economy"}:          WriterCore,
 	{DBWorld, "social_graph"}:     WriterCore,
 	{DBWorld, "book_chapters"}:    WriterCore,

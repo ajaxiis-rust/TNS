@@ -19,6 +19,7 @@ paths
 places
 player_atlas
 player_map
+player_profile
 rings
 saw_state
 scene_arc

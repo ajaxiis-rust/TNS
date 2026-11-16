@@ -503,15 +503,50 @@ func (b *builder) markReady() error {
 }
 
 // enqueueOrders — постановка двух заказов мастерской при рождении (T-02-11,
-// шаг 2): analysis и forge_plan хэндлом core. До исполнителя очереди (P4) заказы
-// живут со статусом queued.
+// шаг 2): analysis и forge_plan хэндлом core. Исполняет их ExecuteBirthOrders
+// (шаг 4.1): промпты собираются из world_meta, итог ложится в checkpoint_json
+// заказа и в world_meta ключами analysis/forge_plan. Слота нет — заказы
+// остаются queued, рождение идёт (B-14). Затем разбор анализа (шаг 4.2) пишет
+// профиль психотипа, банк и весовую матрицу.
 func (b *builder) enqueueOrders() error {
 	h, err := db.OpenWriterAs(b.worldDB, db.DBWorld, db.WriterCore, b.logger)
 	if err != nil {
 		return err
 	}
 	defer h.Close()
-	return workshop.EnqueueBirthOrders(h)
+	if err := workshop.EnqueueBirthOrders(h); err != nil {
+		return err
+	}
+
+	forge, err := db.OpenWriterAs(b.worldDB, db.DBWorld, db.WriterForge, b.logger)
+	if err != nil {
+		return err
+	}
+	defer forge.Close()
+	if err := workshop.ExecuteBirthOrders(h, forge); err != nil {
+		return err
+	}
+	return storeAnalysis(h, forge)
+}
+
+// storeAnalysis разбирает сырой анализ из world_meta (шаг 4.2). Ошибка контракта
+// рождение не валит: анализ остаётся сырым в world_meta, таблицы не пишутся
+// (B-14).
+func storeAnalysis(world, forge *db.Handle) error {
+	raw, err := ReadAnalysis(forge)
+	if err != nil {
+		return err
+	}
+	if raw == "" {
+		return nil
+	}
+	if _, err := StoreAnalysis(world, forge, raw); err != nil {
+		if errors.Is(err, ErrAnalysisContract) {
+			return nil
+		}
+		return err
+	}
+	return nil
 }
 
 // checkNoProseAtBirth — гвардия B-04.1: при рождении не создаётся ни одной

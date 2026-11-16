@@ -8,6 +8,7 @@ import (
 	"tns65/internal/db"
 	"tns65/internal/journal"
 	"tns65/internal/models"
+	"tns65/internal/psychotype"
 	"tns65/internal/selector"
 	"tns65/internal/structural"
 	"tns65/internal/workshop"
@@ -101,6 +102,10 @@ type TurnState struct {
 	// Feedback — план хода по сигналам игрока о последних сценах (W-04.3/4):
 	// дизлайк подряд даёт регенерацию или откат к сырому ходу игрока.
 	Feedback FeedbackPlan
+	// Psychotype — весовая матрица хода из world_meta.psychotype_matrix (шаг 4.3):
+	// имя метрики → вес [0,1]. Матрицу читает конвейер на входе; стадии, выбирающие
+	// вес и приоритет, её пока не потребляют — поведение хода не меняется.
+	Psychotype psychotype.Matrix
 }
 
 // fallbackReply — нейтральная запись fallback из банка (T-03-01, шаг 5): до путей

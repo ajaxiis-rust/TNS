@@ -12,6 +12,7 @@ import (
 	"tns65/internal/db"
 	"tns65/internal/journal"
 	"tns65/internal/namepool"
+	"tns65/internal/psychotype"
 )
 
 // TurnInput — вход хода (T-03-01, шаг 1): реплика игрока с идентификатором сессии
@@ -74,15 +75,7 @@ func (p *Pipeline) Run(ctx context.Context, in TurnInput) (TurnOutput, error) {
 		started = time.Now()
 	}
 
-	st := &TurnState{Input: in, StartedAt: started}
-	st.Lemmatizer = p.Lemmatizer
-	if cmd, ok := parseCommand(in.PlayerText); ok {
-		st.Command = &cmd
-	}
-	// Пул имён (TUN-5, МК-5): труппа подключается при полной проводке базы языка
-	// или при литературной базе мира — иначе труппа рождается без имени
-	// (деградация без отказа).
-	st.Troupe = p.troupeFor()
+	st := p.newTurnState(in, started)
 
 	for _, stage := range p.stages() {
 		p.logStage(stage.Name(), st)
@@ -97,6 +90,22 @@ func (p *Pipeline) Run(ctx context.Context, in TurnInput) (TurnOutput, error) {
 		Degraded:  st.Degraded,
 		LatencyMS: st.LatencyMS,
 	}, nil
+}
+
+// newTurnState собирает состояние хода на входе: команда, труппа и весовая
+// матрица психотипа из world_meta (шаг 4.3). Пул имён (TUN-5, МК-5): труппа
+// подключается при полной проводке базы языка или при литературной базе мира —
+// иначе труппа рождается без имени (деградация без отказа). Матрицу стадии,
+// выбирающие вес и приоритет, пока не потребляют — живой ход идёт прежним путём.
+func (p *Pipeline) newTurnState(in TurnInput, started time.Time) *TurnState {
+	st := &TurnState{Input: in, StartedAt: started}
+	st.Lemmatizer = p.Lemmatizer
+	if cmd, ok := parseCommand(in.PlayerText); ok {
+		st.Command = &cmd
+	}
+	st.Troupe = p.troupeFor()
+	st.Psychotype = psychotype.Read(p.worldHandle())
+	return st
 }
 
 // logStage — событие turn.stage в журнал станка до прогона стадии (шаг 3).
@@ -123,6 +132,15 @@ func (p *Pipeline) troupeFor() *Troupe {
 	culture, sourceBook := worldNaming(world)
 	return NewTroupe(p.DB).WithNamePool(p.BaseDBPath, p.Lang).WithLiterary(p.LitDB).
 		WithWorldCulture(culture, sourceBook)
+}
+
+// worldHandle — хэндл оперативной базы мира для чтения весовой матрицы: DB,
+// затем DriftDB; nil — матрицы нет (веса по умолчанию).
+func (p *Pipeline) worldHandle() *db.Handle {
+	if p.DB != nil {
+		return p.DB
+	}
+	return p.DriftDB
 }
 
 // worldNaming определяет культуру мира и признак книги-источника по world_meta
