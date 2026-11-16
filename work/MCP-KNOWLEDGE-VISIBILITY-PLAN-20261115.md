@@ -330,6 +330,59 @@ compose-промпт через gemini, `via_model` > 0 в карточке по
 ./internal/cast -race -count=1` зелёный; на копии мира-фанфика с
 книгой-источником: в `characters` появляются до 16 именных героев книги.
 
+### МК-6. Общая литературная база инстанса
+
+Сейчас `literary.db` своя на каждый мир: `world_db/worlds/<slug>/literary.db`,
+создаётся при рождении, туда сеется сид языка и куются книги (реестр `book`,
+`book_character`, `bank_pool`, `pool_names`). Переключение мира = другая папка
+= другая база: книги, герои, банк и пул имён не видны другим мирам. Владелец:
+база должна быть одна на инстанс (`world_db/literary.db`), папка мира держит
+только оперативную `<slug>.db`.
+
+**Файлы:**
+- `engine/internal/webapi/handlers_mcp.go` — `litDBPath(slug)` → единый
+  `filepath.Join(db.WorldsRoot, "literary.db")` (слаг игнорируется);
+  `worldDBPath` остаётся per-world. Тесты-подмены обновить.
+- `engine/internal/birth/birth.go` — шаг `createLiteraryDB` больше не создаёт
+  `worlds/<slug>/literary.db`; вместо него `ensureSharedLiteraryDB`: создать и
+  мигрировать `world_db/literary.db` один раз (идемпотентно, безопасно при
+  повторном рождении). `builder.literaryDB` → общая база.
+- `engine/internal/birth/seed.go` — сид пакета идемпотентен **по языку**:
+  гвардия не «есть любая запись seed», а `forge_log kind='seed' AND log_path =
+  <packDir>` (в `log_path` уже лежит `packs/<lang>`); второй язык дополняет
+  общий банк, а не пропускается.
+- `engine/internal/birth/birth.go` `writeSourceBookBinding` — книга-источник
+  вставляется в общий реестр по `shelf_id` без дублей (upsert); ссылки
+  `source_book_id`/`source_book_name` остаются в `world_meta` мира.
+- `engine/cmd/tns65/main.go` — задачи ковки (`forge-book`) и все обращения к
+  `worlds/<slug>/literary.db` → общая база.
+- `engine/internal/turn/pipeline.go` + `troupe.go` — открывать общую
+  литературную базу; логика `namepool` не меняется, но пул теперь общий.
+- `engine/internal/webapi/handlers_atlas.go` `handleAtlasDelete` — удаление
+  мира не трогает общую литературную базу (тест: книги/герои переживают
+  удаление мира).
+
+**Документация (владелец просил):**
+- `engine/ARCHITECTURE.md` — раскладка каталогов: литературная база инстанса
+  `world_db/literary.db` рядом с `worlds/`, в папке мира только `<slug>.db`.
+- `DOCS/02-ARCHITECTURE.md` — п.2 «literary.db переезжает из папки движка в
+  папку мира» переписать на «литературная база общая на инстанс»; сводка
+  потоков данных (рождение/ковка/оседание → общая literary.db).
+- `DOCS/00-START-HERE.md`, `DOCS/01-PARADIGM.md`, `DOCS/04-WORKSHOP.md`,
+  `DOCS/05-DATABASES.md` — «literary.db своего мира» → «общая literary.db
+  инстанса».
+
+**Миграция (при выкладке):** на проде мир один (kventin) — перенести
+`world_db/worlds/kventin/literary.db` → `world_db/literary.db` (id внутри
+сохраняются, `source_book_id` не ломается). Если баз несколько — мерж по
+`shelf_id`.
+
+**Проверка:** `cd engine && bash scripts/gates.sh` зелёный; `go test
+./internal/birth ./internal/webapi ./internal/turn ./internal/db -race
+-count=1` зелёный; рождение двух миров с разными языками → обе открывают одну
+`world_db/literary.db`, банки обоих языков на месте; удаление мира не стирает
+книги/героев/пул; `tns65 namepool fill` и `forge-book` пишут в общую базу.
+
 ## Порядок
 
 1. МК-1: gates, ui-check, сборка, выкладка, коммит (код уже готов).
@@ -342,3 +395,4 @@ compose-промпт через gemini, `via_model` > 0 в карточке по
 8. МК-4.3: закрытый список pattern_secondary и непадающая валидация (найден на живой ковке МК-4.2).
 9. МК-5: общий пул имён героев книг (культура + рейтинг описания).
 10. МК-5.1: подтверждение героев по порогу упоминаний.
+11. МК-6: общая литературная база инстанса (`world_db/literary.db`).
