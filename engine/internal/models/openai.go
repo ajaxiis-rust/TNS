@@ -131,6 +131,9 @@ func (c *OpenAIClient) Stream(ctx context.Context, prompt string) (<-chan string
 		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 			return nil, fmt.Errorf("%w: status %d", ErrProviderKeyRejected, resp.StatusCode)
 		}
+		if resp.StatusCode == http.StatusPaymentRequired {
+			return nil, fmt.Errorf("%w: status %d", ErrProviderOutOfCredit, resp.StatusCode)
+		}
 		return nil, fmt.Errorf("%w: status %d", ErrProviderRefused, resp.StatusCode)
 	}
 	c.setLimit(limitRemaining(resp.Header))
@@ -222,6 +225,9 @@ func ListOpenAIModels(ctx context.Context, baseURL, key string) ([]string, error
 	if resp.StatusCode != http.StatusOK {
 		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 			return nil, fmt.Errorf("%w: status %d", ErrProviderKeyRejected, resp.StatusCode)
+		}
+		if resp.StatusCode == http.StatusPaymentRequired {
+			return nil, fmt.Errorf("%w: status %d", ErrProviderOutOfCredit, resp.StatusCode)
 		}
 		return nil, fmt.Errorf("%w: list models: status %d", ErrProviderRefused, resp.StatusCode)
 	}

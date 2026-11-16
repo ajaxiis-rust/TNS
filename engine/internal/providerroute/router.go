@@ -181,13 +181,13 @@ func (r *Router) delivered(task Task) {
 }
 
 // markFailure заносит отказ в состояние роутера: 429 — карантин на окно
-// отката (Retry-After провайдера главнее окна), отказ ключа — выбывание до
-// перезапуска. Сеть и тайм-аут карантина не дают.
+// отката (Retry-After провайдера главнее окна), отказ ключа и кончившиеся
+// средства (402) — выбывание до перезапуска. Сеть и тайм-аут карантина не дают.
 func (r *Router) markFailure(name string, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	switch {
-	case errors.Is(err, models.ErrProviderKeyRejected):
+	case errors.Is(err, models.ErrProviderKeyRejected), errors.Is(err, models.ErrProviderOutOfCredit):
 		r.rejected[name] = true
 	case httpStatus(err) == http.StatusTooManyRequests:
 		window := QuarantineWindow
@@ -258,15 +258,18 @@ func retryAfter(err error) time.Duration {
 }
 
 // failoverAllowed решает, уходит ли запрос следующему провайдеру: сеть,
-// тайм-аут, 429, 5xx, отказ ключа и запрет хоста. 400 и прочие 4xx не
-// откатываются — повтор другому провайдеру дал бы второй платный запрос.
+// тайм-аут, 429, 5xx, отказ ключа, кончившиеся средства (402) и запрет хоста.
+// 400 и прочие 4xx не откатываются — повтор другому провайдеру дал бы второй
+// платный запрос; 402 исключение: он говорит, что платить нечем вовсе, и
+// повтор следующему провайдеру как раз и нужен.
 func failoverAllowed(err error) bool {
 	if err == nil || errors.Is(err, context.Canceled) {
 		return false
 	}
 	if errors.Is(err, netgate.ErrDeniedHost) ||
 		errors.Is(err, models.ErrNetwork) ||
-		errors.Is(err, models.ErrProviderKeyRejected) {
+		errors.Is(err, models.ErrProviderKeyRejected) ||
+		errors.Is(err, models.ErrProviderOutOfCredit) {
 		return true
 	}
 	status := httpStatus(err)

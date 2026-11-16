@@ -77,6 +77,26 @@ func TestOpenAIStreamKeyRejected(t *testing.T) {
 	}
 }
 
+func TestOpenAIStreamOutOfCredit(t *testing.T) {
+	allowLoopback(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "prepayment credits are depleted", http.StatusPaymentRequired)
+	}))
+	defer srv.Close()
+
+	c, err := NewOpenAIClient(srv.URL, "m", "k")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.Stream(context.Background(), "промпт")
+	if !errors.Is(err, ErrProviderOutOfCredit) {
+		t.Fatalf("ошибка = %v, want ErrProviderOutOfCredit", err)
+	}
+	if errors.Is(err, ErrProviderKeyRejected) {
+		t.Fatal("402 классифицирован как отказ ключа")
+	}
+}
+
 func TestListOpenAIModels(t *testing.T) {
 	allowLoopback(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -105,6 +125,14 @@ func TestListOpenAIModels(t *testing.T) {
 	defer bad.Close()
 	if _, err := ListOpenAIModels(context.Background(), bad.URL, "bad"); !errors.Is(err, ErrProviderKeyRejected) {
 		t.Fatalf("ошибка = %v, want ErrProviderKeyRejected", err)
+	}
+
+	paid := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "prepayment credits are depleted", http.StatusPaymentRequired)
+	}))
+	defer paid.Close()
+	if _, err := ListOpenAIModels(context.Background(), paid.URL, "k"); !errors.Is(err, ErrProviderOutOfCredit) {
+		t.Fatalf("ошибка = %v, want ErrProviderOutOfCredit", err)
 	}
 }
 

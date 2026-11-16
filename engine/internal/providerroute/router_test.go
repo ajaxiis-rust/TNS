@@ -330,6 +330,32 @@ func TestRouterKeyRejectedUntilRestart(t *testing.T) {
 	}
 }
 
+func TestRouterOutOfCreditUntilRestart(t *testing.T) {
+	alpha := &fakeClient{name: "alpha", err: fmt.Errorf("%w: status 402", models.ErrProviderOutOfCredit)}
+	beta := &fakeClient{name: "beta", chunks: []string{"бета"}}
+	r, logPath := testRouter(t,
+		map[Task]Route{TaskChat: {"alpha", "beta"}},
+		keyedKeys("alpha", "beta"),
+		map[string]*fakeClient{"alpha": alpha, "beta": beta})
+
+	slot := r.Slot(TaskChat)
+	for i := 0; i < 3; i++ {
+		got, err := drain(t, slot, "промпт")
+		if err != nil {
+			t.Fatalf("запрос %d: %v", i+1, err)
+		}
+		if got != "бета" {
+			t.Fatalf("запрос %d: ответ %q, ожидалась бета", i+1, got)
+		}
+	}
+	if alpha.callCount() != 1 {
+		t.Fatalf("вызовов alpha после 402 = %d, ожидался 1: провайдер выбывает до перезапуска", alpha.callCount())
+	}
+	if got := len(eventsOf(readJournal(t, logPath), journal.EventProviderFailover)); got != 1 {
+		t.Fatalf("событий provider.failover = %d, ожидалось 1", got)
+	}
+}
+
 func TestRouterAfterFirstChunkNoRepeat(t *testing.T) {
 	alpha := &fakeClient{name: "alpha", chunks: []string{"кусок"}}
 	beta := &fakeClient{name: "beta", chunks: []string{"второй"}}
