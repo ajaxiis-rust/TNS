@@ -254,6 +254,77 @@ compose-промпт через gemini, `via_model` > 0 в карточке по
 ./internal/workshop -race -count=1` зелёный; живая ковка: `via_model` > 0 без
 `forge.launch_failed`.
 
+### МК-5. Общий пул имён героев книг с культурой и рейтингом описания
+
+Герои всех книг лежат в `book_character` (имя, описание, упоминания), но при
+встрече NPC имя берётся из карточки `characters` или пула языка `base.ru.db`,
+а не из книг. Решение владельца (16.11): собрать все имена всех книг в общий
+пул `pool_names` — по строке на персонажа (одинаковые имена из разных книг —
+разные строки). Для мира без книги-источника (не фанфик) имена NPC брать из
+этого пула; при выборе предпочитать героев с полным описанием (рейтинг
+описания) и культурой, соответствующей стране мира из его описания.
+
+**Файлы:**
+- `engine/internal/db/schema/literary/0007_pool_names.sql` (новая миграция) +
+  строка `pool_names` в `tables.txt` — таблица: `id` INTEGER PK, `name` TEXT
+  NOT NULL, `character_id` INTEGER NOT NULL REFERENCES book_character(id),
+  `book_id` INTEGER NOT NULL, `culture` TEXT NOT NULL DEFAULT '', `desc_rating`
+  INTEGER NOT NULL DEFAULT 0, `created_at` TEXT NOT NULL; индексы по `culture`
+  и по `desc_rating DESC`. Одна строка на персонажа — дедупликации по имени
+  нет.
+- Новый пакет `engine/internal/namepool` (`pool.go`, `culture.go`, `pick.go` +
+  тесты):
+  - `Fill(lit)` — идемпотентный сбор всех строк `book_character` в
+    `pool_names` (upsert по `character_id`): `desc_rating` = длина
+    `description` + `appearance` (описание главнее внешности), `culture` —
+    классификация имени.
+  - `culture.go` — `NameCulture(name) string` эвристикой по форме имени +
+    словарь частых имён (русские/английские/французские/восточные); пусто,
+    если не распознано. `WorldCulture(title, description, synopsis) string` —
+    ключевые слова страны (Русь/Россия/Москва → `ru`; Франция/Париж → `fr`;
+    Шотландия/Англия/Лондон/Британия → `en`; Америка/США → `us`; Китай →
+    `zh`; Япония → `jp`; …); пусто, если страна не указана.
+  - `pick.go` — `Pick(lit, worldCulture string, taken map[string]bool) (name
+    string, characterID int64, ok bool)`: имена с `culture` = worldCulture
+    (если culture пустая — все), сортировка `desc_rating` DESC, пустые
+    описания — в конец или исключаются, занятые (`taken`) пропускаются; пул
+    исчерпан — `ok=false` без ошибки.
+- `engine/internal/turn/troupe.go` — `assignPoolName`/`Spawn`: если
+  литературная база подключена и у мира нет книги-источника (не фанфик), имя
+  берётся из `namepool.Pick`; fallback — пул языка `base.<lang>.db`, как
+  сейчас. В труппу прокинуть культуру мира (новый метод или поле).
+- `engine/internal/turn/pipeline.go` (или `stages.go`) — определить культуру
+  мира из `world_meta` (`title`/`description`/`synopsis`) и передать в труппу;
+  признак «не фанфик» — отсутствие `source_book_id`/книги-источника.
+- `engine/internal/workshop/forge_book.go` — после `cast.Build` вызвать
+  `namepool.Fill`, чтобы новые книги сразу пополняли пул; для уже готовых
+  миров — backfill-команда CLI `tns65 namepool fill`.
+
+**Проверка:** `cd engine && bash scripts/gates.sh` зелёный; `go test
+./internal/namepool ./internal/turn ./internal/db -race -count=1` зелёный; на
+копии мира без книги: имя NPC назначается из пула книг (сначала с полным
+описанием), пустые описания не берутся; мир с описанием «Русь» получает
+русские имена, не американские; занятые имена не повторяются.
+
+### МК-5.1. Подтверждение героев по порогу упоминаний
+
+Промоушен фанфика `cast.PromoteTopConfirmed` переносит в `characters` мира
+только героев со статусом `confirmed`, но ковка пишет всех как `candidate` —
+топ-16 героев книги в каст мира не попадает.
+
+**Файлы:**
+- `engine/internal/cast/build.go` — в `writeCastRow` (или в `Build` после
+  `Scan`) помечать `Status = cast.StatusConfirmed` героям с `Mentions >= 3`
+  (порог — константа в `cast`, взять значение как у `castMinMentions` в
+  `deepread/scenes.go`); остальные — `candidate`.
+- `engine/internal/cast/build_test.go` — кейс: герой с 3+ упоминаниями →
+  `confirmed`, с меньшим числом → `candidate`; `PromoteTopConfirmed`
+  возвращает только подтверждённых.
+
+**Проверка:** `cd engine && bash scripts/gates.sh` зелёный; `go test
+./internal/cast -race -count=1` зелёный; на копии мира-фанфика с
+книгой-источником: в `characters` появляются до 16 именных героев книги.
+
 ## Порядок
 
 1. МК-1: gates, ui-check, сборка, выкладка, коммит (код уже готов).
@@ -264,3 +335,5 @@ compose-промпт через gemini, `via_model` > 0 в карточке по
 6. МК-4.1: строгий JSON-контракт промптов мастерской (найден на живой проверке МК-4).
 7. МК-4.2: парсинг потока Gemini в провайдерном клиенте (найден на живой проверке МК-4.1).
 8. МК-4.3: закрытый список pattern_secondary и непадающая валидация (найден на живой ковке МК-4.2).
+9. МК-5: общий пул имён героев книг (культура + рейтинг описания).
+10. МК-5.1: подтверждение героев по порогу упоминаний.
