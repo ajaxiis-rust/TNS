@@ -165,8 +165,8 @@ func TestBuildCastMap(t *testing.T) {
 	if snape.Description != "рост — высокий; телосложение — тучный" {
 		t.Errorf("описание Снейпа = %q, want оси роста и телосложения", snape.Description)
 	}
-	if snape.Status != cast.StatusCandidate {
-		t.Errorf("статус Снейпа = %q, want %q", snape.Status, cast.StatusCandidate)
+	if snape.Status != cast.StatusConfirmed {
+		t.Errorf("статус Снейпа = %q, want %q (4 упоминания выше порога)", snape.Status, cast.StatusConfirmed)
 	}
 
 	if got := countCastRows(t, lit,
@@ -230,6 +230,45 @@ func TestBuildCastMap(t *testing.T) {
 	}
 	if got := countCastRows(t, lit, `SELECT COUNT(*) FROM book_character WHERE book_id = ?`, bookID); got != 2 {
 		t.Errorf("строк героев при потолке = %d, want 2", got)
+	}
+}
+
+// TestBuildConfirmMentions — «Проверка» МК-5.1: герой с порогом упоминаний и выше
+// пишется в карту подтверждённым, редкие имена — кандидатами; промоушен в мир
+// берёт только подтверждённых.
+func TestBuildConfirmMentions(t *testing.T) {
+	lit := newLit(t)
+	defer lit.Close()
+	bookID := insertBook(t, lit, "Порог подтверждения")
+
+	if _, err := cast.Build(lit, buildOptions(bookID, "dict-1")); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	// Снейп упомянут четыре раза, Гарри и Гермиона — по два, Рон — один.
+	want := map[string]string{
+		"Снейп":    cast.StatusConfirmed,
+		"Гарри":    cast.StatusCandidate,
+		"Гермиона": cast.StatusCandidate,
+		"Рон":      cast.StatusCandidate,
+	}
+	for name, status := range want {
+		if got := heroByName(t, lit, bookID, name).Status; got != status {
+			t.Errorf("статус %q = %q, want %q", name, got, status)
+		}
+	}
+
+	top, err := cast.PromoteTopConfirmed(lit, bookID, 0)
+	if err != nil {
+		t.Fatalf("PromoteTopConfirmed: %v", err)
+	}
+	if len(top) != 1 || top[0].Name != "Снейп" {
+		t.Fatalf("промоушен = %+v, want только подтверждённый Снейп", top)
+	}
+	for _, c := range top {
+		if c.Status != cast.StatusConfirmed {
+			t.Errorf("в промоушене кандидат %q со статусом %q", c.Name, c.Status)
+		}
 	}
 }
 

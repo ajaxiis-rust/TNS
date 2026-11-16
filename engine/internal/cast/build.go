@@ -51,6 +51,11 @@ const buildEventSource = "workshop"
 // defaultPromoteLimit.
 const defaultBuildLimit = 64
 
+// confirmMentions — порог упоминаний героя для статуса confirmed (P12 §5.9 п.7):
+// тот же порог состава сцены (deepread castMinMentions). Герой с меньшим числом
+// упоминаний остаётся кандидатом и в мир-фанфик не промоутится.
+const confirmMentions = 3
+
 // BuildOptions — вход сборки карты книги: книга реестра, куски с номерами и
 // текстом, каталог пака (descriptions.json), версия словаря и клиент
 // лемматизации. Lemmatizer nil — скан по заглавным, без лемм и ролей.
@@ -277,6 +282,7 @@ func writeCastRow(lit *db.Handle, bookID int64, row castRow, chunkIDs map[int64]
 		FirstChunk:  first,
 		LastChunk:   last,
 		Mentions:    row.cand.Mentions,
+		Status:      rowStatus(row.cand),
 		CreatedAt:   now,
 	})
 	if err != nil {
@@ -425,6 +431,15 @@ func chunksHash(chunks []Chunk) string {
 func textHash(text string) string {
 	sum := sha256.Sum256([]byte(text))
 	return hex.EncodeToString(sum[:])
+}
+
+// rowStatus — статус героя карты: порог упоминаний подтверждает героя, остальные
+// пишутся кандидатами — в characters мира идёт только топ подтверждённых.
+func rowStatus(c Candidate) string {
+	if c.Mentions >= confirmMentions {
+		return StatusConfirmed
+	}
+	return StatusCandidate
 }
 
 // mentionConfidence — уверенность героя: доля упоминаний с атрибуцией реплики.
