@@ -24,9 +24,11 @@ const (
 	// UnitsPerToken — сколько единиц приходится на один токен.
 	UnitsPerToken = 4
 
-	// KindPlayerMessage и KindWorldDescription — названия текстов в подсказке.
+	// KindPlayerMessage, KindWorldDescription и KindPrologue — названия текстов
+	// в подсказке.
 	KindPlayerMessage    = "Реплика игрока"
 	KindWorldDescription = "Описание мира"
+	KindPrologue         = "Пролог"
 )
 
 // Estimate возвращает оценку числа токенов текста с поправкой на язык.
@@ -86,11 +88,12 @@ func Check(kind, text string, limit int) error {
 type Limits struct {
 	PlayerMessage    int
 	WorldDescription int
+	Prologue         int
 }
 
 // DefaultLimits возвращает лимиты, совпадающие со значениями config.yaml.
 func DefaultLimits() Limits {
-	return Limits{PlayerMessage: DefaultLimit, WorldDescription: DefaultLimit}
+	return Limits{PlayerMessage: DefaultLimit, WorldDescription: DefaultLimit, Prologue: DefaultLimit}
 }
 
 // LoadConfig читает секцию limits из файла конфигурации.
@@ -103,8 +106,8 @@ func LoadConfig(path string) (Limits, error) {
 }
 
 // parseLimits разбирает топ-ключ `limits:` с целыми полями
-// player_message_tokens и world_description_tokens; нет секции или ключа —
-// умолчание, нечисловое значение пропускается.
+// player_message_tokens, world_description_tokens и prologue_tokens; нет
+// секции или ключа — умолчание, нечисловое значение пропускается.
 func parseLimits(data string) Limits {
 	cfg := DefaultLimits()
 
@@ -140,6 +143,8 @@ func parseLimits(data string) Limits {
 			cfg.PlayerMessage = n
 		case "world_description_tokens":
 			cfg.WorldDescription = n
+		case "prologue_tokens":
+			cfg.Prologue = n
 		}
 	}
 	return cfg

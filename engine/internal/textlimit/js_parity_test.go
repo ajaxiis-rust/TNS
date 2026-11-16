@@ -94,7 +94,8 @@ func TestTokenLimitJSExecution(t *testing.T) {
 const texts = JSON.parse(process.argv[2]);
 console.log(JSON.stringify({
   values: texts.map(function (x) { return t.estimate(x); }),
-  hint: t.hint(t.KINDS.playerMessage, 2001, 2000)
+  hint: t.hint(t.KINDS.playerMessage, 2001, 2000),
+  kinds: t.KINDS
 }));`
 	out, err := exec.Command(nodeBin, "-e", script, jsPath, string(payload)).Output()
 	if err != nil {
@@ -102,8 +103,9 @@ console.log(JSON.stringify({
 	}
 
 	var got struct {
-		Values []int  `json:"values"`
-		Hint   string `json:"hint"`
+		Values []int             `json:"values"`
+		Hint   string            `json:"hint"`
+		Kinds  map[string]string `json:"kinds"`
 	}
 	if err := json.Unmarshal(out, &got); err != nil {
 		t.Fatalf("ответ node не JSON: %v (%s)", err, out)
@@ -118,5 +120,15 @@ console.log(JSON.stringify({
 	}
 	if want := Hint(KindPlayerMessage, 2001, 2000); got.Hint != want {
 		t.Fatalf("подсказка JS = %q, want %q", got.Hint, want)
+	}
+	wantKinds := map[string]string{
+		"playerMessage":    KindPlayerMessage,
+		"worldDescription": KindWorldDescription,
+		"prologue":         KindPrologue,
+	}
+	for key, want := range wantKinds {
+		if got.Kinds[key] != want {
+			t.Fatalf("KINDS.%s JS = %q, want %q", key, got.Kinds[key], want)
+		}
 	}
 }

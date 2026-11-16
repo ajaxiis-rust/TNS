@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"tns65/internal/textlimit"
 )
@@ -103,8 +104,36 @@ func (e *ValidationError) Error() string {
 
 var slugRe = regexp.MustCompile(`^[a-z0-9-]+$`)
 
-// Validate проверяет анкету и возвращает *ValidationError с перечнем полей и
-// причин (шаги 3–4). Валидация ничего не пишет — результат в память вызывающего.
+// synopsisLimit — потолок синопсиса в знаках (решение шага 1): считаются руны,
+// а не байты и не предложения.
+const synopsisLimit = 350
+
+// Validate проверяет анкету с умолчаниями настроек рождения и возвращает
+// *ValidationError с перечнем полей и причин (шаги 3–4). Валидация ничего не
+// пишет — результат в память вызывающего.
+func Validate(a *Ancketa) error {
+	return validateForConfig(a, Config{})
+}
+
+// validateForConfig — валидация с настройками рождения: поля анкеты и потолки
+// вводимых текстов — описания мира и пролога — по токенам.
+func validateForConfig(a *Ancketa, cfg Config) error {
+	fields, err := validateFields(a)
+	if err != nil {
+		return err
+	}
+	if fe := validateDescriptionForConfig(a, cfg); fe != nil {
+		fields = append(fields, *fe)
+	}
+	if fe := validatePrologueForConfig(a, cfg); fe != nil {
+		fields = append(fields, *fe)
+	}
+	if len(fields) > 0 {
+		return &ValidationError{Fields: fields}
+	}
+	return nil
+}
+
 // validateDescriptionForConfig проверяет потолок описания мира по токенам
 // (IMP-7): предел берётся из настроек рождения, 0 — textlimit.DefaultLimit.
 func validateDescriptionForConfig(a *Ancketa, cfg Config) *FieldError {
@@ -118,10 +147,24 @@ func validateDescriptionForConfig(a *Ancketa, cfg Config) *FieldError {
 	return nil
 }
 
-func Validate(a *Ancketa) error {
+// validatePrologueForConfig проверяет потолок пролога по токенам: предел
+// берётся из настроек рождения, 0 — textlimit.DefaultLimit.
+func validatePrologueForConfig(a *Ancketa, cfg Config) *FieldError {
+	limit := cfg.MaxPrologueTokens
+	if limit <= 0 {
+		limit = textlimit.DefaultLimit
+	}
+	if err := textlimit.Check(textlimit.KindPrologue, a.Prologue, limit); err != nil {
+		return &FieldError{Field: "prologue", Reason: err.Error()}
+	}
+	return nil
+}
+
+// validateFields проверяет обязательные поля и перечни анкеты.
+func validateFields(a *Ancketa) ([]FieldError, error) {
 	data, err := LoadData()
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	var fields []FieldError
@@ -132,10 +175,10 @@ func Validate(a *Ancketa) error {
 		fields = append(fields, FieldError{Field: "slug", Reason: "допустимы только [a-z0-9-]"})
 	}
 
-	if n := countSentences(a.Synopsis); n == 0 {
+	if n := utf8.RuneCountInString(a.Synopsis); n == 0 {
 		fields = append(fields, FieldError{Field: "synopsis", Reason: "синопсис пуст"})
-	} else if n > 3 {
-		fields = append(fields, FieldError{Field: "synopsis", Reason: fmt.Sprintf("синопсис должен быть 1–3 предложениями, получено %d", n)})
+	} else if n > synopsisLimit {
+		fields = append(fields, FieldError{Field: "synopsis", Reason: fmt.Sprintf("синопсис должен быть до %d знаков, получено %d", synopsisLimit, n)})
 	}
 
 	for _, g := range a.Genres {
@@ -162,45 +205,7 @@ func Validate(a *Ancketa) error {
 		}
 	}
 
-	if len(fields) > 0 {
-		return &ValidationError{Fields: fields}
-	}
-	return nil
-}
-
-// countSentences считает предложения по завершающим знакам «.!?…», за которыми
-// идёт конец строки, пробел или закрывающая кавычка/скобка. Непустой текст без
-// завершающего знака считается одним предложением.
-func countSentences(s string) int {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return 0
-	}
-	runes := []rune(s)
-	count := 0
-	i := 0
-	for i < len(runes) {
-		c := runes[i]
-		if c == '.' || c == '!' || c == '?' || c == '…' {
-			j := i
-			for j < len(runes) && (runes[j] == '.' || runes[j] == '…') {
-				j++
-			}
-			for j < len(runes) && (runes[j] == '"' || runes[j] == '\'' || runes[j] == '»' || runes[j] == ')' || runes[j] == ']') {
-				j++
-			}
-			if j == len(runes) || runes[j] == ' ' || runes[j] == '\t' || runes[j] == '\n' || runes[j] == '\r' {
-				count++
-			}
-			i = j
-			continue
-		}
-		i++
-	}
-	if count == 0 {
-		return 1
-	}
-	return count
+	return fields, nil
 }
 
 // validWorldRule проверяет строку «название: описание»: непустое название до

@@ -12,7 +12,8 @@
   };
   var KINDS = {
     playerMessage: "Реплика игрока",
-    worldDescription: "Описание мира"
+    worldDescription: "Описание мира",
+    prologue: "Пролог"
   };
 
   function weight(code) {

@@ -78,7 +78,7 @@ func TestLoadConfig(t *testing.T) {
 	dir := t.TempDir()
 
 	withSection := filepath.Join(dir, "with.yaml")
-	body := "web:\n  host: 127.0.0.1\n\nlimits:\n  player_message_tokens: 1500\n  world_description_tokens: 900\n"
+	body := "web:\n  host: 127.0.0.1\n\nlimits:\n  player_message_tokens: 1500\n  world_description_tokens: 900\n  prologue_tokens: 700\n"
 	if err := os.WriteFile(withSection, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -86,8 +86,8 @@ func TestLoadConfig(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}
-	if cfg.PlayerMessage != 1500 || cfg.WorldDescription != 900 {
-		t.Fatalf("limits = %+v, want 1500/900", cfg)
+	if cfg.PlayerMessage != 1500 || cfg.WorldDescription != 900 || cfg.Prologue != 700 {
+		t.Fatalf("limits = %+v, want 1500/900/700", cfg)
 	}
 
 	noSection := filepath.Join(dir, "plain.yaml")
@@ -111,8 +111,8 @@ func TestLoadConfig(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadConfig частичной секции: %v", err)
 	}
-	if cfg.PlayerMessage != 1200 || cfg.WorldDescription != DefaultLimit {
-		t.Fatalf("частичные limits = %+v, want 1200/%d", cfg, DefaultLimit)
+	if cfg.PlayerMessage != 1200 || cfg.WorldDescription != DefaultLimit || cfg.Prologue != DefaultLimit {
+		t.Fatalf("частичные limits = %+v, want 1200/%d/%d", cfg, DefaultLimit, DefaultLimit)
 	}
 
 	if _, err := LoadConfig(filepath.Join(dir, "absent.yaml")); err == nil {

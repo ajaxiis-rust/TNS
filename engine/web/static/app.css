@@ -660,6 +660,53 @@ body {
   color: var(--muted);
 }
 
+/* Длинные поля анкеты (описание мира, пролог) правятся в окне: в форме
+   остаются сводка значения, счётчик и кнопка «Редактировать». */
+.atlas-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.atlas-text__value {
+  flex: 1 1 180px;
+  min-width: 0;
+  margin: 0;
+  padding: 7px 10px;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--fg);
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.atlas-text__value.is-empty {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.atlas-text__edit {
+  flex: 0 0 auto;
+  padding: 7px 12px;
+  font-size: 0.68rem;
+}
+
+.atlas-text-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.atlas-text-editor__input {
+  width: 100%;
+  min-height: 220px;
+  resize: vertical;
+}
+
 /* Счётчик токенов (IMP-7): превышение подсвечивается красным. */
 .token-count.is-over,
 .chat-count.is-over {

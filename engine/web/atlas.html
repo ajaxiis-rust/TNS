@@ -58,7 +58,7 @@
           <label class="atlas-field atlas-field--wide">
             <span data-i18n="atlas.synopsis">О чём история</span>
             <textarea id="atlas-birth-synopsis" name="synopsis" rows="3" placeholder="Герой приходит в мир, где погас свет. Он ищет источник тьмы. Финал ещё не написан."></textarea>
-            <small class="atlas-field__hint"><span id="atlas-synopsis-count">0</span> <span data-i18n="atlas.synopsis_hint">из 1–3 предложений</span></small>
+            <small class="atlas-field__hint"><span class="token-count" id="atlas-synopsis-count">0 / 350</span> <span data-i18n="atlas.synopsis_hint">коротко, о чём история</span></small>
             <small class="atlas-field__error" data-field-error="synopsis"></small>
           </label>
 
@@ -102,16 +102,28 @@
           <details class="atlas-more atlas-field--wide">
             <summary data-i18n="atlas.more">Ещё: описание, правила, магия, герой</summary>
             <div class="atlas-form">
-              <label class="atlas-field atlas-field--wide">
+              <div class="atlas-field atlas-field--wide">
                 <span data-i18n="atlas.description">Описание мира</span>
-                <textarea id="atlas-birth-description" name="description" rows="3" placeholder="Мир, где свет угас навсегда…"></textarea>
-                <small class="atlas-field__hint"><span class="token-count" id="atlas-description-count">0 / 2000</span> <span data-i18n="atlas.description_hint">из 2000 токенов</span></small>
+                <div class="atlas-text">
+                  <p class="atlas-text__value" id="atlas-description-preview">Не заполнено</p>
+                  <button type="button" class="atlas-text__edit" id="atlas-description-edit"
+                          aria-haspopup="dialog" data-i18n="atlas.edit">Редактировать</button>
+                </div>
+                <small class="atlas-field__hint"><span class="token-count" id="atlas-description-count">0 / 2000</span> <span data-i18n="atlas.description_hint">что это за мир: время, место, законы и атмосфера — по нему система определяет стиль прозы, психотип героя и язык повествования</span></small>
                 <small class="atlas-field__error" data-field-error="description"></small>
-              </label>
-              <label class="atlas-field atlas-field--wide">
+                <textarea id="atlas-birth-description" name="description" hidden></textarea>
+              </div>
+              <div class="atlas-field atlas-field--wide">
                 <span data-i18n="atlas.prologue">Пролог</span>
-                <textarea id="atlas-birth-prologue" name="prologue" rows="2" placeholder="Короткая сцена до начала истории…"></textarea>
-              </label>
+                <div class="atlas-text">
+                  <p class="atlas-text__value" id="atlas-prologue-preview">Не заполнено</p>
+                  <button type="button" class="atlas-text__edit" id="atlas-prologue-edit"
+                          aria-haspopup="dialog" data-i18n="atlas.edit">Редактировать</button>
+                </div>
+                <small class="atlas-field__hint"><span class="token-count" id="atlas-prologue-count">0 / 2000</span> <span data-i18n="atlas.prologue_hint">с чего начинается книга — короткая сцена до первого хода; по ней система определяет стиль прозы, психотип героя и язык повествования</span></small>
+                <small class="atlas-field__error" data-field-error="prologue"></small>
+                <textarea id="atlas-birth-prologue" name="prologue" hidden></textarea>
+              </div>
               <label class="atlas-field atlas-field--wide">
                 <span data-i18n="atlas.world_rules">Правила мира</span>
                 <textarea id="atlas-birth-world-rules" name="world_rules" rows="3" placeholder="магия: требует крови&#10;мёртвые: не возвращаются"></textarea>
@@ -143,6 +155,33 @@
     </div>
   </div>
 
+  <!-- Общий редактор длинных полей анкеты: описание мира и пролог. -->
+  <div class="atlas-modal" id="atlas-text-editor" hidden>
+    <div class="atlas-modal__backdrop" data-atlas-close="atlas-text-editor"></div>
+    <div class="atlas-modal__panel atlas-modal__panel--narrow" role="dialog" aria-modal="true"
+         aria-labelledby="atlas-text-editor-title">
+      <header class="atlas-modal__head">
+        <div class="atlas-modal__titles">
+          <h2 id="atlas-text-editor-title">Описание мира</h2>
+          <p class="atlas-section__hint" id="atlas-text-editor-hint"></p>
+        </div>
+        <button type="button" class="atlas-modal__close" id="atlas-text-editor-close" aria-label="Закрыть окно">×</button>
+      </header>
+      <div class="atlas-modal__body atlas-text-editor">
+        <label class="atlas-field atlas-field--wide">
+          <span data-i18n="atlas.text_editor.label">Текст</span>
+          <textarea class="atlas-text-editor__input" id="atlas-text-editor-input" rows="12"></textarea>
+          <small class="atlas-field__hint"><span class="token-count" id="atlas-text-editor-count">0 / 2000</span></small>
+        </label>
+        <p class="atlas-field__error" id="atlas-text-editor-error" role="alert" hidden></p>
+        <div class="atlas-modal__actions">
+          <button type="button" id="atlas-text-editor-cancel" data-i18n="atlas.cancel">Отмена</button>
+          <button type="button" id="atlas-text-editor-save" data-i18n="atlas.save">Сохранить</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Новая жизнь в уже созданном мире. -->
   <div class="atlas-modal" id="atlas-wizard" hidden>
     <div class="atlas-modal__backdrop" data-atlas-close="atlas-wizard"></div>
@@ -153,7 +192,7 @@
       </header>
       <div class="atlas-modal__body atlas-wizard">
         <label class="atlas-field atlas-field--wide">
-          <span data-i18n="atlas.wizard.synopsis">Синопсис новой жизни (1–3 предложения)</span>
+          <span data-i18n="atlas.wizard.synopsis">Синопсис новой жизни (до 350 знаков)</span>
           <textarea id="atlas-wizard-synopsis"></textarea>
         </label>
         <label class="atlas-field">

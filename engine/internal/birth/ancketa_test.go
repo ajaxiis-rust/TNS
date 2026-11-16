@@ -161,11 +161,34 @@ func TestAncketaWorldRules(t *testing.T) {
 	}
 }
 
-func TestAncketaSynopsisSentences(t *testing.T) {
+// TestAncketaSynopsisLength — синопсис ограничен 350 знаками, а не числом
+// предложений: пустота отвергается, 350 рун проходят, 351 — нет; два коротких
+// предложения допустимы.
+func TestAncketaSynopsisLength(t *testing.T) {
 	a := validAncketa()
-	a.Synopsis = "Одно. Два. Три. Четыре."
-	if err := Validate(a); err == nil {
-		t.Fatal("синопсис из четырёх предложений не отвергнут")
+	a.Synopsis = ""
+	if err := Validate(a); err == nil || !hasFieldError(err, "synopsis") {
+		t.Fatalf("пустой синопсис: ожидалась ошибка поля synopsis, получено %v", err)
+	}
+
+	a = validAncketa()
+	a.Synopsis = strings.Repeat("я", 350)
+	if err := Validate(a); err != nil {
+		t.Fatalf("синопсис из 350 знаков отвергнут: %v", err)
+	}
+
+	a.Synopsis = strings.Repeat("я", 351)
+	err := Validate(a)
+	if err == nil || !hasFieldError(err, "synopsis") {
+		t.Fatalf("синопсис из 351 знака: ожидалась ошибка поля synopsis, получено %v", err)
+	}
+	if !strings.Contains(err.Error(), "до 350 знаков") || !strings.Contains(err.Error(), "351") {
+		t.Fatalf("причина отказа = %v, want подсказку про 350 знаков и полученные 351", err)
+	}
+
+	a.Synopsis = "Герой приходит в мир. Он ищет свет."
+	if err := Validate(a); err != nil {
+		t.Fatalf("синопсис из двух предложений отвергнут: %v", err)
 	}
 }
 
@@ -294,6 +317,44 @@ func TestBirthDescriptionTokens(t *testing.T) {
 		t.Fatalf("явный лимит 5000 отвергнут: %+v", fe)
 	}
 	if fe := validateDescriptionForConfig(a, Config{MaxDescriptionTokens: 100}); fe == nil || fe.Field != "description" {
+		t.Fatalf("явный лимит 100 не отвергнут: %+v", fe)
+	}
+}
+
+// TestBirthPrologueTokens — пролог ограничен 2000 токенов: длинный отвергается
+// полем prologue до создания каталога, ровно 2000 проходит, явный лимит
+// настроек главнее умолчания.
+func TestBirthPrologueTokens(t *testing.T) {
+	a := validAncketa()
+	a.Prologue = strings.Repeat("я", 4000) // 8000 единиц → ровно 2000 токенов
+	if fe := validatePrologueForConfig(a, Config{}); fe != nil {
+		t.Fatalf("2000 токенов пролога отвергнуты: %+v", fe)
+	}
+	if err := Validate(a); err != nil {
+		t.Fatalf("Validate с прологом ровно 2000 токенов: %v", err)
+	}
+
+	a.Prologue = strings.Repeat("я", 4001) // 8002 единицы → 2001 токен
+	_, err := Birth(a, Config{WorldsRoot: t.TempDir()})
+	var ee *ExitError
+	if !errors.As(err, &ee) || ee.Code != ExitInvalid {
+		t.Fatalf("Birth с длинным прологом: err = %v, want ExitInvalid", err)
+	}
+	var ve *ValidationError
+	if !errors.As(err, &ve) {
+		t.Fatalf("ошибка не *ValidationError: %T", err)
+	}
+	if len(ve.Fields) != 1 || ve.Fields[0].Field != "prologue" {
+		t.Fatalf("поля отказа = %+v, want prologue", ve.Fields)
+	}
+	if !strings.Contains(ve.Fields[0].Reason, "длиннее 2000 токенов") {
+		t.Fatalf("причина = %q, want подсказку про 2000 токенов", ve.Fields[0].Reason)
+	}
+
+	if fe := validatePrologueForConfig(a, Config{MaxPrologueTokens: 5000}); fe != nil {
+		t.Fatalf("явный лимит 5000 отвергнут: %+v", fe)
+	}
+	if fe := validatePrologueForConfig(a, Config{MaxPrologueTokens: 100}); fe == nil || fe.Field != "prologue" {
 		t.Fatalf("явный лимит 100 не отвергнут: %+v", fe)
 	}
 }

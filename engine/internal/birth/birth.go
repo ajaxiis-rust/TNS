@@ -55,6 +55,7 @@ type Config struct {
 	GeoRadiusDays        float64         // радиус стартового региона в днях пути; 0 — 3.
 	DayNormKm            float64         // норма дня пути в км; 0 — 25 (T-06-02).
 	MaxDescriptionTokens int             // потолок описания мира в токенах; 0 — textlimit.DefaultLimit (IMP-7).
+	MaxPrologueTokens    int             // потолок пролога в токенах; 0 — textlimit.DefaultLimit (B-01.4).
 	Scout                DeepScout       // фоновая глубокая разведка при рождении; nil — выключена (B-14.4).
 }
 
@@ -107,15 +108,10 @@ func Birth(a *Ancketa, cfg Config) (*Result, error) {
 
 	// Шаг 1: валидация до создания каталога — единственная точка входа рождения
 	// (T-02-09): без неё не стартует ни один шаг цепочки — ни базы, ни пачка, ни
-	// якорь.
-	if err := Validate(a); err != nil {
+	// якорь. Потолки описания мира и пролога (IMP-7, B-01.4) — те же отказы с
+	// полем до создания каталога: форма подсвечивает поле и показывает подсказку.
+	if err := validateForConfig(a, cfg); err != nil {
 		return nil, &ExitError{Code: ExitInvalid, Err: withSynopsisHint(a, err)}
-	}
-
-	// Описание мира ограничено по токенам (IMP-7): отказ с полем description до
-	// создания каталога — форма подсвечивает поле и показывает подсказку.
-	if fe := validateDescriptionForConfig(a, cfg); fe != nil {
-		return nil, &ExitError{Code: ExitInvalid, Err: &ValidationError{Fields: []FieldError{*fe}}}
 	}
 
 	// Переигровка isekai (T-02-12): мир уже существует — каталог и обе базы не
