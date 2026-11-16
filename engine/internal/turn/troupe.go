@@ -8,6 +8,7 @@ import (
 
 	"tns65/internal/cast"
 	"tns65/internal/db"
+	"tns65/internal/namepool"
 )
 
 // Труппа (T-03-11, LT-16): персонаж рождается в живом ходе без истории и копит
@@ -67,6 +68,12 @@ type Troupe struct {
 	baseDBPath string     // путь базы языка base.<lang>.db для пула имён (TUN-5).
 	lang       string     // язык мира для выбора имён; пусто — пул пропущен.
 	litDB      *db.Handle // литературная база мира для описаний по имени (T-12-25).
+	// culture — культура мира для общего пула имён книг (МК-5); пусто — имена
+	// берутся без отбора по культуре.
+	culture string
+	// sourceBook — у мира есть книга-источник (фанфик): имена героев приходят из
+	// книги, общий пул имён книг не используется (МК-5).
+	sourceBook bool
 }
 
 // NewTroupe возвращает Труппу над оперативной базой мира h (писатель core).
@@ -88,6 +95,15 @@ func (t *Troupe) WithNamePool(baseDBPath, lang string) *Troupe {
 // не подставляются.
 func (t *Troupe) WithLiterary(lit *db.Handle) *Troupe {
 	t.litDB = lit
+	return t
+}
+
+// WithWorldCulture прокидывает культуру мира и признак книги-источника в труппу
+// (МК-5): мир без книги берёт пустые имена лиц из общего пула имён книг с
+// культурой мира; фанфик имена героев получает из книги.
+func (t *Troupe) WithWorldCulture(culture string, sourceBook bool) *Troupe {
+	t.culture = culture
+	t.sourceBook = sourceBook
 	return t
 }
 
@@ -171,20 +187,31 @@ func (t *Troupe) BookDescription(name string) (string, bool) {
 	return cast.DescriptionByName(t.litDB, name)
 }
 
-// assignPoolName назначает пустое имя карточки из пула базы языка и пишет его в
-// characters хэндлом core (TUN-5, шаг 2). Пустой пул или неполная проводка
+// assignPoolName назначает пустое имя карточки и пишет его в characters
+// хэндлом core (TUN-5, шаг 2; МК-5). Мир без книги-источника берёт имя из
+// общего пула имён книг с культурой мира; пул книг пуст или мир-фанфик —
+// fallback на пул базы языка base.<lang>.db. Пустой пул или неполная проводка
 // оставляют имя пустым — имя остаётся назначаться позже.
 func (t *Troupe) assignPoolName(characterID int64) (string, error) {
-	if t.baseDBPath == "" || t.lang == "" {
+	langPool := t.baseDBPath != "" && t.lang != ""
+	if t.litDB == nil && !langPool {
 		return "", nil
 	}
 	taken, err := t.takenNames()
 	if err != nil {
 		return "", err
 	}
-	name, err := PickPoolName(t.baseDBPath, t.lang, taken)
-	if err != nil {
-		return "", err
+	name := ""
+	if t.litDB != nil && !t.sourceBook {
+		if picked, _, ok := namepool.Pick(t.litDB, t.culture, taken); ok {
+			name = picked
+		}
+	}
+	if name == "" && langPool {
+		name, err = PickPoolName(t.baseDBPath, t.lang, taken)
+		if err != nil {
+			return "", err
+		}
 	}
 	if name == "" {
 		return "", nil

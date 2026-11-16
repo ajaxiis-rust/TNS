@@ -12,6 +12,7 @@ import (
 	"tns65/internal/deepread"
 	"tns65/internal/lemmarpc"
 	"tns65/internal/models"
+	"tns65/internal/namepool"
 	"tns65/internal/structural"
 )
 
@@ -127,6 +128,11 @@ func RunForgeBook(ctx context.Context, world, lit *db.Handle, inputPath string, 
 	}
 	if err := buildBookCast(lit, bookID, parsed.Chunks, opts); err != nil {
 		return res, fmt.Errorf("workshop: карта книги %d: %w", bookID, err)
+	}
+	// Новая книга сразу пополняет общий пул имён героев (МК-5): мир без
+	// книги-источника берёт из него имена лиц.
+	if _, err := namepool.Fill(lit); err != nil {
+		return res, fmt.Errorf("workshop: пул имён книги %d: %w", bookID, err)
 	}
 	if opts.Deepread {
 		if opts.Stage != nil {

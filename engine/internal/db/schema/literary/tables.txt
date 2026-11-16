@@ -13,5 +13,6 @@ dict_staging
 forge_log
 horoscope_issue
 lit_template
+pool_names
 schema_migrations
 sediment_scene

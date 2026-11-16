@@ -24,6 +24,7 @@ import (
 	"tns65/internal/journal"
 	"tns65/internal/langpack"
 	"tns65/internal/models"
+	"tns65/internal/namepool"
 	"tns65/internal/netgate"
 	"tns65/internal/paganel"
 	"tns65/internal/portgate"
@@ -109,6 +110,11 @@ func main() {
 		}
 	case "book":
 		if err := runBook(args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	case "namepool":
+		if err := runNamePool(args[1:]); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -408,6 +414,60 @@ func runWorldList() error {
 	for _, w := range worlds {
 		fmt.Printf("%s — %s — %s\n", w.Slug, w.Title, w.BirthDate.Format("2006-01-02"))
 	}
+	return nil
+}
+
+// runNamePool — команды общего пула имён героев книг (МК-5): backfill pool_names
+// в литературной базе мира.
+func runNamePool(args []string) error {
+	if len(args) == 0 {
+		return fmt.Errorf("tns65 namepool: missing command (fill)")
+	}
+	switch args[0] {
+	case "fill":
+		return runNamePoolFill(args[1:])
+	default:
+		return fmt.Errorf("tns65 namepool: unknown command %q", args[0])
+	}
+}
+
+// runNamePoolFill — подкоманда namepool fill --world <слаг>: сбор имён всех книг
+// готового мира в pool_names (МК-5). Печатает число имён в пуле.
+func runNamePoolFill(args []string) error {
+	fs := flag.NewFlagSet("namepool fill", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	slug := fs.String("world", "", "слаг мира")
+	root := fs.String("root", "", "корень миров (по умолчанию world_db)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("tns65 namepool fill: unexpected argument %q", fs.Arg(0))
+	}
+	if *slug == "" {
+		return fmt.Errorf("tns65 namepool fill: флаг --world обязателен")
+	}
+
+	worldsRoot := *root
+	if worldsRoot == "" {
+		worldsRoot = db.WorldsRoot
+	}
+	path := filepath.Join(worldsRoot, "worlds", *slug, "literary.db")
+	lit, err := db.OpenWriterAs(path, db.DBLiterary, db.WriterForge, nil)
+	if err != nil {
+		return fmt.Errorf("tns65 namepool fill: %w", err)
+	}
+	defer func() { _ = lit.Close() }()
+
+	// Мир, рождённый до 0007, получает таблицу пула без перерождения (IMP-13).
+	if err := lit.EnsureMigrated(); err != nil {
+		return fmt.Errorf("tns65 namepool fill: %w", err)
+	}
+	n, err := namepool.Fill(lit)
+	if err != nil {
+		return fmt.Errorf("tns65 namepool fill: %w", err)
+	}
+	fmt.Printf("пул имён: %d\n", n)
 	return nil
 }
 
