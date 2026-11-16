@@ -221,6 +221,15 @@ func handleChatTurn(w http.ResponseWriter, r *http.Request) {
 		defer lit.Close()
 	}
 
+	// Хэндл forge для world_meta: подстройка психотипа пишет матрицу после
+	// коммита хода (шаг 5). База не открылась — матрица не пишется, ход идёт.
+	worldForge, err := openWorldForge(slug)
+	if err != nil {
+		worldForge = nil
+	} else {
+		defer worldForge.Close()
+	}
+
 	out, err := (&turn.Pipeline{
 		Logger:     chatLogger,
 		DB:         h,
@@ -232,6 +241,7 @@ func handleChatTurn(w http.ResponseWriter, r *http.Request) {
 		LastActive: chatLastActiveAt(slug),
 		Weaver:     chatWeaver,
 		Lemmatizer: chatLemmatizer,
+		ForgeDB:    worldForge,
 	}).Run(r.Context(), turn.TurnInput{
 		SessionID:  sessionID,
 		PlayerText: text,
