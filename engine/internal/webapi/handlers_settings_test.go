@@ -6,10 +6,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -75,7 +77,8 @@ func TestSettingsSupervisorStatus(t *testing.T) {
 }
 
 // TestSettingsSections — «Проверка» T-08-09: экран Настроек содержит все девять
-// разделов.
+// разделов. После «Пункта» разделы живут блоками одного экрана: раздел
+// проверяется по якорю блока, а не по английской подписи вкладки.
 func TestSettingsSections(t *testing.T) {
 	rr := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, settingsScreenPath, nil)
@@ -84,9 +87,24 @@ func TestSettingsSections(t *testing.T) {
 		t.Fatalf("GET %s: status = %d, want 200", settingsScreenPath, rr.Code)
 	}
 	body := rr.Body.String()
+	anchors := map[string]string{
+		"General":    "settings-section-general",
+		"LLM":        "settings-section-llm",
+		"Провайдеры": "settings-section-providers",
+		"Модели":     "settings-section-models",
+		"Роли":       "settings-section-roles",
+		"World":      "settings-section-world",
+		"Канал":      "settings-section-channel",
+		"Plugins":    "settings-section-plugins",
+		"Advanced":   "settings-section-advanced",
+	}
 	for _, section := range settingsSections {
-		if !strings.Contains(body, section) {
-			t.Fatalf("settings screen missing section %q", section)
+		anchor, ok := anchors[section]
+		if !ok {
+			continue
+		}
+		if !strings.Contains(body, anchor) {
+			t.Fatalf("settings screen missing section %q (%s)", section, anchor)
 		}
 	}
 }
@@ -1352,6 +1370,42 @@ func TestChildModelSpecs(t *testing.T) {
 	}
 	if len(gen.Args) < 2 || gen.Args[0] != "--model" || gen.Args[1] != genFile {
 		t.Fatalf("аргументы генерации = %v, want --model %s", gen.Args, genFile)
+	}
+	// Без -c llama-server берёт контекст из модели (156k у Qwen3.5) и уводит
+	// 8-ГБ машину в своп; потоки — все ядра минус одно.
+	joined := strings.Join(gen.Args, " ")
+	if !strings.Contains(joined, "-c 16384") || !strings.Contains(joined, "-np 1") {
+		t.Fatalf("аргументы генерации = %v, want -c 16384 -np 1", gen.Args)
+	}
+	wantThreads := fmt.Sprintf("-t %d", max(runtime.NumCPU()-1, 1))
+	if !strings.Contains(joined, wantThreads) {
+		t.Fatalf("аргументы генерации = %v, want %s", gen.Args, wantThreads)
+	}
+}
+
+// TestGenLaunchFromConfig — ключи llm.gen_ctx/gen_threads/gen_parallel
+// перекрывают заводские значения запуска генерации.
+func TestGenLaunchFromConfig(t *testing.T) {
+	cfg := defaultLLMSettings()
+	parseLLMSection("llm:\n  gen_ctx: 4096\n  gen_threads: 2\n  gen_parallel: 2\n", &cfg)
+	if cfg.Launch.Ctx != 4096 || cfg.Launch.Threads != 2 || cfg.Launch.Parallel != 2 {
+		t.Fatalf("launch = %+v, want 4096/2/2", cfg.Launch)
+	}
+	got := strings.Join(genLaunchArgs(cfg), " ")
+	if got != "-c 4096 -np 2 -t 2 -tb 2" {
+		t.Fatalf("genLaunchArgs = %q", got)
+	}
+
+	// Мусорные значения оставляют заводской потолок контекста и одно ядро
+	// системе: ctx вне диапазона — дефолт, threads 0 — ядра минус одно.
+	cfg = defaultLLMSettings()
+	parseLLMSection("llm:\n  gen_ctx: 7\n  gen_threads: -3\n  gen_parallel: 0\n", &cfg)
+	if cfg.Launch != (llmLaunchSettings{Ctx: defaultGenCtx, Parallel: 1}) {
+		t.Fatalf("launch после мусора = %+v", cfg.Launch)
+	}
+	got = strings.Join(genLaunchArgs(cfg), " ")
+	if !strings.Contains(got, "-c 16384 -np 1") {
+		t.Fatalf("genLaunchArgs после мусора = %q", got)
 	}
 }
 

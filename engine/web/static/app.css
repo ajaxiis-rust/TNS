@@ -1438,21 +1438,171 @@ body {
   border-radius: 99px;
 }
 
-.settings-role {
+/* Роли: настроенные — списком одной строкой, как провайдеры. */
+.settings-role-list {
+  margin: 10px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  overflow: hidden;
+}
+
+.settings-role-list__head,
+.settings-role-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(180px, 1.3fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 0 12px;
+}
+
+.settings-role-list__head {
+  height: 30px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--card-2) 55%, transparent);
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-role-row {
+  min-height: 44px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  font-size: 12.5px;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.settings-role-list > .settings-role-row:first-child,
+.settings-role-list__head + .settings-role-row {
+  border-top: 0;
+}
+
+.settings-role-row:hover {
+  background: color-mix(in srgb, var(--card-2) 45%, transparent);
+}
+
+.settings-role-row > .st {
+  justify-self: end;
+}
+
+.settings-role-row__who {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+
+.settings-role-row__who b {
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.settings-role-row__label {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.settings-role-row__meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-  padding: 9px 12px;
-  font-size: 12.5px;
-  background: var(--card);
+  gap: 6px;
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* Импортированные книги → literary.db: модель выбирает маршрут, поэтому
+   блок стоит рядом с ролями и показывает маршрутную цепочку. */
+.settings-bookpipe {
+  margin: 0 0 12px;
+  padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
+  background: color-mix(in srgb, var(--card-2) 55%, transparent);
+}
+
+.settings-bookpipe__head b {
+  font-size: 12.5px;
+}
+
+.settings-bookpipe__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 0;
+}
+
+.settings-bookpipe__row {
+  display: grid;
+  grid-template-columns: minmax(120px, 190px) minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  margin: 0;
+  font-size: 12px;
+}
+
+.settings-bookpipe__row dt {
+  color: var(--muted);
+}
+
+.settings-bookpipe__row dd {
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.settings-bookpipe__value--warn {
+  color: var(--err);
+}
+
+.settings-bookpipe__value--muted {
+  color: var(--muted);
+}
+
+.settings-bookpipe__hint {
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+@media (max-width: 640px) {
+  .settings-role-list__head {
+    display: none;
+  }
+
+  .settings-role-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+    padding: 10px 12px;
+  }
+
+  .settings-role-row__meta,
+  .settings-role-row__problem,
+  .settings-role-row__actions,
+  .settings-role-row > .st {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  .settings-bookpipe__row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
+  }
 }
 
 /* Бейджи состояния привязок и панели «Состояние станции». */
-.settings-role .st,
+.settings-role-row .st,
 .station-check .st,
 .settings-current .st {
   padding: 2px 8px;
@@ -1463,7 +1613,7 @@ body {
   border-radius: 99px;
 }
 
-.settings-role .st--ok,
+.settings-role-row .st--ok,
 .station-check .st--ok,
 .settings-current .st--ok {
   color: var(--ok);
@@ -1471,38 +1621,32 @@ body {
   background: rgba(127, 174, 136, 0.08);
 }
 
-.settings-role .st--err,
+.settings-role-row .st--err,
 .station-check .st--err {
   color: var(--err);
   border-color: rgba(198, 103, 82, 0.35);
   background: rgba(198, 103, 82, 0.09);
 }
 
-.settings-role--inactive {
-  align-items: flex-start;
-  text-align: left;
-  border-style: dashed;
-  border-color: rgba(198, 103, 82, 0.35);
+.settings-role-row--inactive {
+  align-items: center;
+  box-shadow: inset 2px 0 0 rgba(198, 103, 82, 0.5);
 }
 
-.settings-role--inactive .settings-role__actions {
-  margin-left: 0;
-}
-
-.settings-role__problem {
-  flex-basis: 100%;
+.settings-role-row__problem {
+  grid-column: 1 / -1;
   font-size: 11px;
   color: var(--err);
 }
 
-.settings-role__actions {
+.settings-role-row__actions {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-left: auto;
+  grid-column: 1 / -1;
 }
 
-.settings-role__actions button {
+.settings-role-row__actions button {
   padding: 3px 9px;
   font-size: 11px;
   color: var(--muted);
@@ -1512,21 +1656,13 @@ body {
   cursor: pointer;
 }
 
-.settings-role__actions button:hover {
+.settings-role-row__actions button:hover {
   color: var(--text);
   border-color: var(--muted);
 }
 
 .settings-roles-inactive {
   margin-top: 4px;
-}
-
-/* Неактивные привязки — строки во всю ширину: причине и кнопкам нужно место,
-   сетка карточек ролей здесь тесна. */
-#settings-roles-inactive {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
 }
 
 .station-grid {
@@ -1572,68 +1708,108 @@ body {
   outline-offset: 2px;
 }
 
-.settings-provider {
-  padding: 10px 14px;
-  background: var(--card);
+/* --- Провайдеры: список настроенных одной строкой ---------------------- */
+
+.settings-count {
+  margin-left: 8px;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  vertical-align: middle;
+}
+
+.settings-provider-list {
+  margin: 4px 0 14px;
   border: 1px solid var(--line);
   border-radius: 10px;
+  background: var(--card);
+  overflow: hidden;
 }
 
-.settings-provider__head {
-  display: flex;
+.settings-provider-list__head,
+.settings-provider-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(180px, 1.3fr);
+  gap: 10px;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 5px;
+  padding: 0 12px;
 }
 
-.settings-provider__row {
-  font-size: 11.5px;
+.settings-provider-list__head {
+  height: 30px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   color: var(--muted);
+  background: color-mix(in srgb, var(--card-2) 55%, transparent);
+  border-bottom: 1px solid var(--line);
 }
 
-.settings-provider__row b {
+.settings-provider-row {
+  min-height: 44px;
+  border-top: 1px solid var(--line);
+}
+
+.settings-provider-list__head + .settings-provider-row {
+  border-top: 0;
+}
+
+.settings-provider-row__who {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+
+.settings-provider-row__who b {
+  font-size: 12.5px;
   color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* Выбор модели провайдера: список читается по ключу, выбор пишется сразу. */
-.settings-provider__id {
-  font-size: 10.5px;
+.settings-provider-row__label {
+  font-size: 11px;
   color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.settings-provider__model-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin: 4px 0;
-}
-
-.settings-provider__model-row label {
-  font-size: 11.5px;
-  color: var(--muted);
+.settings-provider-row__dot {
+  flex: none;
+  align-self: center;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 18%, transparent);
 }
 
 .settings-provider__model {
-  flex: 1 1 150px;
+  width: 100%;
   min-width: 0;
-  padding: 4px 8px;
+  padding: 5px 8px;
   font-family: inherit;
   font-size: 11.5px;
   color: var(--text);
-  background: var(--card-2, #183a41);
+  background: var(--card-2, #17273c);
   border: 1px solid var(--line);
   border-radius: 7px;
 }
 
-.settings-provider__refresh {
-  padding: 4px 10px;
-  font-size: 10.5px;
-}
+@media (max-width: 640px) {
+  .settings-provider-list__head {
+    display: none;
+  }
 
-.settings-provider__price {
-  color: var(--brass-2, #c9a86a);
+  .settings-provider-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding: 10px 12px;
+  }
 }
 
 /* --- Маршруты провайдеров --------------------------------------------- */
@@ -1642,6 +1818,11 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  margin: 0;
+}
+
+/* Маршруты — редкая настройка: свёрнуты, пока не нужны. */
+.settings-routes-more {
   margin: 8px 0 14px;
 }
 
@@ -2882,11 +3063,9 @@ body {
   }
 }
 
-/* --- Улучшенные карточки моделей/провайдеров -------------------------- */
+/* --- Улучшенные карточки моделей -------------------------------------- */
 
 .settings-model,
-.settings-provider,
-.settings-role,
 .settings-preset {
   display: flex;
   flex-direction: column;
@@ -2895,8 +3074,7 @@ body {
   line-height: 1.5;
 }
 
-.settings-model button,
-.settings-provider button {
+.settings-model button {
   align-self: flex-start;
   padding: 3px 10px;
   font-size: 0.6rem;
@@ -3508,10 +3686,23 @@ body {
 /* Добавление провайдера — одна строка вместо отдельного экрана. */
 .settings-provider-add {
   display: grid;
-  grid-template-columns: minmax(200px, 1.4fr) minmax(140px, 1fr) minmax(180px, 1.2fr) auto;
+  grid-template-columns: minmax(200px, 1.4fr) minmax(180px, 1.2fr) auto;
   gap: 10px;
   align-items: end;
   margin-bottom: 6px;
+}
+
+.settings-provider-add__manual {
+  grid-column: 1 / -1;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+/* Ручное имя — редкий путь: строка-ссылка без рамки, чтобы не спорила с формой. */
+.settings-provider-add__manual > summary {
+  width: fit-content;
+  font-size: 11px;
 }
 
 .settings-provider-add button[type="submit"] {
@@ -3547,7 +3738,7 @@ body {
 
 .settings-section--sub .model-catalog,
 .settings-section--sub .settings-models,
-.settings-section--sub .settings-roles {
+.settings-section--sub .settings-role-list {
   margin-top: 10px;
 }
 

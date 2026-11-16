@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -124,11 +125,30 @@ func roleConfigKey(role string) string { return "role." + role }
 // llmSettings — слоты генерации (:5001) и эмбеддингов (:5002) из config.yaml
 // (T-08-09, шаг 3, MD-04). Ключи слотов наружу не отдаются — только признак.
 type llmSettings struct {
-	Gen      llmSlotSettings `json:"gen"`
-	Embed    llmSlotSettings `json:"embed"`
-	Local    bool            `json:"local"`
-	Sampling string          `json:"sampling"`
+	Gen      llmSlotSettings   `json:"gen"`
+	Embed    llmSlotSettings   `json:"embed"`
+	Launch   llmLaunchSettings `json:"launch"`
+	Local    bool              `json:"local"`
+	Sampling string            `json:"sampling"`
 }
+
+// llmLaunchSettings — флаги запуска llama-server генерации (:5001). Без -c
+// сервер берёт контекст из модели (Qwen3.5 объявляет 156672 токена), и KV-кэш
+// не влезает в 8 ГБ RAM; потолок задаётся здесь. Ноль потоков — все ядра минус
+// одно: одно ядро всегда остаётся системе.
+type llmLaunchSettings struct {
+	Ctx      int `json:"ctx"`
+	Threads  int `json:"threads"`
+	Parallel int `json:"parallel"`
+}
+
+const (
+	// defaultGenCtx — потолок контекста генерации: 16k покрывает ход игры,
+	// KV-кэш при этом занимает ~0.3 ГБ вместо ~3 ГБ при 156k.
+	defaultGenCtx = 16384
+	minGenCtx     = 256
+	maxGenCtx     = 262144
+)
 
 type llmSlotSettings struct {
 	Addr        string  `json:"addr"`
@@ -981,6 +1001,7 @@ func defaultLLMSettings() llmSettings {
 	return llmSettings{
 		Gen:      llmSlotSettings{Addr: ":5001", Timeout: "30s", Concurrency: 1},
 		Embed:    llmSlotSettings{Addr: ":5002", Timeout: "30s"},
+		Launch:   llmLaunchSettings{Ctx: defaultGenCtx, Parallel: 1},
 		Local:    true,
 		Sampling: "greedy",
 	}
@@ -1031,6 +1052,18 @@ func parseLLMSection(data string, cfg *llmSettings) {
 		case "gen_concurrency":
 			if n, err := strconv.Atoi(value); err == nil {
 				cfg.Gen.Concurrency = n
+			}
+		case "gen_ctx":
+			if n, err := strconv.Atoi(value); err == nil && n >= minGenCtx && n <= maxGenCtx {
+				cfg.Launch.Ctx = n
+			}
+		case "gen_threads":
+			if n, err := strconv.Atoi(value); err == nil && n >= 0 {
+				cfg.Launch.Threads = n
+			}
+		case "gen_parallel":
+			if n, err := strconv.Atoi(value); err == nil && n >= 1 {
+				cfg.Launch.Parallel = n
 			}
 		case "embed_addr":
 			cfg.Embed.Addr = value
@@ -1542,12 +1575,41 @@ func buildModelChildSpec(role, file, bin string, llm llmSettings) supervisor.Con
 	}
 	host, port := slotHostPort(llm.Gen.Addr, 5001)
 	genServedRole.Store(&role)
+	args := []string{"--model", file, "--host", host, "--port", strconv.Itoa(port)}
+	args = append(args, genLaunchArgs(llm)...)
 	return supervisor.Config{
 		Name:       genModelChild,
 		Cmd:        bin,
-		Args:       []string{"--model", file, "--host", host, "--port", strconv.Itoa(port)},
+		Args:       args,
 		Port:       port,
 		HealthPath: "/health",
+	}
+}
+
+// genLaunchArgs — флаги llama-server генерации: потолок контекста, число
+// слотов сервера и потоки CPU. Без -c сервер берёт контекст из модели и
+// занимает всю память; одно ядро всегда остаётся системе.
+func genLaunchArgs(llm llmSettings) []string {
+	ctx := llm.Launch.Ctx
+	if ctx < minGenCtx || ctx > maxGenCtx {
+		ctx = defaultGenCtx
+	}
+	parallel := llm.Launch.Parallel
+	if parallel < 1 {
+		parallel = 1
+	}
+	threads := llm.Launch.Threads
+	if threads <= 0 {
+		threads = runtime.NumCPU() - 1
+	}
+	if threads < 1 {
+		threads = 1
+	}
+	return []string{
+		"-c", strconv.Itoa(ctx),
+		"-np", strconv.Itoa(parallel),
+		"-t", strconv.Itoa(threads),
+		"-tb", strconv.Itoa(threads),
 	}
 }
 

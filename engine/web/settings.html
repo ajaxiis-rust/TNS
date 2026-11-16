@@ -92,8 +92,8 @@
       <section class="settings-section" id="settings-section-providers">
         <div class="settings-section__head">
           <div>
-            <h2 data-i18n="settings.providers">Провайдеры</h2>
-            <p class="settings-section__hint" data-i18n="settings.providers.counters">Внешние слоты: ключ, модель, лимит вызовов; рядом — остаток лимита и стоимость по тарифу из журнала вызовов. Без данных поле помечается «недоступно».</p>
+            <h2><span data-i18n="settings.providers">Провайдеры</span><span class="settings-count" id="settings-providers-count"></span></h2>
+            <p class="settings-section__hint">Ключ и модель по умолчанию. Настроенные — одной строкой; остальные ждут в выпадающем списке выше.</p>
           </div>
         </div>
 
@@ -105,26 +105,31 @@
             </select>
           </label>
           <label class="settings-field">
-            <span data-i18n="settings.providers.name">Провайдер</span>
-            <input id="settings-provider-name">
-          </label>
-          <label class="settings-field">
             <span data-i18n="settings.providers.key">Ключ</span>
             <input id="settings-provider-key" type="password" autocomplete="off">
           </label>
           <button type="submit" id="settings-provider-save" data-i18n="settings.providers.add">Добавить</button>
+          <details class="settings-details settings-provider-add__manual">
+            <summary data-i18n="settings.providers.manual">Имя провайдера вручную</summary>
+            <label class="settings-field">
+              <span data-i18n="settings.providers.name">Провайдер</span>
+              <input id="settings-provider-name">
+            </label>
+          </details>
         </form>
         <p class="settings-note" id="settings-provider-catalog-hint" data-i18n="settings.providers.catalog.hint">Выберите провайдера — имя подставится в форму. Ключ хранится в settings.toml.</p>
 
-        <div class="settings-providers" id="settings-providers"></div>
+        <div class="settings-provider-list" id="settings-providers"></div>
 
-        <div class="settings-routes" id="settings-routes">
-          <h3 data-i18n="settings.routes.title">Маршруты</h3>
-          <p class="settings-routes__hint" data-i18n="settings.routes.hint">Запросы идут по кругу; при ошибке — следующий. Изменения применяются после перезапуска движка.</p>
-          <p class="settings-routes__hint" data-i18n="settings.routes.mcp_hint">Маршруты обработки книг — на вкладке MCP, рядом с книгами-источниками.</p>
-          <p class="settings-routes__warnings" id="settings-routes-warnings" hidden></p>
-          <div class="settings-routes__list" id="settings-routes-list"></div>
-        </div>
+        <details class="settings-details settings-routes-more">
+          <summary data-i18n="settings.routes.summary">Маршруты: порядок провайдеров</summary>
+          <div class="settings-routes" id="settings-routes">
+            <p class="settings-routes__hint" data-i18n="settings.routes.hint">Запросы идут по кругу; при ошибке — следующий. Изменения применяются после перезапуска движка.</p>
+            <p class="settings-routes__hint" data-i18n="settings.routes.mcp_hint">Маршруты обработки книг — на вкладке MCP, рядом с книгами-источниками.</p>
+            <p class="settings-routes__warnings" id="settings-routes-warnings" hidden></p>
+            <div class="settings-routes__list" id="settings-routes-list"></div>
+          </div>
+        </details>
       </section>
 
       <div class="settings-block" id="settings-block-models">
@@ -137,21 +142,32 @@
           <div class="settings-section__head">
             <div>
               <h3 data-i18n="settings.roles">Кто отвечает</h3>
-              <p class="settings-section__hint" data-i18n="settings.roles.hint">Какая роль какой моделью отвечает. Для большинства случаев достаточно провайдера и модели.</p>
+              <p class="settings-section__hint" data-i18n="settings.roles.hint">Какая роль какой моделью отвечает. Настроенные роли — одной строкой, остальные ждут в выпадающем списке ниже.</p>
             </div>
+            <span class="settings-count" id="settings-roles-count"></span>
           </div>
-          <p class="settings-note" data-i18n="settings.roles.legend">Роли по назначению: weaver — текстовый процессор: живая проза хода; pythia — карта игрока; editor — правка и вычитка главы; editor_digest — краткое содержание главы; analysis — разбор данных мира; epoch — справочник эпохи; compose — композиция книги при ковке.</p>
-          <div class="settings-roles" id="settings-roles"></div>
-          <details class="settings-details settings-roles-inactive" id="settings-roles-inactive-wrap" hidden>
-            <summary><span data-i18n="settings.roles.inactive_block">Неактивные привязки</span> <span id="settings-roles-inactive-count"></span></summary>
-            <p class="settings-note" data-i18n="settings.roles.inactive_hint">У роли нет установленной модели или ключа провайдера — она не отвечает. «Подключить» открывает нужный раздел, «Забыть» удаляет привязку.</p>
-            <div class="settings-roles" id="settings-roles-inactive"></div>
-          </details>
+
+          <div class="settings-bookpipe" id="settings-bookpipe">
+            <div class="settings-bookpipe__head">
+              <b data-i18n="settings.roles.book.title">Импортированные книги → банк literary.db</b>
+            </div>
+            <dl class="settings-bookpipe__rows">
+              <div class="settings-bookpipe__row">
+                <dt data-i18n="settings.roles.book.route">Обработка источников</dt>
+                <dd id="settings-bookpipe-sources">—</dd>
+              </div>
+              <div class="settings-bookpipe__row">
+                <dt data-i18n="settings.roles.book.map">Карта книги</dt>
+                <dd id="settings-bookpipe-map">—</dd>
+              </div>
+            </dl>
+            <p class="settings-bookpipe__hint" data-i18n="settings.roles.book.hint">Разбор книги, ковка записей банка и карта книги зовут модель по маршруту, поэтому модель для книг задаётся маршрутом «Обработка источников», а не привязкой роли.</p>
+          </div>
 
           <form class="settings-form settings-form--inline" id="settings-roles-form">
             <label class="settings-field">
               <span data-i18n="settings.roles.name">Роль</span>
-              <input id="settings-role-name" list="settings-role-names" placeholder="weaver">
+              <select id="settings-role-name"></select>
             </label>
             <label class="settings-field">
               <span data-i18n="settings.roles.provider">Провайдер</span>
@@ -180,7 +196,13 @@
               </div>
             </details>
           </form>
-          <datalist id="settings-role-names"></datalist>
+
+          <div class="settings-role-list" id="settings-roles"></div>
+          <details class="settings-details settings-roles-inactive" id="settings-roles-inactive-wrap" hidden>
+            <summary><span data-i18n="settings.roles.inactive_block">Неактивные привязки</span> <span id="settings-roles-inactive-count"></span></summary>
+            <p class="settings-note" data-i18n="settings.roles.inactive_hint">У роли нет установленной модели или ключа провайдера — она не отвечает. «Подключить» открывает нужный раздел, «Забыть» удаляет привязку.</p>
+            <div class="settings-role-list" id="settings-roles-inactive"></div>
+          </details>
         </section>
 
         <section class="settings-section settings-section--sub" id="settings-section-models">
@@ -219,7 +241,7 @@
             <form class="settings-form" id="settings-models-form">
               <label class="settings-field">
                 <span data-i18n="settings.models.role">Роль</span>
-                <input id="settings-model-role" list="settings-role-names" placeholder="weaver">
+                <select id="settings-model-role"></select>
               </label>
               <label class="settings-field">
                 <span data-i18n="settings.models.source">Ссылка на файл</span>

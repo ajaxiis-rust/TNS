@@ -141,6 +141,7 @@
     settingsPresets: "settings-presets",
     settingsLLMSave: "settings-llm-save",
     settingsProviders: "settings-providers",
+    settingsProvidersCount: "settings-providers-count",
     settingsProviderForm: "settings-provider-form",
     settingsProviderName: "settings-provider-name",
     settingsProviderKey: "settings-provider-key",
@@ -157,9 +158,11 @@
     settingsModelPath: "settings-model-path",
     settingsModelsSave: "settings-models-save",
     settingsRoles: "settings-roles",
+    settingsRolesCount: "settings-roles-count",
+    settingsBookpipeSources: "settings-bookpipe-sources",
+    settingsBookpipeMap: "settings-bookpipe-map",
     settingsRolesForm: "settings-roles-form",
     settingsRoleName: "settings-role-name",
-    settingsRoleNames: "settings-role-names",
     settingsRoleProvider: "settings-role-provider",
     settingsRoleModel: "settings-role-model",
     settingsRoleTemperature: "settings-role-temperature",
@@ -2452,7 +2455,7 @@
     "settings-model-role": "Роль из раздела «Роли», для которой ставится модель.",
     "settings-model-source": "Откуда качать: huggingface.co/организация/модель.",
     "settings-model-ref": "Тег модели внутри источника, например Q4_K_M.",
-    "settings-role-name": "Код-имя роли (например, teller). Менять существующие не стоит.",
+    "settings-role-name": "Роль, которой назначается провайдер и модель. Список — реестр ролей и уже привязанные роли мира.",
     "settings-role-provider": "Провайдер из раздела «Провайдеры».",
     "settings-role-model": "Ссылка на модель для этой роли.",
     "settings-role-temperature": "Температура роли: 0 — детерминированно.",
@@ -2487,7 +2490,7 @@
   // один список обслуживает формы «Своя модель» и «Роли». Русская расшифровка
   // идёт рядом с именем: роль выбирают по назначению, а не по названию.
   var ROLE_NAME_OPTIONS = [
-    { name: "weaver", about: "текстовый процессор: живая проза хода" },
+    { name: "weaver", about: "живая проза хода" },
     { name: "pythia", about: "карта игрока" },
     { name: "editor", about: "правка и вычитка главы" },
     { name: "editor_digest", about: "краткое содержание главы" },
@@ -2496,15 +2499,116 @@
     { name: "compose", about: "композиция книги при ковке" }
   ];
 
-  // renderRoleNameOptions — наполняет общий datalist имён ролей.
+  // roleAbout — пояснение к имени роли для строки списка; роли вне реестра
+  // показываются без пояснения.
+  function roleAbout(name) {
+    var found = "";
+    ROLE_NAME_OPTIONS.forEach(function (role) {
+      if (role.name === name) {
+        found = role.about;
+      }
+    });
+    return found;
+  }
+
+  // roleOptionNames — роли выпадающего списка: реестр плюс роли, которые уже
+  // привязаны в мире (их может не быть в реестре).
+  function roleOptionNames() {
+    var names = ROLE_NAME_OPTIONS.map(function (role) { return role.name; });
+    (settingsBindingsState || []).forEach(function (b) {
+      if (b.role && names.indexOf(b.role) < 0) {
+        names.push(b.role);
+      }
+    });
+    return names;
+  }
+
+  // renderRoleNameOptions — наполняет выпадающие списки ролей: назначение роли
+  // и роль для файла модели (там же эмбеддинг).
   function renderRoleNameOptions() {
-    var box = byId(IDS.settingsRoleNames);
+    fillRoleSelect(byId(IDS.settingsRoleName), roleOptionNames(), roleText("settings.roles.choose", "— выберите роль —"));
+    fillRoleSelect(byId(IDS.settingsModelRole), roleOptionNames().concat(["embed"]), "");
+  }
+
+  function fillRoleSelect(box, names, placeholder) {
     if (!box) {
       return;
     }
-    box.innerHTML = ROLE_NAME_OPTIONS.map(function (role) {
-      return '<option value="' + escapeHTML(role.name) + '" label="' + escapeHTML(role.about) + '"></option>';
-    }).join("");
+    var current = box.value;
+    var list = names.slice();
+    if (current && list.indexOf(current) < 0) {
+      list.push(current);
+    }
+    box.innerHTML = (placeholder ? '<option value="">' + escapeHTML(placeholder) + "</option>" : "") +
+      list.map(function (name) {
+        var about = roleAbout(name);
+        return '<option value="' + escapeHTML(name) + '">' + escapeHTML(name) +
+          (about ? " — " + escapeHTML(about) : "") + "</option>";
+      }).join("");
+    if (current) {
+      box.value = current;
+    }
+  }
+
+  function roleText(key, fallback) {
+    var dict = window.I18N || {};
+    return typeof dict[key] === "string" && dict[key] ? dict[key] : fallback;
+  }
+
+  // bookRouteLabel — провайдер маршрута обработки книг с моделью и отметкой о
+  // ключе: спрашивают именно эту модель, а не привязку роли.
+  function bookRouteLabel(name) {
+    if (name === "local") {
+      return roleText("settings.roles.book.local", "локальная модель :5001");
+    }
+    var meta = null;
+    (providerRoutesState.providers || []).forEach(function (p) {
+      if (p.name === name) {
+        meta = p;
+      }
+    });
+    if (!meta) {
+      return name + " · " + roleText("settings.routes.unknown", "неизвестный провайдер");
+    }
+    var label = (meta.label || name) + (meta.model ? " · " + meta.model : "");
+    if (!meta.key_set) {
+      label += " · " + roleText("settings.providers.no_key_mark", "без ключа");
+    }
+    return label;
+  }
+
+  // renderBookPipeline — какая модель обрабатывает импортированные книги.
+  // Разбор книги, ковку записей банка literary.db и карту книги ядро зовёт
+  // маршрутами sources/sources_map (providerroute), привязка роли модель не
+  // выбирает — экран обязан показывать маршрут, а не строку привязки.
+  function renderBookPipeline() {
+    var sourcesBox = byId(IDS.settingsBookpipeSources);
+    if (!sourcesBox) {
+      return;
+    }
+    var mapBox = byId(IDS.settingsBookpipeMap);
+    var routes = providerRoutesState.routes || {};
+    var sources = routes.sources || [];
+    var map = routes.sources_map || [];
+    if (sources.length === 0) {
+      sourcesBox.textContent = roleText("settings.roles.book.none",
+        "маршрут пуст — импортированная книга не обработается");
+      sourcesBox.className = "settings-bookpipe__value settings-bookpipe__value--warn";
+    } else {
+      sourcesBox.textContent = sources.map(bookRouteLabel).join(" → ");
+      sourcesBox.className = "settings-bookpipe__value";
+    }
+    if (!mapBox) {
+      return;
+    }
+    if (map.length === 0) {
+      mapBox.textContent = roleText("settings.roles.book.same_route",
+        "тот же маршрут, что у обработки источников");
+      mapBox.className = "settings-bookpipe__value settings-bookpipe__value--muted";
+    } else {
+      mapBox.textContent = map.map(bookRouteLabel).join(" → ");
+      mapBox.className = "settings-bookpipe__value";
+    }
   }
 
   function bindSettings() {
@@ -2583,7 +2687,7 @@
     var rolesBox = byId(IDS.settingsRoles);
     if (rolesBox) {
       rolesBox.addEventListener("click", function (event) {
-        var card = event.target.closest(".settings-role[data-role]");
+        var card = event.target.closest(".settings-role-row[data-role]");
         if (card) {
           fillRoleFormFromCard(card);
         }
@@ -2593,7 +2697,7 @@
     var inactiveBox = byId(IDS.settingsRolesInactive);
     if (inactiveBox) {
       inactiveBox.addEventListener("click", function (event) {
-        var card = event.target.closest(".settings-role[data-role]");
+        var card = event.target.closest(".settings-role-row[data-role]");
         if (!card) {
           return;
         }
@@ -3462,6 +3566,7 @@
     renderChannel(data.channel || {});
     renderSettingsStation(data.station || {});
     renderSettingsPresets(data.presets || []);
+    settingsBindingsState = data.bindings || [];
     renderSettingsBindings(data.bindings || [], hasWorld);
     renderSettingsModelsCurrent(data.bindings || [], hasWorld);
     var rolesForm = byId(IDS.settingsRolesForm);
@@ -3476,7 +3581,6 @@
     renderSettingsPlugins();
     renderSettingsFlags(data.advanced ? data.advanced.feature_flags || [] : []);
     updateSettingsStatuses(data, hasWorld);
-    settingsBindingsState = data.bindings || [];
     renderTopbarStatus(data);
     renderQuickStartProviders(data.providers || []);
     // Данные перечитаны с сервера — прежние пометки «не сохранено» сняты.
@@ -3641,49 +3745,58 @@
     }).join("");
   }
 
+  // renderSettingsProviders — компактный список настроенных провайдеров: одна
+  // строка на провайдера. Провайдеры без ключа в списке не показываются — они
+  // остаются в выпадающем списке «Быстрого добавления». Лимит, стоимость и
+  // цена лежат в подсказке строки, чтобы не занимать место.
   function renderSettingsProviders(providers) {
     fillProviderCatalog(providers);
     var box = byId(IDS.settingsProviders);
     if (!box) {
       return;
     }
-    if (!providers || providers.length === 0) {
-      box.innerHTML = '<p class="settings-empty">—</p>';
+    var dict = window.I18N || {};
+    var all = providers || [];
+    var configured = all.filter(function (p) { return p.key_set; });
+    var count = byId(IDS.settingsProvidersCount);
+    if (count) {
+      count.textContent = (dict["settings.providers.counted"] || "настроено") +
+        " " + configured.length + " " + (dict["settings.providers.of"] || "из") + " " + all.length;
+    }
+    if (configured.length === 0) {
+      box.innerHTML = '<p class="settings-empty">' +
+        escapeHTML(dict["settings.providers.empty"] || "Настроенных провайдеров нет: выберите провайдера выше и вставьте ключ.") +
+        "</p>";
       return;
     }
-    var dict = window.I18N || {};
-    var unavailable = dict["settings.providers.unavailable"] || "недоступно";
-    box.innerHTML = providers.map(function (p) {
+    var head = '<div class="settings-provider-list__head" aria-hidden="true">' +
+      "<span>" + escapeHTML(dict["settings.providers.column"] || "Провайдер") + "</span>" +
+      "<span>" + escapeHTML(dict["settings.providers.model_column"] || "Модель по умолчанию") + "</span>" +
+      "</div>";
+    box.innerHTML = head + configured.map(function (p) {
       var model = p.model || "";
-      var modelLabel = model || unavailable;
       var priceText = p.price || (dict["settings.providers.price_unknown"] || "цена неизвестна");
       if (p.price && p.price_note) {
         priceText += " · " + p.price_note;
       }
-      var quota = p.quota ? escapeHTML(p.quota) : unavailable;
+      var quota = p.quota ? p.quota : (dict["settings.providers.unavailable"] || "недоступно");
       var cost = formatProviderCost(p.cost_millis);
+      var tip = (dict["settings.providers.quota"] || "Остаток лимита") + ": " + quota + " · " +
+        (dict["settings.providers.cost"] || "Стоимость") + ": " + cost + " · " + priceText;
       var selectID = "provider-model-" + p.name;
-      var title = p.label || p.name;
-      return '<div class="settings-provider" data-provider="' + escapeHTML(p.name) + '">' +
-        '<div class="settings-provider__head"><b>' + escapeHTML(title) + '</b>' +
-        (p.label ? ' <span class="settings-provider__id">' + escapeHTML(p.name) + '</span>' : '') +
-        '<span class="st ' + (p.key_set ? "st--ok" : "st--err") + '">' +
-        (p.key_set ? "ключ задан" : "без ключа") + '</span></div>' +
-        '<div class="settings-provider__row settings-provider__model-row">' +
-        '<label for="' + selectID + '">' + (dict["settings.providers.model"] || "Модель") + "</label>" +
-        '<select class="settings-provider__model" id="' + selectID + '" data-provider-model="' + escapeHTML(p.name) + '" data-autosave="1">' +
-        '<option value="' + escapeHTML(model) + '" selected>' + escapeHTML(modelLabel) + "</option></select>" +
-        '<button type="button" class="btn btn--ghost settings-provider__refresh" title="' +
-        escapeHTML(dict["settings.providers.refresh.hint"] || "Запросить список моделей у провайдера.") +
-        '" aria-label="' + escapeHTML(dict["settings.providers.refresh"] || "Список") +
-        '" data-provider-refresh="' + escapeHTML(p.name) + '">' +
-        (dict["settings.providers.refresh"] || "Список") + "</button>" +
-        "</div>" +
-        '<div class="settings-provider__row settings-provider__price" data-provider-price="' +
-        escapeHTML(p.name) + '">' + escapeHTML(priceText) + "</div>" +
-        '<div class="settings-provider__row">' + (dict["settings.providers.quota"] || "Остаток лимита") + ': ' + quota +
-        ' · ' + (dict["settings.providers.cost"] || "Стоимость") + ': ' + cost + '</div>' +
-        '</div>';
+      var modelLabel = model || (dict["settings.providers.model_unset"] || "— выберите модель —");
+      return '<div class="settings-provider-row" data-provider="' + escapeHTML(p.name) + '" title="' + escapeHTML(tip) + '">' +
+        '<span class="settings-provider-row__who">' +
+        '<span class="settings-provider-row__dot" aria-hidden="true"></span>' +
+        "<b>" + escapeHTML(p.name) + "</b>" +
+        (p.label ? '<span class="settings-provider-row__label">' + escapeHTML(p.label) + "</span>" : "") +
+        "</span>" +
+        '<select class="settings-provider__model" id="' + selectID + '" data-provider-model="' +
+        escapeHTML(p.name) + '" data-autosave="1" aria-label="' +
+        escapeHTML(dict["settings.providers.model"] || "Модель") + '">' +
+        '<option value="' + escapeHTML(model) + '" selected>' + escapeHTML(modelLabel) + "</option>" +
+        "</select>" +
+        "</div>";
     }).join("");
   }
 
@@ -3788,6 +3901,7 @@
   function renderProviderRoutes() {
     var settingsBox = byId(IDS.settingsRoutesList);
     var mcpBox = byId(IDS.mcpRoutesList);
+    renderBookPipeline();
     if (settingsBox) {
       settingsBox.innerHTML = ROUTE_TASKS.filter(function (task) {
         return task.place !== "mcp";
@@ -3914,17 +4028,28 @@
     });
   }
 
-  // bindProviderModels — «Список» читает модели у провайдера по сохранённому
-  // ключу, выбор в списке сразу пишется в settings.toml.
+  // bindProviderModels — список моделей читается у провайдера по сохранённому
+  // ключу при первом открытии выпадающего списка строки; выбор сразу пишется в
+  // settings.toml. Отдельной кнопки «Список» нет: модель — единственное поле
+  // строки, и список нужен только при её смене.
   function bindProviderModels() {
     var box = byId(IDS.settingsProviders);
     if (!box) {
       return;
     }
-    box.addEventListener("click", function (event) {
-      var btn = event.target.closest("button[data-provider-refresh]");
-      if (btn) {
-        loadProviderModels(btn.getAttribute("data-provider-refresh"), btn);
+    box.addEventListener("pointerdown", function (event) {
+      var select = event.target.closest("select[data-provider-model]");
+      if (select) {
+        loadModelsOnce(select);
+      }
+    });
+    box.addEventListener("keydown", function (event) {
+      if (event.key !== "Enter" && event.key !== "ArrowDown" && event.key !== " ") {
+        return;
+      }
+      var select = event.target.closest("select[data-provider-model]");
+      if (select) {
+        loadModelsOnce(select);
       }
     });
     box.addEventListener("change", function (event) {
@@ -3935,9 +4060,19 @@
     });
   }
 
-  function loadProviderModels(provider, btn) {
+  // loadModelsOnce — один запрос списка моделей на строку: повторные открытия
+  // списка читают уже загруженный набор.
+  function loadModelsOnce(select) {
+    if (!select || select.getAttribute("data-models-loaded") === "1") {
+      return;
+    }
+    select.setAttribute("data-models-loaded", "1");
+    loadProviderModels(select.getAttribute("data-provider-model"), select);
+  }
+
+  function loadProviderModels(provider, target) {
     var dict = window.I18N || {};
-    var release = setBusy(btn);
+    var release = target ? setBusy(target) : function () {};
     apiJSON("/api/providers/models?provider=" + encodeURIComponent(provider)).then(function (data) {
       fillProviderModels(provider, data.models || [], data.model || "");
     }).catch(function (err) {
@@ -4050,6 +4185,7 @@
     var inactiveBox = byId(IDS.settingsRolesInactive);
     if (!hasWorld) {
       renderNoWorldNote(box);
+      setStatusText(IDS.settingsRolesCount, "");
       if (wrap) {
         wrap.hidden = true;
       }
@@ -4067,18 +4203,26 @@
         active.push(b);
       }
     });
+    renderRoleNameOptions();
+    setStatusText(IDS.settingsRolesCount,
+      (dict["settings.roles.counted"] || "настроено") + " " + active.length +
+      " " + (dict["settings.roles.of"] || "из") + " " + roleOptionNames().length);
     if (active.length === 0) {
       box.innerHTML = '<p class="settings-empty">' +
         (dict["settings.roles.no_active"] || "Активных привязок нет: модель не установлена или нет ключа.") + "</p>";
     } else {
-      box.innerHTML = active.map(function (b) {
-        return roleCardHtml(b, true, dict);
-      }).join("");
+      box.innerHTML = '<div class="settings-role-list__head">' +
+        '<span>' + escapeHTML(dict["settings.roles.name_column"] || "Роль") + "</span>" +
+        '<span>' + escapeHTML(dict["settings.roles.who_column"] || "Провайдер и модель") + "</span>" +
+        "</div>" +
+        active.map(function (b) {
+          return roleRowHtml(b, true, dict);
+        }).join("");
     }
     if (wrap && inactiveBox) {
       wrap.hidden = inactive.length === 0;
       inactiveBox.innerHTML = inactive.map(function (b) {
-        return roleCardHtml(b, false, dict);
+        return roleRowHtml(b, false, dict);
       }).join("");
       var count = byId(IDS.settingsRolesInactiveCount);
       if (count) {
@@ -4087,10 +4231,12 @@
     }
   }
 
-  // roleCardHtml — карточка роли: активная отвечает моделью или ключом,
-  // неактивная показывает причину и кнопки «Подключить»/«Забыть».
-  function roleCardHtml(b, active, dict) {
+  // roleRowHtml — строка роли: имя с назначением, провайдер с моделью и
+  // отметка. Неактивная привязка вместо отметки показывает причину и кнопки
+  // «Подключить»/«Забыть».
+  function roleRowHtml(b, active, dict) {
     var role = escapeHTML(b.role);
+    var about = roleAbout(b.role);
     var provider = escapeHTML(b.provider || "local");
     var model = b.model_ref ? " · " + escapeHTML(b.model_ref) : "";
     var attrs = ' data-role="' + role +
@@ -4102,19 +4248,21 @@
     var chips = (b.temperature ? '<span class="chip">t=' + escapeHTML(String(b.temperature)) + "</span>" : "") +
       (b.prompts ? '<span class="chip">' + escapeHTML(b.prompts) + "</span>" : "") +
       (b.priority ? '<span class="chip">p=' + escapeHTML(String(b.priority)) + "</span>" : "");
+    var head = '<span class="settings-role-row__who"><b>' + role + "</b>" +
+      (about ? '<span class="settings-role-row__label">' + escapeHTML(about) + "</span>" : "") +
+      "</span>" +
+      '<span class="settings-role-row__meta">' + provider + model + chips + "</span>";
     if (active) {
-      return '<div class="settings-role"' + attrs + ">" +
-        "<b>" + role + "</b>" +
-        "<span>" + provider + model + "</span>" +
-        '<span class="st st--ok">' + (dict["settings.roles.active"] || "активна") + "</span>" +
-        chips + "</div>";
+      return '<div class="settings-role-row"' + attrs + ">" +
+        head +
+        '<span class="st st--ok">✓ ' + escapeHTML(dict["settings.roles.active"] || "активна") + "</span>" +
+        "</div>";
     }
-    return '<div class="settings-role settings-role--inactive"' + attrs + ">" +
-      "<b>" + role + "</b>" +
-      "<span>" + provider + model + "</span>" +
-      '<span class="st st--err">' + (dict["settings.roles.inactive"] || "неактивна") + "</span>" +
-      '<small class="settings-role__problem">' + escapeHTML(b.problem || "") + "</small>" +
-      '<span class="settings-role__actions">' +
+    return '<div class="settings-role-row settings-role-row--inactive"' + attrs + ">" +
+      head +
+      '<span class="st st--err">✗ ' + escapeHTML(dict["settings.roles.inactive"] || "неактивна") + "</span>" +
+      '<small class="settings-role-row__problem">' + escapeHTML(b.problem || "") + "</small>" +
+      '<span class="settings-role-row__actions">' +
       "<button type=\"button\" data-binding-repair title=\"" +
       escapeHTML(dict["settings.roles.repair.hint"] || "Привязать роль к модели заново.") +
       "\" aria-label=\"" + escapeHTML(dict["settings.roles.repair"] || "Подключить") + "\">" +
@@ -4190,7 +4338,7 @@
 
   // fillRoleFormFromCard — подставляет привязку в форму роли.
   function fillRoleFormFromCard(card) {
-    setValue(IDS.settingsRoleName, card.getAttribute("data-role") || "");
+    setValue(IDS.settingsRoleName, ensureOption(IDS.settingsRoleName, card.getAttribute("data-role") || ""));
     setValue(IDS.settingsRoleProvider, ensureOption(IDS.settingsRoleProvider, card.getAttribute("data-provider") || "local"));
     setValue(IDS.settingsRoleModel, ensureOption(IDS.settingsRoleModel, card.getAttribute("data-model") || ""));
     setValue(IDS.settingsRoleTemperature, card.getAttribute("data-temperature") || "0");
@@ -4330,14 +4478,22 @@
     select.value = current || "local";
   }
 
+  // fillProviderCatalog — выпадающий список «Быстрого добавления»: все
+  // провайдеры справочника, включая провайдеров без ключа (в списке настроенных
+  // их нет, но настроить их можно отсюда).
   function fillProviderCatalog(providers) {
     var select = byId("settings-provider-catalog");
     if (!select) {
       return;
     }
+    var dict = window.I18N || {};
+    var noKey = dict["settings.providers.no_key_mark"] || "без ключа";
     select.innerHTML = '<option value="">— Выберите провайдера —</option>' +
       (providers || []).map(function (p) {
         var text = p.label ? p.label + " (" + p.name + ")" : p.name;
+        if (!p.key_set) {
+          text += " — " + noKey;
+        }
         return '<option value="' + escapeHTML(p.name) + '">' + escapeHTML(text) + "</option>";
       }).join("");
   }
@@ -4862,7 +5018,10 @@
   }
 
   function submitSettingsProvider() {
-    var name = fieldValue(IDS.settingsProviderName);
+    // Имя берётся из выпадающего списка; поле ручного имени нужно только для
+    // провайдера, которого нет в справочнике.
+    var catalog = byId("settings-provider-catalog");
+    var name = catalog && catalog.value ? catalog.value : fieldValue(IDS.settingsProviderName);
     var key = fieldValue(IDS.settingsProviderKey);
     if (!name || !key) {
       throw new Error("Укажите имя провайдера и ключ");
