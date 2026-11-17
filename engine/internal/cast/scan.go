@@ -43,6 +43,10 @@ type Candidate struct {
 	ByChunk map[int64]int64
 	// Speech — число упоминаний с атрибуцией реплики рядом (глагол речи).
 	Speech int64
+	// Gender — пол из граммем лемматизатора («masc»/«femn»); пусто — пол не
+	// размечен. Склейка словоформ разного пола запрещена: «Иванов» и «Иванова»
+	// — отец и дочь, а не формы одного имени (T-14-27).
+	Gender string
 	// Imported — имя пришло из готового списка, а не из текста.
 	Imported bool
 }
@@ -234,6 +238,13 @@ func Scan(chunks []Chunk, opts ScanOptions) ([]Candidate, error) {
 			prevName = hasTag(tok.Tags, "Name") && !hasTag(tok.Tags, "Patr")
 			touch(lemma)
 			a := ensure(lemma)
+			// Пол — с первого размеченного упоминания и только у слова с тегом
+			// имени собственного: у нарицательного лемматизатор даёт пол слова
+			// («роба» — femn), а не человека, и склейка «Роб»/«Роба» сорвалась бы
+			// (T-14-27).
+			if a.cand.Gender == "" && hasNameTag(tok.Tags) && !hasTag(tok.Tags, "Patr") {
+				a.cand.Gender = tokenGender(tok.Tags)
+			}
 			a.cand.Mentions++
 			a.cand.ByChunk[ch.Ord]++
 			if a.cand.FirstChunk == 0 || ch.Ord < a.cand.FirstChunk {
@@ -317,9 +328,12 @@ func Scan(chunks []Chunk, opts ScanOptions) ([]Candidate, error) {
 // словаря (T-14-16): «Смок», «Смока», «Смоку» — одна запись. Условие склейки —
 // равный стем от 4 рун: общий кусок упоминаний не нужен, иначе падежные формы
 // из разных глав остаются разными героями, а одинаковые леммы тёзок всё равно
-// сливает byLemma (T-14-18). Имя — форма с наибольшим числом упоминаний, все
-// встреченные формы идут в алиасы, порядок — по первому появлению. Стемы
-// считаются по русским окончаниям: латинские имена не задевает.
+// сливает byLemma (T-14-18). Стем короче 4 рун склеивает только пару с общим
+// куском упоминаний, а разный пол запрещает склейку вовсе: «Роб»/«Роба» — один
+// человек, «Джо»/«Джон» и «Иванов»/«Иванова» — нет (T-14-27). Имя — форма с
+// наибольшим числом упоминаний, все встреченные формы идут в алиасы, порядок —
+// по первому появлению. Стемы считаются по русским окончаниям: латинские имена
+// не задевает.
 func FoldNameForms(cands []Candidate) []Candidate {
 	if len(cands) < 2 {
 		return cands
@@ -327,6 +341,11 @@ func FoldNameForms(cands []Candidate) []Candidate {
 	parent := make([]int, len(cands))
 	for i := range parent {
 		parent[i] = i
+	}
+	// groupGender — пол корня склейки: пусто там, где пол не размечен.
+	groupGender := make([]string, len(cands))
+	for i := range groupGender {
+		groupGender[i] = cands[i].Gender
 	}
 	var root func(int) int
 	root = func(i int) int {
@@ -341,14 +360,26 @@ func FoldNameForms(cands []Candidate) []Candidate {
 		if ra == rb {
 			return
 		}
+		// Разный пол — это не словоформы одного имени: «Иванов» и «Иванова»
+		// остаются разными записями (T-14-27).
+		ga, gb := groupGender[ra], groupGender[rb]
+		if ga != "" && gb != "" && ga != gb {
+			return
+		}
 		if ra > rb {
 			ra, rb = rb, ra
+			ga, gb = gb, ga
+		}
+		if ga == "" {
+			ga = gb
 		}
 		parent[rb] = ra
+		groupGender[ra] = ga
 	}
 
-	// Кандидаты одного стема сливаются целиком; стем короче 4 рун не годится —
-	// короткое имя склеилось бы с чужим. Порядок стемов — по появлению.
+	// Кандидаты одного стема от 4 рун сливаются целиком: общий кусок упоминаний
+	// не нужен, иначе падежные формы из разных глав остаются разными героями
+	// (T-14-18). Порядок стемов — по появлению.
 	var stems []string
 	buckets := map[string][]int{}
 	for i := range cands {
@@ -365,6 +396,32 @@ func FoldNameForms(cands []Candidate) []Candidate {
 		idxs := buckets[stem]
 		for a := 1; a < len(idxs); a++ {
 			link(idxs[0], idxs[a])
+		}
+	}
+
+	// Короткий стем в 3 руны («Роб»/«Роба») склеивает только пару с общим
+	// куском упоминаний: иначе короткое имя слиплось бы с чужим (T-14-27).
+	var shortStems []string
+	shortBuckets := map[string][]int{}
+	for i := range cands {
+		stem := NameStemShort(cands[i].Lemma, "ru")
+		if stem == "" {
+			continue
+		}
+		if _, ok := shortBuckets[stem]; !ok {
+			shortStems = append(shortStems, stem)
+		}
+		shortBuckets[stem] = append(shortBuckets[stem], i)
+	}
+	for _, stem := range shortStems {
+		idxs := shortBuckets[stem]
+		for a := 0; a < len(idxs); a++ {
+			for b := a + 1; b < len(idxs); b++ {
+				if !shareChunk(cands[idxs[a]], cands[idxs[b]]) {
+					continue
+				}
+				link(idxs[a], idxs[b])
+			}
 		}
 	}
 
@@ -428,6 +485,9 @@ func foldForms(cands []Candidate, idxs []int) Candidate {
 	}
 	for _, i := range order {
 		c := cands[i]
+		if merged.Gender == "" {
+			merged.Gender = c.Gender
+		}
 		addForm(c.Name)
 		for _, alias := range c.Aliases {
 			addForm(alias)
@@ -493,6 +553,9 @@ func fullNameCards(pairs map[namePair]int64) ([]namePair, map[string]string) {
 func mergeAcc(dst, src *acc) {
 	if src == nil {
 		return
+	}
+	if dst.cand.Gender == "" {
+		dst.cand.Gender = src.cand.Gender
 	}
 	dst.cand.Mentions += src.cand.Mentions
 	dst.cand.Speech += src.cand.Speech
@@ -672,6 +735,32 @@ func speechNear(tokens []lemmarpc.Token, i, window int, speech map[string]struct
 func hasTag(tags []string, want string) bool {
 	for _, t := range tags {
 		if t == want {
+			return true
+		}
+	}
+	return false
+}
+
+// tokenGender возвращает пол из граммем лемматизатора: «femn» или «masc»;
+// пустая строка — пол не размечен (T-14-27).
+func tokenGender(tags []string) string {
+	if hasTag(tags, "femn") {
+		return "femn"
+	}
+	if hasTag(tags, "masc") {
+		return "masc"
+	}
+	return ""
+}
+
+// shareChunk сообщает, есть ли у двух кандидатов общий кусок текста: короткий
+// стем склеивает только встреченных рядом (T-14-27).
+func shareChunk(a, b Candidate) bool {
+	if len(a.ByChunk) > len(b.ByChunk) {
+		a, b = b, a
+	}
+	for ord, n := range a.ByChunk {
+		if n > 0 && b.ByChunk[ord] > 0 {
 			return true
 		}
 	}

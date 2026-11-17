@@ -182,27 +182,53 @@ var ruCaseSuffixes = []string{
 // схлопнулось бы в «дж», а «Джой» — в «джо».
 const minNameStemRunes = 4
 
+// shortNameStemRunes — длина короткого стема (T-14-27): «Роб», «Роба» и
+// «Робу» сводятся к «роб», но только при общем куске упоминаний у кандидатов.
+const shortNameStemRunes = 3
+
 // NameStem возвращает стем имени для склейки словоформ вне словаря (T-14-16).
 // Лемматизатор не знает имени и отдаёт леммой словоформу, поэтому «Смок»,
 // «Смока», «Смоку» — разные леммы и разные герои; стем по падежному окончанию
 // сводит их к одной основе. Слово на «о» и языки кроме русского не трогаются.
+// Короткий стем сюда не попадает: «Роб»/«Роба» разбирает NameStemShort.
 func NameStem(lemma, lang string) string {
 	lemma = strings.ToLower(strings.TrimSpace(lemma))
 	if lemma == "" || strings.ToLower(lang) != "ru" {
 		return lemma
 	}
+	stem := stemOf(lemma)
+	if utf8.RuneCountInString(stem) < minNameStemRunes {
+		return lemma
+	}
+	return stem
+}
+
+// NameStemShort возвращает короткий стем имени ровно в 3 руны (T-14-27):
+// «роб» для «Роб», «Роба» и «Робу». Короткий стем неоднозначен, поэтому
+// FoldNameForms склеивает его только при общем куске упоминаний и равном поле.
+// Пустая строка — стема в 3 руны нет.
+func NameStemShort(lemma, lang string) string {
+	lemma = strings.ToLower(strings.TrimSpace(lemma))
+	if lemma == "" || strings.ToLower(lang) != "ru" {
+		return ""
+	}
+	stem := stemOf(lemma)
+	if utf8.RuneCountInString(stem) != shortNameStemRunes {
+		return ""
+	}
+	return stem
+}
+
+// stemOf отсекает первое падежное окончание без порога длины; слово на «о»
+// остаётся как есть.
+func stemOf(lemma string) string {
 	if strings.HasSuffix(lemma, "о") {
 		return lemma
 	}
 	for _, suf := range ruCaseSuffixes {
-		if !strings.HasSuffix(lemma, suf) {
-			continue
+		if strings.HasSuffix(lemma, suf) {
+			return strings.TrimSuffix(lemma, suf)
 		}
-		stem := strings.TrimSuffix(lemma, suf)
-		if utf8.RuneCountInString(stem) < minNameStemRunes {
-			return lemma
-		}
-		return stem
 	}
 	return lemma
 }

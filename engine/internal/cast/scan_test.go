@@ -477,6 +477,135 @@ func TestFoldNameForms(t *testing.T) {
 	}
 }
 
+// TestFoldShortStemSharedChunk — «Проверка» T-14-27: «Роба», «Роб» и «Робу» —
+// один человек: короткий стем в 3 руны склеивается при общем куске упоминаний.
+func TestFoldShortStemSharedChunk(t *testing.T) {
+	folded := cast.FoldNameForms([]cast.Candidate{
+		{
+			Name: "Роба", Lemma: "роба", Aliases: []string{"Роба"},
+			FirstChunk: 3, LastChunk: 7, Mentions: 4,
+			ByChunk: map[int64]int64{3: 2, 7: 2},
+		},
+		{
+			Name: "Роб", Lemma: "роб", Aliases: []string{"Роб"},
+			FirstChunk: 3, LastChunk: 7, Mentions: 2,
+			ByChunk: map[int64]int64{3: 1, 7: 1},
+		},
+		{
+			Name: "Робу", Lemma: "робу", Aliases: []string{"Робу"},
+			FirstChunk: 7, LastChunk: 7, Mentions: 1,
+			ByChunk: map[int64]int64{7: 1},
+		},
+	})
+	if len(folded) != 1 {
+		t.Fatalf("«Роба», «Роб» и «Робу» не склеены: %+v", namesOf(folded))
+	}
+	rob := folded[0]
+	if rob.Name != "Роба" || rob.Mentions != 7 {
+		t.Errorf("герой = %q с %d упоминаниями, want «Роба» с 7", rob.Name, rob.Mentions)
+	}
+	for _, form := range []string{"Роба", "Роб", "Робу"} {
+		if !hasAlias(&rob, form) {
+			t.Errorf("алиас %q отсутствует: %v", form, rob.Aliases)
+		}
+	}
+
+	// Пол нарицательного разбора не мешает: «Роба» — женское слово «роба», но
+	// человек тот же, поэтому пол берётся только у слова с тегом имени (T-14-27).
+	forms := map[string]fakeLemma{
+		"Роба": {lemma: "роба", pos: "NOUN", tags: []string{"femn"}},
+		"Роб":  {lemma: "роб", pos: "NOUN", tags: []string{"masc"}},
+	}
+	chunks := []cast.Chunk{{Ord: 1, Text: "сказал Роба. Роба и Роб."}}
+	scanned, err := cast.Scan(chunks, cast.ScanOptions{
+		Lemmatizer: fakeLemmatizer{forms: forms},
+		Profile:    ruProfile(t),
+	})
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	if len(scanned) != 1 || scanned[0].Mentions != 3 {
+		t.Errorf("«Роба» и «Роб» не склеены: %+v", namesOf(scanned))
+	}
+}
+
+// TestFoldShortStemNoChunk — «Проверка» T-14-27: короткий стем склеивает только
+// при общем куске; «Джо» и «Джон» — разные люди даже в одних кусках.
+func TestFoldShortStemNoChunk(t *testing.T) {
+	// Общий короткий стем, но разные куски — разные записи.
+	apart := cast.FoldNameForms([]cast.Candidate{
+		{Name: "Роба", Lemma: "роба", Mentions: 2, FirstChunk: 1, LastChunk: 1, ByChunk: map[int64]int64{1: 2}},
+		{Name: "Роб", Lemma: "роб", Mentions: 1, FirstChunk: 9, LastChunk: 9, ByChunk: map[int64]int64{9: 1}},
+	})
+	if len(apart) != 2 {
+		t.Fatalf("«Роба» и «Роб» из разных кусков склеены: %+v", namesOf(apart))
+	}
+
+	// Короткие имена разных людей с общими кусками не склеиваются.
+	names := cast.FoldNameForms([]cast.Candidate{
+		{Name: "Джо", Lemma: "джо", Mentions: 3, FirstChunk: 2, LastChunk: 4, ByChunk: map[int64]int64{2: 2, 4: 1}},
+		{Name: "Джон", Lemma: "джон", Mentions: 5, FirstChunk: 2, LastChunk: 4, ByChunk: map[int64]int64{2: 3, 4: 2}},
+	})
+	if len(names) != 2 {
+		t.Errorf("«Джо» и «Джон» склеены: %+v", namesOf(names))
+	}
+}
+
+// TestFoldShortStem — «Проверка» T-14-27: короткий стем в 3 руны склеивает
+// «Роба»/«Роб» при общем куске упоминаний и не склеивает «Джо»/«Джон».
+func TestFoldShortStem(t *testing.T) {
+	t.Run("SharedChunk", TestFoldShortStemSharedChunk)
+	t.Run("NoChunk", TestFoldShortStemNoChunk)
+}
+
+// TestFoldGenderGuard — «Проверка» T-14-27: пол кандидата из тегов лемматизатора
+// запрещает склейку словоформ разного пола: «Иванов» и «Иванова» — отец и дочь.
+func TestFoldGenderGuard(t *testing.T) {
+	cands := cast.FoldNameForms([]cast.Candidate{
+		{Name: "Иванов", Lemma: "иванов", Gender: "masc", Mentions: 5, FirstChunk: 1, LastChunk: 3, ByChunk: map[int64]int64{1: 3, 3: 2}},
+		{Name: "Иванова", Lemma: "иванова", Gender: "femn", Mentions: 3, FirstChunk: 2, LastChunk: 3, ByChunk: map[int64]int64{2: 1, 3: 2}},
+	})
+	if len(cands) != 2 {
+		t.Fatalf("«Иванов» и «Иванова» склеены по общему стему: %+v", namesOf(cands))
+	}
+
+	// Один пол — словоформы одного имени по-прежнему склеиваются.
+	same := cast.FoldNameForms([]cast.Candidate{
+		{Name: "Смок", Lemma: "смок", Gender: "masc", Mentions: 2, FirstChunk: 1, LastChunk: 5, ByChunk: map[int64]int64{1: 1, 5: 1}},
+		{Name: "Смока", Lemma: "смока", Gender: "masc", Mentions: 1, FirstChunk: 5, LastChunk: 5, ByChunk: map[int64]int64{5: 1}},
+	})
+	if len(same) != 1 {
+		t.Errorf("формы одного пола не склеены: %+v", namesOf(same))
+	}
+
+	// Скан сам берёт пол из тегов masc/femn и не склеивает разные записи.
+	forms := map[string]fakeLemma{
+		"Иванов":  {lemma: "иванов", pos: "NOUN", tags: []string{"Surn", "masc"}},
+		"Иванова": {lemma: "иванова", pos: "NOUN", tags: []string{"Surn", "femn"}},
+	}
+	chunks := []cast.Chunk{{Ord: 1, Text: "Иванов пришёл. Иванова пришла."}}
+	scanned, err := cast.Scan(chunks, cast.ScanOptions{
+		Lemmatizer: fakeLemmatizer{forms: forms},
+		Profile:    ruProfile(t),
+	})
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	if len(scanned) != 2 {
+		t.Fatalf("скан склеил «Иванов» и «Иванова»: %+v", namesOf(scanned))
+	}
+	for name, want := range map[string]string{"Иванов": "masc", "Иванова": "femn"} {
+		c := findCandidate(scanned, name)
+		if c == nil {
+			t.Errorf("кандидат %q не найден: %v", name, namesOf(scanned))
+			continue
+		}
+		if c.Gender != want {
+			t.Errorf("пол %q = %q, want %q", name, c.Gender, want)
+		}
+	}
+}
+
 // TestScanGluesNameForms — скан сам отдаёт склейку словоформ вне словаря: у
 // неизвестного лемматизатору имени каждая форма — отдельная лемма (T-14-16).
 func TestScanGluesNameForms(t *testing.T) {
