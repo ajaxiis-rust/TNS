@@ -16,8 +16,11 @@ cd "$(dirname "$0")/.."
 ENGINE_ROOT="$(pwd)"
 REPO_ROOT="$(cd "$ENGINE_ROOT/.." && pwd)"
 
-VERSION="$(git -C "$REPO_ROOT" describe --tags --always)"
-LDFLAGS="-s -w -X tns65/internal/version.Version=${VERSION}"
+# Версия и дата прошиваются во все цели: станции носят непрозрачные сборки, и
+# бинарник без штампа не отличить от свежего (T-14-31).
+VERSION="$(git -C "$REPO_ROOT" describe --tags --always --dirty)"
+BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+LDFLAGS="-s -w -X tns65/internal/version.Version=${VERSION} -X tns65/internal/version.BuildDate=${BUILD_DATE}"
 
 mkdir -p bin
 
