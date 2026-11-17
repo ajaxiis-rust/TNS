@@ -17,7 +17,7 @@
 - **Зависит от:** нет.
 - **Читать:** `engine/internal/deepread/lemmas.go` (`Lemma`: Form/Lemma/POS/Tags/Line/Index), `engine/internal/deepread/dicts.go` (чтение словарей пака), `engine/packs/ru/manifest.json`.
 - **Создаётся:** `engine/internal/senses/senses.go`, `engine/internal/senses/senses_test.go`, `engine/packs/ru/senses.json`.
-- **Правится:** `engine/packs/ru/manifest.json` (пин sha256 нового файла).
+- **Правится:** `engine/packs/ru/manifest.json` (пин sha256 нового файла), `engine/internal/langpack/langpack_test.go` (счёт файлов манифеста 13→14 под пин `senses.json` — как у IMP-9).
 - **Писатель:** нет (пакет в памяти; в базу ничего не пишется).
 - **Шаги:**
   1. Схема `senses.json`: `{"version":1,"senses":[{"lemma":"замок","pos":"NOUN","sense":"строение","category":"architecture","triggers":[{"lemma":"башня","weight":1.0}]}]}`. `category` — ключ словаря разбора (`architecture`, `appearance`, `nature`, `social`, `action_dramatic`, `erotic`, `violence`, `battle`) либо пустая строка, если смысл в категории не попадает.
@@ -28,6 +28,8 @@
 - **Проверка:** `cd engine && bash scripts/runtests.sh ./internal/senses TestResolveSenses TestResolveAmbiguous TestLoadSenses TestSensesFile` → PASS по всем четырём; `cd engine && bash scripts/build.sh 2>&1 | tail -5` → строка `packs/ru OK`.
 - **Документы:** нет.
 - **Исполнитель:** код.
+
+> ✅ закрыт 2026-11-17 — коммит 6d45356 (senses.json: 12 омонимов, триггерный матчер; ревью 2/3).
 
 ---
 
