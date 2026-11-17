@@ -594,6 +594,7 @@ CREATE TABLE dict_staging (
 - **Проверка:** `cd engine && bash scripts/runtests.sh ./internal/cast TestScanShortNames TestScanCommonNoise TestScanCandidates` → PASS; `bash scripts/build.sh 2>&1 | tail -5` → `packs/ru OK`.
 - **Документы:** нет.
 - **Исполнитель:** код.
+> ✅ закрыт 2026-11-17 — коммит 20874d6 (короткие имена, стоп-лист нарицательных и латиница без Name отсеяны; ревью 1/3).
 ---
 
 ### T-14-22. Спор слияния: обе карточки в вопросе, порог уверенности, след в журнале
