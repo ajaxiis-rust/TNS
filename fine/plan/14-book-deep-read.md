@@ -524,6 +524,73 @@ CREATE TABLE dict_staging (
 - **Исполнитель:** код.
 
 > ✅ закрыт 2026-11-17 — коммит ef85462 (swarm-task deepread получил эмбеддер окон из config.yaml, тихая деградация; ревью 1/3).
+
+### T-14-18. Склейка словоформ без общего куска
+- **Атомы:** W-25 (карта персонажей), P12 §5.9 шаг 1 (скан кандидатов).
+- **Зависит от:** T-14-16.
+- **Читать:** `engine/internal/cast/scan.go` (`FoldNameForms`, `chunksMeet`, `foldForms`), `engine/internal/cast/lang.go` (`NameStem`), `engine/internal/cast/scan_test.go`.
+- **Правится:** `engine/internal/cast/scan.go`, `engine/internal/cast/scan_test.go`.
+- **Писатель:** без изменений.
+- **Шаги:**
+  1. Причина: после T-14-16 на книге 12 «Лусква»/«Лускве» и «Лусквой»/«Лусквы» остались двумя героями — у словоформ нет общего куска упоминаний, а `FoldNameForms` требует пересечения. Одинаковые леммы `byLemma` сливает по всей книге, поэтому условие «общий кусок» тёзок не защищает, а дробит только падежные формы.
+  2. Условие склейки — равный стем длиной от 4 рун (`NameStem`); проверку `chunksMeet` убрать вместе с функцией, если других вызовов нет.
+  3. Тест в `TestFoldNameForms`: две словоформы одного имени из разных кусков дают одну запись с алиасами из обеих форм; «Джа» и «Джой» остаются разными.
+- **Проверка:** `cd engine && bash scripts/runtests.sh ./internal/cast TestNameStem TestFoldNameForms` → PASS; `bash scripts/build.sh 2>&1 | tail -5` → `packs/ru OK`.
+- **Документы:** нет.
+- **Исполнитель:** код.
+
+---
+
+### T-14-19. Словоформы скана и алиасы слияния — разные поля
+- **Атомы:** W-25 (карта персонажей), D-20 (таблицы разбора).
+- **Зависит от:** T-14-16.
+- **Читать:** `engine/internal/db/schema/literary/0005_cast.sql`, `engine/internal/db/schema/literary/0007_pool_names.sql` (образец аддитивной миграции), `engine/internal/cast/store.go` (`BookCharacter`, `InsertCharacter`), `engine/internal/cast/build.go` (`writeCastRow`), `engine/internal/deepread/characters.go` (`LoadCharacterCandidates`, `characterWords`, `windowText`, `WriteCharacterProfiles`).
+- **Создаётся:** `engine/internal/db/schema/literary/0008_character_forms.sql`.
+- **Правится:** `engine/internal/cast/store.go`, `engine/internal/cast/build.go`, `engine/internal/deepread/characters.go`, `engine/internal/db/literary_test.go`, `engine/internal/cast/build_test.go`, `engine/internal/deepread/characters_test.go`.
+- **Писатель:** карта книги пишет словоформы в новое поле `forms`; слияние разбора — в `aliases`.
+- **Шаги:**
+  1. Причина: `book_character.aliases` держит две разные вещи — словоформы скана и результат слияния разбора. Повторный разбор читает старые алиасы как слова имени, окно героя расширяется на чужие имена, и слияние склеивает лишнее; на GOLD книгу 12 после прогона 0.85 пришлось чистить руками — 60 алиасов.
+  2. Миграция 0008: `ALTER TABLE book_character ADD COLUMN forms TEXT NOT NULL DEFAULT '[]'` — аддитивная, строки до 0008 получают пустой список.
+  3. Cast пишет словоформы кандидата в `forms`, а `aliases` оставляет `'[]'`; `BookCharacter` получает поле `Forms`.
+  4. `LoadCharacterCandidates` читает для окон `name` + `forms`; `aliases` — только готовый результат слияния и в слова имени не подмешивается.
+  5. `WriteCharacterProfiles` пишет результат слияния в `aliases` целиком, поэтому мёрж-ключ одного прогона не течёт в следующий.
+  6. Тесты: `TestLiterarySchema` — новое поле и дефолт; `TestCastFormsField` — строки карты несут формы в `forms`, `aliases` пуст; `TestAliasesDoNotFeedWindows` — окно не расширяется на имя, лежащее в `aliases` прошлого прогона; `TestEnsureMigratedOnOpen` — база из 0007 мигрирует, старая строка получает `'[]'`.
+- **Проверка:** `cd engine && bash scripts/runtests.sh ./internal/db TestLiterarySchema TestEnsureMigratedOnOpen` и `bash scripts/runtests.sh ./internal/cast TestCastFormsField` и `bash scripts/runtests.sh ./internal/deepread TestAliasesDoNotFeedWindows` → PASS; `bash scripts/build.sh 2>&1 | tail -5` → `packs/ru OK`.
+- **Документы:** нет.
+- **Исполнитель:** код.
+
+---
+
+### T-14-20. Отказ слота эмбеддингов не валит ковку книги
+- **Атомы:** MD-06 (деградация слота вместо отказа), P11 §5.6 (вектор чанка ковки).
+- **Зависит от:** T-14-15.
+- **Читать:** `engine/internal/workshop/forge_book.go` (`RunForgeBook`, `writeBankVector`, `embedderForge`), `engine/internal/journal/events.go` (`EventEmbedFail`), `engine/internal/workshop/forge_book_test.go`.
+- **Правится:** `engine/internal/workshop/forge_book.go`, `engine/internal/workshop/forge_book_test.go`.
+- **Писатель:** при отказе слота вектор чанка не пишется, запись `bank_pool` и остальной разбор остаются.
+- **Шаги:**
+  1. Причина: `writeBankVector` возвращает ошибку при отказе слота и при чужой размерности, и `RunForgeBook` валит всю книгу — один недоступный слот `:5002` отменяет ковку, хотя векторы вспомогательные (в ходе такие же отказы деградируют). На GOLD 17.11 слот отклонил 906 длинных входов — с этой ошибкой книги просто не ковались бы.
+  2. Отказ `Embed` и `len(vec) != models.EmbedDim` — событие `embed.fail` в журнал ковки (поля: книга, ord чанка, ошибка) и продолжение без вектора; ошибки самой базы (`SELECT`/`INSERT`) остаются фатальными.
+  3. Тест на фейковом эмбеддере, возвращающем ошибку: ковка книги завершается успешно, у чанка нет вектора, в журнале есть `embed.fail`; второй тест — вектор чужой размерности ведёт себя так же.
+- **Проверка:** `cd engine && bash scripts/runtests.sh ./internal/workshop TestForgeBookEmbedFail TestForgeBookEmbedDim` → PASS; `bash scripts/build.sh 2>&1 | tail -5` → `packs/ru OK`.
+- **Документы:** нет.
+- **Исполнитель:** код.
+
+---
+
+### T-14-21. Скан карты: короткие и нарицательные имена
+- **Атомы:** W-25 (карта персонажей), P12 §5.9 шаг 1.
+- **Зависит от:** T-14-16.
+- **Читать:** `engine/internal/cast/scan.go` (`candidateLemma`, `nameLikePos`), `engine/internal/cast/lang.go` (стоп-листы профиля `ru`), `engine/internal/cast/scan_test.go`.
+- **Правится:** `engine/internal/cast/scan.go`, `engine/internal/cast/lang.go`, `engine/internal/cast/scan_test.go`.
+- **Писатель:** без изменений.
+- **Шаги:**
+  1. Причина: после пересборки карты на копиях GOLD в книге 12 из 64 героев 33 имеют одно упоминание, и среди них служебный мусор — «Д», «М», «Бук», «Горы», «Зубы», «Woman», «Wonder»; в книге 10 — «Камин», «Крест», «Благодарность», «Топ», «Водопад». Мусор занимает слоты карты (потолок 64) и портит роли и сцены.
+  2. Правило длины: кандидат короче 3 рун отбрасывается в `candidateLemma` (инициалы «Д», «М», односложный шум); словоформы короче 3 рун в алиасы не идут.
+  3. Стоп-лист `ru` дополняется нарицательными, замеченными в калибровке: камин, крест, благодарность, топ, водопад, гора, горы, зуб, зубы, бук, буква; латинские woman, wonder — отдельным правилом: имя из латиницы без тега Name в русском паке не кандидат.
+  4. Тесты: `TestScanShortNames` — «Д», «М» и двухрунные формы не попадают в карту; `TestScanCommonNoise` — «Камин», «Крест», «Woman» отсеяны, а «Смок» и «Гастелла» на месте.
+- **Проверка:** `cd engine && bash scripts/runtests.sh ./internal/cast TestScanShortNames TestScanCommonNoise TestScanCandidates` → PASS; `bash scripts/build.sh 2>&1 | tail -5` → `packs/ru OK`.
+- **Документы:** нет.
+- **Исполнитель:** код.
 ---
 
 ## Выход волны P13
