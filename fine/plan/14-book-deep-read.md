@@ -595,6 +595,25 @@ CREATE TABLE dict_staging (
 - **Исполнитель:** код.
 ---
 
+### T-14-22. Спор слияния: обе карточки в вопросе, порог уверенности, след в журнале
+- **Атомы:** W-24.2 (вопрос с каноном вариантов), W-24.3 (проверка цитаты и confidence), W-24.4 (слот не выдумывает).
+- **Зависит от:** T-14-19.
+- **Читать:** `engine/internal/deepread/dispute.go` (`DisputeQuestions`, `disputePrompt`, `parseDisputeAnswers`, `ApplyDecision`, `applyMerge`, `windowForName`), `engine/internal/deepread/characters.go` (`LoadCharacterCandidates`), `engine/internal/deepread/dispute_test.go`.
+- **Правится:** `engine/internal/deepread/dispute.go`, `engine/internal/deepread/characters.go`, `engine/internal/deepread/dispute_test.go`, `engine/internal/deepread/characters_test.go`, `engine/config.yaml`.
+- **Писатель:** слияние по решению слота пишется как раньше (`aliases` старшей, `status='merged'` младшей), но только при уверенности не ниже порога.
+- **Шаги:**
+  1. Причина: живой прогон 17.11 на копии книги 12 с включённым слотом (20 вопросов, 4 батча) дал ложные слияния — «Смок» забрал «Лабискви», «Снасс», «Волков»; «Мак-кэн» — «Лабискви» и «Волков»; «Энтони» — «Лускву». С `slot_budget: 0` те же данные дают чистые слияния (только падежные формы). Причина в промпте: вопрос слияния говорит лишь «тип merge, варианты ["same","different"]» и показывает окно, где есть только имя младшей карточки — сравниваемые имена модель не видит, ответ «same» ничем не заякорен.
+  2. Вопрос слияния называет обе карточки: «Вопрос N (тип merge): «<старшая>» и «<младшая>» — одно лицо?»; окно — объединение окон старшей и младшей (`windowForName` по обеим, склейка через перевод строки, обрезка до двух окон).
+  3. Конфиг `deepread.slot_min_confidence` (дефолт 0.6): решение о слиянии ниже порога не применяется — пара остаётся раздельной, причина видна в журнале.
+  4. Событие `deepread.dispute` на каждое применённое решение: kind, value, confidence, senior/junior, цитата ≤120 рун.
+  5. `LoadCharacterCandidates` грузит только `status IN ('candidate','confirmed')`: карточка со статусом merged не возвращается кандидатом в следующий прогон.
+  6. Тесты: `TestDisputeMergePrompt` — в промпте оба имени и оба окна; `TestDisputeLowConfidence` — ответ 0.3 не сливает, 0.9 сливает; `TestDisputeEventLogged` — событие с ids и цитатой; `TestLoadCandidatesSkipsMerged` — строка со статусом merged в кандидаты не попадает.
+- **Проверка:** `cd engine && bash scripts/runtests.sh ./internal/deepread TestDisputeMergePrompt TestDisputeLowConfidence TestDisputeEventLogged TestLoadCandidatesSkipsMerged` → PASS; `bash scripts/build.sh 2>&1 | tail -5` → `packs/ru OK`.
+- **Документы:** `engine/ARCHITECTURE.md`, если в нём описан контракт спорных вопросов (поле промпта и порог).
+- **Исполнитель:** код.
+
+---
+
 ## Выход волны P13
 
 Закрыты все 13 задач → книга полки после варки несёт полный разбор: теги девяти
