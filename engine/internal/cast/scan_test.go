@@ -270,6 +270,132 @@ func TestScanWithoutLemmatizer(t *testing.T) {
 	}
 }
 
+// TestNameStem — «Проверка» T-14-16: падежные формы имени вне словаря сводятся
+// к стему, короткие имена и слова на «о» не трогаются, окончание «-ов» не
+// падежное, прочие языки — лемма как есть.
+func TestNameStem(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"смок", "смок"}, {"смока", "смок"}, {"смоку", "смок"},
+		{"изольда", "изольд"}, {"изольды", "изольд"},
+		{"лусква", "лускв"}, {"лусквы", "лускв"}, {"лусквой", "лускв"},
+		{"джа", "джа"},
+		{"джой", "джой"},
+		{"волков", "волков"},
+		{"мак-кэн", "мак-кэн"}, {"мак-кэна", "мак-кэн"},
+		{"слово", "слово"},
+	}
+	for _, c := range cases {
+		if got := cast.NameStem(c.in, "ru"); got != c.want {
+			t.Errorf("NameStem(%q, ru) = %q, want %q", c.in, got, c.want)
+		}
+	}
+	if got := cast.NameStem("Смока", "en"); got != "смока" {
+		t.Errorf("NameStem(«Смока», en) = %q, want «смока»", got)
+	}
+}
+
+// TestFoldNameForms — «Проверка» T-14-16: три словоформы одного имени дают
+// одного героя с алиасами из всех форм и суммой упоминаний; «Смок» и «Джой»
+// остаются разными записями.
+func TestFoldNameForms(t *testing.T) {
+	cands := []cast.Candidate{
+		{
+			Name: "Смок", Lemma: "смок", Aliases: []string{"Смок"},
+			FirstChunk: 1, LastChunk: 3, Mentions: 3, Speech: 1,
+			ByChunk: map[int64]int64{1: 2, 3: 1},
+		},
+		{
+			Name: "Смока", Lemma: "смока", Aliases: []string{"Смока"},
+			FirstChunk: 3, LastChunk: 3, Mentions: 1,
+			ByChunk: map[int64]int64{3: 1},
+		},
+		{
+			Name: "Смоку", Lemma: "смоку", Aliases: []string{"Смоку"},
+			FirstChunk: 3, LastChunk: 3, Mentions: 1, Imported: true,
+			ByChunk: map[int64]int64{3: 1},
+		},
+		{
+			Name: "Джой", Lemma: "джой", Aliases: []string{"Джой"},
+			FirstChunk: 2, LastChunk: 2, Mentions: 1,
+			ByChunk: map[int64]int64{2: 1},
+		},
+	}
+	folded := cast.FoldNameForms(cands)
+	if len(folded) != 2 {
+		t.Fatalf("после склейки %d героев, want 2: %+v", len(folded), namesOf(folded))
+	}
+	smok := folded[0]
+	if smok.Name != "Смок" {
+		t.Errorf("герой = %q, want «Смок» (порядок по первому появлению)", smok.Name)
+	}
+	for _, form := range []string{"Смок", "Смока", "Смоку"} {
+		if !hasAlias(&smok, form) {
+			t.Errorf("алиас %q отсутствует: %v", form, smok.Aliases)
+		}
+	}
+	if len(smok.Aliases) != 3 {
+		t.Errorf("алиасы = %v, want три формы без повторов", smok.Aliases)
+	}
+	if smok.Mentions != 5 || smok.Speech != 1 {
+		t.Errorf("упоминаний/речи = %d/%d, want 5/1", smok.Mentions, smok.Speech)
+	}
+	if smok.FirstChunk != 1 || smok.LastChunk != 3 {
+		t.Errorf("first/last = %d/%d, want 1/3", smok.FirstChunk, smok.LastChunk)
+	}
+	if smok.ByChunk[1] != 2 || smok.ByChunk[3] != 3 {
+		t.Errorf("ByChunk = %v, want {1:2 3:3}", smok.ByChunk)
+	}
+	if !smok.Imported {
+		t.Error("импорт слитой записи потерян")
+	}
+	if folded[1].Name != "Джой" || folded[1].Mentions != 1 {
+		t.Errorf("Джой = %+v, want отдельную запись с одним упоминанием", folded[1])
+	}
+
+	// Равные упоминания: имя — форма, меньшая лексикографически.
+	tie := cast.FoldNameForms([]cast.Candidate{
+		{Name: "Изольды", Lemma: "изольды", Mentions: 1, FirstChunk: 4, LastChunk: 4, ByChunk: map[int64]int64{4: 1}},
+		{Name: "Изольда", Lemma: "изольда", Mentions: 1, FirstChunk: 4, LastChunk: 4, ByChunk: map[int64]int64{4: 1}},
+	})
+	if len(tie) != 1 || tie[0].Name != "Изольда" || tie[0].Mentions != 2 {
+		t.Errorf("Изольда = %+v, want одну запись «Изольда» с двумя упоминаниями", tie)
+	}
+
+	// Общий стем без общих кусков: тёзки из разных глав не склеиваются.
+	split := cast.FoldNameForms([]cast.Candidate{
+		{Name: "Мак-Кэн", Lemma: "мак-кэн", Mentions: 1, FirstChunk: 1, LastChunk: 1, ByChunk: map[int64]int64{1: 1}},
+		{Name: "Мак-Кэна", Lemma: "мак-кэна", Mentions: 1, FirstChunk: 7, LastChunk: 7, ByChunk: map[int64]int64{7: 1}},
+	})
+	if len(split) != 2 {
+		t.Errorf("без общих кусков %d записей, want 2: %+v", len(split), namesOf(split))
+	}
+}
+
+// TestScanGluesNameForms — скан сам отдаёт склейку словоформ вне словаря: у
+// неизвестного лемматизатору имени каждая форма — отдельная лемма (T-14-16).
+func TestScanGluesNameForms(t *testing.T) {
+	forms := map[string]fakeLemma{
+		"Смок":  {lemma: "смок", pos: "NOUN", tags: []string{"Name"}},
+		"Смока": {lemma: "смока", pos: "NOUN", tags: []string{"Name"}},
+		"Смоку": {lemma: "смоку", pos: "NOUN", tags: []string{"Name"}},
+		"вошёл": {lemma: "войти", pos: "VERB"},
+	}
+	chunks := []cast.Chunk{{Ord: 1, Text: "Смок вошёл. Смока ждали. Смоку сказали."}}
+	cands, err := cast.Scan(chunks, cast.ScanOptions{
+		Lemmatizer: fakeLemmatizer{forms: forms},
+		Profile:    ruProfile(t),
+	})
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	if len(cands) != 1 {
+		t.Fatalf("скан отдал %d героев, want одного: %+v", len(cands), namesOf(cands))
+	}
+	if cands[0].Name != "Смок" || cands[0].Mentions != 3 {
+		t.Errorf("герой = %+v, want «Смок» с тремя упоминаниями", cands[0])
+	}
+}
+
 func namesOf(cands []cast.Candidate) []string {
 	out := make([]string, len(cands))
 	for i := range cands {

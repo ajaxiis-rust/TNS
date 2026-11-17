@@ -1,6 +1,9 @@
 package cast
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
 // LangProfile — профиль языка скана имён (P12 §5.9, шаг 1). Данные, а не код:
 // стоп-листы служебных слов и топонимов, словарь нарицательных и маркеры
@@ -156,6 +159,43 @@ func (p LangProfile) build() profileSet {
 		common:   setOf(p.CommonLemmas),
 		speech:   setOf(p.SpeechLemmas),
 	}
+}
+
+// ruCaseSuffixes — падежные окончания русского имени для склейки словоформ
+// (T-14-16), от длинных к коротким: отсекается первое совпадение.
+var ruCaseSuffixes = []string{
+	"ами", "ями", "ому", "ему", "ого", "его", "ыми", "ими",
+	"ой", "ей", "ою", "ею", "ах", "ях", "ам", "ям", "ом", "ем",
+	"ую", "юю", "а", "я", "у", "ю", "е", "ы", "и", "ь", "й",
+}
+
+// minNameStemRunes — стем короче этого числа рун не отсекается: иначе «Джа»
+// схлопнулось бы в «дж», а «Джой» — в «джо».
+const minNameStemRunes = 4
+
+// NameStem возвращает стем имени для склейки словоформ вне словаря (T-14-16).
+// Лемматизатор не знает имени и отдаёт леммой словоформу, поэтому «Смок»,
+// «Смока», «Смоку» — разные леммы и разные герои; стем по падежному окончанию
+// сводит их к одной основе. Слово на «о» и языки кроме русского не трогаются.
+func NameStem(lemma, lang string) string {
+	lemma = strings.ToLower(strings.TrimSpace(lemma))
+	if lemma == "" || strings.ToLower(lang) != "ru" {
+		return lemma
+	}
+	if strings.HasSuffix(lemma, "о") {
+		return lemma
+	}
+	for _, suf := range ruCaseSuffixes {
+		if !strings.HasSuffix(lemma, suf) {
+			continue
+		}
+		stem := strings.TrimSuffix(lemma, suf)
+		if utf8.RuneCountInString(stem) < minNameStemRunes {
+			return lemma
+		}
+		return stem
+	}
+	return lemma
 }
 
 // setOf собирает множество лемм в нижнем регистре; пустые записи пропускаются.

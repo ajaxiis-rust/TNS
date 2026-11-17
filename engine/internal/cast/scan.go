@@ -73,7 +73,8 @@ type acc struct {
 // собственное имя по разбору лемматизатора; словоформы сливаются по лемме.
 // Стоп-листы отсеивают служебные слова, топонимы и нарицательные; рядом с
 // глаголом речи упоминание помечается атрибуцией. Готовый список имён
-// импортируется и подтверждает найденных кандидатов.
+// импортируется и подтверждает найденных кандидатов; словоформы одного имени
+// вне словаря склеиваются по стему (FoldNameForms).
 func Scan(chunks []Chunk, opts ScanOptions) ([]Candidate, error) {
 	set := opts.Profile.build()
 	if opts.SpeechWindow <= 0 {
@@ -165,7 +166,162 @@ func Scan(chunks []Chunk, opts ScanOptions) ([]Candidate, error) {
 	for _, lemma := range order {
 		out = append(out, byLemma[lemma].cand)
 	}
-	return out, nil
+	// Склейка словоформ до потолка карты: Build режет по упоминаниям уже
+	// склеенные записи, а не обломки форм одного имени (T-14-16).
+	return FoldNameForms(out), nil
+}
+
+// FoldNameForms склеивает кандидатов, чьи леммы — словоформы одного имени вне
+// словаря (T-14-16): «Смок», «Смока», «Смоку» — одна запись. Склеиваются только
+// кандидаты с равным стемом, делящие хотя бы один кусок упоминаний: тёзки из
+// разных глав остаются разными героями. Имя — форма с наибольшим числом
+// упоминаний, все встреченные формы идут в алиасы, порядок — по первому
+// появлению. Стемы считаются по русским окончаниям: латинские имена не задевает.
+func FoldNameForms(cands []Candidate) []Candidate {
+	if len(cands) < 2 {
+		return cands
+	}
+	parent := make([]int, len(cands))
+	for i := range parent {
+		parent[i] = i
+	}
+	var root func(int) int
+	root = func(i int) int {
+		for parent[i] != i {
+			parent[i] = parent[parent[i]]
+			i = parent[i]
+		}
+		return i
+	}
+	link := func(a, b int) {
+		ra, rb := root(a), root(b)
+		if ra == rb {
+			return
+		}
+		if ra > rb {
+			ra, rb = rb, ra
+		}
+		parent[rb] = ra
+	}
+
+	// Кандидаты одного стема сверяются попарно; порядок стемов — по появлению.
+	var stems []string
+	buckets := map[string][]int{}
+	for i := range cands {
+		stem := NameStem(cands[i].Lemma, "ru")
+		if stem == "" {
+			continue
+		}
+		if _, ok := buckets[stem]; !ok {
+			stems = append(stems, stem)
+		}
+		buckets[stem] = append(buckets[stem], i)
+	}
+	for _, stem := range stems {
+		idxs := buckets[stem]
+		for a := 0; a < len(idxs); a++ {
+			for b := a + 1; b < len(idxs); b++ {
+				if chunksMeet(cands[idxs[a]], cands[idxs[b]]) {
+					link(idxs[a], idxs[b])
+				}
+			}
+		}
+	}
+
+	out := make([]Candidate, 0, len(cands))
+	pos := map[int]int{}
+	var groups [][]int
+	for i := range cands {
+		r := root(i)
+		if p, ok := pos[r]; ok {
+			groups[p] = append(groups[p], i)
+			continue
+		}
+		pos[r] = len(groups)
+		groups = append(groups, []int{i})
+	}
+	for _, idxs := range groups {
+		if len(idxs) == 1 {
+			out = append(out, cands[idxs[0]])
+			continue
+		}
+		out = append(out, foldForms(cands, idxs))
+	}
+	return out
+}
+
+// chunksMeet сообщает, есть ли у кандидатов общий кусок упоминаний. Кандидат
+// без упоминаний (импортированный список имён) форму подтверждает, а не делит.
+func chunksMeet(a, b Candidate) bool {
+	if len(a.ByChunk) == 0 || len(b.ByChunk) == 0 {
+		return true
+	}
+	for ord := range a.ByChunk {
+		if _, ok := b.ByChunk[ord]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// foldForms сливает группу кандидатов одного имени в одну запись: имя — форма с
+// наибольшим числом упоминаний (при равенстве — меньшая лексикографически),
+// алиасы — все встреченные формы, упоминания, речь и карта кусков суммируются,
+// диапазон кусков — минимум и максимум, импорт — ИЛИ.
+func foldForms(cands []Candidate, idxs []int) Candidate {
+	head := idxs[0]
+	for _, i := range idxs[1:] {
+		best, c := cands[head], cands[i]
+		if c.Mentions > best.Mentions || (c.Mentions == best.Mentions && c.Name < best.Name) {
+			head = i
+		}
+	}
+	merged := cands[head]
+	merged.Aliases = nil
+	merged.ByChunk = make(map[int64]int64, len(merged.ByChunk))
+	merged.FirstChunk, merged.LastChunk = 0, 0
+	merged.Mentions, merged.Speech = 0, 0
+	merged.Imported = false
+	seen := map[string]struct{}{}
+	addForm := func(form string) {
+		if form == "" {
+			return
+		}
+		if _, dup := seen[form]; dup {
+			return
+		}
+		seen[form] = struct{}{}
+		merged.Aliases = append(merged.Aliases, form)
+	}
+	order := make([]int, 0, len(idxs))
+	order = append(order, head)
+	for _, i := range idxs {
+		if i != head {
+			order = append(order, i)
+		}
+	}
+	for _, i := range order {
+		c := cands[i]
+		addForm(c.Name)
+		for _, alias := range c.Aliases {
+			addForm(alias)
+		}
+		merged.Mentions += c.Mentions
+		merged.Speech += c.Speech
+		for ord, n := range c.ByChunk {
+			merged.ByChunk[ord] += n
+			if merged.FirstChunk == 0 || ord < merged.FirstChunk {
+				merged.FirstChunk = ord
+			}
+			if ord > merged.LastChunk {
+				merged.LastChunk = ord
+			}
+		}
+		if c.Imported {
+			merged.Imported = true
+		}
+	}
+	return merged
 }
 
 // LoadNames читает готовый список имён файлом: по имени в строке, пустые строки
