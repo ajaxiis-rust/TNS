@@ -34,15 +34,21 @@ const (
 	characterVectorLang = "ru"
 	// aliasCosineMargin — полуширина полосы спорных пар вокруг порога (шаг 4).
 	aliasCosineMargin = 0.05
-	// defaultAliasCosine — deepread.alias_cosine конфига по умолчанию (W-25.2).
-	defaultAliasCosine = 0.85
+	// defaultAliasCosine — deepread.alias_cosine конфига по умолчанию (W-25.2):
+	// калибровка на копиях GOLD 17.11 (книги 10 и 12) — точка 0.92.
+	defaultAliasCosine = 0.92
+	// defaultAliasMinMentions — deepread.alias_min_mentions по умолчанию:
+	// кандидат с меньшим числом упоминаний не сливается и окна не эмбеддит.
+	defaultAliasMinMentions = 2
 )
 
 // CharacterConfig — настройки персонажей: порог слияния кандидатов по косинусу
-// центроидов окон (deepread.alias_cosine, шаг 4) и пределы текста окна
-// упоминания (deepread.window_chars, deepread.window_paragraphs; T-14-14).
+// центроидов окон (deepread.alias_cosine, шаг 4), гард упоминаний
+// (deepread.alias_min_mentions) и пределы текста окна упоминания
+// (deepread.window_chars, deepread.window_paragraphs; T-14-14).
 type CharacterConfig struct {
 	AliasCosine      float64
+	MinMentions      int
 	WindowChars      int
 	WindowParagraphs int
 }
@@ -52,6 +58,7 @@ type CharacterConfig struct {
 func DefaultCharacterConfig() CharacterConfig {
 	return CharacterConfig{
 		AliasCosine:      defaultAliasCosine,
+		MinMentions:      defaultAliasMinMentions,
 		WindowChars:      defaultWindowChars,
 		WindowParagraphs: defaultWindowParagraphs,
 	}
@@ -66,9 +73,9 @@ func LoadCharacterConfig(path string) (CharacterConfig, error) {
 	return parseCharacterSection(string(data))
 }
 
-// parseCharacterSection разбирает ключи alias_cosine, window_chars и
-// window_paragraphs секции deepread; прочие ключи секции не читаются,
-// отсутствие ключа оставляет дефолт.
+// parseCharacterSection разбирает ключи alias_cosine, alias_min_mentions,
+// window_chars и window_paragraphs секции deepread; прочие ключи секции не
+// читаются, отсутствие ключа оставляет дефолт.
 func parseCharacterSection(data string) (CharacterConfig, error) {
 	cfg := DefaultCharacterConfig()
 
@@ -102,6 +109,12 @@ func parseCharacterSection(data string) (CharacterConfig, error) {
 				return CharacterConfig{}, fmt.Errorf("deepread: alias_cosine: %w", err)
 			}
 			cfg.AliasCosine = f
+		case "alias_min_mentions":
+			n, err := strconv.Atoi(value)
+			if err != nil {
+				return CharacterConfig{}, fmt.Errorf("deepread: alias_min_mentions: %w", err)
+			}
+			cfg.MinMentions = n
 		case "window_chars":
 			n, err := strconv.Atoi(value)
 			if err != nil {
@@ -125,11 +138,15 @@ func parseCharacterSection(data string) (CharacterConfig, error) {
 	return cfg, nil
 }
 
-// validateCharacterConfig проверяет порог слияния (0 ≤ alias_cosine ≤ 1) и
-// неотрицательные пределы окна; ноль пределов означает дефолт.
+// validateCharacterConfig проверяет порог слияния (0 ≤ alias_cosine ≤ 1),
+// неотрицательный гард упоминаний и неотрицательные пределы окна; ноль гарда
+// означает «гарда нет», ноль пределов — дефолт.
 func validateCharacterConfig(cfg CharacterConfig) error {
 	if math.IsNaN(cfg.AliasCosine) || cfg.AliasCosine < 0 || cfg.AliasCosine > 1 {
 		return fmt.Errorf("deepread: alias_cosine %g вне 0..1", cfg.AliasCosine)
+	}
+	if cfg.MinMentions < 0 {
+		return fmt.Errorf("deepread: alias_min_mentions %d меньше нуля", cfg.MinMentions)
 	}
 	if cfg.WindowChars < 0 || cfg.WindowParagraphs < 0 {
 		return fmt.Errorf("deepread: окно: window_chars %d, window_paragraphs %d меньше нуля",
@@ -297,7 +314,8 @@ func Cosine(a, b []float32) float64 {
 // среднее векторов его окон; пара с общим чанком упоминаний и косинусом
 // центроидов ≥ alias_cosine сливается в старшую запись (алиас — имя младшей),
 // косинус в пределах ±0.05 от порога уходит в спорные пары (T-14-10), ниже
-// порога пара не сливается.
+// порога пара не сливается. Пара с кандидатом, у которого упоминаний меньше
+// alias_min_mentions, не сливается и в спорные не попадает (T-14-15).
 func MergeCharacters(cands []CharacterCandidate, dict *EmotionDictionary, cfg CharacterConfig) ([]CharacterGroup, []DisputedAlias, error) {
 	if cfg == (CharacterConfig{}) {
 		cfg = DefaultCharacterConfig()
@@ -357,6 +375,10 @@ func MergeCharacters(cands []CharacterCandidate, dict *EmotionDictionary, cfg Ch
 	for i := 0; i < len(cands); i++ {
 		for j := i + 1; j < len(cands); j++ {
 			if !shareWindow(chunkSets[i], chunkSets[j]) {
+				continue
+			}
+			if belowMentionGuard(cands[i].Mentions, cfg.MinMentions) ||
+				belowMentionGuard(cands[j].Mentions, cfg.MinMentions) {
 				continue
 			}
 			cosine := Cosine(centroids[i], centroids[j])
@@ -419,6 +441,12 @@ func MergeCharacters(cands []CharacterCandidate, dict *EmotionDictionary, cfg Ch
 		return groups[a].ID < groups[b].ID
 	})
 	return groups, disputed, nil
+}
+
+// belowMentionGuard сообщает, что упоминаний меньше гарда слияния
+// (alias_min_mentions); ноль гарда проверку отключает.
+func belowMentionGuard(mentions int64, minMentions int) bool {
+	return minMentions > 0 && mentions < int64(minMentions)
 }
 
 // buildGroup собирает группу по старшинству: members отсортированы старшей
@@ -666,6 +694,8 @@ func parseAliases(characterID int64, raw string) ([]string, error) {
 // вектор чанка посчитан ковкой (writeBankVector) и лежит в vectors с
 // owner_table='bank_pool'; запись банка чанка находится по origin
 // forge-book:<book_id>:<ord>, где ord — номер чанка карты book_chunk.
+// Кандидат с числом упоминаний меньше alias_min_mentions окна не эмбеддит и
+// остаётся с вектором чанка (T-14-15).
 func AttachWindowVectors(lit, world *db.Handle, bookID int64, cands []CharacterCandidate,
 	chunks []SalienceChunk, cfg CharacterConfig, emb models.Embedder) error {
 	if lit == nil || world == nil {
@@ -697,12 +727,14 @@ func AttachWindowVectors(lit, world *db.Handle, bookID int64, cands []CharacterC
 		texts[chunk.ID] = chunk
 	}
 	for ci := range cands {
+		// Гард упоминаний: кандидат ниже порога остаётся с векторами чанков.
+		guarded := belowMentionGuard(cands[ci].Mentions, cfg.MinMentions)
 		for wi := range cands[ci].Windows {
 			window := &cands[ci].Windows[wi]
 			if vec, ok := vectors[window.ChunkID]; ok {
 				window.Vector = vec
 			}
-			if emb == nil {
+			if emb == nil || guarded {
 				continue
 			}
 			chunk, ok := texts[window.ChunkID]

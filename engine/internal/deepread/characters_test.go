@@ -37,13 +37,20 @@ func TestCharacterCentroids(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadCharacterConfig(engine/config.yaml): %v", err)
 	}
-	if math.Abs(cfg.AliasCosine-0.85) > 1e-9 {
-		t.Fatalf("alias_cosine config.yaml = %g, ожидалось 0.85", cfg.AliasCosine)
+	if math.Abs(cfg.AliasCosine-0.92) > 1e-9 {
+		t.Fatalf("alias_cosine config.yaml = %g, ожидалось 0.92", cfg.AliasCosine)
+	}
+	if cfg.MinMentions != 2 {
+		t.Fatalf("alias_min_mentions config.yaml = %d, ожидалось 2", cfg.MinMentions)
 	}
 
 	t.Run("порог и словарь", func(t *testing.T) {
-		if def := deepread.DefaultCharacterConfig(); math.Abs(def.AliasCosine-0.85) > 1e-9 {
-			t.Errorf("DefaultCharacterConfig = %g, want 0.85", def.AliasCosine)
+		def := deepread.DefaultCharacterConfig()
+		if math.Abs(def.AliasCosine-0.92) > 1e-9 {
+			t.Errorf("DefaultCharacterConfig = %g, want 0.92", def.AliasCosine)
+		}
+		if def.MinMentions != 2 {
+			t.Errorf("DefaultCharacterConfig MinMentions = %d, want 2", def.MinMentions)
 		}
 
 		dir := t.TempDir()
@@ -53,6 +60,36 @@ func TestCharacterCentroids(t *testing.T) {
 		}
 		if _, err := deepread.LoadCharacterConfig(bad); err == nil {
 			t.Error("alias_cosine 1.5 должен вернуть ошибку")
+		}
+
+		guardedPath := filepath.Join(dir, "guarded.yaml")
+		if err := os.WriteFile(guardedPath, []byte("deepread:\n  alias_min_mentions: 3\n"), 0o644); err != nil {
+			t.Fatalf("WriteFile(guarded): %v", err)
+		}
+		guarded, err := deepread.LoadCharacterConfig(guardedPath)
+		if err != nil {
+			t.Fatalf("LoadCharacterConfig(guarded): %v", err)
+		}
+		if guarded.MinMentions != 3 {
+			t.Errorf("alias_min_mentions = %d, want 3", guarded.MinMentions)
+		}
+		if math.Abs(guarded.AliasCosine-0.92) > 1e-9 {
+			t.Errorf("alias_min_mentions сменил дефолт alias_cosine: %g", guarded.AliasCosine)
+		}
+
+		neg := filepath.Join(dir, "neg.yaml")
+		if err := os.WriteFile(neg, []byte("deepread:\n  alias_min_mentions: -1\n"), 0o644); err != nil {
+			t.Fatalf("WriteFile(neg): %v", err)
+		}
+		if _, err := deepread.LoadCharacterConfig(neg); err == nil {
+			t.Error("alias_min_mentions -1 должен вернуть ошибку")
+		}
+		broke := filepath.Join(dir, "broke.yaml")
+		if err := os.WriteFile(broke, []byte("deepread:\n  alias_min_mentions: два\n"), 0o644); err != nil {
+			t.Fatalf("WriteFile(broke): %v", err)
+		}
+		if _, err := deepread.LoadCharacterConfig(broke); err == nil {
+			t.Error("alias_min_mentions «два» должен вернуть ошибку")
 		}
 		if _, err := deepread.LoadCharacterConfig(filepath.Join(dir, "none.yaml")); err == nil {
 			t.Error("отсутствующий конфиг должен вернуть ошибку")
@@ -93,11 +130,15 @@ func TestCharacterCentroids(t *testing.T) {
 		world := newTestWorld(t)
 		fix := newCharacterFixture(t, lit, world, bookID)
 
+		// Косинус центроидов пары фикстуры ≈ 0.918: порог слияния берётся под
+		// неё, гард упоминаний — из config.yaml.
+		mergeCfg := cfg
+		mergeCfg.AliasCosine = 0.85
 		groups, disputed, err := deepread.BuildCharacters(lit, world, deepread.CharacterInput{
 			BookID:  bookID,
 			Chunks:  fix.chunks,
 			Emotion: mood,
-			Config:  cfg,
+			Config:  mergeCfg,
 		})
 		if err != nil {
 			t.Fatalf("BuildCharacters: %v", err)
@@ -344,6 +385,69 @@ func TestCharacterCentroids(t *testing.T) {
 			t.Error("кандидат без id должен вернуть ошибку")
 		}
 	})
+}
+
+// TestMergeMinMentionsGuard — гард упоминаний слияния (W-25.2, приёмка
+// T-14-15): при одинаковых векторах кандидат с одним упоминанием не сливается и
+// в спорные не попадает, пара с двумя упоминаниями у обоих сливается, ноль
+// гарда проверку отключает.
+func TestMergeMinMentionsGuard(t *testing.T) {
+	vec := []float32{1, 0}
+	cands := []deepread.CharacterCandidate{
+		{ID: 1, Name: "А", Mentions: 3, Windows: []deepread.CharacterWindow{{ChunkID: 10, Mentions: 3, Vector: vec}}},
+		{ID: 2, Name: "Б", Mentions: 1, Windows: []deepread.CharacterWindow{{ChunkID: 10, Mentions: 1, Vector: vec}}},
+		{ID: 3, Name: "В", Mentions: 2, Windows: []deepread.CharacterWindow{{ChunkID: 10, Mentions: 2, Vector: vec}}},
+	}
+
+	groups, disputed, err := deepread.MergeCharacters(cands, nil,
+		deepread.CharacterConfig{AliasCosine: 0.92, MinMentions: 2})
+	if err != nil {
+		t.Fatalf("MergeCharacters: %v", err)
+	}
+	if len(disputed) != 0 {
+		t.Fatalf("спорных пар %d, want 0: %+v", len(disputed), disputed)
+	}
+	if len(groups) != 2 {
+		t.Fatalf("групп %d, want 2 (одиночка «Б» отдельно): %+v", len(groups), groups)
+	}
+
+	groupOf := func(id int64) *deepread.CharacterGroup {
+		for i := range groups {
+			for _, member := range groups[i].Members {
+				if member == id {
+					return &groups[i]
+				}
+			}
+		}
+		return nil
+	}
+	lone := groupOf(2)
+	if lone == nil || len(lone.Members) != 1 || lone.ID != 2 {
+		t.Fatalf("«Б» с одним упоминанием = %+v, want отдельная группа из одной записи", lone)
+	}
+	if lone.Mentions != 1 {
+		t.Errorf("упоминаний у «Б» %d, want 1", lone.Mentions)
+	}
+	pair := groupOf(1)
+	if pair == nil || pair != groupOf(3) {
+		t.Fatalf("«А» и «В» с двумя упоминаниями не слиты: %+v", groups)
+	}
+	if pair.Mentions != 5 {
+		t.Errorf("упоминаний слитой пары %d, want 5", pair.Mentions)
+	}
+	if len(pair.Aliases) != 1 || pair.Aliases[0] != "В" {
+		t.Errorf("алиасы слитой пары %v, want [В]", pair.Aliases)
+	}
+
+	// Ноль гарда — проверки нет: все трое сливаются.
+	groups, disputed, err = deepread.MergeCharacters(cands, nil,
+		deepread.CharacterConfig{AliasCosine: 0.92})
+	if err != nil {
+		t.Fatalf("MergeCharacters(без гарда): %v", err)
+	}
+	if len(disputed) != 0 || len(groups) != 1 || len(groups[0].Members) != 3 {
+		t.Errorf("без гарда групп %d, want 1 из 3; спорных %d", len(groups), len(disputed))
+	}
 }
 
 // characterFixture — книга из четырёх чанков с картой P11 и векторами ковки.

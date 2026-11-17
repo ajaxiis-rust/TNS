@@ -384,6 +384,35 @@ func TestWindowVectorsSplitSameChunk(t *testing.T) {
 	}
 }
 
+// TestWindowSkipsBelowGuard — гард упоминаний окна (W-25.2, приёмка T-14-15):
+// кандидат с одним упоминанием эмбеддер не вызывает и остаётся с вектором чанка,
+// а окно героя с двумя упоминаниями эмбеддится.
+func TestWindowSkipsBelowGuard(t *testing.T) {
+	lit, bookID := newTestLiterary(t)
+	world := newTestWorld(t)
+	fix := newWindowFixture(t, lit, world, bookID)
+
+	cfg := deepread.CharacterConfig{AliasCosine: 0.92, MinMentions: 2, WindowChars: 600, WindowParagraphs: 1}
+	emb := newWindowEmbed()
+	cands := attachWindowVectors(t, lit, world, fix, cfg, emb)
+
+	if len(emb.texts) != 2 {
+		t.Fatalf("в эмбеддер ушло %d окон, want 2 (Хагрид ниже гарда): %q", len(emb.texts), emb.texts)
+	}
+	if want := "Снейп вошёл в класс и сел за стол."; emb.texts[0] != want {
+		t.Errorf("окно Снейпа = %q, want %q", emb.texts[0], want)
+	}
+
+	hagrid := windowCandidate(t, cands, "Хагрид")
+	if !windowVectorEqual(hagrid.Windows[0].Vector, fix.chunkVec) {
+		t.Errorf("окно «Хагрида» = %v, want вектор чанка", hagrid.Windows[0].Vector[:3])
+	}
+	snejp := windowCandidate(t, cands, "Снейп")
+	if windowVectorEqual(snejp.Windows[0].Vector, fix.chunkVec) {
+		t.Error("окно «Снейпа» с двумя упоминаниями осталось вектором чанка")
+	}
+}
+
 // windowGroup ищет группу по имени старшей записи.
 func windowGroup(t *testing.T, groups []deepread.CharacterGroup, name string) deepread.CharacterGroup {
 	t.Helper()
