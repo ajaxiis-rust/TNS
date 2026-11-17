@@ -172,11 +172,12 @@ func Scan(chunks []Chunk, opts ScanOptions) ([]Candidate, error) {
 }
 
 // FoldNameForms склеивает кандидатов, чьи леммы — словоформы одного имени вне
-// словаря (T-14-16): «Смок», «Смока», «Смоку» — одна запись. Склеиваются только
-// кандидаты с равным стемом, делящие хотя бы один кусок упоминаний: тёзки из
-// разных глав остаются разными героями. Имя — форма с наибольшим числом
-// упоминаний, все встреченные формы идут в алиасы, порядок — по первому
-// появлению. Стемы считаются по русским окончаниям: латинские имена не задевает.
+// словаря (T-14-16): «Смок», «Смока», «Смоку» — одна запись. Условие склейки —
+// равный стем от 4 рун: общий кусок упоминаний не нужен, иначе падежные формы
+// из разных глав остаются разными героями, а одинаковые леммы тёзок всё равно
+// сливает byLemma (T-14-18). Имя — форма с наибольшим числом упоминаний, все
+// встреченные формы идут в алиасы, порядок — по первому появлению. Стемы
+// считаются по русским окончаниям: латинские имена не задевает.
 func FoldNameForms(cands []Candidate) []Candidate {
 	if len(cands) < 2 {
 		return cands
@@ -204,12 +205,13 @@ func FoldNameForms(cands []Candidate) []Candidate {
 		parent[rb] = ra
 	}
 
-	// Кандидаты одного стема сверяются попарно; порядок стемов — по появлению.
+	// Кандидаты одного стема сливаются целиком; стем короче 4 рун не годится —
+	// короткое имя склеилось бы с чужим. Порядок стемов — по появлению.
 	var stems []string
 	buckets := map[string][]int{}
 	for i := range cands {
 		stem := NameStem(cands[i].Lemma, "ru")
-		if stem == "" {
+		if utf8.RuneCountInString(stem) < minNameStemRunes {
 			continue
 		}
 		if _, ok := buckets[stem]; !ok {
@@ -219,12 +221,8 @@ func FoldNameForms(cands []Candidate) []Candidate {
 	}
 	for _, stem := range stems {
 		idxs := buckets[stem]
-		for a := 0; a < len(idxs); a++ {
-			for b := a + 1; b < len(idxs); b++ {
-				if chunksMeet(cands[idxs[a]], cands[idxs[b]]) {
-					link(idxs[a], idxs[b])
-				}
-			}
+		for a := 1; a < len(idxs); a++ {
+			link(idxs[0], idxs[a])
 		}
 	}
 
@@ -248,20 +246,6 @@ func FoldNameForms(cands []Candidate) []Candidate {
 		out = append(out, foldForms(cands, idxs))
 	}
 	return out
-}
-
-// chunksMeet сообщает, есть ли у кандидатов общий кусок упоминаний. Кандидат
-// без упоминаний (импортированный список имён) форму подтверждает, а не делит.
-func chunksMeet(a, b Candidate) bool {
-	if len(a.ByChunk) == 0 || len(b.ByChunk) == 0 {
-		return true
-	}
-	for ord := range a.ByChunk {
-		if _, ok := b.ByChunk[ord]; ok {
-			return true
-		}
-	}
-	return false
 }
 
 // foldForms сливает группу кандидатов одного имени в одну запись: имя — форма с

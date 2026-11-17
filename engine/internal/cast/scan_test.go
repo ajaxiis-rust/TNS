@@ -361,13 +361,28 @@ func TestFoldNameForms(t *testing.T) {
 		t.Errorf("Изольда = %+v, want одну запись «Изольда» с двумя упоминаниями", tie)
 	}
 
-	// Общий стем без общих кусков: тёзки из разных глав не склеиваются.
-	split := cast.FoldNameForms([]cast.Candidate{
-		{Name: "Мак-Кэн", Lemma: "мак-кэн", Mentions: 1, FirstChunk: 1, LastChunk: 1, ByChunk: map[int64]int64{1: 1}},
-		{Name: "Мак-Кэна", Lemma: "мак-кэна", Mentions: 1, FirstChunk: 7, LastChunk: 7, ByChunk: map[int64]int64{7: 1}},
+	// Общий стем от 4 рун достаточен: словоформы одного имени из разных кусков
+	// дают одну запись с алиасами из обеих форм (T-14-18).
+	across := cast.FoldNameForms([]cast.Candidate{
+		{Name: "Лусква", Lemma: "лусква", Mentions: 2, FirstChunk: 1, LastChunk: 1, ByChunk: map[int64]int64{1: 2}},
+		{Name: "Лусквой", Lemma: "лусквой", Mentions: 1, FirstChunk: 7, LastChunk: 7, ByChunk: map[int64]int64{7: 1}},
 	})
-	if len(split) != 2 {
-		t.Errorf("без общих кусков %d записей, want 2: %+v", len(split), namesOf(split))
+	if len(across) != 1 || across[0].Name != "Лусква" || across[0].Mentions != 3 {
+		t.Fatalf("словоформы из разных кусков = %+v, want одного героя «Лусква» с тремя упоминаниями", namesOf(across))
+	}
+	for _, form := range []string{"Лусква", "Лусквой"} {
+		if !hasAlias(&across[0], form) {
+			t.Errorf("алиас %q отсутствует: %v", form, across[0].Aliases)
+		}
+	}
+
+	// Короткие имена без общего стема остаются разными героями.
+	short := cast.FoldNameForms([]cast.Candidate{
+		{Name: "Джа", Lemma: "джа", Mentions: 1, FirstChunk: 2, LastChunk: 2, ByChunk: map[int64]int64{2: 1}},
+		{Name: "Джой", Lemma: "джой", Mentions: 1, FirstChunk: 5, LastChunk: 5, ByChunk: map[int64]int64{5: 1}},
+	})
+	if len(short) != 2 {
+		t.Errorf("«Джа» и «Джой» склеены: %+v", namesOf(short))
 	}
 }
 
