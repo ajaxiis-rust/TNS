@@ -3,6 +3,7 @@ package cast
 import (
 	"bufio"
 	"os"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -67,6 +68,17 @@ const defaultSpeechWindow = 3
 // слоты карты (потолок 64) и портили роли и сцены.
 const minNameRunes = 3
 
+// minFullNamePairs — сколько раз пара соседних кандидатов должна встретиться
+// рядом, чтобы стать одной карточкой «Имя Фамилия» (T-14-23): одиночное
+// соседство — случайность текста, а не полное имя героя.
+const minFullNamePairs = 2
+
+// namePair — пара лемм соседних кандидатов в порядке текста: «зеб» + «стумп».
+type namePair struct {
+	first  string
+	second string
+}
+
 // acc — накопитель кандидата по лемме во время скана.
 type acc struct {
 	cand Candidate
@@ -89,6 +101,7 @@ func Scan(chunks []Chunk, opts ScanOptions) ([]Candidate, error) {
 	byLemma := map[string]*acc{}
 	var order []string
 	index := map[string]int{}
+	pairs := map[namePair]int64{}
 
 	touch := func(lemma string) {
 		if _, ok := index[lemma]; !ok {
@@ -134,11 +147,20 @@ func Scan(chunks []Chunk, opts ScanOptions) ([]Candidate, error) {
 		if err != nil {
 			return nil, err
 		}
+		prevLemma, prevOK := "", false
 		for i, tok := range tokens {
 			lemma, ok := candidateLemma(tok, set, sentenceStart(tokens, i), opts.Lemmatizer != nil && opts.Profile.Lang == "ru")
 			if !ok {
+				prevOK = false
 				continue
 			}
+			if prevOK && !sentenceStart(tokens, i) {
+				// Соседние кандидаты — заявка на «Имя Фамилия» (T-14-23); оба не
+				// короче minNameRunes, это уже проверил candidateLemma. Через
+				// границу предложения пара не засчитывается.
+				pairs[namePair{prevLemma, lemma}]++
+			}
+			prevLemma, prevOK = lemma, true
 			touch(lemma)
 			a := ensure(lemma)
 			a.cand.Mentions++
@@ -175,9 +197,34 @@ func Scan(chunks []Chunk, opts ScanOptions) ([]Candidate, error) {
 		addAlias(a, name)
 	}
 
+	// Составные карточки «Имя Фамилия» (T-14-23): пара, встреченная рядом не
+	// меньше minFullNamePairs раз, — один герой. Одиночные упоминания обоих
+	// уходят в неё, а обе формы остаются в алиасах. Карточка встаёт на место
+	// первого появления пары. Лемма карточки — лемма первого слова пары: по ней
+	// Describe и роли ищут упоминания в тексте (поиск идёт по одному токену, а
+	// не по строке «имя фамилия»).
+	cards, member := fullNameCards(pairs)
+	composites := make(map[string]*acc, len(cards))
+	for _, p := range cards {
+		a := newAcc(p.first, titleWord(p.first)+" "+titleWord(p.second))
+		addAlias(a, a.cand.Name)
+		mergeAcc(a, byLemma[p.first])
+		mergeAcc(a, byLemma[p.second])
+		composites[p.first+" "+p.second] = a
+	}
 	out := make([]Candidate, 0, len(order))
+	placed := map[string]struct{}{}
 	for _, lemma := range order {
-		out = append(out, byLemma[lemma].cand)
+		key, isMember := member[lemma]
+		if !isMember {
+			out = append(out, byLemma[lemma].cand)
+			continue
+		}
+		if _, done := placed[key]; done {
+			continue
+		}
+		placed[key] = struct{}{}
+		out = append(out, composites[key].cand)
 	}
 	// Склейка словоформ до потолка карты: Build режет по упоминаниям уже
 	// склеенные записи, а не обломки форм одного имени (T-14-16).
@@ -319,6 +366,73 @@ func foldForms(cands []Candidate, idxs []int) Candidate {
 		}
 	}
 	return merged
+}
+
+// fullNameCards выбирает из соседних пар карточки «Имя Фамилия» (T-14-23):
+// пара засчитывается при повторе рядом не меньше minFullNamePairs раз. Порядок
+// выбора — по числу повторов, затем по леммам, чтобы скан был детерминирован;
+// имя, уже попавшее в карточку, во вторую не берётся. Возвращает выбранные пары
+// и карту «лемма → ключ карточки» (ключ — «имя фамилия» через пробел).
+func fullNameCards(pairs map[namePair]int64) ([]namePair, map[string]string) {
+	var keys []namePair
+	for p, n := range pairs {
+		if n >= minFullNamePairs {
+			keys = append(keys, p)
+		}
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if pairs[keys[i]] != pairs[keys[j]] {
+			return pairs[keys[i]] > pairs[keys[j]]
+		}
+		if keys[i].first != keys[j].first {
+			return keys[i].first < keys[j].first
+		}
+		return keys[i].second < keys[j].second
+	})
+	member := map[string]string{}
+	cards := make([]namePair, 0, len(keys))
+	for _, p := range keys {
+		if _, used := member[p.first]; used {
+			continue
+		}
+		if _, used := member[p.second]; used {
+			continue
+		}
+		key := p.first + " " + p.second
+		member[p.first] = key
+		member[p.second] = key
+		cards = append(cards, p)
+	}
+	return cards, member
+}
+
+// mergeAcc переносит упоминания, речь, карту кусков и формы кандидата в
+// составную карточку «Имя Фамилия».
+func mergeAcc(dst, src *acc) {
+	if src == nil {
+		return
+	}
+	dst.cand.Mentions += src.cand.Mentions
+	dst.cand.Speech += src.cand.Speech
+	for ord, n := range src.cand.ByChunk {
+		dst.cand.ByChunk[ord] += n
+		if dst.cand.FirstChunk == 0 || ord < dst.cand.FirstChunk {
+			dst.cand.FirstChunk = ord
+		}
+		if ord > dst.cand.LastChunk {
+			dst.cand.LastChunk = ord
+		}
+	}
+	if src.cand.Imported {
+		dst.cand.Imported = true
+	}
+	for _, form := range append([]string{src.cand.Name}, src.cand.Aliases...) {
+		if _, dup := dst.seen[form]; dup {
+			continue
+		}
+		dst.seen[form] = struct{}{}
+		dst.cand.Aliases = append(dst.cand.Aliases, form)
+	}
 }
 
 // LoadNames читает готовый список имён файлом: по имени в строке, пустые строки

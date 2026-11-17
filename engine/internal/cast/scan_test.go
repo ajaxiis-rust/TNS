@@ -490,6 +490,117 @@ func TestScanGluesNameForms(t *testing.T) {
 	}
 }
 
+// fullNameForms — словоформы фикстуры полного имени «Зеб Стумп» (кн. 8 GOLD,
+// T-14-23): имя и фамилия одного героя.
+func fullNameForms() map[string]fakeLemma {
+	return map[string]fakeLemma{
+		"Зеб":    {lemma: "зеб", pos: "NOUN", tags: []string{"Name"}},
+		"Стумп":  {lemma: "стумп", pos: "NOUN", tags: []string{"Surn"}},
+		"сказал": {lemma: "сказать", pos: "VERB"},
+		"молчал": {lemma: "молчать", pos: "VERB"},
+		"вошёл":  {lemma: "войти", pos: "VERB"},
+		"слово":  {lemma: "слово", pos: "NOUN"},
+		"Потом":  {lemma: "потом", pos: "ADVB"},
+	}
+}
+
+// TestScanFullNameJoins — «Проверка» T-14-23: «Зеб Стумп» дважды рядом — одна
+// карточка «Имя Фамилия», а не два героя.
+func TestScanFullNameJoins(t *testing.T) {
+	chunks := []cast.Chunk{
+		{Ord: 1, Chapter: "Глава 1", Text: "Зеб Стумп сказал слово."},
+		{Ord: 2, Chapter: "Глава 2", Text: "Потом Зеб Стумп молчал."},
+	}
+	cands, err := cast.Scan(chunks, cast.ScanOptions{
+		Lemmatizer: fakeLemmatizer{forms: fullNameForms()},
+		Profile:    ruProfile(t),
+	})
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	if len(cands) != 1 {
+		t.Fatalf("скан отдал %d героев, want одну карточку «Зеб Стумп»: %+v", len(cands), namesOf(cands))
+	}
+	full := cands[0]
+	if full.Name != "Зеб Стумп" {
+		t.Errorf("карточка = %q, want «Зеб Стумп»", full.Name)
+	}
+	// Лемма карточки — лемма первого слова пары: по ней описание и роли ищут
+	// упоминания в тексте (поиск идёт по одному токену).
+	if full.Lemma != "зеб" {
+		t.Errorf("Lemma = %q, want «зеб»", full.Lemma)
+	}
+	for _, form := range []string{"Зеб", "Стумп"} {
+		if !hasAlias(&full, form) {
+			t.Errorf("алиас %q отсутствует: %v", form, full.Aliases)
+		}
+	}
+	if full.Mentions != 4 {
+		t.Errorf("Mentions = %d, want 4 (оба соседства целиком)", full.Mentions)
+	}
+	if full.FirstChunk != 1 || full.LastChunk != 2 {
+		t.Errorf("first/last = %d/%d, want 1/2", full.FirstChunk, full.LastChunk)
+	}
+}
+
+// TestScanFullNameNeedsRepeat — одно соседство «Зеб Стумп» полным именем не
+// считается: карточки остаются раздельными.
+func TestScanFullNameNeedsRepeat(t *testing.T) {
+	chunks := []cast.Chunk{
+		{Ord: 1, Chapter: "Глава 1", Text: "Зеб Стумп сказал слово. Потом Зеб вошёл."},
+	}
+	cands, err := cast.Scan(chunks, cast.ScanOptions{
+		Lemmatizer: fakeLemmatizer{forms: fullNameForms()},
+		Profile:    ruProfile(t),
+	})
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	if len(cands) != 2 {
+		t.Fatalf("скан отдал %d героев, want двух по одиночному соседству: %+v", len(cands), namesOf(cands))
+	}
+	for _, name := range []string{"Зеб", "Стумп"} {
+		if c := findCandidate(cands, name); c == nil {
+			t.Errorf("карточка %q потеряна: %+v", name, namesOf(cands))
+		}
+	}
+}
+
+// TestScanFullNameKeepsSingles — одиночные упоминания имени и фамилии уходят в
+// составную карточку и остаются её формами, отдельной карточки «Стумп» нет.
+func TestScanFullNameKeepsSingles(t *testing.T) {
+	chunks := []cast.Chunk{
+		{Ord: 1, Chapter: "Глава 1", Text: "Зеб Стумп сказал слово."},
+		{Ord: 2, Chapter: "Глава 2", Text: "Потом Стумп молчал."},
+		{Ord: 3, Chapter: "Глава 3", Text: "Зеб Стумп вошёл."},
+	}
+	cands, err := cast.Scan(chunks, cast.ScanOptions{
+		Lemmatizer: fakeLemmatizer{forms: fullNameForms()},
+		Profile:    ruProfile(t),
+	})
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	if len(cands) != 1 {
+		t.Fatalf("скан отдал %d героев, want одну карточку: %+v", len(cands), namesOf(cands))
+	}
+	full := cands[0]
+	if full.Name != "Зеб Стумп" {
+		t.Errorf("карточка = %q, want «Зеб Стумп»", full.Name)
+	}
+	if full.Mentions != 5 {
+		t.Errorf("Mentions = %d, want 5 (одиночное «Стумп» не потеряно)", full.Mentions)
+	}
+	if full.ByChunk[2] != 1 {
+		t.Errorf("ByChunk = %v, want упоминание одиночного «Стумп» в куске 2", full.ByChunk)
+	}
+	for _, form := range []string{"Зеб", "Стумп"} {
+		if !hasAlias(&full, form) {
+			t.Errorf("алиас %q отсутствует: %v", form, full.Aliases)
+		}
+	}
+}
+
 func namesOf(cands []cast.Candidate) []string {
 	out := make([]string, len(cands))
 	for i := range cands {
