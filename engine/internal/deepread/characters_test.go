@@ -43,6 +43,9 @@ func TestCharacterCentroids(t *testing.T) {
 	if cfg.MinMentions != 2 {
 		t.Fatalf("alias_min_mentions config.yaml = %d, ожидалось 2", cfg.MinMentions)
 	}
+	if cfg.AliasMerge != deepread.AliasMergeBySlot {
+		t.Fatalf("alias_auto_merge config.yaml = %v, ожидалось false (T-14-24)", cfg.AliasMerge)
+	}
 
 	t.Run("порог и словарь", func(t *testing.T) {
 		def := deepread.DefaultCharacterConfig()
@@ -51,6 +54,9 @@ func TestCharacterCentroids(t *testing.T) {
 		}
 		if def.MinMentions != 2 {
 			t.Errorf("DefaultCharacterConfig MinMentions = %d, want 2", def.MinMentions)
+		}
+		if def.AliasMerge != deepread.AliasMergeBySlot {
+			t.Error("DefaultCharacterConfig AliasMerge != AliasMergeBySlot, want слот (T-14-24)")
 		}
 
 		dir := t.TempDir()
@@ -75,6 +81,29 @@ func TestCharacterCentroids(t *testing.T) {
 		}
 		if math.Abs(guarded.AliasCosine-0.92) > 1e-9 {
 			t.Errorf("alias_min_mentions сменил дефолт alias_cosine: %g", guarded.AliasCosine)
+		}
+
+		autoPath := filepath.Join(dir, "auto.yaml")
+		if err := os.WriteFile(autoPath, []byte("deepread:\n  alias_auto_merge: true\n"), 0o644); err != nil {
+			t.Fatalf("WriteFile(auto): %v", err)
+		}
+		auto, err := deepread.LoadCharacterConfig(autoPath)
+		if err != nil {
+			t.Fatalf("LoadCharacterConfig(auto): %v", err)
+		}
+		if auto.AliasMerge != deepread.AliasMergeByCosine {
+			t.Error("alias_auto_merge = true, want союз по косинусу")
+		}
+		if math.Abs(auto.AliasCosine-0.92) > 1e-9 {
+			t.Errorf("alias_auto_merge сменил дефолт alias_cosine: %g", auto.AliasCosine)
+		}
+
+		brokeAuto := filepath.Join(dir, "broke_auto.yaml")
+		if err := os.WriteFile(brokeAuto, []byte("deepread:\n  alias_auto_merge: иногда\n"), 0o644); err != nil {
+			t.Fatalf("WriteFile(broke_auto): %v", err)
+		}
+		if _, err := deepread.LoadCharacterConfig(brokeAuto); err == nil {
+			t.Error("alias_auto_merge «иногда» должен вернуть ошибку")
 		}
 
 		neg := filepath.Join(dir, "neg.yaml")
@@ -131,9 +160,11 @@ func TestCharacterCentroids(t *testing.T) {
 		fix := newCharacterFixture(t, lit, world, bookID)
 
 		// Косинус центроидов пары фикстуры ≈ 0.918: порог слияния берётся под
-		// неё, гард упоминаний — из config.yaml.
+		// неё, гард упоминаний — из config.yaml. Слияние по косинусу включается
+		// явно: по умолчанию оно выключено (T-14-24).
 		mergeCfg := cfg
 		mergeCfg.AliasCosine = 0.85
+		mergeCfg.AliasMerge = deepread.AliasMergeByCosine
 		groups, disputed, err := deepread.BuildCharacters(lit, world, deepread.CharacterInput{
 			BookID:  bookID,
 			Chunks:  fix.chunks,
@@ -291,7 +322,7 @@ func TestCharacterCentroids(t *testing.T) {
 		world := newTestWorld(t)
 		fix := newCharacterFixture(t, lit, world, bookID)
 
-		strict := deepread.CharacterConfig{AliasCosine: 0.99}
+		strict := deepread.CharacterConfig{AliasMerge: deepread.AliasMergeByCosine, AliasCosine: 0.99}
 		groups, disputed, err := deepread.BuildCharacters(lit, world, deepread.CharacterInput{
 			BookID:  bookID,
 			Chunks:  fix.chunks,
@@ -319,7 +350,9 @@ func TestCharacterCentroids(t *testing.T) {
 			{ID: 3, Name: "В", Mentions: 1, Windows: []deepread.CharacterWindow{{ChunkID: 10, Mentions: 1, Vector: near(0.3)}}},
 		}
 
-		groups, disputed, err := deepread.MergeCharacters(cands, mood, cfg)
+		band := cfg
+		band.AliasMerge = deepread.AliasMergeByCosine
+		groups, disputed, err := deepread.MergeCharacters(cands, mood, band)
 		if err != nil {
 			t.Fatalf("MergeCharacters: %v", err)
 		}
@@ -337,7 +370,7 @@ func TestCharacterCentroids(t *testing.T) {
 		}
 
 		// Порог ниже косинуса вне полосы ±0.05 — пара сливается.
-		loose := deepread.CharacterConfig{AliasCosine: 0.8}
+		loose := deepread.CharacterConfig{AliasMerge: deepread.AliasMergeByCosine, AliasCosine: 0.8}
 		groups, disputed, err = deepread.MergeCharacters(cands, mood, loose)
 		if err != nil {
 			t.Fatalf("MergeCharacters(0.8): %v", err)
@@ -400,7 +433,7 @@ func TestMergeMinMentionsGuard(t *testing.T) {
 	}
 
 	groups, disputed, err := deepread.MergeCharacters(cands, nil,
-		deepread.CharacterConfig{AliasCosine: 0.92, MinMentions: 2})
+		deepread.CharacterConfig{AliasMerge: deepread.AliasMergeByCosine, AliasCosine: 0.92, MinMentions: 2})
 	if err != nil {
 		t.Fatalf("MergeCharacters: %v", err)
 	}
@@ -441,7 +474,7 @@ func TestMergeMinMentionsGuard(t *testing.T) {
 
 	// Ноль гарда — проверки нет: все трое сливаются.
 	groups, disputed, err = deepread.MergeCharacters(cands, nil,
-		deepread.CharacterConfig{AliasCosine: 0.92})
+		deepread.CharacterConfig{AliasMerge: deepread.AliasMergeByCosine, AliasCosine: 0.92})
 	if err != nil {
 		t.Fatalf("MergeCharacters(без гарда): %v", err)
 	}
@@ -721,4 +754,164 @@ func countCharacterVectors(t *testing.T, lit *db.Handle, ownerID ...int64) int {
 		t.Fatalf("COUNT vectors: %v", err)
 	}
 	return n
+}
+
+// TestMergeAutoOff — «Проверка» T-14-24: при выключенном alias_auto_merge
+// (дефолт) слияния по косинусу нет. Пара с косинусом 1.0 остаётся двумя
+// карточками и уходит в очередь спорных, откуда доходит до слота вопросом
+// слияния с обеими карточками.
+func TestMergeAutoOff(t *testing.T) {
+	vec := []float32{1, 0}
+	cands := []deepread.CharacterCandidate{
+		{ID: 1, Name: "А", Mentions: 3, Windows: []deepread.CharacterWindow{{ChunkID: 10, Mentions: 2, Vector: vec}}},
+		{ID: 2, Name: "Б", Mentions: 2, Windows: []deepread.CharacterWindow{{ChunkID: 10, Mentions: 2, Vector: vec}}},
+	}
+
+	cfg := deepread.DefaultCharacterConfig()
+	if cfg.AliasMerge != deepread.AliasMergeBySlot {
+		t.Fatalf("DefaultCharacterConfig AliasMerge = %v, expect слот", cfg.AliasMerge)
+	}
+
+	groups, disputed, err := deepread.MergeCharacters(cands, nil, cfg)
+	if err != nil {
+		t.Fatalf("MergeCharacters: %v", err)
+	}
+	if len(groups) != 2 {
+		t.Fatalf("групп %d, want 2 (склейки нет): %+v", len(groups), groups)
+	}
+	for _, group := range groups {
+		if len(group.Members) != 1 || len(group.Aliases) != 0 {
+			t.Errorf("группа %q = %v, want одна карточка без алиасов", group.Name, group.Members)
+		}
+	}
+	if len(disputed) != 1 {
+		t.Fatalf("спорных пар %d, want 1: %+v", len(disputed), disputed)
+	}
+	if disputed[0].SeniorID != 1 || disputed[0].JuniorID != 2 {
+		t.Errorf("спорная пара = %+v, want 1→2", disputed[0])
+	}
+	if math.Abs(disputed[0].Cosine-1) > 1e-9 {
+		t.Errorf("косинус спорной пары = %g, want 1", disputed[0].Cosine)
+	}
+
+	// Спорная пара спрашивается у слота: вопрос называет обе карточки.
+	questions, err := deepread.BuildDisputes(deepread.DisputeInput{
+		BookID:  7,
+		Merges:  disputed,
+		Windows: map[int64]string{10: "А и Б вошли в дом."},
+	})
+	if err != nil {
+		t.Fatalf("BuildDisputes: %v", err)
+	}
+	if len(questions) != 1 {
+		t.Fatalf("вопросов %d, want 1: %+v", len(questions), questions)
+	}
+	if questions[0].Kind != deepread.DisputeMerge {
+		t.Errorf("тип вопроса = %q, want %q", questions[0].Kind, deepread.DisputeMerge)
+	}
+	if questions[0].SeniorName != "А" || questions[0].JuniorName != "Б" {
+		t.Errorf("карточки вопроса = %q/%q, want А/Б",
+			questions[0].SeniorName, questions[0].JuniorName)
+	}
+}
+
+// TestMergeAutoOn — «Проверка» T-14-24: при включённом alias_auto_merge
+// действует прежнее правило — пара с косинусом 1.0 и общим чанком сливается в
+// старшую запись, спорных не остаётся.
+func TestMergeAutoOn(t *testing.T) {
+	vec := []float32{1, 0}
+	cands := []deepread.CharacterCandidate{
+		{ID: 1, Name: "А", Mentions: 3, Windows: []deepread.CharacterWindow{{ChunkID: 10, Mentions: 2, Vector: vec}}},
+		{ID: 2, Name: "Б", Mentions: 2, Windows: []deepread.CharacterWindow{{ChunkID: 10, Mentions: 2, Vector: vec}}},
+	}
+
+	cfg := deepread.DefaultCharacterConfig()
+	cfg.AliasMerge = deepread.AliasMergeByCosine
+
+	groups, disputed, err := deepread.MergeCharacters(cands, nil, cfg)
+	if err != nil {
+		t.Fatalf("MergeCharacters: %v", err)
+	}
+	if len(disputed) != 0 {
+		t.Fatalf("спорных пар %d, want 0: %+v", len(disputed), disputed)
+	}
+	if len(groups) != 1 {
+		t.Fatalf("групп %d, want 1: %+v", len(groups), groups)
+	}
+	group := groups[0]
+	if group.ID != 1 || len(group.Members) != 2 || group.Mentions != 5 {
+		t.Errorf("слитая группа = id %d, участники %v, упоминаний %d, want 1, [1 2], 5",
+			group.ID, group.Members, group.Mentions)
+	}
+	if len(group.Aliases) != 1 || group.Aliases[0] != "Б" {
+		t.Errorf("алиасы слитой группы %v, want [Б]", group.Aliases)
+	}
+}
+
+// TestWindowsSkippedWhenAutoOff — «Проверка» T-14-24: при выключенном
+// alias_auto_merge окна упоминаний не эмбеддятся — эмбеддер не вызывается ни
+// разу, окно живёт вектором чанка, центроид персонажа остаётся средним
+// векторов чанков. Включённый ключ возвращает эмбеддинг окон.
+func TestWindowsSkippedWhenAutoOff(t *testing.T) {
+	lit, bookID := newTestLiterary(t)
+	world := newTestWorld(t)
+	fix := newWindowFixture(t, lit, world, bookID)
+
+	cfg := deepread.DefaultCharacterConfig()
+	cfg.WindowParagraphs = 1
+	if cfg.AliasMerge != deepread.AliasMergeBySlot {
+		t.Fatalf("DefaultCharacterConfig AliasMerge = %v, expect слот", cfg.AliasMerge)
+	}
+
+	emb := newWindowEmbed()
+	groups, _, err := deepread.BuildCharacters(lit, world, deepread.CharacterInput{
+		BookID:   bookID,
+		Chunks:   []deepread.SalienceChunk{fix.chunk},
+		Config:   cfg,
+		Embedder: emb,
+	})
+	if err != nil {
+		t.Fatalf("BuildCharacters: %v", err)
+	}
+	if len(emb.texts) != 0 {
+		t.Fatalf("окон в эмбеддере %d, want 0: %q", len(emb.texts), emb.texts)
+	}
+
+	found := false
+	for _, group := range groups {
+		if group.Name != "Снейп" {
+			continue
+		}
+		found = true
+		if len(group.Windows) != 1 {
+			t.Fatalf("окон Снейпа %d, want 1", len(group.Windows))
+		}
+		if !windowVectorEqual(group.Windows[0].Vector, fix.chunkVec) {
+			t.Error("окно Снейпа без эмбеддинга должно жить вектором чанка")
+		}
+		if len(group.Centroid) != 1024 {
+			t.Errorf("центроид Снейпа dim %d, want 1024 (среднее векторов чанков)", len(group.Centroid))
+		}
+		if len(group.Members) != 1 {
+			t.Errorf("участников Снейпа %d, want 1: слияния при выключенном ключе нет", len(group.Members))
+		}
+	}
+	if !found {
+		t.Fatalf("в группах нет Снейпа: %+v", groups)
+	}
+
+	// Ключ включён — окна снова уходят в эмбеддер.
+	cfg.AliasMerge = deepread.AliasMergeByCosine
+	emb = newWindowEmbed()
+	if _, _, err := deepread.BuildCharacters(lit, world, deepread.CharacterInput{
+		BookID:   bookID,
+		Chunks:   []deepread.SalienceChunk{fix.chunk},
+		Config:   cfg,
+		Embedder: emb,
+	}); err != nil {
+		t.Fatalf("BuildCharacters(auto): %v", err)
+	}
+	if len(emb.texts) == 0 {
+		t.Error("при alias_auto_merge=true эмбеддер окон не вызван")
+	}
 }

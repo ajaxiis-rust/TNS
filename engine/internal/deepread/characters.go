@@ -42,11 +42,27 @@ const (
 	defaultAliasMinMentions = 2
 )
 
-// CharacterConfig — настройки персонажей: порог слияния кандидатов по косинусу
-// центроидов окон (deepread.alias_cosine, шаг 4), гард упоминаний
-// (deepread.alias_min_mentions) и пределы текста окна упоминания
-// (deepread.window_chars, deepread.window_paragraphs; T-14-14).
+// AliasMergeMode — режим союза кандидатов по косинусу центроидов окон
+// (deepread.alias_auto_merge, T-14-24).
+type AliasMergeMode int
+
+const (
+	// AliasMergeByCosine — союз по косинусу (alias_auto_merge: true): пара с
+	// косинусом ≥ alias_cosine + 0.05 сливается в старшую запись. Нулевое
+	// значение — поведение конфига, собранного литералом без режима.
+	AliasMergeByCosine AliasMergeMode = iota
+	// AliasMergeBySlot — союз решает слот (alias_auto_merge: false, дефолт
+	// DefaultCharacterConfig и config.yaml): пара уходит в очередь спорных.
+	AliasMergeBySlot
+)
+
+// CharacterConfig — настройки персонажей: режим слияния кандидатов по косинусу
+// центроидов окон и его порог (deepread.alias_auto_merge, deepread.alias_cosine,
+// шаг 4), гард упоминаний (deepread.alias_min_mentions) и пределы текста окна
+// упоминания (deepread.window_chars, deepread.window_paragraphs; T-14-14).
 type CharacterConfig struct {
+	// AliasMerge — режим союза кандидатов по косинусу (T-14-24).
+	AliasMerge       AliasMergeMode
 	AliasCosine      float64
 	MinMentions      int
 	WindowChars      int
@@ -54,9 +70,11 @@ type CharacterConfig struct {
 }
 
 // DefaultCharacterConfig возвращает настройки, совпадающие со значениями
-// config.yaml.
+// config.yaml. Слияние по косинусу выключено по умолчанию (T-14-24): совпавшие
+// окна дают косинус 1.0 и ложные склейки.
 func DefaultCharacterConfig() CharacterConfig {
 	return CharacterConfig{
+		AliasMerge:       AliasMergeBySlot,
 		AliasCosine:      defaultAliasCosine,
 		MinMentions:      defaultAliasMinMentions,
 		WindowChars:      defaultWindowChars,
@@ -73,9 +91,9 @@ func LoadCharacterConfig(path string) (CharacterConfig, error) {
 	return parseCharacterSection(string(data))
 }
 
-// parseCharacterSection разбирает ключи alias_cosine, alias_min_mentions,
-// window_chars и window_paragraphs секции deepread; прочие ключи секции не
-// читаются, отсутствие ключа оставляет дефолт.
+// parseCharacterSection разбирает ключи alias_auto_merge, alias_cosine,
+// alias_min_mentions, window_chars и window_paragraphs секции deepread; прочие
+// ключи секции не читаются, отсутствие ключа оставляет дефолт.
 func parseCharacterSection(data string) (CharacterConfig, error) {
 	cfg := DefaultCharacterConfig()
 
@@ -103,6 +121,16 @@ func parseCharacterSection(data string) (CharacterConfig, error) {
 		}
 		value = strings.TrimSpace(strings.SplitN(value, "#", 2)[0])
 		switch strings.TrimSpace(key) {
+		case "alias_auto_merge":
+			b, err := strconv.ParseBool(value)
+			if err != nil {
+				return CharacterConfig{}, fmt.Errorf("deepread: alias_auto_merge: %w", err)
+			}
+			if b {
+				cfg.AliasMerge = AliasMergeByCosine
+			} else {
+				cfg.AliasMerge = AliasMergeBySlot
+			}
 		case "alias_cosine":
 			f, err := strconv.ParseFloat(value, 64)
 			if err != nil {
@@ -318,6 +346,9 @@ func Cosine(a, b []float32) float64 {
 // косинус в пределах ±0.05 от порога уходит в спорные пары (T-14-10), ниже
 // порога пара не сливается. Пара с кандидатом, у которого упоминаний меньше
 // alias_min_mentions, не сливается и в спорные не попадает (T-14-15).
+// AliasMerge=AliasMergeBySlot (дефолт, T-14-24) союз по косинусу выключает:
+// пара с косинусом от alias_cosine − 0.05 и выше уходит в спорные, решение
+// принимает слот.
 func MergeCharacters(cands []CharacterCandidate, dict *EmotionDictionary, cfg CharacterConfig) ([]CharacterGroup, []DisputedAlias, error) {
 	if cfg == (CharacterConfig{}) {
 		cfg = DefaultCharacterConfig()
@@ -385,7 +416,7 @@ func MergeCharacters(cands []CharacterCandidate, dict *EmotionDictionary, cfg Ch
 			}
 			cosine := Cosine(centroids[i], centroids[j])
 			switch {
-			case cosine >= cfg.AliasCosine+aliasCosineMargin:
+			case cfg.AliasMerge == AliasMergeByCosine && cosine >= cfg.AliasCosine+aliasCosineMargin:
 				union(i, j)
 			case cosine >= cfg.AliasCosine-aliasCosineMargin:
 				borders = append(borders, borderPair{left: i, right: j, cosine: cosine})
@@ -697,14 +728,23 @@ func parseForms(characterID int64, raw string) ([]string, error) {
 
 // AttachWindowVectors подставляет векторы окон: текст окна упоминания
 // (windowText, T-14-14) уходит в эмбеддер, а без эмбеддера, при пустом окне или
-// отказе слота окно получает прежний вектор чанка из оперативной базы (шаг 2):
-// вектор чанка посчитан ковкой (writeBankVector) и лежит в vectors с
-// owner_table='bank_pool'; запись банка чанка находится по origin
-// forge-book:<book_id>:<ord>, где ord — номер чанка карты book_chunk.
+// отказе слота окно получает прежний вектор чанка из оперативной базы (шаг 2).
 // Кандидат с числом упоминаний меньше alias_min_mentions окна не эмбеддит и
 // остаётся с вектором чанка (T-14-15).
 func AttachWindowVectors(lit, world *db.Handle, bookID int64, cands []CharacterCandidate,
 	chunks []SalienceChunk, cfg CharacterConfig, emb models.Embedder) error {
+	if err := attachChunkWindowVectors(lit, world, bookID, cands); err != nil {
+		return err
+	}
+	embedWindowVectors(cands, chunks, cfg, emb)
+	return nil
+}
+
+// attachChunkWindowVectors заполняет окна векторами их чанков (шаг 2): вектор
+// чанка посчитан ковкой (writeBankVector) и лежит в vectors с
+// owner_table='bank_pool'; запись банка чанка находится по origin
+// forge-book:<book_id>:<ord>, где ord — номер чанка карты book_chunk.
+func attachChunkWindowVectors(lit, world *db.Handle, bookID int64, cands []CharacterCandidate) error {
 	if lit == nil || world == nil {
 		return ErrNoStore
 	}
@@ -729,6 +769,20 @@ func AttachWindowVectors(lit, world *db.Handle, bookID int64, cands []CharacterC
 	if err != nil {
 		return err
 	}
+	for ci := range cands {
+		for wi := range cands[ci].Windows {
+			window := &cands[ci].Windows[wi]
+			if vec, ok := vectors[window.ChunkID]; ok {
+				window.Vector = vec
+			}
+		}
+	}
+	return nil
+}
+
+// embedWindowVectors эмбеддит тексты окон (шаг 2); отказ слота не валит прогон
+// — окно остаётся с вектором чанка.
+func embedWindowVectors(cands []CharacterCandidate, chunks []SalienceChunk, cfg CharacterConfig, emb models.Embedder) {
 	texts := make(map[int64]SalienceChunk, len(chunks))
 	for _, chunk := range chunks {
 		texts[chunk.ID] = chunk
@@ -738,9 +792,6 @@ func AttachWindowVectors(lit, world *db.Handle, bookID int64, cands []CharacterC
 		guarded := belowMentionGuard(cands[ci].Mentions, cfg.MinMentions)
 		for wi := range cands[ci].Windows {
 			window := &cands[ci].Windows[wi]
-			if vec, ok := vectors[window.ChunkID]; ok {
-				window.Vector = vec
-			}
 			if emb == nil || guarded {
 				continue
 			}
@@ -752,7 +803,6 @@ func AttachWindowVectors(lit, world *db.Handle, bookID int64, cands []CharacterC
 			if text == "" {
 				continue
 			}
-			// Отказ слота не валит прогон: окно остаётся с вектором чанка.
 			vec, err := emb.Embed(context.Background(), text)
 			if err != nil || len(vec) != models.EmbedDim {
 				continue
@@ -760,7 +810,6 @@ func AttachWindowVectors(lit, world *db.Handle, bookID int64, cands []CharacterC
 			window.Vector = vec
 		}
 	}
-	return nil
 }
 
 // chunkVectors строит карту «id чанка карты → вектор чанка»: ord чанка →
@@ -908,17 +957,29 @@ type CharacterInput struct {
 }
 
 // BuildCharacters проходит шаги 1–5 без записи в базу: карта P11 → векторы
-// окон → центроиды и слияние алиасов → профили эмоций.
+// окон → центроиды и слияние алиасов → профили эмоций. При
+// AliasMerge=AliasMergeBySlot (дефолт, T-14-24) слияния по косинусу нет, поэтому
+// окна упоминаний не эмбеддятся — окно живёт вектором чанка, а центроиды групп
+// остаются средними векторов чанков.
 func BuildCharacters(lit, world *db.Handle, in CharacterInput) ([]CharacterGroup, []DisputedAlias, error) {
 	cands, err := LoadCharacterCandidates(lit, in.BookID)
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := AttachWindowVectors(lit, world, in.BookID, cands, in.Chunks, in.Config, in.Embedder); err != nil {
+	cfg := in.Config
+	if cfg == (CharacterConfig{}) {
+		cfg = DefaultCharacterConfig()
+	}
+	if cfg.AliasMerge == AliasMergeByCosine {
+		err = AttachWindowVectors(lit, world, in.BookID, cands, in.Chunks, cfg, in.Embedder)
+	} else {
+		err = attachChunkWindowVectors(lit, world, in.BookID, cands)
+	}
+	if err != nil {
 		return nil, nil, err
 	}
 	AttachWindowLemmas(cands, in.Chunks)
-	return MergeCharacters(cands, in.Emotion, in.Config)
+	return MergeCharacters(cands, in.Emotion, cfg)
 }
 
 // WriteCharacterCentroids пишет центроиды групп в vectors литературной базы
