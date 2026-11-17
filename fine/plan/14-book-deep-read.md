@@ -445,6 +445,27 @@ CREATE TABLE dict_staging (
 
 ---
 
+### T-14-14. Оконные векторы персонажей: контекст упоминания вместо чанка
+- **Атомы:** W-25 (контекстные векторы персонажей).
+- **Выдержки атомов:** W-25.1 — «Окно упоминания персонажа — отрезок текста вокруг упоминания, а не весь чанк»; W-25.3 — «Слияние алиасов идёт по косинусу центроидов окон».
+- **Зависит от:** T-14-07, T-14-13.
+- **Читать:** `engine/internal/deepread/characters.go` (`CharacterWindow`, `AttachWindowVectors`, `BuildCharacters`), `engine/internal/deepread/lemmas.go` (`Lemma.Line/Index`), `engine/internal/workshop/forge_book.go` (`RunForgeBook`, `embedderForge`).
+- **Создаётся:** `engine/internal/deepread/window.go`, `engine/internal/deepread/window_test.go`.
+- **Правится:** `engine/internal/deepread/characters.go`, `engine/internal/deepread/run.go`, `engine/internal/workshop/forge_book.go`, `engine/config.yaml`.
+- **Писатель:** векторы окон живут в памяти прогона; в `vectors` литературной базы идёт только центроид (как сейчас, `owner_table='book_character'`).
+- **Шаги:**
+  1. Причина: сейчас окно упоминания — весь чанк, поэтому у всех героев одного чанка один и тот же вектор (косинус 1.0) и слияние алиасов склеивает чужие имена (на GOLD «Смок» забрал 67 алиасов).
+  2. `windowText(chunk SalienceChunk, cand CharacterCandidate, cfg CharacterConfig) string` — абзацы чанка (строки текста), где лемма токена совпадает с нижним регистром слова имени или алиаса (слова короче 3 рун пропускаются; сверяется и `Lemma`, и `Form`); берутся не более `window_paragraphs` подряд идущих абзацев на чанк, результат обрезается по `window_chars` рунам на границе пробела. Пустой результат — окно без собственного текста.
+  3. `AttachWindowVectors` получает `models.Embedder`: для каждого (герой, чанк) с текстом окна — один `Embed`; ошибка слота или пустое окно — прежний вектор чанка из банка (`forge-book:<book_id>:<ord>`), прогон книги не падает.
+  4. Конфиг: `deepread.window_chars: 600`, `deepread.window_paragraphs: 2`; `CharacterConfig` получает поля `WindowChars`/`WindowParagraphs`, `parseCharacterSection` читает ключи, отсутствие — дефолты (600/2).
+  5. Проводка: `RunInput.Embedder` и `CharacterInput.Embedder` (`models.Embedder`), `RunForgeBook` передаёт `embedderForge()`; без эмбеддера разбор работает по-старому.
+  6. Тесты (фейковый эмбеддер `testkit.NewFakeEmbed`): два героя одного чанка, упомянутые в разных абзацах, получают разные векторы и не сливаются; герой без совпавшего абзаца получает вектор банка; недоступный эмбеддер не валит прогон.
+- **Проверка:** `cd engine && bash scripts/runtests.sh ./internal/deepread TestWindowTextParagraphs TestWindowVectorsSplitSameChunk TestWindowFallbackChunkVector` → PASS по всем трём.
+- **Документы:** нет.
+- **Исполнитель:** код.
+
+---
+
 ## Выход волны P13
 
 Закрыты все 13 задач → книга полки после варки несёт полный разбор: теги девяти
