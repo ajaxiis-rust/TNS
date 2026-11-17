@@ -2,6 +2,7 @@ package models
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -57,6 +58,36 @@ func TestOpenAIStream(t *testing.T) {
 	}
 	if got := c.ProviderName(); got != "" {
 		t.Fatalf("провайдер без SetProvider = %q, want пусто", got)
+	}
+}
+
+func TestOpenAIStreamReasoningEffort(t *testing.T) {
+	allowLoopback(t)
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body openAIChatRequest
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("разбор тела запроса: %v", err)
+		}
+		got = body.ReasoningEffort
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("data: [DONE]\n\n"))
+	}))
+	defer srv.Close()
+
+	c, err := NewOpenAIClient(srv.URL, "deepseek-flash", "k")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.SetReasoningEffort(" Low ")
+	ch, err := c.Stream(context.Background(), "промпт")
+	if err != nil {
+		t.Fatalf("Stream: %v", err)
+	}
+	for range ch {
+	}
+	if got != "low" {
+		t.Fatalf("reasoning_effort = %q, want low", got)
 	}
 }
 

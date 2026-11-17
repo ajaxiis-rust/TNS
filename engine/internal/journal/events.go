@@ -49,6 +49,9 @@ const (
 	EventSourceError       = "source.error"
 	EventSourceWarning     = "source.warning"
 	EventForgeLaunchFailed = "forge.launch_failed"
+	// Остановка обработки книг кнопкой в MCP: отменённый запуск роя и возврат
+	// карточек в очередь.
+	EventForgeStopped = "forge.stopped"
 	// Гибридная статика веба (IMP-12): источник фронта (disk|embed) и файлы,
 	// чей sha256 разошёлся с манифестом сборки — фронт новее бинарника.
 	EventWebStaticSource = "web.static.source"

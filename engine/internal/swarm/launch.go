@@ -3,6 +3,7 @@ package swarm
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -58,6 +59,9 @@ type Spec struct {
 	Cmd  string
 	Args []string
 	Env  []string
+	// Context отменяет задачу: по Done процесс получает SIGTERM, Launch
+	// возвращает ошибку завершения. nil — задача неотменяема.
+	Context context.Context
 }
 
 // Result — исход штатно завершившейся задачи: её pid и результат — stdout после
@@ -92,6 +96,17 @@ func Launch(logger *journal.Logger, spec Spec, coreVersion string) (Result, erro
 	if err := cmd.Start(); err != nil {
 		_ = closeWriter(stderr)
 		return Result{}, err
+	}
+	if spec.Context != nil {
+		done := make(chan struct{})
+		defer close(done)
+		go func() {
+			select {
+			case <-spec.Context.Done():
+				_ = killProcess(cmd.Process)
+			case <-done:
+			}
+		}()
 	}
 
 	br := bufio.NewReader(stdout)

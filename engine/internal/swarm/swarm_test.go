@@ -1,6 +1,7 @@
 package swarm
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -76,6 +77,31 @@ func TestLaunchErrorCarriesChildStderr(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "netgate: denied host") {
 		t.Fatalf("ошибка запуска не содержит stderr ребёнка: %v", err)
+	}
+}
+
+// TestLaunchContextCancelsTask — отмена контекста гасит задачу роя: кнопка
+// «Остановить» на вкладке MCP не оставляет ребёнка в памяти.
+func TestLaunchContextCancelsTask(t *testing.T) {
+	logger, _ := newTestLogger(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// Работа занимала бы 5 с; отмена должна прийти раньше.
+	spec := taskSpec(t, "1.0.0", "", 5000)
+	spec.Context = ctx
+	go func() {
+		time.Sleep(150 * time.Millisecond)
+		cancel()
+	}()
+
+	start := time.Now()
+	_, err := Launch(logger, spec, "1.0.0")
+	if err == nil {
+		t.Fatal("Launch err = nil, want завершение по отмене")
+	}
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Fatalf("Launch ждал %v — задача не погашена по отмене", elapsed)
 	}
 }
 

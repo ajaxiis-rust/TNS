@@ -108,6 +108,7 @@
     mcpImportFile: "mcp-import-file",
     mcpImportSubmit: "mcp-import-submit",
     mcpForge: "mcp-forge",
+    mcpForgeStop: "mcp-forge-stop",
     mcpBooks: "mcp-books",
     mcpRoutesList: "mcp-routes-list",
     mcpRoutesKeys: "mcp-routes-keys",
@@ -1888,6 +1889,10 @@
     if (forge) {
       forge.addEventListener("click", startMcpForge);
     }
+    var stop = byId(IDS.mcpForgeStop);
+    if (stop) {
+      stop.addEventListener("click", stopMcpForge);
+    }
     var books = byId(IDS.mcpBooks);
     if (books) {
       books.addEventListener("click", onMcpBooksClick);
@@ -1983,6 +1988,7 @@
     var items = data.sources || [];
     if (items.length === 0) {
       box.innerHTML = '<p data-i18n="mcp.books.empty">' + (dict["mcp.books.empty"] || "Книг пока нет.") + "</p>";
+      updateMcpStopState(items);
       scheduleMcpPoll();
       return;
     }
@@ -2034,7 +2040,20 @@
       html += "</div>";
       return html;
     }).join("");
+    updateMcpStopState(items);
     scheduleMcpPoll();
+  }
+
+  // Кнопка «Остановить обработку» активна, только пока есть куемая карточка.
+  function updateMcpStopState(items) {
+    var btn = byId(IDS.mcpForgeStop);
+    if (!btn) {
+      return;
+    }
+    var active = (items || []).some(function (item) {
+      return item.status === "forging";
+    });
+    btn.disabled = !active;
   }
 
   // Счётчики литературной базы: видно, как книга обогащает базу знаний, а не
@@ -2217,6 +2236,26 @@
         box.textContent = err.message;
       }
     });
+  }
+
+  // «Остановить обработку»: сервер гасит ребёнка роя и возвращает взятые книги
+  // в очередь; повторный пуск продолжит с уже выкованных чанков.
+  function stopMcpForge() {
+    apiJSON("/api/mcp/forge/stop?world=" + encodeURIComponent(activeSlugValue()), { method: "POST" })
+      .then(function (data) {
+        if (data && data.sources) {
+          renderMcpSources(data);
+        } else {
+          loadMcpSources();
+        }
+        loadMcpData();
+      })
+      .catch(function (err) {
+        var box = byId(IDS.mcpBooks);
+        if (box) {
+          box.textContent = err.message;
+        }
+      });
   }
 
   // «Перековать» (IMP-8): карточки с ошибкой, у которых файл сырья на месте,

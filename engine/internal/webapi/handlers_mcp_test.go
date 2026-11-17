@@ -274,6 +274,88 @@ func TestMcpForgeKeepsChildLLMErrors(t *testing.T) {
 	}
 }
 
+// TestMcpForgeStopRequeues — кнопка «Остановить обработку» отменяет контекст
+// роя и возвращает взятую книгу в очередь: повторный пуск продолжит с уже
+// выкованных чанков, карточка не уходит в ошибку.
+func TestMcpForgeStopRequeues(t *testing.T) {
+	seedMcpWorld(t)
+	writeTestManifest(t, []sourceManifest{
+		{ID: "book.txt", Name: "book.txt", Format: "txt", Status: sourceStatusQueued},
+	})
+	started := make(chan struct{}, 1)
+	forgeLaunch = func(_ *journal.Logger, spec swarm.Spec, _ string) (swarm.Result, error) {
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+		if spec.Context != nil {
+			<-spec.Context.Done()
+		}
+		return swarm.Result{}, errors.New("остановлено")
+	}
+	body, _ := json.Marshal(map[string]string{"world": "alpha"})
+	rr := mcpRequest(t, handleMcpForge, http.MethodPost, mcpForgePath, body, "application/json")
+	if rr.Code != http.StatusOK {
+		t.Fatalf("POST forge: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
+	}
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("forgeLaunch не начался")
+	}
+
+	rr = mcpRequest(t, handleMcpForgeStop, http.MethodPost, mcpForgeStopPath+"?world=alpha", nil, "")
+	if rr.Code != http.StatusOK {
+		t.Fatalf("POST forge/stop: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
+	}
+	waitForgeIdle(t)
+	it := waitForgeStatus(t, "alpha", "book.txt", sourceStatusQueued)
+	if it.Error != "" {
+		t.Fatalf("error = %q, want пусто: остановка — не отказ конвейера", it.Error)
+	}
+}
+
+// TestMcpForgeStopRequeuesOrphans — «Остановить» без идущей очереди чинит
+// карточки, оставшиеся forging от прерванного запуска: возвращает их в
+// очередь, иначе «Начать обработку» их не возьмёт.
+func TestMcpForgeStopRequeuesOrphans(t *testing.T) {
+	seedMcpWorld(t)
+	writeTestManifest(t, []sourceManifest{
+		{ID: "book.txt", Name: "book.txt", Format: "txt", Status: sourceStatusForging, Progress: 0.4},
+	})
+	rr := mcpRequest(t, handleMcpForgeStop, http.MethodPost, mcpForgeStopPath+"?world=alpha", nil, "")
+	if rr.Code != http.StatusOK {
+		t.Fatalf("POST forge/stop: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
+	}
+	items, err := readSourceManifest("alpha")
+	if err != nil {
+		t.Fatalf("readSourceManifest: %v", err)
+	}
+	if len(items) != 1 || items[0].Status != sourceStatusQueued || items[0].Progress != 0 {
+		t.Fatalf("карточки после остановки = %+v, want одна queued", items)
+	}
+}
+
+// TestMcpForgeStopIdle — нажатие «Остановить» на готовой книге ничего не
+// меняет и отвечает манифестом.
+func TestMcpForgeStopIdle(t *testing.T) {
+	seedMcpWorld(t)
+	writeTestManifest(t, []sourceManifest{
+		{ID: "book.txt", Name: "book.txt", Format: "txt", Status: sourceStatusDone, Progress: 1},
+	})
+	rr := mcpRequest(t, handleMcpForgeStop, http.MethodPost, mcpForgeStopPath+"?world=alpha", nil, "")
+	if rr.Code != http.StatusOK {
+		t.Fatalf("POST forge/stop: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
+	}
+	var got mcpSourcesResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &got); err != nil {
+		t.Fatalf("разбор ответа: %v", err)
+	}
+	if len(got.Sources) != 1 || got.Sources[0].Status != sourceStatusDone {
+		t.Fatalf("карточки = %+v, want одна done", got.Sources)
+	}
+}
+
 // TestMcpSourcesShowDbCounts — карточка книги показывает обогащение базы знаний
 // (чанки, герои, сцены, места, теги) и долю глав, прошедших через модель.
 // Связь карточки с книгой реестра — shelf_id, равный имени файла без расширения.

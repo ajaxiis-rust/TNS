@@ -235,6 +235,7 @@ func ProviderSlot(def providercfg.Provider, apiKey, model string) (ProseSlot, er
 			return nil, err
 		}
 		slot.SetProvider(name)
+		slot.SetReasoningEffort(def.ReasoningEffort)
 		return slot, nil
 	default:
 		return nil, fmt.Errorf("turn: неизвестный протокол провайдера %q", def.Protocol)

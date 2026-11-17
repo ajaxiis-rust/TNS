@@ -2204,8 +2204,23 @@ body {
   margin-bottom: 10px;
 }
 
+/* Остановка обработки — вторичное действие рядом с основным: контур, не заливка. */
+.mcp-actions .mcp-forge--stop {
+  color: var(--fg-dim);
+  background: transparent;
+  border-color: var(--border-strong);
+}
+
+.mcp-actions .mcp-forge--stop:hover:not(:disabled) {
+  color: var(--fg);
+  border-color: var(--fg-dim);
+  background: transparent;
+  filter: none;
+}
+
 .mcp-actions {
   display: flex;
+  gap: 10px;
   justify-content: flex-end;
   margin-top: 18px;
   padding-top: 14px;

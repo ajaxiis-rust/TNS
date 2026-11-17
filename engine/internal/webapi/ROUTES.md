@@ -99,6 +99,7 @@ GET /api/mcp/dash
 GET /api/mcp/sources
 POST /api/mcp/import
 POST /api/mcp/forge
+POST /api/mcp/forge/stop
 POST /api/mcp/reforge
 DELETE /api/mcp/source/
 GET /api/mcp/rings

@@ -147,6 +147,7 @@ window.I18N = {
   "mcp.routes.no_route": "маршрут не задан — модель не вызовется",
   "mcp.books.import": "Импорт",
   "mcp.books.forge": "Начать обработку",
+  "mcp.books.stop": "Остановить обработку",
   "mcp.books.empty": "Книг пока нет.",
   "mcp.books.chapters": "глав",
   "mcp.books.templates": "шаблонов",

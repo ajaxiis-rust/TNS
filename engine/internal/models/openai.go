@@ -26,6 +26,7 @@ type OpenAIClient struct {
 	endpoint string
 	model    string
 	key      string
+	effort   string // reasoning_effort; пусто — поле не отправляется
 	name     string // имя провайдера для журнала вызовов (ProviderSlot).
 
 	mu    sync.Mutex
@@ -52,6 +53,12 @@ func NewOpenAIClient(baseURL, model, apiKey string) (*OpenAIClient, error) {
 // SetProvider задаёт имя провайдера для журнала вызовов слота (FIX-4).
 func (c *OpenAIClient) SetProvider(name string) { c.name = name }
 
+// SetReasoningEffort задаёт уровень размышлений модели (reasoning_effort):
+// DeepSeek-V4.1-Flash понимает low|high|max. Пусто — поле не отправляется.
+func (c *OpenAIClient) SetReasoningEffort(level string) {
+	c.effort = strings.ToLower(strings.TrimSpace(level))
+}
+
 // ProviderName — имя провайдера для журнала вызовов; пусто — не задано.
 func (c *OpenAIClient) ProviderName() string { return c.name }
 
@@ -71,9 +78,10 @@ func (c *OpenAIClient) setLimit(v string) {
 
 // openAIChatRequest — тело запроса /chat/completions со стримингом.
 type openAIChatRequest struct {
-	Model    string          `json:"model"`
-	Messages []openAIMessage `json:"messages"`
-	Stream   bool            `json:"stream"`
+	Model           string          `json:"model"`
+	Messages        []openAIMessage `json:"messages"`
+	Stream          bool            `json:"stream"`
+	ReasoningEffort string          `json:"reasoning_effort,omitempty"`
 }
 
 type openAIMessage struct {
@@ -106,9 +114,10 @@ func (c *OpenAIClient) Stream(ctx context.Context, prompt string) (<-chan string
 		ctx = context.Background()
 	}
 	body, err := json.Marshal(openAIChatRequest{
-		Model:    c.model,
-		Messages: []openAIMessage{{Role: "user", Content: prompt}},
-		Stream:   true,
+		Model:           c.model,
+		Messages:        []openAIMessage{{Role: "user", Content: prompt}},
+		Stream:          true,
+		ReasoningEffort: c.effort,
 	})
 	if err != nil {
 		return nil, err

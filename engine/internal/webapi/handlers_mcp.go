@@ -1,6 +1,7 @@
 package webapi
 
 import (
+	"context"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
@@ -13,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -31,13 +33,14 @@ import (
 // выкованное.
 
 const (
-	mcpDashPath    = "/api/mcp/dash"
-	mcpSourcesPath = "/api/mcp/sources"
-	mcpImportPath  = "/api/mcp/import"
-	mcpForgePath   = "/api/mcp/forge"
-	mcpReforgePath = "/api/mcp/reforge"
-	mcpSourcePath  = "/api/mcp/source"
-	mcpRingsPath   = "/api/mcp/rings"
+	mcpDashPath      = "/api/mcp/dash"
+	mcpSourcesPath   = "/api/mcp/sources"
+	mcpImportPath    = "/api/mcp/import"
+	mcpForgePath     = "/api/mcp/forge"
+	mcpForgeStopPath = "/api/mcp/forge/stop"
+	mcpReforgePath   = "/api/mcp/reforge"
+	mcpSourcePath    = "/api/mcp/source"
+	mcpRingsPath     = "/api/mcp/rings"
 )
 
 // Статусы карточки книги-источника (UI-07.3): в очереди / куется N% / готова /
@@ -697,11 +700,37 @@ func SetForgeProgress(slug, name string, progress float64) error {
 // помечены forging, и второй обход взял бы их повторно.
 var forgeActive atomic.Bool
 
+// forgeStopMu/forgeStopCancel — отмена идущей очереди ковки. Кнопка
+// «Остановить» на вкладке MCP отменяет контекст: рой гасит ребёнка, а очередь
+// возвращает взятые книги в статус queued.
+var (
+	forgeStopMu     sync.Mutex
+	forgeStopCancel context.CancelFunc
+)
+
+// stopForgeQueue отменяет идущую очередь; false — ковка не шла.
+func stopForgeQueue() bool {
+	forgeStopMu.Lock()
+	cancel := forgeStopCancel
+	forgeStopMu.Unlock()
+	if cancel == nil {
+		return false
+	}
+	cancel()
+	return true
+}
+
 // forgeQueuedBooks берёт в работу книги в статусе forging по одной: запуск,
 // запись исхода в манифест, рассылка. Ошибка запуска несёт дословную причину
-// от ребёнка (swarm.Launch добавляет последнюю строку его stderr).
-func forgeQueuedBooks(slug, exe string) {
+// от ребёнка (swarm.Launch добавляет последнюю строку его stderr). Отмена
+// контекста (кнопка «Остановить») гасит ребёнка и возвращает карточки в
+// очередь — повторная ковка продолжит с уже выкованных чанков.
+func forgeQueuedBooks(ctx context.Context, slug, exe string) {
 	for {
+		if ctx.Err() != nil {
+			requeueForgingSources(slug)
+			return
+		}
 		items, err := readSourceManifest(slug)
 		if err != nil {
 			return
@@ -721,7 +750,12 @@ func forgeQueuedBooks(slug, exe string) {
 			InputPath: filepath.Join(mcpSourcesDir(slug), name),
 			WorldSlug: slug,
 		})
+		spec.Context = ctx
 		_, launchErr := forgeLaunch(mcpLogger, spec, version.Version)
+		if ctx.Err() != nil {
+			requeueForgingSources(slug)
+			return
+		}
 		// Ребёнок писал в манифест фазу и ошибки модели во время работы —
 		// перечитываем, иначе его счётчики затрутся старой копией.
 		if fresh, rerr := readSourceManifest(slug); rerr == nil {
@@ -754,6 +788,36 @@ func forgeQueuedBooks(slug, exe string) {
 		}
 		broadcastMcp(slug, "forge")
 	}
+}
+
+// requeueForgingSources возвращает взятые в работу карточки в очередь после
+// остановки: файл сырья на месте, повторный запуск продолжит с уже выкованных
+// чанков.
+func requeueForgingSources(slug string) {
+	items, err := readSourceManifest(slug)
+	if err != nil {
+		return
+	}
+	changed := false
+	for i := range items {
+		if items[i].Status != sourceStatusForging {
+			continue
+		}
+		items[i].Status = sourceStatusQueued
+		items[i].Progress = 0
+		items[i].Error = ""
+		items[i].Phase = ""
+		items[i].PhaseDone = 0
+		items[i].PhaseTotal = 0
+		changed = true
+	}
+	if !changed {
+		return
+	}
+	if err := writeSourceManifest(slug, items); err != nil {
+		return
+	}
+	broadcastMcp(slug, "forge")
 }
 
 // manifestIndex — позиция карточки по имени; -1, если карточки больше нет.
@@ -837,12 +901,57 @@ func startForgeQueue(slug string) ([]sourceManifest, int, error) {
 	}
 	broadcastMcp(slug, "forge")
 	if forgeActive.CompareAndSwap(false, true) {
+		ctx, cancel := context.WithCancel(context.Background())
+		forgeStopMu.Lock()
+		forgeStopCancel = cancel
+		forgeStopMu.Unlock()
 		go func() {
-			defer forgeActive.Store(false)
-			forgeQueuedBooks(slug, exe)
+			defer func() {
+				forgeStopMu.Lock()
+				if forgeStopCancel != nil {
+					forgeStopCancel = nil
+				}
+				forgeStopMu.Unlock()
+				cancel()
+				forgeActive.Store(false)
+			}()
+			forgeQueuedBooks(ctx, slug, exe)
 		}()
 	}
 	return items, queued, nil
+}
+
+// handleMcpForgeStop — POST /api/mcp/forge/stop?world=<slug>: останавливает
+// идущую обработку книг. Ребёнок роя получает SIGTERM, взятые в работу карточки
+// возвращаются в очередь; «Начать обработку» продолжит с выкованного.
+func handleMcpForgeStop(w http.ResponseWriter, r *http.Request) {
+	slug := strings.TrimSpace(r.URL.Query().Get("world"))
+	if slug == "" {
+		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
+		return
+	}
+	if !mcpWorldReady(slug) {
+		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
+		return
+	}
+	stopped := stopForgeQueue()
+	if !stopped {
+		// Очередь не шла, но в манифесте могли остаться карточки forging от
+		// прерванного запуска (станок погасили посреди ковки): возвращаем их в
+		// очередь, иначе «Начать обработку» их не возьмёт.
+		requeueForgingSources(slug)
+	}
+	logMcpEvent(journal.EventForgeStopped,
+		journal.Field{Key: "world", Value: slug},
+		journal.Field{Key: "stopped", Value: strconv.FormatBool(stopped)})
+	// Очередь вернёт карточки в статус queued в своей горутине; UI увидит это
+	// по рассылке и опросу дашборда.
+	items, err := readSourceManifest(slug)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, codeInternal, "source manifest read failed")
+		return
+	}
+	writeJSON(w, http.StatusOK, mcpSourcesResponse{World: slug, Sources: items})
 }
 
 // handleMcpReforge — POST /api/mcp/reforge?world=<slug>[&id=<карточка>]: без id

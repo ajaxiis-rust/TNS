@@ -24,6 +24,7 @@ label = "DeepSeek"
 protocol = "openai"
 base_url = "https://api.deepseek.com/v1/"
 models = ["deepseek-chat", "deepseek-reasoner"]
+reasoning_effort = "Low"
 
 [[providers]]
 name = "legacy-model"
@@ -60,6 +61,9 @@ output_usd_per_m = 3.75
 	}
 	if len(ds.Models) != 2 || ds.Models[0] != "deepseek-chat" || ds.Models[1] != "deepseek-reasoner" {
 		t.Fatalf("curated models = %+v", ds.Models)
+	}
+	if ds.ReasoningEffort != "low" {
+		t.Fatalf("reasoning_effort = %q, want low", ds.ReasoningEffort)
 	}
 	legacy, ok := cfg.Provider("legacy-model")
 	if !ok || legacy.Protocol != ProtocolOpenAI {

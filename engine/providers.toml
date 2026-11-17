@@ -15,7 +15,10 @@
 #                   /chat/completions и /models, для gemini — /v1beta/…;
 #   default_model — заводская модель, пока в settings.toml нет выбора;
 #   models        — курируемый список моделей (необязательно): если задан,
-#                   «Список» показывает его без сети и без ключа.
+#                   «Список» показывает его без сети и без ключа;
+#   reasoning_effort — уровень размышлений для openai-моделей, которые его
+#                   понимают (DeepSeek-V4.1-Flash: low|high|max); пусто —
+#                   уровень провайдера по умолчанию.
 #
 # [[models]] — справочник цен: id модели, цена за 1M токенов в USD (вход и
 # выход), примечание. Провайдеры цены через API не отдают. Модели, которых нет
@@ -64,6 +67,7 @@ label = "DeepSeek"
 protocol = "openai"
 base_url = "https://api.deepseek.com/v1"
 default_model = "deepseek-chat"
+reasoning_effort = "low"
 
 [[providers]]
 name = "fireworks"

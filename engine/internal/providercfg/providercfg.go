@@ -30,6 +30,10 @@ type Provider struct {
 	BaseURL      string
 	DefaultModel string
 	Models       []string // курируемый список; пусто — список читается у провайдера
+	// ReasoningEffort — уровень размышлений для моделей, которые его понимают
+	// (DeepSeek-V4.1-Flash: low|high|max). Пусто — поле не отправляется и
+	// действует уровень провайдера по умолчанию.
+	ReasoningEffort string
 }
 
 // Model — запись справочника цен [[models]].
@@ -199,6 +203,8 @@ func applyProviderField(p *Provider, key, val string) {
 		p.DefaultModel = unquote(val)
 	case "models":
 		p.Models = parseStringArray(val)
+	case "reasoning_effort":
+		p.ReasoningEffort = strings.ToLower(unquote(val))
 	}
 }
 
