@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"tns65/internal/cast"
 	"tns65/internal/lemmarpc"
@@ -267,6 +268,84 @@ func TestScanWithoutLemmatizer(t *testing.T) {
 	}
 	if c := findCandidate(cands, "И"); c != nil {
 		t.Errorf("служебное «И» не отсеяно без лемматизатора: %+v", c)
+	}
+}
+
+// TestScanShortNames — «Проверка» T-14-21: инициалы «Д», «М» с тегом Init и
+// двухрунная форма с тегом Name в карту не попадают, короткие обрывки не
+// оседают в алиасах, а обычное имя остаётся.
+func TestScanShortNames(t *testing.T) {
+	forms := map[string]fakeLemma{
+		"Д":      {lemma: "д", pos: "NOUN", tags: []string{"Init"}},
+		"М":      {lemma: "м", pos: "NOUN", tags: []string{"Init"}},
+		"Ли":     {lemma: "ли", pos: "NOUN", tags: []string{"Name"}},
+		"Смок":   {lemma: "смок", pos: "NOUN", tags: []string{"Name"}},
+		"сказал": {lemma: "сказать", pos: "VERB"},
+		"и":      {lemma: "и", pos: "CONJ"},
+		"молчал": {lemma: "молчать", pos: "VERB"},
+	}
+	chunks := []cast.Chunk{{Ord: 1, Text: "Д сказал и М. Ли молчал. Смок сказал слово."}}
+	cands, err := cast.Scan(chunks, cast.ScanOptions{
+		Lemmatizer: fakeLemmatizer{forms: forms},
+		Profile:    ruProfile(t),
+	})
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	for _, name := range []string{"Д", "М", "Ли"} {
+		if c := findCandidate(cands, name); c != nil {
+			t.Errorf("короткое имя %q не отсеяно: %+v", name, c)
+		}
+	}
+	smok := findCandidate(cands, "Смок")
+	if smok == nil {
+		t.Fatalf("Смок не найден; кандидаты: %+v", namesOf(cands))
+	}
+	if len(cands) != 1 {
+		t.Errorf("скан отдал %d героев, want одного: %+v", len(cands), namesOf(cands))
+	}
+	for _, alias := range smok.Aliases {
+		if utf8.RuneCountInString(alias) < 3 {
+			t.Errorf("короткий обрывок %q в алиасах Смока: %v", alias, smok.Aliases)
+		}
+	}
+}
+
+// TestScanCommonNoise — «Проверка» T-14-21: нарицательные «Камин», «Крест» и
+// латиница без тега Name («Woman», «Wonder») отсеяны, а имена «Смок» и
+// «Гастелла» на месте.
+func TestScanCommonNoise(t *testing.T) {
+	forms := map[string]fakeLemma{
+		"Смок":     {lemma: "смок", pos: "NOUN", tags: []string{"Name"}},
+		"Гастелла": {lemma: "гастелла", pos: "NOUN", tags: []string{"Name"}},
+		"Камин":    {lemma: "камин", pos: "NOUN"},
+		"Крест":    {lemma: "крест", pos: "NOUN"},
+		"Woman":    {lemma: "woman", pos: "NOUN"},
+		"Wonder":   {lemma: "wonder", pos: "NOUN"},
+		"увидел":   {lemma: "увидеть", pos: "VERB"},
+		"сказала":  {lemma: "сказать", pos: "VERB"},
+		"и":        {lemma: "и", pos: "CONJ"},
+	}
+	chunks := []cast.Chunk{
+		{Ord: 1, Text: "Смок увидел Камин, Крест, Woman и Wonder."},
+		{Ord: 2, Text: "Гастелла сказала слово. Смок молчал."},
+	}
+	cands, err := cast.Scan(chunks, cast.ScanOptions{
+		Lemmatizer: fakeLemmatizer{forms: forms},
+		Profile:    ruProfile(t),
+	})
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	for _, name := range []string{"Камин", "Крест", "Woman", "Wonder"} {
+		if c := findCandidate(cands, name); c != nil {
+			t.Errorf("нарицательное/латиница %q не отсеяно: %+v", name, c)
+		}
+	}
+	for _, name := range []string{"Смок", "Гастелла"} {
+		if findCandidate(cands, name) == nil {
+			t.Errorf("имя %q не найдено; кандидаты: %+v", name, namesOf(cands))
+		}
 	}
 }
 

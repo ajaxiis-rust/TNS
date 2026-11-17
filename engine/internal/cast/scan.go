@@ -62,6 +62,11 @@ type ScanOptions struct {
 // defaultSpeechWindow — окно атрибуции реплики по умолчанию (±N токенов).
 const defaultSpeechWindow = 3
 
+// minNameRunes — кандидат и словоформа имени короче этого числа рун не
+// считаются именем (T-14-21): инициалы «Д», «М» и двухрунный шум занимали
+// слоты карты (потолок 64) и портили роли и сцены.
+const minNameRunes = 3
+
 // acc — накопитель кандидата по лемме во время скана.
 type acc struct {
 	cand Candidate
@@ -115,6 +120,14 @@ func Scan(chunks []Chunk, opts ScanOptions) ([]Candidate, error) {
 		a.seen[form] = struct{}{}
 		a.cand.Aliases = append(a.cand.Aliases, form)
 	}
+	// Встреченная словоформа без коротких обрывков: «Д» и двухрунные формы в
+	// алиасы не идут (T-14-21). Импорт списка имён этой проверке не подлежит.
+	addWordForm := func(a *acc, form string) {
+		if utf8.RuneCountInString(form) < minNameRunes {
+			return
+		}
+		addAlias(a, form)
+	}
 
 	for _, ch := range chunks {
 		tokens, err := scanTokens(opts.Lemmatizer, ch.Text)
@@ -136,7 +149,7 @@ func Scan(chunks []Chunk, opts ScanOptions) ([]Candidate, error) {
 			if ch.Ord > a.cand.LastChunk {
 				a.cand.LastChunk = ch.Ord
 			}
-			addAlias(a, cleanForm(tok.Form))
+			addWordForm(a, cleanForm(tok.Form))
 			if speechNear(tokens, i, opts.SpeechWindow, set.speech) {
 				a.cand.Speech++
 			}
@@ -351,11 +364,16 @@ func scanTokens(l Lemmatizer, text string) ([]lemmarpc.Token, error) {
 // имя по тегам лемматизатора либо слово с заглавной буквы. Для русского пакета
 // заглавная буква в начале предложения именем не считается: лемматизатор даёт
 // имена тегом Name/Surn/Patr, а «Однако», «Затем», «Ну» с заглавной — обычные
-// служебные слова, которых иначе скан набирает сотнями.
+// служебные слова, которых иначе скан набирает сотнями. Там же отсеиваются
+// кандидаты короче 3 рун (инициалы «Д», «М») и латиница без тега Name — в
+// русском тексте это английские нарицательные вроде «Woman», «Wonder» (T-14-21).
 func candidateLemma(tok lemmarpc.Token, set profileSet, atSentenceStart, namesByTag bool) (string, bool) {
 	lemma := strings.ToLower(cleanForm(tok.Lemma))
 	if lemma == "" {
 		lemma = strings.ToLower(cleanForm(tok.Form))
+	}
+	if utf8.RuneCountInString(lemma) < minNameRunes {
+		return "", false
 	}
 	if _, bad := set.function[lemma]; bad {
 		return "", false
@@ -369,6 +387,9 @@ func candidateLemma(tok lemmarpc.Token, set profileSet, atSentenceStart, namesBy
 	if hasNameTag(tok.Tags) {
 		return lemma, true
 	}
+	if namesByTag && isLatinWord(cleanForm(tok.Form)) {
+		return "", false
+	}
 	if !isCapitalized(cleanForm(tok.Form)) {
 		return "", false
 	}
@@ -379,6 +400,22 @@ func candidateLemma(tok lemmarpc.Token, set profileSet, atSentenceStart, namesBy
 		return "", false
 	}
 	return lemma, true
+}
+
+// isLatinWord сообщает, состоит ли слово из латинских букв: в русском паке
+// такое слово — кандидат только с тегом Name (T-14-21).
+func isLatinWord(s string) bool {
+	latin := false
+	for _, r := range s {
+		if !unicode.IsLetter(r) {
+			continue
+		}
+		if !unicode.Is(unicode.Latin, r) {
+			return false
+		}
+		latin = true
+	}
+	return latin
 }
 
 // nameLikePos сообщает, может ли часть речи быть именем при опоре на заглавную
