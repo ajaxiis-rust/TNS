@@ -716,6 +716,88 @@ func TestScanPatronymicNoDuplicate(t *testing.T) {
 	}
 }
 
+// TestScanCommonCensusDrops — «Проверка» T-14-26: «Собор» отброшен. Стоп-лист
+// берёт «Собор», ценз строчных берёт «Купол» (4 заглавных против 20 строчных):
+// тест на стоп-листе прошёл бы и без ценза, поэтому проверяются оба слова.
+func TestScanCommonCensusDrops(t *testing.T) {
+	forms := map[string]fakeLemma{
+		"Гастеллу": {lemma: "гастелла", pos: "NOUN", tags: []string{"Name"}},
+	}
+	chunks := []cast.Chunk{
+		{Ord: 1, Text: "Мы видели Гастеллу " + strings.Repeat("Купол ", 4) + strings.Repeat("купол ", 20)},
+		{Ord: 2, Text: "Потом они увидели Собор и ещё Собор."},
+	}
+	cands, err := cast.Scan(chunks, cast.ScanOptions{
+		Lemmatizer: fakeLemmatizer{forms: forms},
+		Profile:    ruProfile(t),
+	})
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	for _, name := range []string{"Купол", "Собор"} {
+		if c := findCandidate(cands, name); c != nil {
+			t.Errorf("нарицательное %q стало героем: %+v", name, c)
+		}
+	}
+	if findCandidate(cands, "Гастелла") == nil {
+		t.Errorf("имя «Гастелла» потеряно; кандидаты: %v", namesOf(cands))
+	}
+}
+
+// TestScanCommonCensusKeepsName — «Надежда» и «Вера» остаются: тега Name у них
+// нет, но заглавных вхождений впятеро больше строчных («надежда» — нарицательное
+// в языке, имя пишут с заглавной).
+func TestScanCommonCensusKeepsName(t *testing.T) {
+	chunks := []cast.Chunk{
+		{Ord: 1, Text: "Мы видели " + strings.Repeat("Надежда шла ", 25) + strings.Repeat("надежда шла ", 4) +
+			strings.Repeat("Вера шла ", 20) + strings.Repeat("вера шла ", 3)},
+	}
+	cands, err := cast.Scan(chunks, cast.ScanOptions{
+		Lemmatizer: fakeLemmatizer{},
+		Profile:    ruProfile(t),
+	})
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	for _, name := range []string{"Надежда", "Вера"} {
+		if findCandidate(cands, name) == nil {
+			t.Errorf("имя %q потеряно цензом; кандидаты: %v", name, namesOf(cands))
+		}
+	}
+}
+
+// TestScanCommonStoplist — стоп-лист ru по T-14-26: названия храмов и строений
+// карточкой не становятся даже с тегом Name лемматизатора.
+func TestScanCommonStoplist(t *testing.T) {
+	forms := map[string]fakeLemma{
+		"Церковь":    {lemma: "церковь", pos: "NOUN", tags: []string{"Name"}},
+		"Монастырь":  {lemma: "монастырь", pos: "NOUN"},
+		"Дворец":     {lemma: "дворец", pos: "NOUN"},
+		"Замок":      {lemma: "замок", pos: "NOUN"},
+		"Богоматерь": {lemma: "богоматерь", pos: "NOUN", tags: []string{"Name"}},
+		"Собор":      {lemma: "собор", pos: "NOUN"},
+		"Гастелла":   {lemma: "гастелла", pos: "NOUN", tags: []string{"Name"}},
+	}
+	chunks := []cast.Chunk{
+		{Ord: 1, Text: "Мы видели Церковь, Монастырь, Дворец, Замок, Богоматерь и Собор, а Гастелла молчала."},
+	}
+	cands, err := cast.Scan(chunks, cast.ScanOptions{
+		Lemmatizer: fakeLemmatizer{forms: forms},
+		Profile:    ruProfile(t),
+	})
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	for _, name := range []string{"Церковь", "Монастырь", "Дворец", "Замок", "Богоматерь", "Собор"} {
+		if c := findCandidate(cands, name); c != nil {
+			t.Errorf("нарицательное %q стало героем: %+v", name, c)
+		}
+	}
+	if findCandidate(cands, "Гастелла") == nil {
+		t.Errorf("имя «Гастелла» потеряно; кандидаты: %v", namesOf(cands))
+	}
+}
+
 func namesOf(cands []cast.Candidate) []string {
 	out := make([]string, len(cands))
 	for i := range cands {

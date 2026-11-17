@@ -79,10 +79,65 @@ type namePair struct {
 	second string
 }
 
+// minCommonLower — сколько строчных вхождений леммы в книге нужно цензу
+// нарицательных (T-14-26): одно-два «надежды» в тексте — случайность языка,
+// а не признак нарицательного.
+const minCommonLower = 3
+
+// minCommonRatio — во сколько раз заглавных вхождений должно быть больше
+// строчных, чтобы карточка осталась (T-14-26): «Собор» с сотнями «собора» —
+// нарицательное, «Надежда» при редких «надежды» — имя.
+const minCommonRatio = 5
+
 // acc — накопитель кандидата по лемме во время скана.
 type acc struct {
 	cand Candidate
 	seen map[string]struct{}
+}
+
+// census — счёт вхождений каждой леммы книги по регистру формы (T-14-26):
+// строчные вхождения отличают нарицательное от имени, заглавные — имя.
+type census struct {
+	upper map[string]int64
+	lower map[string]int64
+}
+
+func newCensus() *census {
+	return &census{upper: map[string]int64{}, lower: map[string]int64{}}
+}
+
+// add учитывает токен книги по лемме: форма с заглавной идёт в заглавные, иначе
+// в строчные. Лемма нормализуется так же, как в candidateLemma, иначе карточка
+// и счёт ценза разойдутся по ключу.
+func (c *census) add(tok lemmarpc.Token) {
+	lemma := strings.ToLower(cleanForm(tok.Lemma))
+	if lemma == "" {
+		lemma = strings.ToLower(cleanForm(tok.Form))
+	}
+	if lemma == "" {
+		return
+	}
+	if isCapitalized(cleanForm(tok.Form)) {
+		c.upper[lemma]++
+		return
+	}
+	c.lower[lemma]++
+}
+
+// drops сообщает, нарицательное ли лемма по цензу (T-14-26): строчных вхождений
+// не меньше minCommonLower, а заглавных меньше, чем в minCommonRatio раз больше
+// строчных. Имя, которое в языке нарицательное, пишут с заглавной почти всегда —
+// редкие строчные «надежды» его не отбирают.
+func (c *census) drops(lemma string) bool {
+	key := strings.ToLower(strings.TrimSpace(lemma))
+	if key == "" {
+		return false
+	}
+	low := c.lower[key]
+	if low < minCommonLower {
+		return false
+	}
+	return c.upper[key] < minCommonRatio*low
 }
 
 // Scan находит кандидатов в действующие лица в кусках книги (quick, без слота).
@@ -102,6 +157,9 @@ func Scan(chunks []Chunk, opts ScanOptions) ([]Candidate, error) {
 	var order []string
 	index := map[string]int{}
 	pairs := map[namePair]int64{}
+	// Ценз нарицательных (T-14-26) считает все токены книги по регистру: проход
+	// по чанкам уже идёт, второго вызова лемматизатора не нужно.
+	cens := newCensus()
 
 	touch := func(lemma string) {
 		if _, ok := index[lemma]; !ok {
@@ -149,6 +207,7 @@ func Scan(chunks []Chunk, opts ScanOptions) ([]Candidate, error) {
 		}
 		prevLemma, prevOK, prevName := "", false, false
 		for i, tok := range tokens {
+			cens.add(tok)
 			atStart := sentenceStart(tokens, i)
 			lemma, ok := candidateLemma(tok, set, atStart, opts.Lemmatizer != nil && opts.Profile.Lang == "ru")
 			if !ok {
@@ -240,7 +299,18 @@ func Scan(chunks []Chunk, opts ScanOptions) ([]Candidate, error) {
 	}
 	// Склейка словоформ до потолка карты: Build режет по упоминаниям уже
 	// склеенные записи, а не обломки форм одного имени (T-14-16).
-	return FoldNameForms(out), nil
+	folded := FoldNameForms(out)
+	// Ценз нарицательных (T-14-26): «Собор» и «Богоматери» — названия, а не
+	// герои; тег Name их не отсекает, а у имён «Надежда» и «Вера» тега тоже нет,
+	// поэтому решает соотношение строчных и заглавных вхождений в книге.
+	kept := make([]Candidate, 0, len(folded))
+	for _, c := range folded {
+		if cens.drops(c.Lemma) {
+			continue
+		}
+		kept = append(kept, c)
+	}
+	return kept, nil
 }
 
 // FoldNameForms склеивает кандидатов, чьи леммы — словоформы одного имени вне
