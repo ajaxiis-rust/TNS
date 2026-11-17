@@ -148,6 +148,16 @@ var ErrDeniedHost = errors.New("netgate: denied host")
 | alias_cosine | порог косинуса слияния, 0.92 |
 | alias_min_mentions | гард упоминаний: кандидат ниже порога не сливается и окна не эмбеддит, 2 |
 
+Секцию читают пять парсеров (`parseCharacterSection`, `parseDisputeSection`,
+`parseStagingSection`, `parseRatingSection`, `parseSalienceSection`): каждый
+берёт свои ключи, а полный реестр держит `internal/deepread/configkeys.go` —
+плоские `alias_auto_merge`, `alias_cosine`, `alias_min_mentions`, `window_chars`,
+`window_paragraphs`, `slot_budget`, `slot_batch`, `slot_min_confidence`,
+`staging_cosine`, `rating_16`, `rating_18`, `golden_min_precision` и поля блока
+`thresholds` (`confident`, `reject`). Неизвестный плоский ключ, неизвестный
+вложенный блок или неизвестное поле `thresholds` — ошибка конфигурации с именем
+ключа (T-14-32): опечатка вроде `window_char` больше не даёт тихий дефолт.
+
 При `alias_auto_merge: false` союз по косинусу не выполняется: пара с общим
 чанком упоминаний и косинусом не ниже `alias_cosine − 0.05` попадает в очередь
 спорных, решение принимает слот в пределах `slot_budget`. Окна упоминаний тогда

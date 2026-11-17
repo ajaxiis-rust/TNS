@@ -1054,3 +1054,117 @@ func TestAliasAcceptanceFixture(t *testing.T) {
 			merge, reject, aliasAcceptanceMerge, aliasAcceptanceReject)
 	}
 }
+
+// TestParseCharacterSectionStrict — строгость секции deepread (T-14-32):
+// неизвестный плоский ключ, неизвестный блок и неизвестное поле thresholds —
+// ошибка с именем ключа у каждого из пяти парсеров; все ключи engine/config.yaml
+// читаются без ошибки; литералы alias_auto_merge разбираются как прежде.
+func TestParseCharacterSectionStrict(t *testing.T) {
+	root := findEngineRoot()
+	if root == "" {
+		t.Fatal("корень движка не найден")
+	}
+
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatalf("WriteFile(%s): %v", name, err)
+		}
+		return path
+	}
+
+	loaders := map[string]func(string) error{
+		"персонажи": func(p string) error { _, err := deepread.LoadCharacterConfig(p); return err },
+		"спорные":   func(p string) error { _, err := deepread.LoadDisputeConfig(p); return err },
+		"staging":   func(p string) error { _, err := deepread.LoadStagingConfig(p); return err },
+		"рейтинг":   func(p string) error { _, err := deepread.LoadRatingConfig(p); return err },
+		"salience":  func(p string) error { _, err := deepread.LoadSalienceConfig(p); return err },
+	}
+
+	for name, load := range loaders {
+		// Инцидент 17.11: откалиброванный window_chars молча игнорировался —
+		// имя ключа должно попасть в ошибку каждого парсера.
+		typo := write("window_char_"+name+".yaml", "deepread:\n  window_char: 600\n")
+		if err := load(typo); err == nil {
+			t.Errorf("%s: опечатка window_char не дала ошибку", name)
+		} else if !strings.Contains(err.Error(), "window_char") {
+			t.Errorf("%s: ошибка без имени ключа: %v", name, err)
+		}
+
+		block := write("threshold_"+name+".yaml", "deepread:\n  threshold:\n    confident: 0.5\n")
+		if err := load(block); err == nil {
+			t.Errorf("%s: неизвестный блок threshold не дал ошибку", name)
+		} else if !strings.Contains(err.Error(), "threshold") {
+			t.Errorf("%s: ошибка блока без имени: %v", name, err)
+		}
+
+		field := write("thresholds_field_"+name+".yaml", "deepread:\n  thresholds:\n    confidnet: 0.5\n")
+		if err := load(field); err == nil {
+			t.Errorf("%s: опечатка confidnet не дала ошибку", name)
+		} else if !strings.Contains(err.Error(), "confidnet") {
+			t.Errorf("%s: ошибка поля без имени: %v", name, err)
+		}
+	}
+
+	cfgPath := filepath.Join(root, "config.yaml")
+	chars, err := deepread.LoadCharacterConfig(cfgPath)
+	if err != nil {
+		t.Fatalf("config.yaml персонажи: %v", err)
+	}
+	if chars.AliasCosine != 0.92 || chars.MinMentions != 2 ||
+		chars.WindowChars != 600 || chars.WindowParagraphs != 2 {
+		t.Errorf("config.yaml персонажи = %+v, want 0.92/2/600/2", chars)
+	}
+	if chars.AliasMerge != deepread.AliasMergeBySlot {
+		t.Error("config.yaml alias_auto_merge: false, want слот")
+	}
+	dispute, err := deepread.LoadDisputeConfig(cfgPath)
+	if err != nil {
+		t.Fatalf("config.yaml спорные: %v", err)
+	}
+	if dispute.Budget != 20 || dispute.Batch != 5 || math.Abs(dispute.MinConfidence-0.6) > 1e-9 {
+		t.Errorf("config.yaml спорные = %+v, want 20/5/0.6", dispute)
+	}
+	staging, err := deepread.LoadStagingConfig(cfgPath)
+	if err != nil {
+		t.Fatalf("config.yaml staging: %v", err)
+	}
+	if math.Abs(staging.Cosine-0.8) > 1e-9 {
+		t.Errorf("config.yaml staging_cosine = %g, want 0.8", staging.Cosine)
+	}
+	rating, err := deepread.LoadRatingConfig(cfgPath)
+	if err != nil {
+		t.Fatalf("config.yaml рейтинг: %v", err)
+	}
+	if math.Abs(rating.Rating16-0.05) > 1e-9 || math.Abs(rating.Rating18-0.15) > 1e-9 {
+		t.Errorf("config.yaml рейтинг = %+v, want 0.05/0.15", rating)
+	}
+	salience, err := deepread.LoadSalienceConfig(cfgPath)
+	if err != nil {
+		t.Fatalf("config.yaml salience: %v", err)
+	}
+	if math.Abs(salience.Confident-0.35) > 1e-9 || math.Abs(salience.Reject-0.15) > 1e-9 {
+		t.Errorf("config.yaml пороги = %+v, want 0.35/0.15", salience)
+	}
+
+	// Строгий реестр не трогает литералы alias_auto_merge: false — слот,
+	// true — союз по косинусу.
+	for _, tc := range []struct {
+		literal string
+		want    deepread.AliasMergeMode
+	}{
+		{"false", deepread.AliasMergeBySlot},
+		{"true", deepread.AliasMergeByCosine},
+	} {
+		path := write("auto_"+tc.literal+".yaml", "deepread:\n  alias_auto_merge: "+tc.literal+"\n")
+		cfg, err := deepread.LoadCharacterConfig(path)
+		if err != nil {
+			t.Fatalf("alias_auto_merge: %s: %v", tc.literal, err)
+		}
+		if cfg.AliasMerge != tc.want {
+			t.Errorf("alias_auto_merge: %s → режим %v, want %v", tc.literal, cfg.AliasMerge, tc.want)
+		}
+	}
+}

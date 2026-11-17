@@ -65,9 +65,13 @@ func LoadStagingConfig(path string) (StagingConfig, error) {
 	return parseStagingSection(string(data))
 }
 
-// parseStagingSection разбирает ключ staging_cosine секции deepread; прочие
-// ключи секции не читаются, отсутствие ключа оставляет дефолт.
+// parseStagingSection разбирает ключ staging_cosine секции deepread; ключи
+// других парсеров не читаются, неизвестный ключ — ошибка (configkeys.go),
+// отсутствие ключа оставляет дефолт.
 func parseStagingSection(data string) (StagingConfig, error) {
+	if err := checkSectionKeys(data); err != nil {
+		return StagingConfig{}, err
+	}
 	cfg := DefaultStagingConfig()
 
 	inDeepread := false

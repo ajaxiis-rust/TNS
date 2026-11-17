@@ -92,9 +92,13 @@ func LoadCharacterConfig(path string) (CharacterConfig, error) {
 }
 
 // parseCharacterSection разбирает ключи alias_auto_merge, alias_cosine,
-// alias_min_mentions, window_chars и window_paragraphs секции deepread; прочие
-// ключи секции не читаются, отсутствие ключа оставляет дефолт.
+// alias_min_mentions, window_chars и window_paragraphs секции deepread; ключи
+// других парсеров не читаются, неизвестный ключ — ошибка (configkeys.go),
+// отсутствие ключа оставляет дефолт.
 func parseCharacterSection(data string) (CharacterConfig, error) {
+	if err := checkSectionKeys(data); err != nil {
+		return CharacterConfig{}, err
+	}
 	cfg := DefaultCharacterConfig()
 
 	inDeepread := false

@@ -51,8 +51,11 @@ func LoadSalienceConfig(path string) (SalienceConfig, error) {
 }
 
 // parseSalienceSection разбирает вложенный блок deepread.thresholds с полями
-// confident и reject; прочие ключи секции не читаются.
+// confident и reject; неизвестное поле или ключ — ошибка (configkeys.go).
 func parseSalienceSection(data string) (SalienceConfig, error) {
+	if err := checkSectionKeys(data); err != nil {
+		return SalienceConfig{}, err
+	}
 	cfg := DefaultSalienceConfig()
 
 	inDeepread, inThresholds := false, false

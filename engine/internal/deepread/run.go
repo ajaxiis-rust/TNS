@@ -123,8 +123,11 @@ func LoadRatingConfig(path string) (RatingConfig, error) {
 }
 
 // parseRatingSection разбирает ключи rating_16 и rating_18 секции deepread;
-// прочие ключи секции не читаются.
+// ключи других парсеров не читаются, неизвестный ключ — ошибка (configkeys.go).
 func parseRatingSection(data string) (RatingConfig, error) {
+	if err := checkSectionKeys(data); err != nil {
+		return RatingConfig{}, err
+	}
 	cfg := DefaultRatingConfig()
 
 	inDeepread := false

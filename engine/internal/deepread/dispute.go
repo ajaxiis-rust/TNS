@@ -115,8 +115,11 @@ func LoadDisputeConfig(path string) (DisputeConfig, error) {
 
 // parseDisputeSection разбирает плоские ключи секции deepread
 // (slot_budget, slot_batch, slot_min_confidence); вложенные блоки (thresholds)
-// не читаются.
+// не читаются, неизвестный ключ — ошибка (configkeys.go).
 func parseDisputeSection(data string) (DisputeConfig, error) {
+	if err := checkSectionKeys(data); err != nil {
+		return DisputeConfig{}, err
+	}
 	cfg := DefaultDisputeConfig()
 
 	inDeepread := false
