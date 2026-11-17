@@ -121,7 +121,7 @@ func Scan(chunks []Chunk, opts ScanOptions) ([]Candidate, error) {
 			return nil, err
 		}
 		for i, tok := range tokens {
-			lemma, ok := candidateLemma(tok, set)
+			lemma, ok := candidateLemma(tok, set, sentenceStart(tokens, i), opts.Lemmatizer != nil && opts.Profile.Lang == "ru")
 			if !ok {
 				continue
 			}
@@ -207,9 +207,12 @@ func scanTokens(l Lemmatizer, text string) ([]lemmarpc.Token, error) {
 }
 
 // candidateLemma возвращает ключ-лемму токена и признак кандидата. Отсеиваются
-// служебные слова, топонимы и нарицательные (по лемме); кандидат — слово с
-// заглавной буквы либо собственное имя по тегам лемматизатора.
-func candidateLemma(tok lemmarpc.Token, set profileSet) (string, bool) {
+// служебные слова, топонимы и нарицательные (по лемме); кандидат — собственное
+// имя по тегам лемматизатора либо слово с заглавной буквы. Для русского пакета
+// заглавная буква в начале предложения именем не считается: лемматизатор даёт
+// имена тегом Name/Surn/Patr, а «Однако», «Затем», «Ну» с заглавной — обычные
+// служебные слова, которых иначе скан набирает сотнями.
+func candidateLemma(tok lemmarpc.Token, set profileSet, atSentenceStart, namesByTag bool) (string, bool) {
 	lemma := strings.ToLower(cleanForm(tok.Lemma))
 	if lemma == "" {
 		lemma = strings.ToLower(cleanForm(tok.Form))
@@ -223,10 +226,51 @@ func candidateLemma(tok lemmarpc.Token, set profileSet) (string, bool) {
 	if _, bad := set.common[lemma]; bad {
 		return "", false
 	}
-	if isCapitalized(cleanForm(tok.Form)) || hasNameTag(tok.Tags) {
+	if hasNameTag(tok.Tags) {
 		return lemma, true
 	}
-	return "", false
+	if !isCapitalized(cleanForm(tok.Form)) {
+		return "", false
+	}
+	if atSentenceStart && namesByTag {
+		return "", false
+	}
+	if namesByTag && !nameLikePos(tok.Pos) {
+		return "", false
+	}
+	return lemma, true
+}
+
+// nameLikePos сообщает, может ли часть речи быть именем при опоре на заглавную
+// букву: существительное или краткое прилагательное (лемматизатор отдаёт ADJS
+// для имён на -ус/-ос вроде «Сайрус»). Полные прилагательные, глаголы,
+// местоимения, частицы и наречия без тега Name именем не считаются.
+func nameLikePos(pos string) bool {
+	switch pos {
+	case "", "UNKN", "NOUN", "ADJS":
+		return true
+	}
+	return false
+}
+
+// sentenceStart сообщает, открывает ли токен предложение: первый в куске или
+// стоит после точки, многоточия, вопросительного/восклицательного знака либо
+// тире реплики. Закрывающие кавычки и скобки перед границей не мешают.
+func sentenceStart(tokens []lemmarpc.Token, i int) bool {
+	if i == 0 {
+		return true
+	}
+	prev := strings.TrimSpace(tokens[i-1].Form)
+	prev = strings.TrimRight(prev, "»\"'”)")
+	if prev == "" {
+		return false
+	}
+	r, _ := utf8.DecodeLastRuneInString(prev)
+	switch r {
+	case '.', '!', '?', '…', '—', '–', '-':
+		return true
+	}
+	return false
 }
 
 // speechNear сообщает, есть ли глагол речи в окне window токенов вокруг i.

@@ -206,8 +206,8 @@ func buildBookCast(lit *db.Handle, bookID int64, chunks []Chunk, opts ForgeBookO
 }
 
 // castLemmatizer переводит разбор прогона deepread в контракт cast.Lemmatizer:
-// текст лемматизирует резидент OpenRun. Теги резидент прогона не отдаёт —
-// кандидат остаётся по заглавной букве и лемме.
+// текст лемматизирует резидент OpenRun; теги OpenCorpora (Name/Surn) идут в скан
+// вместе с частью речи, чтобы имена отличались от служебных слов.
 type castLemmatizer struct{ run *deepread.Run }
 
 func (l castLemmatizer) Lemmatize(text string) ([]lemmarpc.Token, error) {
@@ -221,6 +221,7 @@ func (l castLemmatizer) Lemmatize(text string) ([]lemmarpc.Token, error) {
 			Form:   lemma.Form,
 			Lemma:  lemma.Lemma,
 			Pos:    lemma.POS,
+			Tags:   lemma.Tags,
 			Parses: lemma.Parses,
 		}
 	}

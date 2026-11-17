@@ -834,6 +834,16 @@ func runForgeBookTask(payloadJSON string) int {
 	// Журнал станка этого процесса — приёмник событий мастерской: ковка и карта
 	// книги (МК-2) пишут в engine.log ребёнка, а не только ядра.
 	workshop.SetLogger(forgeLogger)
+	// Векторы чанков ковки (P11 §5.6, owner_table='bank_pool') пишет слот
+	// эмбеддингов :5002: без подключённого клиента writeBankVector молча
+	// пропускает векторы, и разбор книги остаётся без центроидов персонажей
+	// и сцен. Недоступный слот не валит ковку — вектор пропускается.
+	if embedCfg, err := models.LoadEmbedConfig("config.yaml"); err == nil {
+		if client, err := models.NewClient(embedCfg.URL(), forgeLogger, embedCfg.Model); err == nil {
+			workshop.SetEmbedder(client)
+			defer workshop.SetEmbedder(nil)
+		}
+	}
 	recorder := wireWorkshopSlot(forgeLogger)
 
 	name := filepath.Base(payload.InputPath)

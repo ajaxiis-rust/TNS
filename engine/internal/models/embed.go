@@ -1,6 +1,7 @@
 package models
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -8,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 
 	"tns65/internal/journal"
@@ -20,6 +22,83 @@ const EmbedDim = 1024
 // DefaultEmbedModel — имя эмбеддинг-модели llama-server по умолчанию
 // (bge-m3, 1024 измерения — TUN-3); берётся, когда llm.embed_model пуст.
 const DefaultEmbedModel = "bge-m3"
+
+// defaultEmbedAddr — адрес слота эмбеддингов по умолчанию (config.yaml llm.embed_addr).
+const defaultEmbedAddr = ":5002"
+
+// EmbedConfig — адрес и модель слота эмбеддингов из секции llm config.yaml.
+type EmbedConfig struct {
+	Addr  string
+	Model string
+}
+
+// DefaultEmbedConfig возвращает значения, совпадающие с engine/config.yaml.
+func DefaultEmbedConfig() EmbedConfig {
+	return EmbedConfig{Addr: defaultEmbedAddr, Model: DefaultEmbedModel}
+}
+
+// LoadEmbedConfig читает llm.embed_addr и llm.embed_model из файла конфигурации.
+func LoadEmbedConfig(path string) (EmbedConfig, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return EmbedConfig{}, err
+	}
+	return parseEmbedSection(string(data))
+}
+
+// parseEmbedSection разбирает топ-ключ llm: скалярные embed_addr и embed_model;
+// прочие ключи секции не читаются.
+func parseEmbedSection(data string) (EmbedConfig, error) {
+	cfg := DefaultEmbedConfig()
+
+	inLLM := false
+	sc := bufio.NewScanner(strings.NewReader(data))
+	for sc.Scan() {
+		raw := sc.Text()
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
+		if indent == 0 {
+			inLLM = trimmed == "llm:"
+			continue
+		}
+		if !inLLM {
+			continue
+		}
+		key, value, ok := strings.Cut(trimmed, ":")
+		if !ok {
+			continue
+		}
+		value = strings.TrimSpace(strings.SplitN(value, "#", 2)[0])
+		switch strings.TrimSpace(key) {
+		case "embed_addr":
+			cfg.Addr = value
+		case "embed_model":
+			cfg.Model = value
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return EmbedConfig{}, err
+	}
+	return cfg, nil
+}
+
+// URL приводит адрес слота к виду http://host:port; «:5002» — loopback.
+func (c EmbedConfig) URL() string {
+	addr := strings.TrimSpace(c.Addr)
+	if addr == "" {
+		addr = defaultEmbedAddr
+	}
+	if strings.HasPrefix(addr, "http://") || strings.HasPrefix(addr, "https://") {
+		return addr
+	}
+	if strings.HasPrefix(addr, ":") {
+		return "http://127.0.0.1" + addr
+	}
+	return "http://" + addr
+}
 
 // Embedder — клиент эмбеддингов: текст → вектор смысла.
 type Embedder interface {

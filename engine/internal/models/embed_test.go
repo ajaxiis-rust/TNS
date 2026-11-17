@@ -6,6 +6,8 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -80,6 +82,40 @@ func TestEmbedV1(t *testing.T) {
 	}
 	if norm := math.Sqrt(sumSq); math.Abs(norm-1) > 1e-6 {
 		t.Fatalf("L2-норма = %v, want 1", norm)
+	}
+}
+
+func TestLoadEmbedConfig(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	data := "llm:\n  embed_addr: :5002\n  embed_model: bge-m3\n  gen_addr: :5001\n"
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	cfg, err := LoadEmbedConfig(path)
+	if err != nil {
+		t.Fatalf("LoadEmbedConfig: %v", err)
+	}
+	if cfg.Addr != ":5002" || cfg.Model != "bge-m3" {
+		t.Fatalf("cfg = %+v, want :5002/bge-m3", cfg)
+	}
+	if got := cfg.URL(); got != "http://127.0.0.1:5002" {
+		t.Fatalf("URL = %q, want http://127.0.0.1:5002", got)
+	}
+
+	// Пустые ключи оставляют дефолты, адрес с хостом не переписывается.
+	path = filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("llm:\n  embed_addr: 127.0.0.1:6002\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	cfg, err = LoadEmbedConfig(path)
+	if err != nil {
+		t.Fatalf("LoadEmbedConfig: %v", err)
+	}
+	if cfg.Model != DefaultEmbedModel {
+		t.Fatalf("model = %q, want %q", cfg.Model, DefaultEmbedModel)
+	}
+	if got := cfg.URL(); got != "http://127.0.0.1:6002" {
+		t.Fatalf("URL = %q, want http://127.0.0.1:6002", got)
 	}
 }
 

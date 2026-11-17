@@ -24,6 +24,7 @@ type Lemma struct {
 	Form   string
 	Lemma  string
 	POS    string
+	Tags   []string
 	Parses []lemmarpc.Parse
 	Line   int
 	Index  int
@@ -130,6 +131,7 @@ func (r *Run) lemmatizeText(text string) ([]Lemma, error) {
 				Form:   tok.Form,
 				Lemma:  strings.ToLower(tok.Lemma),
 				POS:    tok.Pos,
+				Tags:   tok.Tags,
 				Parses: lowerParses(tok.AllParses()),
 				Line:   i + 1,
 				Index:  j,

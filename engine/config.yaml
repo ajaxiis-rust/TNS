@@ -183,7 +183,7 @@ paganel:
 # остальные — T-14-07…T-14-13.
 deepread:
   thresholds:
-    confident: 0.6   # полоса «уверенно»
+    confident: 0.35  # полоса «уверенно»
     reject: 0.15     # полоса «брак»
   slot_budget: 20    # вопросов слоту на книгу
   slot_batch: 5      # вопросов в одном вызове

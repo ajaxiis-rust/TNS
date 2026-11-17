@@ -20,6 +20,11 @@ const (
 	DefaultPort = 5002
 	// DefaultContext — размер контекста llama-server (-c) для эмбеддера.
 	DefaultContext = 8192
+	// DefaultBatch — логический батч эмбеддера (-b).
+	DefaultBatch = 2048
+	// DefaultUBatch — физический батч (-ub): чанк книги ~1000–1200 токенов
+	// не влезает в заводские 512, и llama-server отвечает 500 «input too large».
+	DefaultUBatch = 2048
 )
 
 // Spec — параметры запуска эмбеддера llama-server.
@@ -55,6 +60,8 @@ func (s Spec) Args() []string {
 		"--embeddings",
 		"--pooling", "cls",
 		"-c", strconv.Itoa(DefaultContext),
+		"-b", strconv.Itoa(DefaultBatch),
+		"-ub", strconv.Itoa(DefaultUBatch),
 	}
 	if s.Threads > 0 {
 		args = append(args, "--threads", strconv.Itoa(s.Threads))

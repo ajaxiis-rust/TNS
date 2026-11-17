@@ -36,8 +36,8 @@ func TestSalienceBands(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadSalienceConfig(engine/config.yaml): %v", err)
 	}
-	if cfg.Confident != 0.6 || cfg.Reject != 0.15 {
-		t.Fatalf("пороги config.yaml = %+v, ожидались 0.6/0.15", cfg)
+	if cfg.Confident != 0.35 || cfg.Reject != 0.15 {
+		t.Fatalf("пороги config.yaml = %+v, ожидались 0.35/0.15", cfg)
 	}
 
 	t.Run("idf", func(t *testing.T) {
@@ -267,7 +267,7 @@ var salienceMarks = []salienceChunkMark{
 	{name: "пейзажный", confident: []string{deepread.KeyNature}},
 	{name: "интерьерный", confident: []string{deepread.KeyArchitecture}},
 	{name: "боевой", confident: []string{deepread.KeyBattle}},
-	{name: "диалоговый", uncertain: []string{deepread.KeySocial}},
+	{name: "диалоговый", confident: []string{deepread.KeySocial}},
 	{name: "связный"},
 }
 

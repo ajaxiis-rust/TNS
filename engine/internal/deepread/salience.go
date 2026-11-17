@@ -35,7 +35,8 @@ type SalienceConfig struct {
 	Reject    float64 // score ≤ — полоса «брак».
 }
 
-// DefaultSalienceConfig возвращает пороги, совпадающие со значениями config.yaml.
+// DefaultSalienceConfig возвращает консервативные пороги на случай, когда
+// ключа thresholds нет в конфиге; рабочие значения калибруются в config.yaml.
 func DefaultSalienceConfig() SalienceConfig {
 	return SalienceConfig{Confident: 0.6, Reject: 0.15}
 }

@@ -87,6 +87,69 @@ func hasAlias(c *cast.Candidate, form string) bool {
 	return false
 }
 
+// punctLemmatizer — лемматизатор с сохранением пунктуации в форме: проверяет
+// распознавание начала предложения (боевой клиент пунктуацию не срезает).
+type punctLemmatizer struct {
+	forms map[string]fakeLemma
+}
+
+func (p punctLemmatizer) Lemmatize(text string) ([]lemmarpc.Token, error) {
+	var tokens []lemmarpc.Token
+	for _, w := range strings.Fields(text) {
+		key := strings.Trim(w, ".,!?;:—–-«»\"'()[]")
+		info, ok := p.forms[key]
+		if !ok {
+			info = fakeLemma{lemma: strings.ToLower(key), pos: "NOUN"}
+		}
+		tokens = append(tokens, lemmarpc.Token{Form: w, Lemma: info.lemma, Pos: info.pos, Tags: info.tags})
+	}
+	return tokens, nil
+}
+
+// TestScanSentenceStartNoise — калибровка GOLD 17.11: слово с заглавной в начале
+// предложения именем не считается, если лемматизатор не пометил его как имя
+// собственным. «Однако», «Затем», «Секс» отсеяны; «Натали» и «Саймон» с тегом
+// Name остаются.
+func TestScanSentenceStartNoise(t *testing.T) {
+	forms := map[string]fakeLemma{
+		"Однако":  {lemma: "однако", pos: "CONJ"},
+		"Затем":   {lemma: "затем", pos: "ADVB"},
+		"Секс":    {lemma: "секс", pos: "NOUN"},
+		"Натали":  {lemma: "натали", pos: "NOUN", tags: []string{"Name"}},
+		"Саймон":  {lemma: "саймон", pos: "NOUN", tags: []string{"Name"}},
+		"вошла":   {lemma: "войти", pos: "VERB"},
+		"сказал":  {lemma: "сказать", pos: "VERB"},
+		"был":     {lemma: "быть", pos: "VERB"},
+		"увидел":  {lemma: "увидеть", pos: "VERB"},
+		"берег":   {lemma: "берег", pos: "NOUN"},
+		"молчал":  {lemma: "молчать", pos: "VERB"},
+		"Дальний": {lemma: "дальний", pos: "ADJF"},
+		"Сайрус":  {lemma: "сайрусый", pos: "ADJS"},
+		"Потом":   {lemma: "потом", pos: "ADVB"},
+	}
+	chunks := []cast.Chunk{
+		{Ord: 1, Text: "Однако Натали вошла в комнату. Секс был важен. Затем Саймон сказал слово."},
+		{Ord: 2, Text: "Он увидел Дальний берег. Потом Сайрус молчал."},
+	}
+	cands, err := cast.Scan(chunks, cast.ScanOptions{
+		Lemmatizer: punctLemmatizer{forms: forms},
+		Profile:    ruProfile(t),
+	})
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	for _, name := range []string{"Натали", "Саймон", "Сайрусый"} {
+		if findCandidate(cands, name) == nil {
+			t.Errorf("имя %q не найдено; кандидаты: %+v", name, namesOf(cands))
+		}
+	}
+	for _, name := range []string{"Однако", "Затем", "Секс", "Дальний", "Потом"} {
+		if c := findCandidate(cands, name); c != nil {
+			t.Errorf("шум %q не отсеян: %+v", name, c)
+		}
+	}
+}
+
 // TestScanCandidates — «Проверка» T-12-22: синтетическая книга на 3 главы с 4
 // заведомыми именами; все найдены, служебные слова отсеяны; «Снейп», «Снейпа»,
 // «Снейпу» — одна запись.
