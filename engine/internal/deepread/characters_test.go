@@ -815,9 +815,10 @@ func TestMergeAutoOff(t *testing.T) {
 	}
 }
 
-// TestMergeAutoOn — «Проверка» T-14-24: при включённом alias_auto_merge
-// действует прежнее правило — пара с косинусом 1.0 и общим чанком сливается в
-// старшую запись, спорных не остаётся.
+// TestMergeAutoOn — «Проверка» T-14-24 и T-14-29: при включённом
+// alias_auto_merge действует прежнее правило — пара с общим чанком и косинусом
+// ≥ alias_cosine (0.92) сливается в старшую запись; полоса спорных
+// alias_cosine − 0.05 (0.87) остаётся слоту.
 func TestMergeAutoOn(t *testing.T) {
 	vec := []float32{1, 0}
 	cands := []deepread.CharacterCandidate{
@@ -845,6 +846,40 @@ func TestMergeAutoOn(t *testing.T) {
 	}
 	if len(group.Aliases) != 1 || group.Aliases[0] != "Б" {
 		t.Errorf("алиасы слитой группы %v, want [Б]", group.Aliases)
+	}
+
+	// T-14-29: союз при auto идёт от калиброванного порога alias_cosine (0.92),
+	// а не от alias_cosine + 0.05 (0.97); полоса спорных одна в обоих режимах —
+	// от alias_cosine − 0.05 (0.87).
+	near := func(cos float64) []float32 {
+		return []float32{float32(cos), float32(math.Sqrt(1 - cos*cos)), 0}
+	}
+	for _, tc := range []struct {
+		name        string
+		cosine      float64
+		wantGroups  int
+		wantDispute int
+	}{
+		{"союз от порога", 0.93, 1, 0},
+		{"союз ниже прежних 0.97", 0.95, 1, 0},
+		{"спорная от полосы", 0.88, 2, 1},
+		{"спорная под порогом", 0.91, 2, 1},
+		{"ниже полосы", 0.8, 2, 0},
+	} {
+		banded := []deepread.CharacterCandidate{
+			{ID: 1, Name: "А", Mentions: 3, Windows: []deepread.CharacterWindow{{ChunkID: 10, Mentions: 3, Vector: near(1)}}},
+			{ID: 2, Name: "Б", Mentions: 2, Windows: []deepread.CharacterWindow{{ChunkID: 10, Mentions: 2, Vector: near(tc.cosine)}}},
+		}
+		groups, disputed, err := deepread.MergeCharacters(banded, nil, cfg)
+		if err != nil {
+			t.Fatalf("%s (косинус %g): MergeCharacters: %v", tc.name, tc.cosine, err)
+		}
+		if len(groups) != tc.wantGroups {
+			t.Errorf("%s (косинус %g): групп %d, want %d", tc.name, tc.cosine, len(groups), tc.wantGroups)
+		}
+		if len(disputed) != tc.wantDispute {
+			t.Errorf("%s (косинус %g): спорных пар %d, want %d", tc.name, tc.cosine, len(disputed), tc.wantDispute)
+		}
 	}
 }
 

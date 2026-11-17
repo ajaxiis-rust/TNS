@@ -48,8 +48,8 @@ type AliasMergeMode int
 
 const (
 	// AliasMergeByCosine — союз по косинусу (alias_auto_merge: true): пара с
-	// косинусом ≥ alias_cosine + 0.05 сливается в старшую запись. Нулевое
-	// значение — поведение конфига, собранного литералом без режима.
+	// косинусом ≥ alias_cosine сливается в старшую запись. Нулевое значение —
+	// поведение конфига, собранного литералом без режима.
 	AliasMergeByCosine AliasMergeMode = iota
 	// AliasMergeBySlot — союз решает слот (alias_auto_merge: false, дефолт
 	// DefaultCharacterConfig и config.yaml): пара уходит в очередь спорных.
@@ -343,12 +343,13 @@ func Cosine(a, b []float32) float64 {
 // MergeCharacters строит группы персонажей (шаги 3–5): центроид кандидата —
 // среднее векторов его окон; пара с общим чанком упоминаний и косинусом
 // центроидов ≥ alias_cosine сливается в старшую запись (алиас — имя младшей),
-// косинус в пределах ±0.05 от порога уходит в спорные пары (T-14-10), ниже
-// порога пара не сливается. Пара с кандидатом, у которого упоминаний меньше
+// полоса alias_cosine − 0.05 уходит в спорные пары (T-14-10), ниже полосы пара
+// не сливается. Пара с кандидатом, у которого упоминаний меньше
 // alias_min_mentions, не сливается и в спорные не попадает (T-14-15).
 // AliasMerge=AliasMergeBySlot (дефолт, T-14-24) союз по косинусу выключает:
 // пара с косинусом от alias_cosine − 0.05 и выше уходит в спорные, решение
-// принимает слот.
+// принимает слот. Полоса спорных одна в обоих режимах (T-14-29): при
+// включённом автослиянии уверенные пары уходят в союз, спорные — слоту.
 func MergeCharacters(cands []CharacterCandidate, dict *EmotionDictionary, cfg CharacterConfig) ([]CharacterGroup, []DisputedAlias, error) {
 	if cfg == (CharacterConfig{}) {
 		cfg = DefaultCharacterConfig()
@@ -416,7 +417,7 @@ func MergeCharacters(cands []CharacterCandidate, dict *EmotionDictionary, cfg Ch
 			}
 			cosine := Cosine(centroids[i], centroids[j])
 			switch {
-			case cfg.AliasMerge == AliasMergeByCosine && cosine >= cfg.AliasCosine+aliasCosineMargin:
+			case cfg.AliasMerge == AliasMergeByCosine && cosine >= cfg.AliasCosine:
 				union(i, j)
 			case cosine >= cfg.AliasCosine-aliasCosineMargin:
 				borders = append(borders, borderPair{left: i, right: j, cosine: cosine})
