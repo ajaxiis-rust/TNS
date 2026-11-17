@@ -2,12 +2,15 @@ package workshop_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
 	"tns65/internal/db"
+	"tns65/internal/journal"
 	"tns65/internal/testkit"
 	"tns65/internal/workshop"
 )
@@ -292,6 +295,146 @@ func TestForgeBookIgnoresCensor(t *testing.T) {
 	if !strings.Contains(text, "дебил") {
 		t.Fatalf("текст банка = %q, want стоп-слово сохранено", text)
 	}
+}
+
+// TestForgeBookEmbedFail — «Проверка» T-14-20: отказ слота эмбеддингов не валит
+// ковку книги — записи bank_pool и связь с книгой остаются, чанк живёт без
+// вектора, в журнале ковки по событию embed.fail на каждый чанк.
+func TestForgeBookEmbedFail(t *testing.T) {
+	emb := &failEmbed{err: errors.New("слот :5002 недоступен")}
+	res, world, lit, logPath := forgeBookWithEmbed(t, emb)
+	assertEmbedSkip(t, res, world, lit, logPath, emb.calls)
+}
+
+// TestForgeBookEmbedDim — «Проверка» T-14-20: вектор чужой размерности ведёт
+// себя как отказ слота — без вектора, с embed.fail в журнале, ковка цела.
+func TestForgeBookEmbedDim(t *testing.T) {
+	emb := &failEmbed{dim: 8}
+	res, world, lit, logPath := forgeBookWithEmbed(t, emb)
+	assertEmbedSkip(t, res, world, lit, logPath, emb.calls)
+}
+
+// failEmbed — эмбеддер-отказник T-14-20: Embed возвращает заданную ошибку или
+// вектор чужой размерности; счётчик показывает, что слот пробовали на чанке.
+type failEmbed struct {
+	err   error
+	dim   int
+	calls int
+}
+
+func (e *failEmbed) Embed(context.Context, string) ([]float32, error) {
+	e.calls++
+	if e.err != nil {
+		return nil, e.err
+	}
+	return make([]float32, e.dim), nil
+}
+
+// embedFailChunks — два коротких куска: отказ слота на первом не отменяет ковку.
+func embedFailChunks() []workshop.Chunk {
+	return []workshop.Chunk{
+		{Chapter: "Глава 1", Text: "Иван вышел к реке и долго смотрел на воду."},
+		{Chapter: "Глава 2", Text: "Наутро река обмелела, и Иван вернулся домой."},
+	}
+}
+
+// forgeBookWithEmbed куёт книгу embedFailChunks заданным эмбеддером и журналом
+// ковки; отказ слота не должен вернуть ошибку.
+func forgeBookWithEmbed(t *testing.T, emb *failEmbed) (workshop.ForgeBookResult, *db.Handle, *db.Handle, string) {
+	t.Helper()
+	dir := t.TempDir()
+	worldPath := filepath.Join(dir, "world.db")
+	litPath := filepath.Join(dir, "literary.db")
+	logPath := filepath.Join(dir, "engine.log")
+	newDB(t, worldPath, "world", "shared")
+	newDB(t, litPath, "literary")
+
+	world, err := db.OpenWriterAs(worldPath, db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(world): %v", err)
+	}
+	t.Cleanup(func() { world.Close() })
+	lit, err := db.OpenWriterAs(litPath, db.DBLiterary, db.WriterForge, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(literary): %v", err)
+	}
+	t.Cleanup(func() { lit.Close() })
+
+	logger, err := journal.New(logPath)
+	if err != nil {
+		t.Fatalf("journal.New: %v", err)
+	}
+	workshop.SetLogger(logger)
+	t.Cleanup(func() { workshop.SetLogger(nil) })
+
+	slot := testkit.NewFakeSlot()
+	slot.SetResponse(workshop.ComposeRole,
+		`{"family_primary":"","pattern_secondary":"","technique":"","moral_stance":"","inversion":false}`)
+	workshop.SetSlot(slot)
+	t.Cleanup(func() { workshop.SetSlot(nil) })
+	workshop.SetEmbedder(emb)
+	t.Cleanup(func() { workshop.SetEmbedder(nil) })
+
+	res, err := workshop.RunForgeBook(context.Background(), world, lit, writeChunksTXT(t, embedFailChunks()),
+		workshop.ForgeBookOptions{Families: composeFamilies()})
+	if err != nil {
+		t.Fatalf("RunForgeBook: %v (отказ слота эмбеддингов не валит книгу)", err)
+	}
+	return res, world, lit, logPath
+}
+
+// assertEmbedSkip проверяет общий исход деградации: книга выкована, векторов нет,
+// по embed.fail на чанк с полями книга/ord/ошибка.
+func assertEmbedSkip(t *testing.T, res workshop.ForgeBookResult, world, lit *db.Handle, logPath string, calls int) {
+	t.Helper()
+	if res.Chunks != 2 {
+		t.Fatalf("чанков = %d, want 2", res.Chunks)
+	}
+	if got := countForgeRows(t, lit, `SELECT COUNT(*) FROM bank_pool WHERE book_id = ?`, res.BookID); got != 2 {
+		t.Fatalf("записей bank_pool книги = %d, want 2 (ковка без вектора продолжается)", got)
+	}
+	if got := countBankVectors(t, world); got != 0 {
+		t.Fatalf("векторов bank_pool = %d, want 0 (слот отказал)", got)
+	}
+	if calls != 2 {
+		t.Fatalf("вызовов эмбеддера = %d, want 2 (слот пробовали на каждом чанке)", calls)
+	}
+
+	fails := journalEvents(t, logPath, journal.EventEmbedFail)
+	if len(fails) != 2 {
+		t.Fatalf("событий embed.fail = %d, want 2", len(fails))
+	}
+	for i, rec := range fails {
+		if got := journalField(rec, "book_id"); got != strconv.FormatInt(res.BookID, 10) {
+			t.Fatalf("embed.fail[%d] book_id = %q, want %d", i, got, res.BookID)
+		}
+		if got := journalField(rec, "ord"); got != strconv.Itoa(i) {
+			t.Fatalf("embed.fail[%d] ord = %q, want %d", i, got, i)
+		}
+		if journalField(rec, "err") == "" {
+			t.Fatalf("embed.fail[%d] без поля err", i)
+		}
+	}
+}
+
+func journalEvents(t *testing.T, path, event string) []sedimentJournalEvent {
+	t.Helper()
+	var out []sedimentJournalEvent
+	for _, rec := range sedimentJournalRecords(t, path) {
+		if rec.Event == event {
+			out = append(out, rec)
+		}
+	}
+	return out
+}
+
+func journalField(rec sedimentJournalEvent, key string) string {
+	for _, f := range rec.Fields {
+		if f.Key == key {
+			return f.Value
+		}
+	}
+	return ""
 }
 
 func countForgeRows(t *testing.T, h *db.Handle, query string, args ...any) int {

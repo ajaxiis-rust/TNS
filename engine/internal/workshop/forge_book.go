@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strconv"
 
 	"tns65/internal/cast"
 	"tns65/internal/db"
 	"tns65/internal/deepread"
+	"tns65/internal/journal"
 	"tns65/internal/lemmarpc"
 	"tns65/internal/models"
 	"tns65/internal/namepool"
@@ -116,7 +118,7 @@ func RunForgeBook(ctx context.Context, world, lit *db.Handle, inputPath string, 
 		if err := attachBookToBank(lit, bankID, bookID); err != nil {
 			return res, err
 		}
-		if err := writeBankVector(ctx, world, bankID, chunk.Text); err != nil {
+		if err := writeBankVector(ctx, world, bankID, bookID, i, chunk.Text); err != nil {
 			return res, err
 		}
 		report(i + 1)
@@ -262,7 +264,10 @@ func attachBookToBank(lit *db.Handle, bankID, bookID int64) error {
 // writeBankVector пишет вектор чанка в vectors мира (owner_table='bank_pool',
 // P11 §5.6, шаг 4). Эмбеддер не подключён — вектор пропускается (резка без
 // векторов, как в ходе); повторная ковка по origin вектор не дублирует.
-func writeBankVector(ctx context.Context, world *db.Handle, bankID int64, text string) error {
+// Отказ слота и чужая размерность вектора книгу не валят (MD-06): чанк остаётся
+// без вектора, событие embed.fail уходит в журнал ковки. Фатальны только ошибки
+// самой базы (SELECT/INSERT).
+func writeBankVector(ctx context.Context, world *db.Handle, bankID, bookID int64, ord int, text string) error {
 	var n int
 	if err := world.QueryRow(
 		`SELECT COUNT(*) FROM vectors WHERE owner_table = ? AND owner_id = ?`,
@@ -279,14 +284,29 @@ func writeBankVector(ctx context.Context, world *db.Handle, bankID int64, text s
 	}
 	vec, err := emb.Embed(ctx, text)
 	if err != nil {
-		return fmt.Errorf("workshop: вектор чанка книги: %w", err)
+		logEmbedSkip(bookID, ord, err)
+		return nil
 	}
 	if len(vec) != models.EmbedDim {
-		return fmt.Errorf("workshop: вектор чанка книги dim=%d, want %d", len(vec), models.EmbedDim)
+		logEmbedSkip(bookID, ord, fmt.Errorf("workshop: вектор чанка книги dim=%d, want %d", len(vec), models.EmbedDim))
+		return nil
 	}
 
 	_, err = world.Exec("vectors",
 		`INSERT INTO vectors (owner_table, owner_id, model, dim, lang, source_text, vec, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		forgeBookOwnerTable, bankID, forgeBookEmbedModel, models.EmbedDim, forgeBookLang, text, horoscopeVecBlob(vec), nowUTC())
 	return err
+}
+
+// logEmbedSkip пишет embed.fail в журнал ковки (книга, ord чанка, ошибка) и
+// оставляет чанк без вектора: векторы чанков вспомогательные, как в ходе.
+func logEmbedSkip(bookID int64, ord int, err error) {
+	l := loggerOf()
+	if l == nil {
+		return
+	}
+	_ = l.Event("workshop", journal.EventEmbedFail,
+		journal.Field{Key: "book_id", Value: strconv.FormatInt(bookID, 10)},
+		journal.Field{Key: "ord", Value: strconv.Itoa(ord)},
+		journal.Field{Key: "err", Value: err.Error()})
 }
