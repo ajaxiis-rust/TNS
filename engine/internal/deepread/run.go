@@ -22,6 +22,7 @@ import (
 
 	"tns65/internal/db"
 	"tns65/internal/journal"
+	"tns65/internal/models"
 	"tns65/internal/version"
 )
 
@@ -64,6 +65,9 @@ type RunInput struct {
 	// отдаёт фазу в карточку MCP, чтобы по одному проценту не гадать о причине
 	// долгой паузы. nil — фазы не репортятся.
 	Stage func(name string)
+	// Embedder — эмбеддер окон персонажей (T-14-14); nil — окна живут вектором
+	// чанка, разбор работает по-старому.
+	Embedder models.Embedder
 }
 
 // Summary — сводка прогона разбора (шаг 4 T-14-13): число чанков, полосы тегов
@@ -324,10 +328,11 @@ func runLayers(lit, world *db.Handle, in RunInput, chunks []runChunk, packDir, c
 
 	in.stage("персонажи")
 	groups, disputedAliases, err := BuildCharacters(lit, world, CharacterInput{
-		BookID:  in.BookID,
-		Chunks:  salChunks,
-		Emotion: mood,
-		Config:  charCfg,
+		BookID:   in.BookID,
+		Chunks:   salChunks,
+		Emotion:  mood,
+		Config:   charCfg,
+		Embedder: in.Embedder,
 	})
 	if err != nil {
 		return Summary{}, err

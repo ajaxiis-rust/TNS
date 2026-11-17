@@ -143,10 +143,11 @@ func RunForgeBook(ctx context.Context, world, lit *db.Handle, inputPath string, 
 			runChunks[i] = deepread.RunChunk{Ord: i, Chapter: chunk.Chapter, Text: chunk.Text}
 		}
 		if _, err := deepread.RunPipeline(lit, world, deepread.RunInput{
-			BookID: bookID,
-			Author: parsed.Meta.Author,
-			Chunks: runChunks,
-			Stage:  opts.Stage,
+			BookID:   bookID,
+			Author:   parsed.Meta.Author,
+			Chunks:   runChunks,
+			Stage:    opts.Stage,
+			Embedder: embedderForge(),
 		}); err != nil {
 			return res, fmt.Errorf("workshop: разбор книги %d: %w", bookID, err)
 		}

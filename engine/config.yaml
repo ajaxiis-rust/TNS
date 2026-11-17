@@ -188,6 +188,8 @@ deepread:
   slot_budget: 20    # вопросов слоту на книгу
   slot_batch: 5      # вопросов в одном вызове
   alias_cosine: 0.85 # слияние кандидатов персонажей
+  window_chars: 600  # длина окна упоминания героя, рун
+  window_paragraphs: 2 # абзацев окна на чанк
   staging_cosine: 0.8 # порог кандидата в dict_staging
   golden_min_precision: 0.7 # гейт золотых отрывков
   rating_16: 0.05    # доля confident-чанков erotic/violence для предложения 16+

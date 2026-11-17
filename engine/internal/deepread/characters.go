@@ -2,6 +2,7 @@ package deepread
 
 import (
 	"bufio"
+	"context"
 	"database/sql"
 	"encoding/binary"
 	"encoding/json"
@@ -37,18 +38,26 @@ const (
 	defaultAliasCosine = 0.85
 )
 
-// CharacterConfig — порог слияния кандидатов персонажей (шаг 4): косинус
-// центроидов окон из deepread.alias_cosine конфига.
+// CharacterConfig — настройки персонажей: порог слияния кандидатов по косинусу
+// центроидов окон (deepread.alias_cosine, шаг 4) и пределы текста окна
+// упоминания (deepread.window_chars, deepread.window_paragraphs; T-14-14).
 type CharacterConfig struct {
-	AliasCosine float64
+	AliasCosine      float64
+	WindowChars      int
+	WindowParagraphs int
 }
 
-// DefaultCharacterConfig возвращает порог, совпадающий со значением config.yaml.
+// DefaultCharacterConfig возвращает настройки, совпадающие со значениями
+// config.yaml.
 func DefaultCharacterConfig() CharacterConfig {
-	return CharacterConfig{AliasCosine: defaultAliasCosine}
+	return CharacterConfig{
+		AliasCosine:      defaultAliasCosine,
+		WindowChars:      defaultWindowChars,
+		WindowParagraphs: defaultWindowParagraphs,
+	}
 }
 
-// LoadCharacterConfig читает порог слияния из файла конфигурации.
+// LoadCharacterConfig читает порог слияния и пределы окна из файла конфигурации.
 func LoadCharacterConfig(path string) (CharacterConfig, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -57,8 +66,9 @@ func LoadCharacterConfig(path string) (CharacterConfig, error) {
 	return parseCharacterSection(string(data))
 }
 
-// parseCharacterSection разбирает ключ alias_cosine секции deepread; прочие
-// ключи секции не читаются, отсутствие ключа оставляет дефолт.
+// parseCharacterSection разбирает ключи alias_cosine, window_chars и
+// window_paragraphs секции deepread; прочие ключи секции не читаются,
+// отсутствие ключа оставляет дефолт.
 func parseCharacterSection(data string) (CharacterConfig, error) {
 	cfg := DefaultCharacterConfig()
 
@@ -81,15 +91,30 @@ func parseCharacterSection(data string) (CharacterConfig, error) {
 		}
 
 		key, value, ok := strings.Cut(trimmed, ":")
-		if !ok || strings.TrimSpace(key) != "alias_cosine" {
+		if !ok {
 			continue
 		}
 		value = strings.TrimSpace(strings.SplitN(value, "#", 2)[0])
-		f, err := strconv.ParseFloat(value, 64)
-		if err != nil {
-			return CharacterConfig{}, fmt.Errorf("deepread: alias_cosine: %w", err)
+		switch strings.TrimSpace(key) {
+		case "alias_cosine":
+			f, err := strconv.ParseFloat(value, 64)
+			if err != nil {
+				return CharacterConfig{}, fmt.Errorf("deepread: alias_cosine: %w", err)
+			}
+			cfg.AliasCosine = f
+		case "window_chars":
+			n, err := strconv.Atoi(value)
+			if err != nil {
+				return CharacterConfig{}, fmt.Errorf("deepread: window_chars: %w", err)
+			}
+			cfg.WindowChars = n
+		case "window_paragraphs":
+			n, err := strconv.Atoi(value)
+			if err != nil {
+				return CharacterConfig{}, fmt.Errorf("deepread: window_paragraphs: %w", err)
+			}
+			cfg.WindowParagraphs = n
 		}
-		cfg.AliasCosine = f
 	}
 	if err := sc.Err(); err != nil {
 		return CharacterConfig{}, err
@@ -100,10 +125,15 @@ func parseCharacterSection(data string) (CharacterConfig, error) {
 	return cfg, nil
 }
 
-// validateCharacterConfig проверяет порог слияния: 0 ≤ alias_cosine ≤ 1.
+// validateCharacterConfig проверяет порог слияния (0 ≤ alias_cosine ≤ 1) и
+// неотрицательные пределы окна; ноль пределов означает дефолт.
 func validateCharacterConfig(cfg CharacterConfig) error {
 	if math.IsNaN(cfg.AliasCosine) || cfg.AliasCosine < 0 || cfg.AliasCosine > 1 {
 		return fmt.Errorf("deepread: alias_cosine %g вне 0..1", cfg.AliasCosine)
+	}
+	if cfg.WindowChars < 0 || cfg.WindowParagraphs < 0 {
+		return fmt.Errorf("deepread: окно: window_chars %d, window_paragraphs %d меньше нуля",
+			cfg.WindowChars, cfg.WindowParagraphs)
 	}
 	return nil
 }
@@ -163,7 +193,8 @@ func (d *EmotionDictionary) hits(lemmas []Lemma) bool {
 }
 
 // CharacterWindow — окно упоминания персонажа (W-25.1): чанк карты, счётчик
-// упоминаний в нём, вектор чанка ковки и леммы чанка.
+// упоминаний в нём, вектор окна (эмбеддинг текста окна, T-14-14; запасной путь —
+// вектор чанка ковки) и леммы чанка.
 type CharacterWindow struct {
 	ChunkID  int64
 	Mentions int64
@@ -629,11 +660,14 @@ func parseAliases(characterID int64, raw string) ([]string, error) {
 	return aliases, nil
 }
 
-// AttachWindowVectors подставляет векторы окон из оперативной базы (шаг 2):
+// AttachWindowVectors подставляет векторы окон: текст окна упоминания
+// (windowText, T-14-14) уходит в эмбеддер, а без эмбеддера, при пустом окне или
+// отказе слота окно получает прежний вектор чанка из оперативной базы (шаг 2):
 // вектор чанка посчитан ковкой (writeBankVector) и лежит в vectors с
 // owner_table='bank_pool'; запись банка чанка находится по origin
 // forge-book:<book_id>:<ord>, где ord — номер чанка карты book_chunk.
-func AttachWindowVectors(lit, world *db.Handle, bookID int64, cands []CharacterCandidate) error {
+func AttachWindowVectors(lit, world *db.Handle, bookID int64, cands []CharacterCandidate,
+	chunks []SalienceChunk, cfg CharacterConfig, emb models.Embedder) error {
 	if lit == nil || world == nil {
 		return ErrNoStore
 	}
@@ -658,11 +692,33 @@ func AttachWindowVectors(lit, world *db.Handle, bookID int64, cands []CharacterC
 	if err != nil {
 		return err
 	}
+	texts := make(map[int64]SalienceChunk, len(chunks))
+	for _, chunk := range chunks {
+		texts[chunk.ID] = chunk
+	}
 	for ci := range cands {
 		for wi := range cands[ci].Windows {
-			if vec, ok := vectors[cands[ci].Windows[wi].ChunkID]; ok {
-				cands[ci].Windows[wi].Vector = vec
+			window := &cands[ci].Windows[wi]
+			if vec, ok := vectors[window.ChunkID]; ok {
+				window.Vector = vec
 			}
+			if emb == nil {
+				continue
+			}
+			chunk, ok := texts[window.ChunkID]
+			if !ok {
+				continue
+			}
+			text := windowText(chunk, cands[ci], cfg)
+			if text == "" {
+				continue
+			}
+			// Отказ слота не валит прогон: окно остаётся с вектором чанка.
+			vec, err := emb.Embed(context.Background(), text)
+			if err != nil || len(vec) != models.EmbedDim {
+				continue
+			}
+			window.Vector = vec
 		}
 	}
 	return nil
@@ -802,12 +858,14 @@ func AttachWindowLemmas(cands []CharacterCandidate, chunks []SalienceChunk) {
 }
 
 // CharacterInput — вход разбора персонажей: книга, чанки прогона с леммами,
-// словарь эмоций и порог слияния.
+// словарь эмоций, настройки слияния и эмбеддер окон (nil — окно живёт вектором
+// чанка).
 type CharacterInput struct {
-	BookID  int64
-	Chunks  []SalienceChunk
-	Emotion *EmotionDictionary
-	Config  CharacterConfig
+	BookID   int64
+	Chunks   []SalienceChunk
+	Emotion  *EmotionDictionary
+	Config   CharacterConfig
+	Embedder models.Embedder
 }
 
 // BuildCharacters проходит шаги 1–5 без записи в базу: карта P11 → векторы
@@ -817,7 +875,7 @@ func BuildCharacters(lit, world *db.Handle, in CharacterInput) ([]CharacterGroup
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := AttachWindowVectors(lit, world, in.BookID, cands); err != nil {
+	if err := AttachWindowVectors(lit, world, in.BookID, cands, in.Chunks, in.Config, in.Embedder); err != nil {
 		return nil, nil, err
 	}
 	AttachWindowLemmas(cands, in.Chunks)
