@@ -977,6 +977,16 @@ func runDeepreadTask(literaryPath, payloadJSON string) int {
 	// Спорные случаи разбора адресуются слоту роя тем же маршрутом источников,
 	// что и ковка: слот ядра сюда не переходит.
 	deepLogger, _ := journal.New(filepath.Join("state", "journal", "engine.log"))
+	// Окна упоминаний персонажей (T-14-14) и гард слияния (T-14-15) живут на
+	// векторах упоминаний: без эмбеддера путь падает на вектор чанка, и герои
+	// одного чанка склеиваются порогом 0.92. Недоступный слот не валит разбор —
+	// он идёт без эмбеддера по-старому (деградация как в ковке).
+	var embedder models.Embedder
+	if embedCfg, err := models.LoadEmbedConfig("config.yaml"); err == nil {
+		if client, err := models.NewClient(embedCfg.URL(), deepLogger, embedCfg.Model); err == nil {
+			embedder = client
+		}
+	}
 	var slot deepread.DisputeSlot
 	if cfg, err := providerroute.LoadSettings("config.yaml", "settings.toml"); err == nil {
 		router := providerroute.NewRouter(cfg, providercfg.Load("providers.toml"), deepLogger)
@@ -984,11 +994,12 @@ func runDeepreadTask(literaryPath, payloadJSON string) int {
 	}
 
 	report, err := deepread.RunPipeline(lit, world, deepread.RunInput{
-		BookID: bookID,
-		Author: parsed.Meta.Author,
-		Chunks: chunks,
-		Slot:   slot,
-		Logger: deepLogger,
+		BookID:   bookID,
+		Author:   parsed.Meta.Author,
+		Chunks:   chunks,
+		Slot:     slot,
+		Embedder: embedder,
+		Logger:   deepLogger,
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
