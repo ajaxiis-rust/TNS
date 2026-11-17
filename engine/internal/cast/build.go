@@ -40,6 +40,10 @@ const buildStatusDone = "done"
 // descriptionsFile — файл словаря описаний в каталоге пака.
 const descriptionsFile = "descriptions.json"
 
+// namesFile — файл словаря семей имён в каталоге пака (T-14-28); отсутствие
+// файла не ошибка — скан работает без словаря.
+const namesFile = "names.txt"
+
 // buildEventSource — источник событий карты в журнале станка: карту книги
 // собирает мастерская ковки.
 const buildEventSource = "workshop"
@@ -148,9 +152,15 @@ func Build(lit *db.Handle, opts BuildOptions) (BuildReport, error) {
 	if err != nil {
 		return rep, err
 	}
+	families, err := LoadNameFamilies(filepath.Join(opts.PackDir, namesFile))
+	if err != nil {
+		emitError(opts.Logger, "names", err)
+		return rep, err
+	}
 	cands, err := Scan(opts.Chunks, ScanOptions{
-		Lemmatizer: opts.Lemmatizer,
-		Profile:    profile,
+		Lemmatizer:   opts.Lemmatizer,
+		Profile:      profile,
+		NameFamilies: families,
 	})
 	if err != nil {
 		emitError(opts.Logger, "scan", err)

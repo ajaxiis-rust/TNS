@@ -59,6 +59,9 @@ type ScanOptions struct {
 	Profile LangProfile
 	// Names — готовый список имён, импортируемый до скана (необязательно).
 	Names []string
+	// NameFamilies — словарь семей имён пака (T-14-28): форма → канон. Пусто —
+	// скан работает без словаря, склейка только по стемам.
+	NameFamilies NameFamilies
 	// SpeechWindow — окно токенов вокруг кандидата для атрибуции реплики;
 	// 0 — дефолт defaultSpeechWindow.
 	SpeechWindow int
@@ -310,7 +313,7 @@ func Scan(chunks []Chunk, opts ScanOptions) ([]Candidate, error) {
 	}
 	// Склейка словоформ до потолка карты: Build режет по упоминаниям уже
 	// склеенные записи, а не обломки форм одного имени (T-14-16).
-	folded := FoldNameForms(out)
+	folded := FoldNameFamilies(out, opts.NameFamilies)
 	// Ценз нарицательных (T-14-26): «Собор» и «Богоматери» — названия, а не
 	// герои; тег Name их не отсекает, а у имён «Надежда» и «Вера» тега тоже нет,
 	// поэтому решает соотношение строчных и заглавных вхождений в книге.
@@ -335,6 +338,14 @@ func Scan(chunks []Chunk, opts ScanOptions) ([]Candidate, error) {
 // по первому появлению. Стемы считаются по русским окончаниям: латинские имена
 // не задевает.
 func FoldNameForms(cands []Candidate) []Candidate {
+	return FoldNameFamilies(cands, nil)
+}
+
+// FoldNameFamilies — склейка словоформ с словарём семей имён пака (T-14-28):
+// «Пётр» и «Петя» — один герой, даже когда стемы расходятся. Семья расширяет
+// склейку, но не отменяет полосы стемов; разный пол внутри семьи не склеивается,
+// как и в FoldNameForms. Пустой словарь — поведение FoldNameForms.
+func FoldNameFamilies(cands []Candidate, families NameFamilies) []Candidate {
 	if len(cands) < 2 {
 		return cands
 	}
@@ -375,6 +386,28 @@ func FoldNameForms(cands []Candidate) []Candidate {
 		}
 		parent[rb] = ra
 		groupGender[ra] = ga
+	}
+
+	// Семьи имён пака (T-14-28): леммы одного канона — один герой. Стем у
+	// «пётр» и «петя» расходится, поэтому союз идёт отдельно от полосы стемов;
+	// пол размечает link. Порядок семей — по первому появлению в книге.
+	var canons []string
+	byCanon := map[string][]int{}
+	for i := range cands {
+		canon, ok := families[cands[i].Lemma]
+		if !ok {
+			continue
+		}
+		if _, seen := byCanon[canon]; !seen {
+			canons = append(canons, canon)
+		}
+		byCanon[canon] = append(byCanon[canon], i)
+	}
+	for _, canon := range canons {
+		idxs := byCanon[canon]
+		for a := 1; a < len(idxs); a++ {
+			link(idxs[0], idxs[a])
+		}
 	}
 
 	// Кандидаты одного стема от 4 рун сливаются целиком: общий кусок упоминаний
@@ -602,6 +635,68 @@ func LoadNames(path string) ([]string, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+// NameFamilies — словарь семей имён пака: форма в нижнем регистре → канон
+// семьи. Семья склеивает «Пётр» и «Петя» в одну карточку (T-14-28).
+type NameFamilies map[string]string
+
+// LoadNameFamilies читает словарь семей имён пака: строка «Канон: форма, форма»
+// (T-14-28). Ключи и значения приводятся к нижнему регистру, падежные формы не
+// нужны — их даёт лемматизатор. Форма, стоящая в нескольких семьях («Саша»,
+// «Женя», «Слава»), в словарь не попадает: без пола кандидата такая склейка
+// неоднозначна. Отсутствие файла — не ошибка: словарь пуст, скан работает без
+// него; прочие отказы чтения — ошибка.
+func LoadNameFamilies(path string) (NameFamilies, error) {
+	fams := NameFamilies{}
+	f, err := os.Open(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return fams, nil
+		}
+		return nil, err
+	}
+	defer f.Close()
+
+	ambiguous := map[string]struct{}{}
+	add := func(form, canon string) {
+		form = strings.ToLower(strings.TrimSpace(form))
+		if form == "" {
+			return
+		}
+		if _, bad := ambiguous[form]; bad {
+			return
+		}
+		if prev, ok := fams[form]; ok && prev != canon {
+			delete(fams, form)
+			ambiguous[form] = struct{}{}
+			return
+		}
+		fams[form] = canon
+	}
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		canon, rest, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		canon = strings.ToLower(strings.TrimSpace(canon))
+		if canon == "" {
+			continue
+		}
+		add(canon, canon)
+		for _, form := range strings.Split(rest, ",") {
+			add(form, canon)
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return nil, err
+	}
+	return fams, nil
 }
 
 // scanTokens разбирает текст на токены лемматизатором; nil — деградация без

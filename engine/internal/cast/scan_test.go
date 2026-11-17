@@ -267,6 +267,122 @@ func TestScanImportsNames(t *testing.T) {
 	}
 }
 
+// writeNamesFile кладёт словарь семей имён во временный каталог.
+func writeNamesFile(t *testing.T, body string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "names.txt")
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	return path
+}
+
+// TestNameFamiliesFold — «Проверка» T-14-28: «Пётр» и «Петя» по словарю семей —
+// одна карточка, хотя стемы у лемм расходятся.
+func TestNameFamiliesFold(t *testing.T) {
+	path := writeNamesFile(t, "# семьи имён\nПётр: Петя, Петька\n")
+	families, err := cast.LoadNameFamilies(path)
+	if err != nil {
+		t.Fatalf("LoadNameFamilies: %v", err)
+	}
+	if families["петя"] != "пётр" || families["пётр"] != "пётр" {
+		t.Fatalf("словарь семей: %v, want петя→пётр", families)
+	}
+
+	forms := map[string]fakeLemma{
+		"Пётр":   {lemma: "пётр", pos: "NOUN", tags: []string{"Name", "masc"}},
+		"Петя":   {lemma: "петя", pos: "NOUN", tags: []string{"Name", "masc"}},
+		"сказал": {lemma: "сказать", pos: "VERB"},
+		"и":      {lemma: "и", pos: "CONJ"},
+		"молчал": {lemma: "молчать", pos: "VERB"},
+	}
+	chunks := []cast.Chunk{
+		{Ord: 1, Text: "Пётр сказал и молчал."},
+		{Ord: 2, Text: "Петя молчал."},
+	}
+	cands, err := cast.Scan(chunks, cast.ScanOptions{
+		Lemmatizer:   fakeLemmatizer{forms: forms},
+		Profile:      ruProfile(t),
+		NameFamilies: families,
+	})
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	if len(cands) != 1 {
+		t.Fatalf("героев %d, want одного: %+v", len(cands), namesOf(cands))
+	}
+	if !hasAlias(&cands[0], "Пётр") || !hasAlias(&cands[0], "Петя") {
+		t.Errorf("алиасы карточки: %v, want «Пётр» и «Петя»", cands[0].Aliases)
+	}
+	if cands[0].Mentions != 2 {
+		t.Errorf("упоминаний %d, want 2: %+v", cands[0].Mentions, cands[0])
+	}
+}
+
+// TestNameFamiliesMissingFile — «Проверка» T-14-28: словаря нет — не ошибка,
+// скан работает без него.
+func TestNameFamiliesMissingFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "packs", "ru", "names.txt")
+	families, err := cast.LoadNameFamilies(path)
+	if err != nil {
+		t.Fatalf("LoadNameFamilies без файла: %v", err)
+	}
+	if len(families) != 0 {
+		t.Fatalf("словарь без файла не пуст: %v", families)
+	}
+
+	chunks := []cast.Chunk{{Ord: 1, Text: "Снейп вошёл в зал."}}
+	cands, err := cast.Scan(chunks, cast.ScanOptions{
+		Lemmatizer:   fakeLemmatizer{forms: scanForms()},
+		Profile:      ruProfile(t),
+		NameFamilies: families,
+	})
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	if findCandidate(cands, "Снейп") == nil {
+		t.Errorf("Снейп не найден без словаря семей: %+v", namesOf(cands))
+	}
+}
+
+// TestNameFamiliesNoCrossFamily — «Проверка» T-14-28: форма, стоящая в двух
+// семьях («Саша»), из словаря выпадает и не склеивает чужую семью.
+func TestNameFamiliesNoCrossFamily(t *testing.T) {
+	path := writeNamesFile(t, "Александр: Саша\nАлександра: Саша\n")
+	families, err := cast.LoadNameFamilies(path)
+	if err != nil {
+		t.Fatalf("LoadNameFamilies: %v", err)
+	}
+	if _, ok := families["саша"]; ok {
+		t.Fatalf("неоднозначная форма «Саша» осталась в словаре: %v", families)
+	}
+
+	forms := map[string]fakeLemma{
+		"Александр":  {lemma: "александр", pos: "NOUN", tags: []string{"Name", "masc"}},
+		"Александра": {lemma: "александра", pos: "NOUN", tags: []string{"Name", "femn"}},
+		"Саша":       {lemma: "саша", pos: "NOUN", tags: []string{"Name"}},
+		"сказал":     {lemma: "сказать", pos: "VERB"},
+		"и":          {lemma: "и", pos: "CONJ"},
+	}
+	chunks := []cast.Chunk{{Ord: 1, Text: "Александр сказал и Саша сказал. Александра и Саша."}}
+	cands, err := cast.Scan(chunks, cast.ScanOptions{
+		Lemmatizer:   fakeLemmatizer{forms: forms},
+		Profile:      ruProfile(t),
+		NameFamilies: families,
+	})
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	if len(cands) != 3 {
+		t.Fatalf("героев %d, want трёх: %+v", len(cands), namesOf(cands))
+	}
+	for _, name := range []string{"Александр", "Александра", "Саша"} {
+		if findCandidate(cands, name) == nil {
+			t.Errorf("«%s» потерян: %+v", name, namesOf(cands))
+		}
+	}
+}
+
 // TestScanWithoutLemmatizer — без лемматизатора скан деградирует до заглавных
 // (quick остаётся рабочим, слот не нужен).
 func TestScanWithoutLemmatizer(t *testing.T) {

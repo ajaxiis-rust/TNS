@@ -45,9 +45,9 @@ func TestManifest(t *testing.T) {
 		t.Fatalf("лемматизатор не зафиксирован: %+v", m.Lemmatizer)
 	}
 	// 12 файлов v1 + appearance.json словаря анатомии (IMP-9) + senses.json
-	// смыслов омонимов (T-15-01).
-	if len(m.Files) != 14 {
-		t.Fatalf("файлов в манифесте: %d, want 14", len(m.Files))
+	// смыслов омонимов (T-15-01) + names.txt семей имён (T-14-28).
+	if len(m.Files) != 15 {
+		t.Fatalf("файлов в манифесте: %d, want 15", len(m.Files))
 	}
 
 	// Контракты форматов (шаг 6).
