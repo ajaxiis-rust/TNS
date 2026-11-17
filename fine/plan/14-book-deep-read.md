@@ -468,6 +468,27 @@ CREATE TABLE dict_staging (
 
 ---
 
+### T-14-15. Калибровка слияния алиасов: порог 0.92 и гард упоминаний
+- **Атомы:** W-25.2 (порог слияния — данные конфига, калибровка на живых книгах).
+- **Выдержки атомов:** W-25.2 — «порог слияния алиасов задаётся конфигом и калибруется на размеченных книгах, а не подбирается в коде».
+- **Зависит от:** T-14-14.
+- **Читать:** `engine/internal/deepread/characters.go` (`CharacterConfig`, `parseCharacterSection`, `validateCharacterConfig`, `AttachWindowVectors`, `MergeCharacters`), `engine/internal/deepread/characters_test.go` (`TestCharacterCentroids` — сверка значений `config.yaml`), `engine/config.yaml`.
+- **Правится:** `engine/internal/deepread/characters.go`, `engine/internal/deepread/characters_test.go`, `engine/internal/deepread/window_test.go`, `engine/config.yaml`.
+- **Писатель:** без изменений (гард влияет только на слияние и эмбеддинг окон).
+- **Шаги:**
+  1. Причина: калибровка 17.11 на копиях данных GOLD (книга 10 — 224 чанка, книга 12 — 21 чанк) показала: при 0.85 старший герой забирает соседей (книга 10: «Смит» — 18 алиасов, среди них Герберт, Пенкроф, Наб; книга 12: мусорные группы «Баррен-граундз», «Горы», «Зубы», «Д», «М»). При 0.92 без гарда мусорные слияния пропадают, но кандидаты с единственным упоминанием всё равно склеиваются. Рабочая точка — 0.92 и не меньше двух упоминаний у обоих кандидатов пары.
+  2. `defaultAliasCosine = 0.92`; новый `defaultAliasMinMentions = 2`; `CharacterConfig` получает поле `MinMentions int`; `DefaultCharacterConfig` отдаёт 0.92 и 2 — как в `config.yaml`.
+  3. `parseCharacterSection` читает ключ `alias_min_mentions` (целое, ошибка с именем ключа); `validateCharacterConfig` отвергает отрицательное значение; ноль означает «гарда нет».
+  4. `AttachWindowVectors`: кандидат с `Mentions < MinMentions` окна не эмбеддится — окно остаётся с вектором чанка из банка (на книге 12 кандидатов 64 → 32, вызовы слота вдвое меньше).
+  5. `MergeCharacters`: пара, где у любого кандидата `Mentions < MinMentions`, не сливается и в спорные не попадает; кандидат с одним упоминанием остаётся отдельной группой и пишется в карту как раньше.
+  6. Конфиг: `deepread.alias_cosine: 0.92`, `deepread.alias_min_mentions: 2`.
+  7. Тесты: `TestMergeMinMentionsGuard` — при одинаковых векторах кандидат с одним упоминанием не сливается и не уходит в спорные, а два кандидата с двумя упоминаниями сливаются; `TestWindowSkipsBelowGuard` — фейковый эмбеддер не вызывается для кандидата ниже гарда, а окно героя с двумя упоминаниями эмбеддится; правка `TestCharacterCentroids` — ожидания 0.92 и 2 из `config.yaml` и из `DefaultCharacterConfig`; подтест «порог и словарь» — новый ключ читается, отрицательное значение отвергается.
+- **Проверка:** `cd engine && bash scripts/runtests.sh ./internal/deepread TestCharacterCentroids TestMergeMinMentionsGuard TestWindowSkipsBelowGuard TestWindowVectorsSplitSameChunk` → PASS по всем четырём; `bash scripts/build.sh 2>&1 | tail -5` → `packs/ru OK`.
+- **Документы:** нет (ключ описан комментарием в `config.yaml`).
+- **Исполнитель:** код.
+
+---
+
 ## Выход волны P13
 
 Закрыты все 13 задач → книга полки после варки несёт полный разбор: теги девяти
