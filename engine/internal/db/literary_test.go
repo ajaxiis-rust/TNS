@@ -66,16 +66,16 @@ func TestLiterarySchema(t *testing.T) {
 		}
 	}
 
-	// 3. Учёт миграций: user_version == 7 и schema_migrations ==
+	// 3. Учёт миграций: user_version == 8 и schema_migrations ==
 	// [{1, "0001_init"}, {2, "0002_sediment_idempotency"}, {3, "0003_composition"},
 	// {4, "0004_book"}, {5, "0005_cast"}, {6, "0006_book_deepread"},
-	// {7, "0007_pool_names"}].
+	// {7, "0007_pool_names"}, {8, "0008_character_forms"}].
 	var uv int
 	if err := w.QueryRow(`PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("PRAGMA user_version: %v", err)
 	}
-	if uv != 7 {
-		t.Errorf("user_version = %d, want 7", uv)
+	if uv != 8 {
+		t.Errorf("user_version = %d, want 8", uv)
 	}
 
 	type migration struct {
@@ -96,7 +96,7 @@ func TestLiterarySchema(t *testing.T) {
 	}
 	mrows.Close()
 
-	wantMigs := []migration{{1, "0001_init"}, {2, "0002_sediment_idempotency"}, {3, "0003_composition"}, {4, "0004_book"}, {5, "0005_cast"}, {6, "0006_book_deepread"}, {7, "0007_pool_names"}}
+	wantMigs := []migration{{1, "0001_init"}, {2, "0002_sediment_idempotency"}, {3, "0003_composition"}, {4, "0004_book"}, {5, "0005_cast"}, {6, "0006_book_deepread"}, {7, "0007_pool_names"}, {8, "0008_character_forms"}}
 	if !slices.Equal(gotMigs, wantMigs) {
 		t.Errorf("schema_migrations = %v, want %v", gotMigs, wantMigs)
 	}
@@ -228,7 +228,7 @@ func TestLiterarySchema(t *testing.T) {
 		"book_character": {
 			"id", "book_id", "name", "aliases", "appearance", "description",
 			"traits", "confidence", "first_chunk", "last_chunk", "mentions",
-			"status", "created_at",
+			"status", "created_at", "forms",
 		},
 		"book_character_mention": {
 			"character_id", "chunk_id", "count",
@@ -263,6 +263,16 @@ func TestLiterarySchema(t *testing.T) {
 	charID, err := charRes.LastInsertId()
 	if err != nil {
 		t.Fatalf("book_character LastInsertId: %v", err)
+	}
+	// 6c. Словоформы скана (T-14-19): строка карты без forms получает дефолт '[]',
+	// а шапка таблицы знает колонку.
+	var defaultForms, defaultAliases string
+	if err := w.QueryRow(`SELECT forms, aliases FROM book_character WHERE id = ?`, charID).
+		Scan(&defaultForms, &defaultAliases); err != nil {
+		t.Fatalf("SELECT forms строки карты: %v", err)
+	}
+	if defaultForms != "[]" || defaultAliases != "[]" {
+		t.Errorf("дефолты строки карты = forms %q, aliases %q; want %q", defaultForms, defaultAliases, "[]")
 	}
 	if _, err := w.Exec(`INSERT INTO book_character_mention (character_id, chunk_id, count) VALUES (?, ?, 3)`, charID, chunkID); err != nil {
 		t.Fatalf("INSERT book_character_mention: %v", err)
@@ -331,5 +341,72 @@ func TestLiterarySchema(t *testing.T) {
 	}
 	if _, err := ow.Exec(`SELECT COUNT(*) FROM book_character`); err != nil {
 		t.Errorf("old fixture book_character после 0005: %v", err)
+	}
+
+	// 8. Миграция 0008 аддитивная (T-14-19): база на схеме 0007 со строкой карты
+	// мигрирует, старая строка получает пустые word forms, алиасы слияния
+	// прошлого прогона остаются как были.
+	castPath := filepath.Join(t.TempDir(), "literary-0007.db")
+	cw, err := OpenWriter(castPath)
+	if err != nil {
+		t.Fatalf("OpenWriter(0007): %v", err)
+	}
+	defer cw.Close()
+
+	oldMigs := []migration{
+		{1, "0001_init"}, {2, "0002_sediment_idempotency"}, {3, "0003_composition"},
+		{4, "0004_book"}, {5, "0005_cast"}, {6, "0006_book_deepread"}, {7, "0007_pool_names"},
+	}
+	for _, m := range oldMigs {
+		content, err := schemaFS.ReadFile("schema/literary/" + m.name + ".sql")
+		if err != nil {
+			t.Fatalf("ReadFile %s: %v", m.name, err)
+		}
+		if _, err := cw.Exec(string(content)); err != nil {
+			t.Fatalf("apply %s: %v", m.name, err)
+		}
+	}
+	if _, err := cw.Exec(migrationsDDL); err != nil {
+		t.Fatalf("create schema_migrations: %v", err)
+	}
+	for _, m := range oldMigs {
+		if _, err := cw.Exec(`INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, '2026-01-01T00:00:00Z')`, m.version, m.name); err != nil {
+			t.Fatalf("insert schema_migrations %s: %v", m.name, err)
+		}
+	}
+	if _, err := cw.Exec(`PRAGMA user_version = 7`); err != nil {
+		t.Fatalf("PRAGMA user_version = 7: %v", err)
+	}
+	oldBook, err := cw.Exec(`INSERT INTO book (shelf_id, name, lang, genres, rating, chapters, status, created_at) VALUES ('old', 'Старая книга', 'ru', '', '', 1, 'ready', '2026-01-01T00:00:00Z')`)
+	if err != nil {
+		t.Fatalf("INSERT old book: %v", err)
+	}
+	oldBookID, err := oldBook.LastInsertId()
+	if err != nil {
+		t.Fatalf("old book LastInsertId: %v", err)
+	}
+	if _, err := cw.Exec(`INSERT INTO book_character (book_id, name, aliases, status, created_at) VALUES (?, 'Снейп', '["профессор"]', 'candidate', '2026-01-01T00:00:00Z')`, oldBookID); err != nil {
+		t.Fatalf("INSERT old book_character: %v", err)
+	}
+	if err := Migrate(cw, "literary"); err != nil {
+		t.Fatalf("Migrate(literary) поверх 0007: %v", err)
+	}
+	var oldForms, oldAliases string
+	if err := cw.QueryRow(`SELECT forms, aliases FROM book_character WHERE book_id = ?`, oldBookID).
+		Scan(&oldForms, &oldAliases); err != nil {
+		t.Fatalf("SELECT forms старой строки карты: %v", err)
+	}
+	if oldForms != "[]" {
+		t.Errorf("forms старой строки = %q, want %q", oldForms, "[]")
+	}
+	if oldAliases != `["профессор"]` {
+		t.Errorf("aliases старой строки = %q, want алиасы слияния без изменений", oldAliases)
+	}
+	var castUV int
+	if err := cw.QueryRow(`PRAGMA user_version`).Scan(&castUV); err != nil {
+		t.Fatalf("PRAGMA user_version(0008): %v", err)
+	}
+	if castUV != 8 {
+		t.Errorf("user_version после 0008 = %d, want 8", castUV)
 	}
 }

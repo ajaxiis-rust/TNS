@@ -60,10 +60,11 @@ func windowText(chunk SalienceChunk, cand CharacterCandidate, cfg CharacterConfi
 	return cutWindow(strings.Join(parts, "\n"), chars)
 }
 
-// characterWords — слова имени и алиасов героя в нижнем регистре; слова короче
-// трёх рун пропускаются.
+// characterWords — слова имени и словоформ скана героя в нижнем регистре; слова
+// короче трёх рун пропускаются. Алиасы строки карты (результат слияния разбора)
+// сюда не входят (T-14-19): прошлый прогон не расширяет окно героя.
 func characterWords(cand CharacterCandidate) map[string]struct{} {
-	out := make(map[string]struct{}, len(cand.Aliases)+1)
+	out := make(map[string]struct{}, len(cand.Forms)+1)
 	add := func(raw string) {
 		for _, word := range strings.Fields(strings.ToLower(raw)) {
 			if len([]rune(word)) < minWindowWordRunes {
@@ -73,8 +74,8 @@ func characterWords(cand CharacterCandidate) map[string]struct{} {
 		}
 	}
 	add(cand.Name)
-	for _, alias := range cand.Aliases {
-		add(alias)
+	for _, form := range cand.Forms {
+		add(form)
 	}
 	return out
 }

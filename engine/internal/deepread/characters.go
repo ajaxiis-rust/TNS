@@ -220,11 +220,13 @@ type CharacterWindow struct {
 }
 
 // CharacterCandidate — кандидат карты P11 (строка book_character) с окнами
-// упоминаний из book_character_mention.
+// упоминаний из book_character_mention. Forms — словоформы скана (колонка forms
+// карты, T-14-19): из них строится окно героя. Aliases строки карты — результат
+// слияния разбора прошлого прогона, в слова окна он не идёт.
 type CharacterCandidate struct {
 	ID         int64
 	Name       string
-	Aliases    []string
+	Forms      []string
 	FirstChunk int64
 	LastChunk  int64
 	Mentions   int64
@@ -451,12 +453,14 @@ func belowMentionGuard(mentions int64, minMentions int) bool {
 
 // buildGroup собирает группу по старшинству: members отсортированы старшей
 // записью вперёд, окна группы не повторяют чанк, центроид — среднее окон.
+// Алиасы группы — имена младших записей, то есть результат слияния этого
+// прогона; aliases строки карты прошлого прогона не читаются (T-14-19), иначе
+// мёрж-ключ протекал бы в следующий разбор.
 func buildGroup(cands []CharacterCandidate, members []int, dict *EmotionDictionary) CharacterGroup {
 	senior := cands[members[0]]
 	group := CharacterGroup{
 		ID:      senior.ID,
 		Name:    senior.Name,
-		Aliases: append([]string(nil), senior.Aliases...),
 		Members: make([]int64, 0, len(members)),
 	}
 
@@ -612,7 +616,9 @@ func appendAlias(aliases []string, alias string) []string {
 }
 
 // LoadCharacterCandidates читает кандидатов книги и их окна из карты P11 (шаг
-// 1): строки book_character и упоминания book_character_mention.
+// 1): строки book_character и упоминания book_character_mention. Для окон
+// берутся имя и словоформы скана (forms); aliases — результат слияния разбора,
+// он в слова имени не подмешивается (T-14-19).
 func LoadCharacterCandidates(lit *db.Handle, bookID int64) ([]CharacterCandidate, error) {
 	if lit == nil {
 		return nil, ErrNoStore
@@ -622,7 +628,7 @@ func LoadCharacterCandidates(lit *db.Handle, bookID int64) ([]CharacterCandidate
 	}
 
 	rows, err := lit.Query(
-		`SELECT c.id, c.name, c.aliases, c.first_chunk, c.last_chunk, c.mentions,
+		`SELECT c.id, c.name, c.forms, c.first_chunk, c.last_chunk, c.mentions,
 		        m.chunk_id, m.count
 		 FROM book_character c
 		 LEFT JOIN book_character_mention m ON m.character_id = c.id
@@ -638,24 +644,24 @@ func LoadCharacterCandidates(lit *db.Handle, bookID int64) ([]CharacterCandidate
 	for rows.Next() {
 		var (
 			id                    int64
-			name, aliases         string
+			name, forms           string
 			first, last, mentions int64
 			chunkID, count        sql.NullInt64
 		)
-		if err := rows.Scan(&id, &name, &aliases, &first, &last, &mentions, &chunkID, &count); err != nil {
+		if err := rows.Scan(&id, &name, &forms, &first, &last, &mentions, &chunkID, &count); err != nil {
 			return nil, err
 		}
 
 		pos, ok := index[id]
 		if !ok {
-			parsed, err := parseAliases(id, aliases)
+			parsed, err := parseForms(id, forms)
 			if err != nil {
 				return nil, err
 			}
 			out = append(out, CharacterCandidate{
 				ID:         id,
 				Name:       name,
-				Aliases:    parsed,
+				Forms:      parsed,
 				FirstChunk: first,
 				LastChunk:  last,
 				Mentions:   mentions,
@@ -676,16 +682,16 @@ func LoadCharacterCandidates(lit *db.Handle, bookID int64) ([]CharacterCandidate
 	return out, nil
 }
 
-// parseAliases разбирает JSON-массив алиасов карты; пустое поле — нет алиасов.
-func parseAliases(characterID int64, raw string) ([]string, error) {
+// parseForms разбирает JSON-массив словоформ карты; пустое поле — нет словоформ.
+func parseForms(characterID int64, raw string) ([]string, error) {
 	if strings.TrimSpace(raw) == "" {
 		return nil, nil
 	}
-	var aliases []string
-	if err := json.Unmarshal([]byte(raw), &aliases); err != nil {
-		return nil, fmt.Errorf("deepread: алиасы героя %d: %w", characterID, err)
+	var forms []string
+	if err := json.Unmarshal([]byte(raw), &forms); err != nil {
+		return nil, fmt.Errorf("deepread: словоформы героя %d: %w", characterID, err)
 	}
-	return aliases, nil
+	return forms, nil
 }
 
 // AttachWindowVectors подставляет векторы окон: текст окна упоминания

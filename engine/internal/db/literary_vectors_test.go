@@ -145,6 +145,15 @@ func TestLiteraryVectors(t *testing.T) {
 				t.Fatalf("INSERT schema_migrations %s: %v", name, err)
 			}
 		}
+		// Легаси-мир нёс таблицы карты книги: миграция 0008 добавляет forms к уже
+		// существующей book_character, поэтому её DDL в фикстуре нужен.
+		castDDL, err := schemaFS.ReadFile("schema/literary/0005_cast.sql")
+		if err != nil {
+			t.Fatalf("ReadFile 0005_cast.sql: %v", err)
+		}
+		if _, err := lw.Exec(string(castDDL)); err != nil {
+			t.Fatalf("apply 0005_cast.sql: %v", err)
+		}
 
 		if err := Migrate(lw, "literary", "shared"); err != nil {
 			t.Fatalf("Migrate поверх легаси-учёта: %v", err)
@@ -164,10 +173,10 @@ func TestLiteraryVectors(t *testing.T) {
 		if vectorsRows != 1 {
 			t.Errorf("строк учёта 0002_vectors после легаси-миграции = %d, want 1", vectorsRows)
 		}
-		// Поверх легаси-мира встают 0006_book_deepread (T-14-03) и
-		// 0007_pool_names (МК-5).
-		if uv := userVersionOf(t, lw); uv != 7 {
-			t.Errorf("user_version = %d, want 7", uv)
+		// Поверх легаси-мира встают 0006_book_deepread (T-14-03), 0007_pool_names
+		// (МК-5) и 0008_character_forms (T-14-19).
+		if uv := userVersionOf(t, lw); uv != 8 {
+			t.Errorf("user_version = %d, want 8", uv)
 		}
 	})
 }

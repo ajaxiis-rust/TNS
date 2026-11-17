@@ -52,6 +52,7 @@
 | 0005_cast | literary | T-12-21 |
 | 0006_book_deepread | literary | T-14-03 |
 | 0007_pool_names | literary | МК-5 |
+| 0008_character_forms | literary | T-14-19 |
 | 0001_init | world | T-01-06 |
 | 0003_workshop_queue | world | T-02-11 |
 | 0004_saw | world | T-03-06 |

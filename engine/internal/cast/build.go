@@ -261,11 +261,13 @@ func buildRows(opts BuildOptions, cands []Candidate) ([]castRow, int, error) {
 }
 
 // writeCastRow пишет героя карты, его упоминания по кускам и роли отрезками.
+// Словоформы скана идут в forms, aliases остаётся пустым: эта колонка — результат
+// слияния разбора (T-14-19).
 func writeCastRow(lit *db.Handle, bookID int64, row castRow, chunkIDs map[int64]int64, now string) (castCounts, error) {
 	var counts castCounts
-	aliases, err := jsonList(row.cand.Aliases)
+	forms, err := jsonList(row.cand.Aliases)
 	if err != nil {
-		return counts, fmt.Errorf("cast: алиасы %q: %w", row.cand.Name, err)
+		return counts, fmt.Errorf("cast: словоформы %q: %w", row.cand.Name, err)
 	}
 	traits, err := jsonList(traitValues(row.traits))
 	if err != nil {
@@ -275,7 +277,7 @@ func writeCastRow(lit *db.Handle, bookID int64, row castRow, chunkIDs map[int64]
 	charID, err := InsertCharacter(lit, BookCharacter{
 		BookID:      bookID,
 		Name:        row.cand.Name,
-		Aliases:     aliases,
+		Forms:       forms,
 		Description: traitsText(row.traits),
 		Traits:      traits,
 		Confidence:  mentionConfidence(row.cand),

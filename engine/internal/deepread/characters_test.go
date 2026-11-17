@@ -457,6 +457,60 @@ type characterFixture struct {
 	character map[string]int64
 }
 
+// TestAliasesDoNotFeedWindows — «Проверка» T-14-19: aliases строки карты — лишь
+// результат слияния прошлого прогона. Слова окна героя берутся из имени и
+// словоформ скана (forms), поэтому имя из алиасов окно не расширяет.
+func TestAliasesDoNotFeedWindows(t *testing.T) {
+	lit, bookID := newTestLiterary(t)
+	world := newTestWorld(t)
+	fix := newWindowFixture(t, lit, world, bookID)
+
+	// У «Дамблдора» алиас прошлого слияния «Снейп» — имя из первого абзаца
+	// чанка; словоформы скана у него свои.
+	if _, err := lit.Exec("book_character",
+		`UPDATE book_character SET aliases = '["Снейп"]', forms = '["Дамблдор"]' WHERE id = ?`,
+		fix.chars["Дамблдор"]); err != nil {
+		t.Fatalf("UPDATE book_character: %v", err)
+	}
+
+	cands, err := deepread.LoadCharacterCandidates(lit, bookID)
+	if err != nil {
+		t.Fatalf("LoadCharacterCandidates: %v", err)
+	}
+	albus := windowCandidate(t, cands, "Дамблдор")
+	if len(albus.Forms) != 1 || !strings.EqualFold(albus.Forms[0], "Дамблдор") {
+		t.Errorf("словоформы Дамблдора = %v, want только «Дамблдор»", albus.Forms)
+	}
+
+	cfg := deepread.CharacterConfig{AliasCosine: 0.85, WindowChars: 600, WindowParagraphs: 1}
+	emb := newWindowEmbed()
+	if err := deepread.AttachWindowVectors(lit, world, bookID, cands,
+		[]deepread.SalienceChunk{fix.chunk}, cfg, emb); err != nil {
+		t.Fatalf("AttachWindowVectors: %v", err)
+	}
+
+	// Окно «Дамблдора» — его собственный абзац, а не первый абзац чужого имени
+	// из алиасов прошлого прогона.
+	if len(emb.texts) != 2 {
+		t.Fatalf("в эмбеддер ушло %d окон, want 2: %q", len(emb.texts), emb.texts)
+	}
+	if want := "Снейп вошёл в класс и сел за стол."; emb.texts[0] != want {
+		t.Errorf("окно Снейпа = %q, want %q", emb.texts[0], want)
+	}
+	if want := "Дамблдор долго смотрел в окно на замок."; emb.texts[1] != want {
+		t.Errorf("окно Дамблдора = %q, want %q", emb.texts[1], want)
+	}
+
+	// Загрузка кандидатов алиасы не переписывает: их пишет только разбор.
+	var rawAliases string
+	if err := lit.QueryRow(`SELECT aliases FROM book_character WHERE id = ?`, albus.ID).Scan(&rawAliases); err != nil {
+		t.Fatalf("SELECT aliases: %v", err)
+	}
+	if rawAliases != `["Снейп"]` {
+		t.Errorf("aliases строки после загрузки = %q, want алиасы слияния", rawAliases)
+	}
+}
+
 // newCharacterFixture раскладывает чанки, записи банка ковки, векторы чанков в
 // оперативной базе и трёх кандидатов карты: «Снейп» и «профессор» — одно лицо в
 // общих чанках, «Хогвартс» — топоним с низким косинусом.

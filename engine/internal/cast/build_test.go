@@ -105,9 +105,9 @@ func heroByName(t *testing.T, lit *db.Handle, bookID int64, name string) cast.Bo
 	t.Helper()
 	var c cast.BookCharacter
 	err := lit.QueryRow(
-		`SELECT id, book_id, name, aliases, appearance, description, traits, confidence, first_chunk, last_chunk, mentions, status, created_at
+		`SELECT id, book_id, name, aliases, forms, appearance, description, traits, confidence, first_chunk, last_chunk, mentions, status, created_at
 		 FROM book_character WHERE book_id = ? AND name = ?`, bookID, name).
-		Scan(&c.ID, &c.BookID, &c.Name, &c.Aliases, &c.Appearance, &c.Description,
+		Scan(&c.ID, &c.BookID, &c.Name, &c.Aliases, &c.Forms, &c.Appearance, &c.Description,
 			&c.Traits, &c.Confidence, &c.FirstChunk, &c.LastChunk, &c.Mentions, &c.Status, &c.CreatedAt)
 	if err != nil {
 		t.Fatalf("герой %q: %v", name, err)
@@ -155,12 +155,15 @@ func TestBuildCastMap(t *testing.T) {
 	if snape.Mentions != 4 || snape.FirstChunk != 0 || snape.LastChunk != 2 {
 		t.Fatalf("Снейп: упоминаний %d, куски %d-%d; want 4, 0-2", snape.Mentions, snape.FirstChunk, snape.LastChunk)
 	}
-	var aliases []string
-	if err := json.Unmarshal([]byte(snape.Aliases), &aliases); err != nil {
-		t.Fatalf("алиасы Снейпа %q: %v", snape.Aliases, err)
+	var forms []string
+	if err := json.Unmarshal([]byte(snape.Forms), &forms); err != nil {
+		t.Fatalf("словоформы Снейпа %q: %v", snape.Forms, err)
 	}
-	if len(aliases) != 3 {
-		t.Fatalf("алиасов Снейпа = %v, want три словоформы", aliases)
+	if len(forms) != 3 {
+		t.Fatalf("словоформ Снейпа = %v, want три словоформы", forms)
+	}
+	if snape.Aliases != "[]" {
+		t.Errorf("алиасы Снейпа = %q, want пусто: колонка принадлежит слиянию разбора", snape.Aliases)
 	}
 	if snape.Description != "рост — высокий; телосложение — тучный" {
 		t.Errorf("описание Снейпа = %q, want оси роста и телосложения", snape.Description)
@@ -269,6 +272,69 @@ func TestBuildConfirmMentions(t *testing.T) {
 		if c.Status != cast.StatusConfirmed {
 			t.Errorf("в промоушене кандидат %q со статусом %q", c.Name, c.Status)
 		}
+	}
+}
+
+// TestCastFormsField — «Проверка» T-14-19: словоформы скана и алиасы слияния —
+// разные поля. Строки карты несут словоформы в forms, aliases остаётся пустым:
+// его пишет только разбор (deepread.WriteCharacterProfiles).
+func TestCastFormsField(t *testing.T) {
+	lit := newLit(t)
+	defer lit.Close()
+	bookID := insertBook(t, lit, "Словоформы карты")
+
+	if _, err := cast.Build(lit, buildOptions(bookID, "dict-1")); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	snape := heroByName(t, lit, bookID, "Снейп")
+	var forms []string
+	if err := json.Unmarshal([]byte(snape.Forms), &forms); err != nil {
+		t.Fatalf("словоформы Снейпа %q: %v", snape.Forms, err)
+	}
+	have := make(map[string]bool, len(forms))
+	for _, form := range forms {
+		have[form] = true
+	}
+	for _, want := range []string{"Снейп", "Снейпа", "Снейпу"} {
+		if !have[want] {
+			t.Errorf("в словоформах Снейпа нет %q: %v", want, forms)
+		}
+	}
+	if snape.Aliases != "[]" {
+		t.Errorf("aliases Снейпа = %q, want пусто", snape.Aliases)
+	}
+
+	// Каждая строка карты: формы непусты, алиасы пусты.
+	rows, err := lit.Query(`SELECT name, forms, aliases FROM book_character WHERE book_id = ?`, bookID)
+	if err != nil {
+		t.Fatalf("SELECT строк карты: %v", err)
+	}
+	defer rows.Close()
+	count := 0
+	for rows.Next() {
+		var name, rawForms, rawAliases string
+		if err := rows.Scan(&name, &rawForms, &rawAliases); err != nil {
+			t.Fatalf("SELECT строк карты scan: %v", err)
+		}
+		count++
+		var rowForms []string
+		if err := json.Unmarshal([]byte(rawForms), &rowForms); err != nil {
+			t.Errorf("словоформы %q = %q: %v", name, rawForms, err)
+			continue
+		}
+		if len(rowForms) == 0 {
+			t.Errorf("у героя %q пустые словоформы", name)
+		}
+		if rawAliases != "[]" {
+			t.Errorf("aliases героя %q = %q, want пусто", name, rawAliases)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("SELECT строк карты rows: %v", err)
+	}
+	if count == 0 {
+		t.Fatal("карта книги пуста: строк карты нет")
 	}
 }
 

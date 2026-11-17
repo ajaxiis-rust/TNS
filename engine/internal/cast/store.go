@@ -21,13 +21,16 @@ type BookChunk struct {
 	TextHash string
 }
 
-// BookCharacter — действующее лицо карты книги. aliases и traits — JSON-массивы
-// строк; appearance и description — свободный текст.
+// BookCharacter — действующее лицо карты книги. forms — словоформы скана, а
+// aliases — результат слияния разбора (T-14-19): это разные поля, скан алиасы
+// не заполняет. aliases, forms и traits — JSON-массивы строк; appearance и
+// description — свободный текст.
 type BookCharacter struct {
 	ID          int64
 	BookID      int64
 	Name        string
 	Aliases     string
+	Forms       string
 	Appearance  string
 	Description string
 	Traits      string
@@ -59,6 +62,9 @@ type BookRole struct {
 
 // StatusCandidate — начальный статус героя: кандидат, ещё не подтверждён.
 const StatusCandidate = "candidate"
+
+// emptyList — пустой JSON-список карты: дефолт колонок aliases и forms.
+const emptyList = "[]"
 
 // ErrChunkNotFound — в карте нет куска с таким (book_id, ord).
 var ErrChunkNotFound = errors.New("cast: кусок карты не найден")
@@ -102,7 +108,8 @@ func ChunkByOrd(lit *db.Handle, bookID, ord int64) (BookChunk, error) {
 }
 
 // InsertCharacter пишет героя карты и возвращает его id. Пустые статус и дата
-// заполняются дефолтами статуса кандидата и текущего времени.
+// заполняются дефолтами статуса кандидата и текущего времени, пустые aliases и
+// forms — пустыми списками, как дефолт DDL.
 func InsertCharacter(lit *db.Handle, c BookCharacter) (int64, error) {
 	if lit == nil {
 		return 0, errors.New("cast: нет хэндла литературной базы")
@@ -116,9 +123,15 @@ func InsertCharacter(lit *db.Handle, c BookCharacter) (int64, error) {
 	if c.CreatedAt == "" {
 		c.CreatedAt = nowUTC()
 	}
+	if c.Aliases == "" {
+		c.Aliases = emptyList
+	}
+	if c.Forms == "" {
+		c.Forms = emptyList
+	}
 	res, err := lit.Exec("book_character",
-		`INSERT INTO book_character (book_id, name, aliases, appearance, description, traits, confidence, first_chunk, last_chunk, mentions, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.BookID, c.Name, c.Aliases, c.Appearance, c.Description, c.Traits,
+		`INSERT INTO book_character (book_id, name, aliases, forms, appearance, description, traits, confidence, first_chunk, last_chunk, mentions, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		c.BookID, c.Name, c.Aliases, c.Forms, c.Appearance, c.Description, c.Traits,
 		c.Confidence, c.FirstChunk, c.LastChunk, c.Mentions, c.Status, c.CreatedAt)
 	if err != nil {
 		return 0, err
@@ -130,8 +143,8 @@ func InsertCharacter(lit *db.Handle, c BookCharacter) (int64, error) {
 func CharacterByID(lit *db.Handle, id int64) (BookCharacter, error) {
 	var c BookCharacter
 	err := lit.QueryRow(
-		`SELECT id, book_id, name, aliases, appearance, description, traits, confidence, first_chunk, last_chunk, mentions, status, created_at FROM book_character WHERE id = ?`, id).
-		Scan(&c.ID, &c.BookID, &c.Name, &c.Aliases, &c.Appearance, &c.Description,
+		`SELECT id, book_id, name, aliases, forms, appearance, description, traits, confidence, first_chunk, last_chunk, mentions, status, created_at FROM book_character WHERE id = ?`, id).
+		Scan(&c.ID, &c.BookID, &c.Name, &c.Aliases, &c.Forms, &c.Appearance, &c.Description,
 			&c.Traits, &c.Confidence, &c.FirstChunk, &c.LastChunk, &c.Mentions, &c.Status, &c.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return BookCharacter{}, ErrCharacterNotFound
