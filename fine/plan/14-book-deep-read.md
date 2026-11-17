@@ -634,7 +634,7 @@ CREATE TABLE dict_staging (
 
 ---
 
-## Волна пересборки карт (17.11) — T-14-23…T-14-28
+## Волна пересборки карт (17.11) — T-14-23…T-14-32
 
 Регистрация 17.11 по итогам пересборки карт GOLD (книги 1–9) и двух независимых
 разборов плана. Наблюдения, на которых стоят задачи (проверены по базе и тексту):
@@ -671,7 +671,7 @@ CREATE TABLE dict_staging (
   2. Правило: два соседних капитализованных токена-кандидата, встречающихся рядом в тексте не меньше 2 раз, образуют составную карточку «Имя Фамилия»; одиночные упоминания обоих приписываются ей, одиночные формы остаются в `forms`.
   3. Гард: соседство «нарицательное + имя» («Собор Богоматери») составной карточкой не становится — нарицательные отсеиваются в T-14-26; пара засчитывается только при обоих кандидатах длиной от 3 рун.
   4. Тесты: `TestScanFullNameJoins` («Зеб Стумп» — одна карточка), `TestScanFullNameNeedsRepeat` (одно соседство не склеивает), `TestScanFullNameKeepsSingles` (одиночные упоминания не теряются).
-- **Проверка:** `cd engine && bash scripts/runtests.sh ./internal/cast TestScanFullName` → PASS; `bash scripts/build.sh 2>&1 | tail -5` → `packs/ru OK`.
+- **Проверка:** `cd engine && bash scripts/runtests.sh ./internal/cast TestScanFullNameJoins TestScanFullNameNeedsRepeat TestScanFullNameKeepsSingles` → PASS; `bash scripts/build.sh 2>&1 | tail -5` → `packs/ru OK`.
 - **Документы:** нет.
 - **Исполнитель:** код.
 
@@ -705,7 +705,7 @@ CREATE TABLE dict_staging (
   2. Правило: токен с тегом `Patr` не открывает карточку; при соседнем слева кандидате с тегом `Name` он приписывается ему формой. `Patr` без предшествующего имени обрабатывается как раньше (обращение по отчеству).
   3. Золотой пример из реального текста: «Аркадий Павлович» и «— Иванович, вы?» — зафиксировать тестом, чтобы правило не разошлось с разбором лемматизатора.
   4. Тесты: `TestScanPatronymicAttaches`, `TestScanPatronymicAloneKept`, `TestScanPatronymicNoDuplicate`.
-- **Проверка:** `cd engine && bash scripts/runtests.sh ./internal/cast TestScanPatronymic` → PASS; `bash scripts/build.sh 2>&1 | tail -5` → `packs/ru OK`.
+- **Проверка:** `cd engine && bash scripts/runtests.sh ./internal/cast TestScanPatronymicAttaches TestScanPatronymicAloneKept TestScanPatronymicNoDuplicate` → PASS; `bash scripts/build.sh 2>&1 | tail -5` → `packs/ru OK`.
 - **Документы:** нет.
 - **Исполнитель:** код.
 
@@ -722,7 +722,7 @@ CREATE TABLE dict_staging (
   2. Правило-ценз: лемма отбрасывается, если строчных вхождений в книге ≥3 и заглавных меньше чем в 5 раз больше строчных; иначе карточка остаётся. Счёт по леммам ведётся вторым проходом по чанкам.
   3. Стоп-лист `ru` дополняется: собор, богоматерь, церковь, монастырь, дворец, замок (в нарицательном смысле).
   4. Тесты: `TestScanCommonCensusDrops` («Собор» отброшен), `TestScanCommonCensusKeepsName` («Надежда» и «Вера» остаются), `TestScanCommonStoplist`.
-- **Проверка:** `cd engine && bash scripts/runtests.sh ./internal/cast TestScanCommon` → PASS; `bash scripts/build.sh 2>&1 | tail -5` → `packs/ru OK`.
+- **Проверка:** `cd engine && bash scripts/runtests.sh ./internal/cast TestScanCommonCensusDrops TestScanCommonCensusKeepsName TestScanCommonStoplist` → PASS; `bash scripts/build.sh 2>&1 | tail -5` → `packs/ru OK`.
 - **Документы:** нет.
 - **Исполнитель:** код.
 
@@ -750,13 +750,78 @@ CREATE TABLE dict_staging (
 - **Правится:** `engine/internal/cast/scan.go`, `engine/internal/cast/build.go`, `engine/packs/ru/names.txt`, `engine/packs/ru/manifest.json`, тесты пака.
 - **Писатель:** смена манифеста меняет `dict_version` — карты пересоберутся по ключу.
 - **Шаги:**
-  1. Данные: `packs/ru/names.txt`, формат `Канон: форма1, форма2, …`; старт 200–300 частотных семей (полное имя и распространённые сокращения). Падежные формы не дублировать — их даёт лемматизатор.
+  1. Данные: готовый словарь 113 семей (202 формы, sha256 ff1f0ff6…) лежит на станции GOLD `/media/ajaxiis/ext3/TNS-GOLD/packs/ru/names.txt` — скопировать его в `engine/packs/ru/names.txt` (эталон-копия: `/media/ajaxiis/ext3/tns65-calib-2026-11-17/names-draft.txt`). Формат `Канон: форма1, форма2, …`; падежные формы не дублируются — их даёт лемматизатор.
   2. Код: `LoadNameFamilies(path)` (форма → канон), `ScanOptions.NameFamilies`, союз кандидатов одного канона внутри `FoldNameForms`; файл в `manifest.json`, тест состава пака обновляется.
   3. Отсутствие файла — не ошибка: скан работает без словаря.
   4. Тесты: `TestNameFamiliesFold` («Пётр»/«Петя» одна карточка), `TestNameFamiliesMissingFile`, `TestNameFamiliesNoCrossFamily`.
-- **Проверка:** `cd engine && bash scripts/runtests.sh ./internal/cast TestNameFamilies` → PASS; `bash scripts/build.sh 2>&1 | tail -5` → `packs/ru OK`.
+- **Проверка:** `cd engine && bash scripts/runtests.sh ./internal/cast TestNameFamiliesFold TestNameFamiliesMissingFile TestNameFamiliesNoCrossFamily` → PASS; `bash scripts/build.sh 2>&1 | tail -5` → `packs/ru OK`.
 - **Документы:** `engine/ARCHITECTURE.md` — формат словаря семей.
 - **Исполнитель:** код. Данные может предоставить владелец.
+
+Регистрация 17.11 (вечер, аудит передачи волны): T-14-29…T-14-32 — дрейф
+полосы слияния T-14-24, метрики выхода волны и фикстура приёмки, версия
+сборки, строгий парсер deepread-конфига. Данные фикстуры — ручные слияния
+пересборки 17.11 (11 карточек, 12 пар) и отклонённые пары калибровки.
+
+### T-14-29. Полоса слияния алиасов: калиброванный порог, спорные от −0.05
+- **Атомы:** W-24 (спорные случаи и слот), W-25.2.
+- **Зависит от:** T-14-24.
+- **Читать:** `engine/internal/deepread/characters.go` (`aliasCosineMargin`, союз в `MergeCharacters`, `DefaultCharacterConfig`), `engine/internal/deepread/characters_test.go` (`TestMergeAutoOn`, `TestMergeAutoOff`), `engine/ARCHITECTURE.md` (раздел `alias_auto_merge`).
+- **Правится:** `engine/internal/deepread/characters.go`, `engine/internal/deepread/characters_test.go`, `engine/ARCHITECTURE.md`.
+- **Писатель:** без изменений.
+- **Шаги:**
+  1. Причина: дрейф реализации T-14-24 против спеки. Спека: при `alias_auto_merge: true` — «прежнее поведение» (союз при `cos >= alias_cosine`), спорные при `cos >= alias_cosine + 0.05`. Код: союз при `cos >= alias_cosine + 0.05` (0.97), спорные при `cos >= alias_cosine - 0.05` (0.87); ревью «0 расхождений» дрейф пропустило.
+  2. Решение (аудит 17.11): союз при `alias_auto_merge: true` выполняется при `cos >= alias_cosine` — калиброванная 17.11 рабочая точка 0.92; полоса спорных `cos >= alias_cosine - 0.05` (0.87) остаётся в обоих режимах — при выключенном автослиянии слот видит и уверенные пары, дыра спеки [0.92, 0.97) слияния не теряет.
+  3. Правка: в союзе убирается `+ aliasCosineMargin`; `TestMergeAutoOn` фиксирует слияние в [0.92, 0.97) и спорную пару в [0.87, 0.92); `TestMergeAutoOff` и `TestWindowsSkippedWhenAutoOff` не ослабляются.
+  4. Остаток T-14-24 (нулевое значение `AliasMergeMode` — `AliasMergeByCosine`): убедиться, что рабочая конфигурация собирается только через `DefaultCharacterConfig`, литералов `CharacterConfig{}` без режима нет.
+  5. `ARCHITECTURE.md`: полосы записаны явно — союз ≥ `alias_cosine` при auto, спорные ≥ `alias_cosine − 0.05` всегда.
+- **Проверка:** `cd engine && bash scripts/runtests.sh ./internal/deepread TestMergeAutoOn TestMergeAutoOff TestWindowsSkippedWhenAutoOff` → PASS; `bash scripts/build.sh 2>&1 | tail -5` → `packs/ru OK`.
+- **Документы:** `engine/ARCHITECTURE.md`.
+- **Исполнитель:** код.
+
+### T-14-30. Метрики выхода волны: скрипт и фикстура приёмки алиасов
+- **Атомы:** W-25 (карта персонажей); выход волны T-14-23…T-14-28.
+- **Зависит от:** T-14-28.
+- **Читать:** `engine/scripts/gates.sh` (стиль сценариев, jq допустим), схема `world_db/literary.db` (`book_character`, `forge_log`), `engine/internal/deepread/characters.go` (`LoadCharacterCandidates`).
+- **Правится:** `engine/scripts/wave-metrics.sh` (новый), `engine/internal/deepread/testdata/alias-acceptance.json` (новый), `engine/internal/deepread/characters_test.go`.
+- **Писатель:** без изменений (скрипт только читает базу).
+- **Шаги:**
+  1. Причина: метрики выхода волны существуют как проза без скрипта; ручные слияния пересборки 17.11 и отклонённые пары калибровки не зафиксированы машиночитаемым эталоном — приёмка «ложных слияний 0» без эталона почти ничего не проверяет.
+  2. Фикстура `testdata/alias-acceptance.json`: пары `{book, senior, junior, verdict: "merge"|"reject"}`; `book` — номер книги в GOLD, где известен (merge-пары: книги 1, 6, 8, 10, 13, 14, 15). Merge (12): Роба+Роб, Чертопхан+Чертопханов, Аркадий+Павлыч, Зеб+Стумп, Морис+Джеральд, Смит+Сайрус, Смит+Сайрусый, Гедеон+Спилет, Ленни+Ленний, Робин+Гуд, Анастейша+Стил, Герберт+Уэллс. Reject (13): Еремеич+Еремеевич, Иванович+Иваныч, Лаулесс+Лаулёсс, Виктория+Джульетта, Жорж+Петя, Богоматери+Собор, Гиневра+Агравэн, Смок+Лабискви, Смок+Снасс, Смок+Волков, Мак-кэн+Лабискви, Мак-кэн+Волков, Энтони+Лускву.
+  3. Скрипт `wave-metrics.sh <literary.db>`: карточки-отчества (отдельные карточки на -ович/-евич/-ич), карточки-нарицательные (стоп-лист построек T-14-26), удержание «Надежда», «Вера», «Роза», проход по фикстуре — merge-пары слиты (алиас на старшей или статус merged у младшей), reject-пары раздельны, ложных слияний 0; время пересборки книг по `forge_log`.
+  4. Тест `TestAliasAcceptanceFixture`: фикстура грузится, схема валидна, пары уникальны.
+- **Проверка:** `cd engine && bash scripts/runtests.sh ./internal/deepread TestAliasAcceptanceFixture` → PASS; `bash scripts/wave-metrics.sh /media/ajaxiis/ext3/TNS-GOLD/world_db/literary.db` печатает все метрики; `bash scripts/build.sh 2>&1 | tail -5` → `packs/ru OK`.
+- **Документы:** `engine/ARCHITECTURE.md` — фикстура и метрики.
+- **Исполнитель:** код.
+
+### T-14-31. Версия сборки в бинарнике
+- **Атомы:** W-28 (сборка v1).
+- **Зависит от:** нет.
+- **Читать:** `engine/internal/version/version.go` (`Version`, `BuildDate` под ldflags), `engine/scripts/build.sh`, `engine/cmd/tns65/main.go`.
+- **Правится:** `engine/scripts/build.sh`, `engine/internal/version/version.go`, `engine/internal/version/version_test.go` (новый), `engine/cmd/tns65/main.go`.
+- **Писатель:** без изменений.
+- **Шаги:**
+  1. Причина: инцидент 17.11 — бинарник GOLD оказался старее деплой-заметки, версия проверялась строками и sha; станции носят непрозрачные сборки.
+  2. `build.sh` прошивает git-хеш и дату сборки через `-ldflags "-X tns65/internal/version.Version=<hash> -X tns65/internal/version.BuildDate=<date>"` во все цели; без прошивки остаётся `dev`.
+  3. `tns65 --version` печатает версию и дату и выходит; версия видна без sha/strings.
+  4. Тест: переменные печатаются, формат задокументирован.
+- **Проверка:** `cd engine && bash scripts/build.sh 2>&1 | tail -5` → `packs/ru OK`; `./bin/tns65 --version` печатает хез коммита и дату; `bash scripts/runtests.sh ./internal/version TestVersionStamp` → PASS.
+- **Документы:** `engine/ARCHITECTURE.md` — как собирается и где смотреть версию.
+- **Исполнитель:** код.
+
+### T-14-32. Строгий парсер секции deepread
+- **Атомы:** W-24, W-25 (конфиг deepread).
+- **Зависит от:** T-14-29.
+- **Читать:** `engine/internal/deepread/characters.go` (`parseCharacterSection`), `engine/config.yaml` (секция deepread), `engine/internal/deepread/characters_test.go` (тесты парсера).
+- **Правится:** `engine/internal/deepread/characters.go`, `engine/internal/deepread/characters_test.go`.
+- **Писатель:** без изменений.
+- **Шаги:**
+  1. Причина: инцидент 17.11 — старый бинарник молча игнорировал откалиброванные ключи (`window_chars`, `alias_min_mentions`): у `parseCharacterSection` нет default-ветки, опечатка в ключе тихо даёт дефолтное значение.
+  2. Неизвестный ключ секции deepread — ошибка конфигурации с именем ключа (fail fast), а не молчаливый дефолт.
+  3. Тест: неизвестный ключ → ошибка с именем ключа; все ключи `engine/config.yaml` парсятся без ошибки; строгие литералы `alias_auto_merge` не меняются.
+- **Проверка:** `cd engine && bash scripts/runtests.sh ./internal/deepread TestParseCharacterSectionStrict` → PASS; `bash scripts/build.sh 2>&1 | tail -5` → `packs/ru OK`.
+- **Документы:** `engine/ARCHITECTURE.md` — строгость конфига deepread.
+- **Исполнитель:** код.
 
 ## Выход волны
 
@@ -766,4 +831,6 @@ CREATE TABLE dict_staging (
 (`dict_version` меняется вместе с манифестом пака), замер повторяется по тем же
 15 книгам с метриками: ложные слияния = 0, карточек-отчеств = 0,
 карточек-нарицательных = 0, удержание «Надежда/Вера/Роза», время прогона
-минус 2–6 минут на книгу.
+минус 2–6 минут на книгу. Метрики считает `engine/scripts/wave-metrics.sh`
+(T-14-30) по фикстуре приёмки алиасов: 12 merge-пар пересборки 17.11 и
+13 отклонённых пар калибровки; фикстура хранится в репозитории.
