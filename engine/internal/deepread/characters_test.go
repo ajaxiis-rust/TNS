@@ -1,10 +1,12 @@
 package deepread_test
 
 import (
+	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -948,5 +950,107 @@ func TestWindowsSkippedWhenAutoOff(t *testing.T) {
 	}
 	if len(emb.texts) == 0 {
 		t.Error("при alias_auto_merge=true эмбеддер окон не вызван")
+	}
+}
+
+// aliasAcceptancePair — пара приёмки алиасов из фикстуры T-14-30.
+type aliasAcceptancePair struct {
+	Book    int64  `json:"book"`
+	Senior  string `json:"senior"`
+	Junior  string `json:"junior"`
+	Verdict string `json:"verdict"`
+}
+
+// aliasAcceptanceFixture — фикстура приёмки алиасов: 12 merge-пар пересборки
+// карт GOLD 17.11 и 13 пар, отклонённых калибровкой.
+type aliasAcceptanceFixture struct {
+	Comment string                `json:"comment"`
+	Pairs   []aliasAcceptancePair `json:"pairs"`
+}
+
+// Номера книг фикстуры — книги GOLD, на которых замерялась волна: номер вне
+// диапазона 1..15 не совпадёт ни с одной карточкой и пройдёт молча.
+const (
+	aliasAcceptanceBooks  = 15
+	aliasAcceptanceMerge  = 12
+	aliasAcceptanceReject = 13
+)
+
+// TestAliasAcceptanceFixture — «Проверка» T-14-30: фикстура приёмки алиасов
+// грузится, схема пар валидна, пары уникальны и счёт совпадает с записью
+// волны. Ту же фикстуру читает engine/scripts/wave-metrics.sh по имени карточек
+// базы, поэтому кавычки в именах запрещены: имя подставляется в алиасы JSON.
+func TestAliasAcceptanceFixture(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "alias-acceptance.json"))
+	if err != nil {
+		t.Fatalf("чтение фикстуры: %v", err)
+	}
+
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	var fix aliasAcceptanceFixture
+	if err := dec.Decode(&fix); err != nil {
+		t.Fatalf("разбор фикстуры: %v", err)
+	}
+	if dec.Decode(&struct{}{}) != io.EOF {
+		t.Error("после фикстуры лишние данные")
+	}
+
+	if strings.TrimSpace(fix.Comment) == "" {
+		t.Error("фикстура без поля comment: запись волны не задокументирована")
+	}
+	if len(fix.Pairs) == 0 {
+		t.Fatal("фикстура без пар")
+	}
+
+	seen := make(map[string]bool, len(fix.Pairs))
+	merge, reject := 0, 0
+	for i, pair := range fix.Pairs {
+		where := fmt.Sprintf("пара %d (%d, %q, %q)", i, pair.Book, pair.Senior, pair.Junior)
+
+		if pair.Book < 1 || pair.Book > aliasAcceptanceBooks {
+			t.Errorf("%s: book=%d вне книг GOLD 1..%d", where, pair.Book, aliasAcceptanceBooks)
+		}
+
+		senior := strings.TrimSpace(pair.Senior)
+		junior := strings.TrimSpace(pair.Junior)
+		if senior == "" || junior == "" {
+			t.Errorf("%s: пустое имя", where)
+			continue
+		}
+		if senior != pair.Senior || junior != pair.Junior {
+			t.Errorf("%s: имя с пробелами по краям", where)
+		}
+		if strings.ContainsAny(pair.Senior, `"'`) || strings.ContainsAny(pair.Junior, `"'`) {
+			t.Errorf("%s: кавычка в имени ломает подстановку алиасов в wave-metrics.sh", where)
+		}
+		if strings.EqualFold(senior, junior) {
+			t.Errorf("%s: старшая и младшая — одно имя", where)
+		}
+
+		switch pair.Verdict {
+		case "merge":
+			merge++
+		case "reject":
+			reject++
+		default:
+			t.Errorf("%s: вердикт %q, want merge или reject", where, pair.Verdict)
+			continue
+		}
+
+		key := fmt.Sprintf("%d|%s|%s", pair.Book, strings.ToLower(senior), strings.ToLower(junior))
+		if seen[key] {
+			t.Errorf("%s: пара повторяется", where)
+		}
+		seen[key] = true
+		reverse := fmt.Sprintf("%d|%s|%s", pair.Book, strings.ToLower(junior), strings.ToLower(senior))
+		if seen[reverse] {
+			t.Errorf("%s: та же пара записана в обратном порядке", where)
+		}
+	}
+
+	if merge != aliasAcceptanceMerge || reject != aliasAcceptanceReject {
+		t.Errorf("пар merge %d, reject %d; запись волны — %d и %d",
+			merge, reject, aliasAcceptanceMerge, aliasAcceptanceReject)
 	}
 }

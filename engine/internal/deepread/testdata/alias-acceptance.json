@@ -1,0 +1,31 @@
+{
+  "comment": "Приёмка алиасов волны T-14-23…T-14-28 (T-14-30): 12 merge-пар пересборки карт GOLD 17.11 и 13 пар, отклонённых калибровкой. book — номер книги в GOLD, где пара наблюдается. Пара «Энтони+Лусква» в плане названа косвенной формой «Лускву», карточка в GOLD — «Лусква».",
+  "pairs": [
+    { "book": 1, "senior": "Роба", "junior": "Роб", "verdict": "merge" },
+    { "book": 6, "senior": "Чертопхан", "junior": "Чертопханов", "verdict": "merge" },
+    { "book": 6, "senior": "Аркадий", "junior": "Павлыч", "verdict": "merge" },
+    { "book": 8, "senior": "Зеб", "junior": "Стумп", "verdict": "merge" },
+    { "book": 8, "senior": "Морис", "junior": "Джеральд", "verdict": "merge" },
+    { "book": 10, "senior": "Смит", "junior": "Сайрус", "verdict": "merge" },
+    { "book": 10, "senior": "Смит", "junior": "Сайрусый", "verdict": "merge" },
+    { "book": 10, "senior": "Гедеон", "junior": "Спилет", "verdict": "merge" },
+    { "book": 13, "senior": "Ленни", "junior": "Ленний", "verdict": "merge" },
+    { "book": 13, "senior": "Робин", "junior": "Гуд", "verdict": "merge" },
+    { "book": 14, "senior": "Анастейша", "junior": "Стил", "verdict": "merge" },
+    { "book": 15, "senior": "Герберт", "junior": "Уэллс", "verdict": "merge" },
+
+    { "book": 6, "senior": "Еремеич", "junior": "Еремеевич", "verdict": "reject" },
+    { "book": 6, "senior": "Иванович", "junior": "Иваныч", "verdict": "reject" },
+    { "book": 11, "senior": "Лаулесс", "junior": "Лаулёсс", "verdict": "reject" },
+    { "book": 1, "senior": "Виктория", "junior": "Джульетта", "verdict": "reject" },
+    { "book": 3, "senior": "Жорж", "junior": "Петя", "verdict": "reject" },
+    { "book": 5, "senior": "Богоматери", "junior": "Собор", "verdict": "reject" },
+    { "book": 9, "senior": "Гиневра", "junior": "Агравэн", "verdict": "reject" },
+    { "book": 12, "senior": "Смок", "junior": "Лабискви", "verdict": "reject" },
+    { "book": 12, "senior": "Смок", "junior": "Снасс", "verdict": "reject" },
+    { "book": 12, "senior": "Смок", "junior": "Волков", "verdict": "reject" },
+    { "book": 12, "senior": "Мак-кэн", "junior": "Лабискви", "verdict": "reject" },
+    { "book": 12, "senior": "Мак-кэн", "junior": "Волков", "verdict": "reject" },
+    { "book": 12, "senior": "Энтони", "junior": "Лусква", "verdict": "reject" }
+  ]
+}
