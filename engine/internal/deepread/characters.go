@@ -618,7 +618,8 @@ func appendAlias(aliases []string, alias string) []string {
 // LoadCharacterCandidates читает кандидатов книги и их окна из карты P11 (шаг
 // 1): строки book_character и упоминания book_character_mention. Для окон
 // берутся имя и словоформы скана (forms); aliases — результат слияния разбора,
-// он в слова имени не подмешивается (T-14-19).
+// он в слова имени не подмешивается (T-14-19). Карточка со статусом merged в
+// кандидаты не возвращается: она уже слита со старшей (T-14-22).
 func LoadCharacterCandidates(lit *db.Handle, bookID int64) ([]CharacterCandidate, error) {
 	if lit == nil {
 		return nil, ErrNoStore
@@ -632,7 +633,7 @@ func LoadCharacterCandidates(lit *db.Handle, bookID int64) ([]CharacterCandidate
 		        m.chunk_id, m.count
 		 FROM book_character c
 		 LEFT JOIN book_character_mention m ON m.character_id = c.id
-		 WHERE c.book_id = ?
+		 WHERE c.book_id = ? AND c.status IN ('candidate', 'confirmed')
 		 ORDER BY c.id, m.chunk_id`, bookID)
 	if err != nil {
 		return nil, err

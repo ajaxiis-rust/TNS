@@ -457,6 +457,43 @@ type characterFixture struct {
 	character map[string]int64
 }
 
+// TestLoadCandidatesSkipsMerged — «Проверка» T-14-22: карточка со статусом
+// merged не возвращается кандидатом в следующий прогон; candidate и confirmed
+// грузятся.
+func TestLoadCandidatesSkipsMerged(t *testing.T) {
+	lit, bookID := newTestLiterary(t)
+	chunks := insertDisputeChunks(t, lit, bookID, []string{"Смок вошёл в трактир."})
+	merged := insertDisputeCharacter(t, lit, bookID, "Лабискви", chunks[0])
+	confirmed := insertDisputeCharacter(t, lit, bookID, "Снасс", chunks[0])
+	candidate := insertDisputeCharacter(t, lit, bookID, "Смок", chunks[0])
+	if _, err := lit.Exec("book_character",
+		`UPDATE book_character SET status = 'merged' WHERE id = ?`, merged); err != nil {
+		t.Fatalf("UPDATE status merged: %v", err)
+	}
+	if _, err := lit.Exec("book_character",
+		`UPDATE book_character SET status = 'confirmed' WHERE id = ?`, confirmed); err != nil {
+		t.Fatalf("UPDATE status confirmed: %v", err)
+	}
+
+	cands, err := deepread.LoadCharacterCandidates(lit, bookID)
+	if err != nil {
+		t.Fatalf("LoadCharacterCandidates: %v", err)
+	}
+	loaded := make(map[int64]bool, len(cands))
+	for _, cand := range cands {
+		loaded[cand.ID] = true
+	}
+	if len(cands) != 2 {
+		t.Fatalf("кандидатов %d, want 2: %v", len(cands), loaded)
+	}
+	if loaded[merged] {
+		t.Error("карточка со статусом merged попала в кандидаты")
+	}
+	if !loaded[confirmed] || !loaded[candidate] {
+		t.Errorf("кандидаты = %v, want id %d и %d", loaded, confirmed, candidate)
+	}
+}
+
 // TestAliasesDoNotFeedWindows — «Проверка» T-14-19: aliases строки карты — лишь
 // результат слияния прошлого прогона. Слова окна героя берутся из имени и
 // словоформ скана (forms), поэтому имя из алиасов окно не расширяет.

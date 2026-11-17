@@ -1,11 +1,13 @@
 package deepread_test
 
 import (
+	"context"
 	"encoding/json"
 	"math"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"tns65/internal/db"
@@ -31,9 +33,12 @@ func TestDisputeBudget(t *testing.T) {
 		if cfg.Budget != 20 || cfg.Batch != 5 {
 			t.Errorf("бюджет/батч = %d/%d, want 20/5", cfg.Budget, cfg.Batch)
 		}
+		if math.Abs(cfg.MinConfidence-0.6) > 1e-9 {
+			t.Errorf("slot_min_confidence = %v, want 0.6", cfg.MinConfidence)
+		}
 
 		path := filepath.Join(t.TempDir(), "config.yaml")
-		data := "deepread:\n  thresholds:\n    confident: 0.6\n  slot_budget: 3\n  slot_batch: 2\n"
+		data := "deepread:\n  thresholds:\n    confident: 0.6\n  slot_budget: 3\n  slot_batch: 2\n  slot_min_confidence: 0.75\n"
 		if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
 			t.Fatalf("WriteFile: %v", err)
 		}
@@ -43,6 +48,9 @@ func TestDisputeBudget(t *testing.T) {
 		}
 		if got.Budget != 3 || got.Batch != 2 {
 			t.Errorf("бюджет/батч = %d/%d, want 3/2", got.Budget, got.Batch)
+		}
+		if math.Abs(got.MinConfidence-0.75) > 1e-9 {
+			t.Errorf("slot_min_confidence = %v, want 0.75", got.MinConfidence)
 		}
 
 		bad := filepath.Join(t.TempDir(), "bad.yaml")
@@ -353,6 +361,167 @@ func TestDisputeBudget(t *testing.T) {
 	})
 }
 
+// TestDisputeMergePrompt — «Проверка» T-14-22: вопрос слияния называет обе
+// карточки, окно несёт оба окна упоминаний.
+func TestDisputeMergePrompt(t *testing.T) {
+	lit, bookID := newTestLiterary(t)
+	seniorText := "Смок вошёл в трактир и сел у окна."
+	juniorText := "Лабискви долго смотрела на огонь в очаге."
+	chunks := insertDisputeChunks(t, lit, bookID, []string{seniorText, juniorText})
+	senior := insertDisputeCharacter(t, lit, bookID, "Смок", chunks[0])
+	junior := insertDisputeCharacter(t, lit, bookID, "Лабискви", chunks[1])
+
+	queue, err := deepread.BuildDisputes(deepread.DisputeInput{
+		BookID:  bookID,
+		Windows: map[int64]string{chunks[0]: seniorText, chunks[1]: juniorText},
+		Merges: []deepread.DisputedAlias{{
+			SeniorID: senior, JuniorID: junior, SeniorName: "Смок", JuniorName: "Лабискви", Cosine: 0.9,
+		}},
+	})
+	if err != nil {
+		t.Fatalf("BuildDisputes: %v", err)
+	}
+	if len(queue) != 1 {
+		t.Fatalf("спорных мест %d, want 1", len(queue))
+	}
+	if want := seniorText + "\n" + juniorText; queue[0].Window != want {
+		t.Errorf("окно слияния = %q, want %q", queue[0].Window, want)
+	}
+
+	slot := &promptSlot{response: `{"value":"different","quote":"Смок","confidence":0.9}`}
+	if _, err := deepread.ResolveDisputes(queue, deepread.DisputeConfig{Budget: 5, Batch: 5}, slot, nil); err != nil {
+		t.Fatalf("ResolveDisputes: %v", err)
+	}
+	if len(slot.prompts) != 1 {
+		t.Fatalf("вызовов слота %d, want 1", len(slot.prompts))
+	}
+	prompt := slot.prompts[0]
+	for _, want := range []string{"«Смок» и «Лабискви» — одно лицо?", seniorText, juniorText} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("промпт слияния без %q:\n%s", want, prompt)
+		}
+	}
+}
+
+// TestDisputeLowConfidence — «Проверка» T-14-22: ответ 0.3 не сливает карточки и
+// оставляет причину в журнале, ответ 0.9 сливает как раньше.
+func TestDisputeLowConfidence(t *testing.T) {
+	lit, bookID := newTestLiterary(t)
+	text := "Иван и Ваня вошли в терем."
+	chunks := insertDisputeChunks(t, lit, bookID, []string{text})
+	senior := insertDisputeCharacter(t, lit, bookID, "Иван", chunks[0])
+	junior := insertDisputeCharacter(t, lit, bookID, "Ваня", chunks[0])
+
+	queue, err := deepread.BuildDisputes(deepread.DisputeInput{
+		BookID:  bookID,
+		Windows: map[int64]string{chunks[0]: text},
+		Merges: []deepread.DisputedAlias{{
+			SeniorID: senior, JuniorID: junior, SeniorName: "Иван", JuniorName: "Ваня", Cosine: 0.9,
+		}},
+	})
+	if err != nil {
+		t.Fatalf("BuildDisputes: %v", err)
+	}
+
+	slot := testkit.NewFakeSlot()
+	slot.SetResponse(deepread.DisputeSlotRole, `{"value":"same","quote":"Иван и Ваня","confidence":0.3}`)
+	logger, logPath := newDisputeJournalAt(t)
+	outcomes, err := deepread.ResolveDisputes(queue,
+		deepread.DisputeConfig{Budget: 5, Batch: 5, MinConfidence: 0.6}, slot, logger)
+	if err != nil {
+		t.Fatalf("ResolveDisputes(0.3): %v", err)
+	}
+	if len(outcomes) != 1 || outcomes[0].State != deepread.DisputeLowConfidence {
+		t.Fatalf("состояние спора при 0.3 = %+v, want low_confidence", outcomes)
+	}
+	if err := deepread.ApplyDecision(lit, outcomes[0]); err != nil {
+		t.Fatalf("ApplyDecision(0.3): %v", err)
+	}
+	if aliases := aliasesOf(t, lit, senior); len(aliases) != 0 {
+		t.Errorf("алиасы при 0.3 = %v, want пусто", aliases)
+	}
+	if status := characterStatus(t, lit, junior); status != "candidate" {
+		t.Errorf("статус младшей при 0.3 = %q, want candidate", status)
+	}
+	events := journalFields(t, logPath, deepread.EventDeepreadDispute)
+	if len(events) != 1 || !strings.Contains(events[0]["reason"], "slot_min_confidence") {
+		t.Errorf("события ниже порога = %v, want причину со slot_min_confidence", events)
+	}
+
+	slot = testkit.NewFakeSlot()
+	slot.SetResponse(deepread.DisputeSlotRole, `{"value":"same","quote":"Иван и Ваня","confidence":0.9}`)
+	outcomes, err = deepread.ResolveDisputes(queue, deepread.DisputeConfig{Budget: 5, Batch: 5}, slot, nil)
+	if err != nil {
+		t.Fatalf("ResolveDisputes(0.9): %v", err)
+	}
+	if len(outcomes) != 1 || outcomes[0].State != deepread.DisputeAnswered {
+		t.Fatalf("состояние спора при 0.9 = %+v, want answered", outcomes)
+	}
+	if err := deepread.ApplyDecision(lit, outcomes[0]); err != nil {
+		t.Fatalf("ApplyDecision(0.9): %v", err)
+	}
+	if aliases := aliasesOf(t, lit, senior); !hasString(aliases, "Ваня") {
+		t.Errorf("алиасы при 0.9 = %v, want «Ваня»", aliases)
+	}
+	if status := characterStatus(t, lit, junior); status != "merged" {
+		t.Errorf("статус младшей при 0.9 = %q, want merged", status)
+	}
+}
+
+// TestDisputeEventLogged — «Проверка» T-14-22: решение слияния оставляет в
+// журнале событие deepread.dispute с типом, значением, уверенностью, карточками
+// и цитатой не длиннее 120 рун.
+func TestDisputeEventLogged(t *testing.T) {
+	lit, bookID := newTestLiterary(t)
+	long := strings.Repeat("Смок ждал у окна. ", 12)
+	chunks := insertDisputeChunks(t, lit, bookID, []string{long})
+	senior := insertDisputeCharacter(t, lit, bookID, "Смок", chunks[0])
+	junior := insertDisputeCharacter(t, lit, bookID, "Смоки", chunks[0])
+
+	queue, err := deepread.BuildDisputes(deepread.DisputeInput{
+		BookID:  bookID,
+		Windows: map[int64]string{chunks[0]: long},
+		Merges: []deepread.DisputedAlias{{
+			SeniorID: senior, JuniorID: junior, SeniorName: "Смок", JuniorName: "Смоки", Cosine: 0.9,
+		}},
+	})
+	if err != nil {
+		t.Fatalf("BuildDisputes: %v", err)
+	}
+
+	slot := testkit.NewFakeSlot()
+	slot.SetResponse(deepread.DisputeSlotRole,
+		`{"value":"same","quote":"`+long+`","confidence":0.9}`)
+	logger, logPath := newDisputeJournalAt(t)
+	if _, err := deepread.ResolveDisputes(queue, deepread.DisputeConfig{Budget: 5, Batch: 5}, slot, logger); err != nil {
+		t.Fatalf("ResolveDisputes: %v", err)
+	}
+
+	events := journalFields(t, logPath, deepread.EventDeepreadDispute)
+	if len(events) != 1 {
+		t.Fatalf("событий deepread.dispute %d, want 1", len(events))
+	}
+	fields := events[0]
+	if fields["kind"] != "merge" || fields["value"] != "same" || fields["confidence"] != "0.900" {
+		t.Errorf("тип/значение/уверенность = %q/%q/%q, want merge/same/0.900",
+			fields["kind"], fields["value"], fields["confidence"])
+	}
+	if fields["senior"] != itoa(senior) || fields["junior"] != itoa(junior) {
+		t.Errorf("карточки события = %q/%q, want %d/%d",
+			fields["senior"], fields["junior"], senior, junior)
+	}
+	quote := fields["quote"]
+	if got := len([]rune(quote)); got != 120 {
+		t.Errorf("длина цитаты события %d рун, want 120", got)
+	}
+	if !strings.HasPrefix(long, quote) {
+		t.Errorf("цитата события %q не начало окна", quote)
+	}
+	if reason, ok := fields["reason"]; ok {
+		t.Errorf("применённое решение с причиной отказа %q", reason)
+	}
+}
+
 // itoa — id в строку ключа спора.
 func itoa(v int64) string {
 	return strconv.FormatInt(v, 10)
@@ -408,6 +577,60 @@ func newDisputeJournal(t *testing.T) (*journal.Logger, *disputeEvents) {
 	counter := &disputeEvents{}
 	logger.OnEvent(counter.count)
 	return logger, counter
+}
+
+// promptSlot — слот, запоминающий промпты: проверка формулировки вопроса (T-14-22).
+type promptSlot struct {
+	response string
+	prompts  []string
+}
+
+// Generate запоминает промпт и отвечает заготовкой.
+func (s *promptSlot) Generate(_ context.Context, _, prompt string) (string, error) {
+	s.prompts = append(s.prompts, prompt)
+	return s.response, nil
+}
+
+// newDisputeJournalAt открывает журнал и отдаёт путь: чтение событий с полями.
+func newDisputeJournalAt(t *testing.T) (*journal.Logger, string) {
+	t.Helper()
+	logPath := filepath.Join(t.TempDir(), "journal.log")
+	logger, err := journal.New(logPath)
+	if err != nil {
+		t.Fatalf("journal.New: %v", err)
+	}
+	return logger, logPath
+}
+
+// journalFields — поля событий журнала с заданным именем.
+func journalFields(t *testing.T, path, event string) []map[string]string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read journal: %v", err)
+	}
+	var out []map[string]string
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		if line == "" {
+			continue
+		}
+		var rec struct {
+			Event  string          `json:"event"`
+			Fields []journal.Field `json:"fields"`
+		}
+		if err := json.Unmarshal([]byte(line), &rec); err != nil {
+			t.Fatalf("строка журнала не JSON: %v\n%s", err, line)
+		}
+		if rec.Event != event {
+			continue
+		}
+		fields := make(map[string]string, len(rec.Fields))
+		for _, f := range rec.Fields {
+			fields[f.Key] = f.Value
+		}
+		out = append(out, fields)
+	}
+	return out
 }
 
 // insertDisputeChunks вставляет чанки книги по порядку текстов.
