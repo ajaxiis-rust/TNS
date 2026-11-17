@@ -814,13 +814,14 @@ CREATE TABLE dict_staging (
 ### T-14-32. Строгий парсер секции deepread
 - **Атомы:** W-24, W-25 (конфиг deepread).
 - **Зависит от:** T-14-29.
-- **Читать:** `engine/internal/deepread/characters.go` (`parseCharacterSection`), `engine/config.yaml` (секция deepread), `engine/internal/deepread/characters_test.go` (тесты парсера).
-- **Правится:** `engine/internal/deepread/characters.go`, `engine/internal/deepread/characters_test.go`.
+- **Читать:** `engine/internal/deepread/characters.go` (`parseCharacterSection`), `engine/internal/deepread/dispute.go` (`parseDisputeSection`), `engine/internal/deepread/staging.go` (`parseStagingSection`), `engine/internal/deepread/run.go` (`parseRatingSection`), `engine/internal/deepread/salience.go` (`parseSalienceSection`, блок `thresholds`), `engine/config.yaml` (секция deepread).
+- **Правится:** `engine/internal/deepread/configkeys.go` (новый — реестр ключей), парсеры `engine/internal/deepread/characters.go`, `dispute.go`, `staging.go`, `run.go`, `salience.go`, их тесты.
 - **Писатель:** без изменений.
 - **Шаги:**
-  1. Причина: инцидент 17.11 — старый бинарник молча игнорировал откалиброванные ключи (`window_chars`, `alias_min_mentions`): у `parseCharacterSection` нет default-ветки, опечатка в ключе тихо даёт дефолтное значение.
-  2. Неизвестный ключ секции deepread — ошибка конфигурации с именем ключа (fail fast), а не молчаливый дефолт.
-  3. Тест: неизвестный ключ → ошибка с именем ключа; все ключи `engine/config.yaml` парсятся без ошибки; строгие литералы `alias_auto_merge` не меняются.
+  1. Причина: инцидент 17.11 — старый бинарник молча игнорировал откалиброванные ключи (`window_chars`, `alias_min_mentions`); секция deepread читается пятью парсерами, каждый знает только свои ключи и молча пропускает чужие — опечатка в ключе тихо даёт дефолт.
+  2. Реестр известных ключей в одном месте: плоские `alias_auto_merge`, `alias_cosine`, `alias_min_mentions`, `window_chars`, `window_paragraphs`, `slot_budget`, `slot_batch`, `slot_min_confidence`, `staging_cosine`, `rating_16`, `rating_18`; вложенный блок `thresholds` с полями `confident`, `reject`; тестовый `golden_min_precision`. Состав реестра — по фактическим читателям кода, а не по config.yaml.
+  3. Неизвестный плоский ключ или неизвестное поле `thresholds` — ошибка конфигурации с именем ключа (fail fast). Парсеры остаются каждый на своём месте — унификация в один парсер вне задачи.
+  4. Тест: неизвестный ключ → ошибка с именем; все ключи `engine/config.yaml` парсятся без ошибки; строгие литералы `alias_auto_merge` не меняются.
 - **Проверка:** `cd engine && bash scripts/runtests.sh ./internal/deepread TestParseCharacterSectionStrict` → PASS; `bash scripts/build.sh 2>&1 | tail -5` → `packs/ru OK`.
 - **Документы:** `engine/ARCHITECTURE.md` — строгость конфига deepread.
 - **Исполнитель:** код.
