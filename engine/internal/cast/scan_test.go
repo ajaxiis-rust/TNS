@@ -88,6 +88,18 @@ func hasAlias(c *cast.Candidate, form string) bool {
 	return false
 }
 
+// aliasCount считает вхождения формы в алиасах: отчество приписывается имени
+// при каждом соседстве, а хранится один раз (T-14-25).
+func aliasCount(c *cast.Candidate, form string) int {
+	n := 0
+	for _, a := range c.Aliases {
+		if a == form {
+			n++
+		}
+	}
+	return n
+}
+
 // punctLemmatizer — лемматизатор с сохранением пунктуации в форме: проверяет
 // распознавание начала предложения (боевой клиент пунктуацию не срезает).
 type punctLemmatizer struct {
@@ -597,6 +609,109 @@ func TestScanFullNameKeepsSingles(t *testing.T) {
 	for _, form := range []string{"Зеб", "Стумп"} {
 		if !hasAlias(&full, form) {
 			t.Errorf("алиас %q отсутствует: %v", form, full.Aliases)
+		}
+	}
+}
+
+// patronymicForms — словоформы фикстуры отчества (кн. 6 GOLD, T-14-25):
+// лемматизатор метит отчество тегом Patr без Name, имя — тегом Name.
+func patronymicForms() map[string]fakeLemma {
+	return map[string]fakeLemma{
+		"Аркадий":  {lemma: "аркадий", pos: "NOUN", tags: []string{"Name"}},
+		"Павел":    {lemma: "павел", pos: "NOUN", tags: []string{"Name"}},
+		"Павлович": {lemma: "павлович", pos: "NOUN", tags: []string{"Patr"}},
+		"Иванович": {lemma: "иванович", pos: "NOUN", tags: []string{"Patr"}},
+		"вы":       {lemma: "вы", pos: "NPRO"},
+		"сказал":   {lemma: "сказать", pos: "VERB"},
+		"молчал":   {lemma: "молчать", pos: "VERB"},
+		"вошёл":    {lemma: "войти", pos: "VERB"},
+		"слово":    {lemma: "слово", pos: "NOUN"},
+		"Потом":    {lemma: "потом", pos: "ADVB"},
+	}
+}
+
+// TestScanPatronymicAttaches — золотой пример T-14-25: «Аркадий Павлович»
+// дважды рядом — одна карточка «Аркадий», отчество её форма, а не герой.
+func TestScanPatronymicAttaches(t *testing.T) {
+	chunks := []cast.Chunk{
+		{Ord: 1, Chapter: "Глава 1", Text: "Аркадий Павлович сказал слово."},
+		{Ord: 2, Chapter: "Глава 2", Text: "Потом Аркадий Павлович молчал."},
+	}
+	cands, err := cast.Scan(chunks, cast.ScanOptions{
+		Lemmatizer: fakeLemmatizer{forms: patronymicForms()},
+		Profile:    ruProfile(t),
+	})
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	if len(cands) != 1 {
+		t.Fatalf("скан отдал %d героев, want одну карточку «Аркадий»: %+v", len(cands), namesOf(cands))
+	}
+	ark := cands[0]
+	if ark.Name != "Аркадий" {
+		t.Errorf("карточка = %q, want «Аркадий»", ark.Name)
+	}
+	if ark.Mentions != 2 {
+		t.Errorf("Mentions = %d, want 2 (отчество упоминанием имени не считается)", ark.Mentions)
+	}
+	if !hasAlias(&ark, "Павлович") {
+		t.Errorf("отчество не приписано формой: %v", ark.Aliases)
+	}
+}
+
+// TestScanPatronymicAloneKept — «— Иванович, вы?»: отчество без имени слева
+// остаётся отдельной карточкой, как обращение по отчеству.
+func TestScanPatronymicAloneKept(t *testing.T) {
+	chunks := []cast.Chunk{{Ord: 1, Chapter: "Глава 1", Text: "— Иванович, вы?"}}
+	cands, err := cast.Scan(chunks, cast.ScanOptions{
+		Lemmatizer: fakeLemmatizer{forms: patronymicForms()},
+		Profile:    ruProfile(t),
+	})
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	if len(cands) != 1 || cands[0].Name != "Иванович" {
+		t.Fatalf("скан = %+v, want одну карточку «Иванович»", namesOf(cands))
+	}
+	if cands[0].Mentions != 1 {
+		t.Errorf("Mentions = %d, want 1", cands[0].Mentions)
+	}
+}
+
+// TestScanPatronymicNoDuplicate — отчества двух героев не дают ни своих
+// карточек, ни составной «Имя Отчество», а форма в алиасах не задваивается.
+func TestScanPatronymicNoDuplicate(t *testing.T) {
+	chunks := []cast.Chunk{
+		{Ord: 1, Chapter: "Глава 1", Text: "Аркадий Павлович сказал слово."},
+		{Ord: 2, Chapter: "Глава 2", Text: "Павел Иванович молчал."},
+		{Ord: 3, Chapter: "Глава 3", Text: "Потом Аркадий Павлович вошёл."},
+	}
+	cands, err := cast.Scan(chunks, cast.ScanOptions{
+		Lemmatizer: fakeLemmatizer{forms: patronymicForms()},
+		Profile:    ruProfile(t),
+	})
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	if len(cands) != 2 {
+		t.Fatalf("скан отдал %d героев, want «Аркадий» и «Павел»: %+v", len(cands), namesOf(cands))
+	}
+	ark, pav := findCandidate(cands, "Аркадий"), findCandidate(cands, "Павел")
+	if ark == nil || pav == nil {
+		t.Fatalf("карточки героев потеряны: %+v", namesOf(cands))
+	}
+	if ark.Mentions != 2 || pav.Mentions != 1 {
+		t.Errorf("упоминания = %d/%d, want 2/1", ark.Mentions, pav.Mentions)
+	}
+	if n := aliasCount(ark, "Павлович"); n != 1 {
+		t.Errorf("форма «Павлович» в алиасах %d раз, want 1: %v", n, ark.Aliases)
+	}
+	if n := aliasCount(pav, "Иванович"); n != 1 {
+		t.Errorf("форма «Иванович» в алиасах %d раз, want 1: %v", n, pav.Aliases)
+	}
+	for _, name := range namesOf(cands) {
+		if name == "Павлович" || name == "Иванович" || strings.Contains(name, " ") {
+			t.Errorf("лишняя карточка %q: %+v", name, namesOf(cands))
 		}
 	}
 }

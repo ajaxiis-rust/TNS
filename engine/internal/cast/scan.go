@@ -147,20 +147,32 @@ func Scan(chunks []Chunk, opts ScanOptions) ([]Candidate, error) {
 		if err != nil {
 			return nil, err
 		}
-		prevLemma, prevOK := "", false
+		prevLemma, prevOK, prevName := "", false, false
 		for i, tok := range tokens {
-			lemma, ok := candidateLemma(tok, set, sentenceStart(tokens, i), opts.Lemmatizer != nil && opts.Profile.Lang == "ru")
+			atStart := sentenceStart(tokens, i)
+			lemma, ok := candidateLemma(tok, set, atStart, opts.Lemmatizer != nil && opts.Profile.Lang == "ru")
 			if !ok {
-				prevOK = false
+				prevOK, prevName = false, false
 				continue
 			}
-			if prevOK && !sentenceStart(tokens, i) {
+			// Отчество не открывает карточку (T-14-25): при соседнем слева имени
+			// оно приписывается ему формой, без имени — идёт как раньше
+			// (обращение по отчеству). Предыдущий кандидат остаётся именем,
+			// поэтому «Имя Отчество Фамилия» даёт пару «Имя Фамилия» (T-14-23).
+			if hasTag(tok.Tags, "Patr") && prevOK && prevName && !atStart {
+				if a, ok := byLemma[prevLemma]; ok {
+					addWordForm(a, cleanForm(tok.Form))
+				}
+				continue
+			}
+			if prevOK && !atStart {
 				// Соседние кандидаты — заявка на «Имя Фамилия» (T-14-23); оба не
 				// короче minNameRunes, это уже проверил candidateLemma. Через
 				// границу предложения пара не засчитывается.
 				pairs[namePair{prevLemma, lemma}]++
 			}
 			prevLemma, prevOK = lemma, true
+			prevName = hasTag(tok.Tags, "Name") && !hasTag(tok.Tags, "Patr")
 			touch(lemma)
 			a := ensure(lemma)
 			a.cand.Mentions++
@@ -579,6 +591,17 @@ func speechNear(tokens []lemmarpc.Token, i, window int, speech map[string]struct
 			continue
 		}
 		if _, ok := speech[strings.ToLower(cleanForm(tokens[j].Lemma))]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// hasTag сообщает, есть ли среди тегов лемматизатора граммема want: отчество
+// приходит тегом Patr без Name, имя — тегом Name (T-14-25).
+func hasTag(tags []string, want string) bool {
+	for _, t := range tags {
+		if t == want {
 			return true
 		}
 	}
