@@ -1,0 +1,76 @@
+version: 3
+workdir: .
+allow:
+  depOnAnyVendor: true
+  ignoreNotFoundComponents: true
+# Тесты проверяются отдельно: им разрешено ходить через слои.
+excludeFiles:
+  - '_test\.go$'
+exclude:
+  - .gograph
+  - bin
+  - state
+  - base
+  - seed
+  - packs
+components:
+  cmd:
+    in: cmd/**
+  e2e:
+    in: e2e/**
+  core:
+    in: internal/core/**
+  infra:
+    in:
+      - internal/db/**
+      - internal/journal/**
+      - internal/netgate/**
+      - internal/portgate/**
+  shared:
+    in:
+      - internal/version/**
+      - internal/testkit/**
+      - internal/textlimit/**
+  domain:
+    in:
+      - internal/bake/**
+      - internal/bank/**
+      - internal/birth/**
+      - internal/book/**
+      - internal/cast/**
+      - internal/censor/**
+      - internal/deepread/**
+      - internal/embedserver/**
+      - internal/geo/**
+      - internal/langpack/**
+      - internal/lemmarpc/**
+      - internal/library/**
+      - internal/models/**
+      - internal/namepool/**
+      - internal/paganel/**
+      - internal/providercfg/**
+      - internal/providerroute/**
+      - internal/psychotype/**
+      - internal/sediment/**
+      - internal/selector/**
+      - internal/senses/**
+      - internal/structural/**
+      - internal/supervisor/**
+      - internal/swarm/**
+      - internal/turn/**
+      - internal/webapi/**
+      - internal/workshop/**
+      - web/**
+commonComponents:
+  - shared
+deps:
+  cmd:
+    anyProjectDeps: true
+  e2e:
+    anyProjectDeps: true
+  core:
+    mayDependOn: [domain, infra]
+  domain:
+    mayDependOn: [domain, infra]
+  infra:
+    mayDependOn: [infra]
