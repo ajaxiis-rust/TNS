@@ -132,7 +132,7 @@
   4. `build.go`: перевод базовых пулов сида на язык пакета одним проходом, одним голосом (D-15.1), результат — в каталог версии; шаг перевода живёт только в сборке пакета.
   5. Подкоманда `tns65 lang list` печатает пакеты, версии и текущую; четыре составные части пакета по D-11 (лемматизатор, лексикон намерений, запрет-списки, детекторы времени и настроения — детекторы одной частью, файлами `detectors_time.json` и `detectors_mood.json`) зафиксированы; указатель `current` — текстовый файл с именем версии, не симлинк (Windows).
   6. Форматы файлов пакета — контракты, в шагах: `lexicon_intents.jsonl` — по строке `{"intent":"...","lemmas":["..."],"verbs":["..."]}`, намерение «перемещение» несёт глаголы движения; `stoplist.txt` — по лемме в строке; `detectors_time.json` — `{"units":{"час":"hours","день":"days"},"numerals":{"три":3},"prepositions":["через","спустя"]}`; `detectors_mood.json` — `{"mood":"...","lemmas":["..."]}`.
-- **Проверка:** `cd engine && bash scripts/runtests.sh ./internal/langpack TestManifest TestRollback TestBuildHasTranslate` → PASS; `./bin/tns65 lang list` → строка `ru 1.0.0 (current)`; в конвейере хода шага перевода нет — тест ищет вызов перевода только в `internal/langpack/build.go`.
+- **Проверка:** `cd engine && bash scripts/runtests.sh ./internal/langpack TestManifest TestRollback TestBuildHasTranslate` → PASS; `./bin/tns65 lang list` → строка `ru 1.0.0 (current)`; в алгоритме хода шага перевода нет — тест ищет вызов перевода только в `internal/langpack/build.go`.
 - **Исполнитель:** код.
 ---
 ### T-01-09. Протокол лемматизатора и клиент

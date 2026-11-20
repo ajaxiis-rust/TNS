@@ -29,7 +29,7 @@
 
 ## 2. Что уже есть (аудит 2026-11-05, не создаётся заново)
 
-- Конвейер варки: `internal/workshop/forge_book.go` — `RunForgeBook` (парсинг
+- Алгоритм варки: `internal/workshop/forge_book.go` — `RunForgeBook` (парсинг
   txt/fb2 → чанки по главам → ковка `ForgeComposition` → `attachBookToBank` →
   вектор чанка `writeBankVector` в `vectors` оперативной базы, dim 1024).
 - Резидент лемматизатора `tns65-lemmaru` (`cmd/tns65-lemmaru`, протокол

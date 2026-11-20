@@ -255,7 +255,7 @@ GLO-5). Числа помечены «канон» / «рабочее значе
 - **DEC-3** (приёмка вне INT-1…9): **да** — утвердить INT-10…12: ночь/оседание, кольцо/край, порт-гейт на живом старте (проверка на живом прогоне).
 - **DEC-4** (глубокая разведка при рождении): **да, на живом прогоне** — разведка Паганеля при рождении выполняется живыми внешними вызовами, с **обязательным логированием разведки для отладки**. Реализация — отдельная задача `### DEC-4.` (следующий запуск); здесь — только запись решения в журнал и спеку.
 
-**Файлы (ориентиры):** `engine/packs/ru/lexicon_intents.jsonl` + `manifest.json`; `engine/internal/book/chapter.go` (+тесты); места вызова закрытия главы в конвейере хода (найти через MCP); `fine/04-spec/06-chapter-book.md` (CB-03); `fine/04-spec/05-workshop.md` (W-01.5 — оговорка при необходимости); `fine/04-spec/09-acceptance.md` (INT-10…12); `fine/04-spec/03-birth.md` (B-14 — оговорка о живой фоновой разведке); DOCS-зеркала по правилу docs-check; `fine/plan/99-LEDGER.md` — журнал решений; `work/CHECKLIST-20261114.md` §2 и баннер здесь — ревьюер.
+**Файлы (ориентиры):** `engine/packs/ru/lexicon_intents.jsonl` + `manifest.json`; `engine/internal/book/chapter.go` (+тесты); места вызова закрытия главы в алгоритме хода (найти через MCP); `fine/04-spec/06-chapter-book.md` (CB-03); `fine/04-spec/05-workshop.md` (W-01.5 — оговорка при необходимости); `fine/04-spec/09-acceptance.md` (INT-10…12); `fine/04-spec/03-birth.md` (B-14 — оговорка о живой фоновой разведке); DOCS-зеркала по правилу docs-check; `fine/plan/99-LEDGER.md` — журнал решений; `work/CHECKLIST-20261114.md` §2 и баннер здесь — ревьюер.
 
 **Шаги:**
 1. Журнал решений LEDGER — четыре строки-решения от 14.11.2026: DEC-1 (отложено, скорее всего да); DEC-2 (полный текст: отклонено «8 ч молчания»; закрытие только явно игроком или >20 ч от открытия; триггеры сон/потеря сознания/отключился; заметки о жизни мира при автозакрытии; таймеры простоя без изменений); DEC-3 (INT-10…12 утверждены: ночь/оседание, кольцо/край, порт-гейт на живом старте); DEC-4 (да, живой прогон, обязательное логирование разведки для отладки).
@@ -267,7 +267,7 @@ GLO-5). Числа помечены «канон» / «рабочее значе
 
 **Проверка:** `engine/scripts/gates.sh` зелёный; тесты пакета book; docs-check при затронутых DOCS. Флейк `internal/supervisor TestNoShortReadyBudget` — перезапуск решает.
 
-**Исполнитель:** кодер deepseek-flash → ревьюер mimo-2.6-pro. Статусы в чеклисте/плане — ревьюер при закрытии: DEC-2 → «✅ закрыт»; DEC-3 → «✅ закрыт (INT-10…12 внесены)»; DEC-4 → «✅ закрыт (bd9c16e)»; DEC-1 → «✅ закрыт без реализации (9946c42)».
+**Конвейер:** кодер deepseek-flash → ревьюер mimo-2.6-pro. Статусы в чеклисте/плане — ревьюер при закрытии: DEC-2 → «✅ закрыт»; DEC-3 → «✅ закрыт (INT-10…12 внесены)»; DEC-4 → «✅ закрыт (bd9c16e)»; DEC-1 → «✅ закрыт без реализации (9946c42)».
 
 ### DEC-4. Глубокая разведка Паганеля при рождении — живой прогон + обязательное логирование
 
@@ -294,7 +294,7 @@ GLO-5). Числа помечены «канон» / «рабочее значе
 
 **Проверка:** `engine/scripts/gates.sh` зелёный; тесты paganel/birth; docs-check при затронутых DOCS. Реальный живой прогон с настоящим ключом — на деплое TNS-GAME (пункт плана маршрутизации), в задаче не выполняется. Флейк `internal/supervisor TestNoShortReadyBudget` — перезапуск решает.
 
-**Исполнитель:** кодер deepseek-flash → ревьюер mimo-2.6-pro. Статус DEC-4 в чеклисте — «✅ закрыт» после этой задачи (решение + реализация).
+**Конвейер:** кодер deepseek-flash → ревьюер mimo-2.6-pro. Статус DEC-4 в чеклисте — «✅ закрыт» после этой задачи (решение + реализация).
 
 ### REG-P13. Регистрация волны P13 (T-14-01…13) в LEDGER
 
@@ -312,7 +312,7 @@ GLO-5). Числа помечены «канон» / «рабочее значе
 
 **Проверка:** `grep -c 'T-14-' fine/plan/99-LEDGER.md` ≥ 13; числа «Итога» совпадают с таблицами; коммит.
 
-**Исполнитель:** кодер deepseek-flash → ревьюер mimo-2.6-pro. Статус в чеклисте — «регистрация выполнена» (реализация T-14 — отдельные запуски по порядку зависимостей).
+**Конвейер:** кодер deepseek-flash → ревьюер mimo-2.6-pro. Статус в чеклисте — «регистрация выполнена» (реализация T-14 — отдельные запуски по порядку зависимостей).
 
 ### IMP-6. Экспорт опубликованных глав в Markdown, папка ready/
 
@@ -334,7 +334,7 @@ GLO-5). Числа помечены «канон» / «рабочее значе
 
 **Проверка:** `engine/scripts/gates.sh` зелёный; тесты пакета book; `ready/` не в git. Флейк `internal/supervisor TestNoShortReadyBudget` — перезапуск решает.
 
-**Исполнитель:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
+**Конвейер:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
 
 ### IMP-5. Отложенные вести как сцена (диалог с НПС)
 
@@ -356,7 +356,7 @@ GLO-5). Числа помечены «канон» / «рабочее значе
 
 **Проверка:** `engine/scripts/gates.sh` зелёный; тесты пакета turn; docs-check при затронутых DOCS. Флейк `internal/supervisor TestNoShortReadyBudget` — перезапуск решает.
 
-**Исполнитель:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
+**Конвейер:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
 
 ### IMP-7. Ограничение 2000 токенов: сообщение игрока и описание мира + счётчик в UI
 
@@ -371,7 +371,7 @@ GLO-5). Числа помечены «канон» / «рабочее значе
 **Трактовка:** «ответ игрока» = входящее сообщение игрока в чате (текст хода), «описание мира» = поле `description` анкеты рождения (оно же `world_meta.description`). Оба — вводимые тексты, оба ограничиваются 2000 токенов.
 
 **Факт:**
-- **Реплика игрока** — POST /api/turn: `chatTurnRequest{World, Text}` (`engine/internal/webapi/handlers_chat.go:73-77`), вход `handleChatTurn` (`:125`). Ограничений длины нет: единственная проверка — непустота после `strings.TrimSpace` (`:136-139`, отказ `text required`); дальше `turn.TurnInput{PlayerText: text}` (`:193`) уходит в конвейер (`engine/internal/turn/pipeline.go:18`), там реплику режут и разбирают стадии (`internal/turn/stages.go:193`, `:348`).
+- **Реплика игрока** — POST /api/turn: `chatTurnRequest{World, Text}` (`engine/internal/webapi/handlers_chat.go:73-77`), вход `handleChatTurn` (`:125`). Ограничений длины нет: единственная проверка — непустота после `strings.TrimSpace` (`:136-139`, отказ `text required`); дальше `turn.TurnInput{PlayerText: text}` (`:193`) уходит в алгоритм хода (`engine/internal/turn/pipeline.go:18`), там реплику режут и разбирают стадии (`internal/turn/stages.go:193`, `:348`).
 - **Описание мира** — `birth.Ancketa.Description` (`engine/internal/birth/ancketa.go:36-40`; ключи `Fields` `:17-33`, 15 полей → `world_meta`). `birth.Validate` (`ancketa.go:106`) ограничивает только `synopsis` (1–3 предложения, `:116-121`); `description` не проверяется вовсе. Рождение — `birth.Birth` (`internal/birth/birth.go:92`, `Validate` на `:109`); образец отказа по полю из настроек рождения — `validateLangForConfig` (`internal/birth/langbase.go:74`, вызов `birth.go:137`). webapi: `decodeAncketa` (`internal/webapi/handlers_atlas.go:274`), `handleAtlasBirth` (`:285`), отказ полей — `writeBirthError` (`:483`) → `writeFieldError` (`internal/webapi/routes.go:51`, контракт `{error:{code,message,fields[]}}`).
 - **UI чата:** `#chat-form`/`#chat-input` (`engine/web/index.html:52-54`), отправка — `submitTurn` (`engine/web/static/chat.js:282`), подписка на submit — `chat.js:327`.
 - **UI анкеты:** `#atlas-birth-description` (`engine/web/atlas.html:107`). Готовый образец счётчика рядом — `#atlas-synopsis-count` у синопсиса (`atlas.html:60-61`), JS — `updateSynopsisCount` (`engine/web/static/app.js:1129-1134`); карта ID — `IDS` (`app.js:8`, `:37-38`), клиентская проверка — `validateAtlasBirth` (`app.js:1171`), отправка — `submitAtlasBirth` (`app.js:1365`); подсветка поля — `app.css:673-675` (`.atlas-field textarea.is-invalid`).
@@ -410,7 +410,7 @@ GLO-5). Числа помечены «канон» / «рабочее значе
 
 **Проверка:** `cd engine && go test ./internal/textlimit ./internal/webapi ./internal/birth -count=1 && bash scripts/gates.sh` — оба зелёные (gates включает `docs-check`); плюс браузерная проверка счётчика в чате и анкете (N / 2000, подсветка превышения, отправка блокируется). Флейк `internal/supervisor TestNoShortReadyBudget` — перезапуск решает.
 
-**Исполнитель:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
+**Конвейер:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
 
 ---
 
@@ -486,7 +486,7 @@ GLO-5). Числа помечены «канон» / «рабочее значе
 **Проверка:** новые тесты зелёные; `gates.sh` (known flake
 `TestNoShortReadyBudget` — перезапуск решает); `docs-check.sh`.
 
-**Исполнитель:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
+**Конвейер:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
 
 ### IMP-9. Словари разбора: покрытие золотых якорей, синоним-группа violence, словарь частей тела
 
@@ -554,7 +554,7 @@ salience_test.go), адаптируются автоматически.
 `/tmp/golden_anchor_diff.py` (ветка golden/edit) показывает 0 отсутствующих
 якорей в 7 словарях, кроме исключённых.
 
-**Исполнитель:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
+**Конвейер:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
 
 ### IMP-9a. appearance.json: полная анатомия (дополнение IMP-9)
 
@@ -594,7 +594,7 @@ salience_test.go), адаптируются автоматически.
 (с учётом нормализованных форм); `go test ./internal/deepread` зелёный;
 `gates.sh`.
 
-**Исполнитель:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
+**Конвейер:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
 
 ### IMP-9b. battle.json: вооружения всех эпох + дозакрытие appearance
 
@@ -633,7 +633,7 @@ appearance.json` (довести до `new_file.appearance.json.lemmas`),
 нормализаций); battle.json ≥130 и ≤160; `go test ./internal/deepread`
 зелёный; `gates.sh`.
 
-**Исполнитель:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
+**Конвейер:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
 
 ### IMP-10. Мультиразбор лемма-слоя: словарные ключи с частью речи
 
@@ -687,7 +687,7 @@ dicts.go` (опциональный POS у леммы словаря: `"pos": {"
 NOUN) матчит {граната,NOUN}; go test и gates.sh зелёные; окна 40–160 в
 норме.
 
-**Исполнитель:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
+**Конвейер:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
 
 ### IMP-11. Golden ru-erotic: рассинхрон stats.uncertain / uncertain_chunks
 
@@ -720,7 +720,7 @@ uncertain_chunks, возможно флаг чанка 2), схема сверя
 **Проверка:** `stats.uncertain` == число чанков с `uncertain: true`;
 `uncertain_chunks` == id этих чанков; гейт 1.00/1.00/1.00.
 
-**Исполнитель:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
+**Конвейер:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
 
 ### IMP-12. Веб-статика: гибрид «диск прежде embed»
 
@@ -758,7 +758,7 @@ static.go` (приоритет диска → embed; journal-событие ис
 рестарта видит новую версию без пересборки; в папке без `web/` интерфейс
 раздаётся из бинаря как раньше.
 
-**Исполнитель:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
+**Конвейер:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
 
 ### IMP-13. Ковка книги: свап deepread, цензор без фатала, рейтинг 21+, миграции на открытии
 
@@ -808,7 +808,7 @@ censor_profile.go` (рейтинг 21+), `engine/internal/censor/censor.go`
    фикстуры в одном — свап невидим).
 2. **Цензор из ковки убрать (ревизия 2):** проверка `censorForWorld(...).Check`
    в `ForgeMaterial` удаляется — варка книги пишет записи банка без цензора;
-   ошибочный путь `ErrCensorReject`/`censorForWorld` в forge-пайплайне
+   ошибочный путь `ErrCensorReject`/`censorForWorld` в алгоритме ковки
    демонтируется вместе с мёртвыми ветками тестов. Контроль цензором при ходе
    (выбор сцены/реплик) не трогается. `forge_log` для цензорных skip-ов не
    нужен.
@@ -832,7 +832,7 @@ kventin (оркестратор, SQL по бэкапу); «Перековать�
 карточки done (или частично-skipped в forge_log), `book_chunk`/таблицы 0006
 заполнены, split deep_reads обновляется.
 
-**Исполнитель:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
+**Конвейер:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
 
 ### IMP-14. Волна «эротика с реальных книг»: форж → ревью → файнтюн весов
 
@@ -892,7 +892,7 @@ POST читает manifest до записей первого, оба ребён
 **Проверка:** двойной «Ковать» в UI → одна ковка, второй запрос отклонён
 понятно для владельца; после завершения все карточки done, manifest=база.
 
-**Исполнитель:** кодер deepseek-flash → ревьюер mimo-2.6-pro. Очередь: вместе
+**Конвейер:** кодер deepseek-flash → ревьюер mimo-2.6-pro. Очередь: вместе
 с волной дизайна (решение владельца 15.11).
 
 ### DOC-1. Закрыть `repair-card-20261012.md`
@@ -917,7 +917,7 @@ POST читает manifest до записей первого, оба ребён
 **Проверка:** `docs-check.sh`; строка чеклиста `[x]`; ссылок на карточку
 как на живой документ в `DOCS/` нет.
 
-**Исполнитель:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
+**Конвейер:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
 
 ### DOC-2. Сверка числовых зеркал после фиксов
 
@@ -942,7 +942,7 @@ POST читает manifest до записей первого, оба ребён
 
 **Проверка:** `docs-check.sh` зелёный; в ROUTES.md нет устаревших путей.
 
-**Исполнитель:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
+**Конвейер:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
 
 ### DOC-3. Ответы на DEC-1…4 → в журнал решений и в спеку
 
@@ -980,7 +980,7 @@ POST читает manifest до записей первого, оба ребён
 
 **Проверка:** `ui-check release` зелёный; `gates.sh` зелёный.
 
-**Исполнитель:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
+**Конвейер:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
 
 ### DOC-5. Противоречия итогов LEDGER и чеклиста
 
@@ -1005,7 +1005,7 @@ T-13-11 (…)» при закрытой T-13-11 (коммит `3efe8cf`, 2026-11
 
 **Проверка:** числа «Итога» совпадают с таблицей; чекбокс отмечен; коммит.
 
-**Исполнитель:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
+**Конвейер:** кодер deepseek-flash → ревьюер mimo-2.6-pro.
 
 ---
 
