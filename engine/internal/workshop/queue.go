@@ -228,7 +228,7 @@ func attempt(h *db.Handle, id int64, kind Kind, provider Provider, prompt string
 	if slot == nil {
 		return
 	}
-	// Исполнитель мастерской подчиняется планировщику: слот ковки берётся только
+	// Воркер мастерской подчиняется планировщику: слот ковки берётся только
 	// с разрешения ядра (T-03-17) — во время хода слотов нет.
 	release := scheduler().AcquireWorkshop()
 	defer release()
