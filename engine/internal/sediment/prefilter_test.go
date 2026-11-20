@@ -67,7 +67,7 @@ func TestPrefilter(t *testing.T) {
 		)
 		p.Prefilter = &fakePrefilter{keep: false}
 
-		// Незавершённая сцена: дойди конвейер до очистки, Run вернул бы
+		// Незавершённая сцена: дойди алгоритм оседания до очистки, Run вернул бы
 		// ErrNotFullScene; префильтр должен отсеять её раньше.
 		scene := sediment.Scene{ID: 2, Status: "", Prose: "Иван купил меч."}
 

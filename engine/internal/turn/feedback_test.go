@@ -37,7 +37,7 @@ func seedScene(t *testing.T, p *Pipeline, sessionID, turnID, sceneID int64, play
 }
 
 // feedbackState — подтверждённый ход с готовым промптом сцены: на нём стадия
-// эскалации и стадия исполнения проверяются без остальных стадий конвейера.
+// эскалации и стадия исполнения проверяются без остальных стадий алгоритма хода.
 func feedbackState(sessionID int64, playerText string) *TurnState {
 	return &TurnState{
 		Input:   TurnInput{SessionID: sessionID, PlayerText: playerText, At: time.Now()},

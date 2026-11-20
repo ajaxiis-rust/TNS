@@ -20,10 +20,10 @@ import (
 	"tns65/internal/turn"
 )
 
-// Чат (T-08-15): реплика уходит в конвейер T-03-01, ответ мира доставляется
+// Чат (T-08-15): реплика уходит в алгоритм хода T-03-01, ответ мира доставляется
 // порциями по WS-топику turn.stream, панель мир/герой/система читается из
 // GET /api/state, сигналы сцены пишутся в scene_signals. Ход коммитится
-// конвейером (писатель core, T-03-05); webapi сам пишет только sessions через
+// алгоритмом хода (писатель core, T-03-05); webapi сам пишет только sessions через
 // book.EnsureSession, запускает автозакрытие главы book.AutoClose (CB-03.5) и
 // scene_signals (точка вызова T-04-06).
 
@@ -57,7 +57,7 @@ func (chelnokClock) After(time.Duration) <-chan time.Time {
 
 // chatSummaryText — сводка «пока тебя не было» (T-03-14): игрок видит её при
 // возврате до первой реплики. Полную механику паузы ведёт стадия возврата
-// конвейера; здесь — только порог ночи для показа сводки в чате.
+// алгоритма хода; здесь — только порог ночи для показа сводки в чате.
 const chatSummaryText = "Пока тебя не было, мир изменился."
 
 // chatHub — WS-хаб для рассылки порций хода; подключается при сборке роутера
@@ -71,7 +71,7 @@ var chatLogger *journal.Logger
 // подключён, ход уходит на страховку. Подменяется e2e-хуком SetE2ESlot.
 var chatWeaver turn.ProseSlot
 
-// SetChatWeaver подключает слот Ткача к чатовому конвейеру. Пустой слот и уже
+// SetChatWeaver подключает слот Ткача к чатовому алгоритму хода. Пустой слот и уже
 // подключённый слот не перезаписываются: в e2e-сборке подставной слот ставит
 // хук --fake-slot до старта ядра, и релизная проводка его не затирает.
 func SetChatWeaver(s turn.ProseSlot) {
@@ -158,7 +158,7 @@ type chatStateResponse struct {
 	Turns         []chatTurnItem    `json:"turns"`
 }
 
-// handleChatTurn — POST /api/turn: подача реплики в конвейер, ответ мира
+// handleChatTurn — POST /api/turn: подача реплики в алгоритм хода, ответ мира
 // доставляется порциями по WS-топику turn.stream.
 func handleChatTurn(w http.ResponseWriter, r *http.Request) {
 	var req chatTurnRequest
@@ -177,7 +177,7 @@ func handleChatTurn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Потолок реплики (IMP-7): оценка с поправкой на язык; превышение — отказ
-	// с подсказкой, ход не начинается и конвейер не запускается.
+	// с подсказкой, ход не начинается и алгоритм хода не запускается.
 	if err := textlimit.Check(textlimit.KindPlayerMessage, text, inputLimits.PlayerMessage); err != nil {
 		writeError(w, http.StatusBadRequest, codeBadRequest, err.Error())
 		return
@@ -262,7 +262,7 @@ func handleChatTurn(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleChelnok — POST /api/chelnok: минута без буквенной клавиши — Челнок
-// отвечает первым (шаг 3). Путь Челнока переиспользуется из конвейера: запись
+// отвечает первым (шаг 3). Путь Челнока переиспользуется из алгоритма хода: запись
 // банка рутины по тегам сцены (T-03-07), слот генерации не вызывается. Банк
 // не подключён или записи нет — нейтральное пробуждение как в
 // book.DeliverWakeup (п.13). Ход не коммитится: это страховка от тишины, а не
@@ -334,7 +334,7 @@ func chatOpenChapter(h *db.Handle) (book.Chapter, error) {
 }
 
 // chelnokTags — теги сцены для Челнока: настроение героя из character_state —
-// тот же тег, что даёт конвейер (sceneTags). Мира нет или настроение пусто —
+// тот же тег, что даёт алгоритм хода (sceneTags). Мира нет или настроение пусто —
 // тегов нет, банк запись не выбирает.
 func chelnokTags(slug string) []string {
 	h, err := db.OpenReaderAs(worldDBPath(slug), db.DBWorld, db.WriterCore, nil)
@@ -444,7 +444,7 @@ func handleChatSignal(w http.ResponseWriter, r *http.Request) {
 }
 
 // openChatWriter открывает оперативную базу мира хэндлом core: сессию и сигналы
-// пишет webapi, сам ход — конвейер (тот же писатель).
+// пишет webapi, сам ход — алгоритм хода (тот же писатель).
 func openChatWriter(slug string) (*db.Handle, error) {
 	return db.OpenWriterAs(worldDBPath(slug), db.DBWorld, db.WriterCore, chatLogger)
 }

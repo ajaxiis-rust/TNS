@@ -163,7 +163,7 @@ func TestSedimentRun(t *testing.T) {
 		t.Fatalf("на лёгкой ступени статус заказа sediment с лайком = %q, want queued", got)
 	}
 
-	// Тяжёлая ступень: конвейер отработал, заказы закрыты исходом write; сцена с
+	// Тяжёлая ступень: алгоритм оседания отработал, заказы закрыты исходом write; сцена с
 	// лайком (приоритет 70) встала раньше сцены без лайка.
 	clk.Advance(4 * time.Hour)
 	if err := s.Run(context.Background()); err != nil {

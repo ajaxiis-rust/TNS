@@ -63,7 +63,7 @@ func Write(h *db.Handle, cen Censor, rec SedimentRecord, vectorID int64, now str
 }
 
 // findExisting возвращает уже осевшую строку sediment_scene по source_scene_id
-// (T-04-10, шаг 2). Повторная сцена не переписывается: конвейер возвращает
+// (T-04-10, шаг 2). Повторная сцена не переписывается: алгоритм оседания возвращает
 // существующую запись без вызова слота, эмбеддера и записи — дешёвый повтор.
 func findExisting(h *db.Handle, sourceSceneID int64) (WrittenScene, bool, error) {
 	var out WrittenScene

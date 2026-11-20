@@ -78,7 +78,7 @@ func eventField(recs []journalEvent, event, key string) (string, bool) {
 
 // openLiteraryWithVector открывает литературную базу с таблицей vectors и одним
 // засеянным вектором существующей записи. DDL literary не содержит vectors
-// (D-19.2), таблица создаётся только в тесте, чтобы конвейер прошёл ветку дубля.
+// (D-19.2), таблица создаётся только в тесте, чтобы алгоритм оседания прошёл ветку дубля.
 func openLiteraryWithVector(t *testing.T, dir string, logger *journal.Logger, vec []float32) *db.Handle {
 	t.Helper()
 	path := filepath.Join(dir, "literary.db")
@@ -141,7 +141,7 @@ func loadGoldenScene(t *testing.T) (sediment.Scene, []sediment.Binding, string) 
 	return scene, in.Bindings, wantClean.CleanedText
 }
 
-// newPipeline собирает конвейер с фейковым слотом и пропускающим Цензором.
+// newPipeline собирает алгоритм оседания с фейковым слотом и пропускающим Цензором.
 func newPipeline(logger *journal.Logger) *sediment.Pipeline {
 	return sediment.NewPipeline(
 		testkit.NewFakeEmbed(),

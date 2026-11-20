@@ -29,7 +29,7 @@ type driftWorld struct {
 }
 
 // newDriftWorld открывает базу мира с профилем из 14 нулевых метрик (шаг 4.2
-// уже отработал) и конвейер с детерминированным броском ГПСЧ.
+// уже отработал) и алгоритм хода с детерминированным броском ГПСЧ.
 func newDriftWorld(t *testing.T, draw func() float64) *driftWorld {
 	t.Helper()
 	dir := t.TempDir()
@@ -89,7 +89,7 @@ func (w *driftWorld) metrics(t *testing.T) map[string]float64 {
 	return got
 }
 
-// run прогоняет ход конвейером: ошибка хода — провал теста.
+// run прогоняет ход алгоритмом хода: ошибка хода — провал теста.
 func (w *driftWorld) run(t *testing.T, text string) {
 	t.Helper()
 	out, err := w.pipeline.Run(context.Background(), TurnInput{SessionID: 1, PlayerText: text, At: time.Now()})

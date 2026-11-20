@@ -18,7 +18,7 @@ func near(a, b, eps float64) bool {
 }
 
 // openWorldCore открывает оперативную базу мира, мигрирует её и возвращает
-// писателя core (тот же порядок, что в конвейере хода, T-03-05).
+// писателя core (тот же порядок, что в алгоритме хода, T-03-05).
 func openWorldCore(t *testing.T, dir string) *db.Handle {
 	t.Helper()
 	path := filepath.Join(dir, "world(alpha).db")

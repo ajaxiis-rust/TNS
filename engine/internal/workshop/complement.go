@@ -267,7 +267,7 @@ func RunForgeCard(literary *db.Handle, payload ComplementPayload) (string, error
 
 // WriteComplementCard — ядро пишет готовую карточку в characters оперативной
 // базы (шаг 5). Имя NPC, как и в пачке, остаётся пустым (B-05.3). В живом ходе
-// карточки не куются — постановку исполнения закрывает исполнитель очереди.
+// карточки не куются — постановку исполнения закрывает воркер очереди.
 func WriteComplementCard(world *db.Handle, cardJSON string) error {
 	var c forgeCard
 	if err := json.Unmarshal([]byte(cardJSON), &c); err != nil {

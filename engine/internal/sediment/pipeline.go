@@ -16,7 +16,7 @@ import (
 // (W-03.4), запись не создаётся.
 var ErrDuplicate = errors.New("sediment: дубль по смыслу")
 
-// Pipeline — конвейер оседания (T-04-05, шаг 1). Ступени в фиксированном порядке:
+// Pipeline — алгоритм оседания (T-04-05, шаг 1). Ступени в фиксированном порядке:
 // префильтр → проверка полноты → очистка → авто-критик → дедуп → Цензор → запись.
 type Pipeline struct {
 	Prefilter Prefilter
@@ -27,8 +27,8 @@ type Pipeline struct {
 	Dedup     DedupConfig
 }
 
-// NewPipeline собирает конвейер с порогом дедупа по умолчанию (config.yaml).
-// Префильтр по умолчанию — pass-through (без Паганеля конвейер работает,
+// NewPipeline собирает алгоритм оседания с порогом дедупа по умолчанию (config.yaml).
+// Префильтр по умолчанию — pass-through (без Паганеля алгоритм оседания работает,
 // T-04-07); реализацию Паганеля (T-06-14) подключает вызывающий, передав её
 // последним аргументом вместо pass-through.
 func NewPipeline(embedder models.Embedder, slot Slot, censor Censor, logger *journal.Logger, prefilters ...Prefilter) *Pipeline {
@@ -46,7 +46,7 @@ func NewPipeline(embedder models.Embedder, slot Slot, censor Censor, logger *jou
 	}
 }
 
-// WrittenScene — строка sediment_scene, созданная конвейером.
+// WrittenScene — строка sediment_scene, созданная алгоритмом оседания.
 type WrittenScene struct {
 	ID            int64
 	SourceSceneID int64
@@ -56,7 +56,7 @@ type WrittenScene struct {
 }
 
 // Run прогоняет полную сцену через ступени и записывает строку литературной
-// базы хэндлом писателя sediment (h). Отказ любой ступени останавливает конвейер:
+// базы хэндлом писателя sediment (h). Отказ любой ступени останавливает алгоритм оседания:
 // строка не создаётся, возвращается причина ступени. События журнала следуют
 // контракту исходов (T-04-09, шаг 2): успех — in → clean → autocritic.verdict →
 // dedup → write; дубль — dedup → dup_skip; отказ Цензора — censor_reject;
@@ -73,7 +73,7 @@ func (p *Pipeline) Run(ctx context.Context, h *db.Handle, scene Scene, bindings 
 
 	p.log(EventIn, journal.Field{Key: "scene_id", Value: strconv.FormatInt(scene.ID, 10)})
 
-	// Префильтр — первая ступень (W-04.7): отсев останавливает конвейер до очистки.
+	// Префильтр — первая ступень (W-04.7): отсев останавливает алгоритм оседания до очистки.
 	if p.Prefilter != nil && !p.Prefilter.Keep(scene) {
 		p.log(EventPrefiltered, journal.Field{Key: "scene_id", Value: strconv.FormatInt(scene.ID, 10)})
 		return WrittenScene{}, ErrPrefiltered

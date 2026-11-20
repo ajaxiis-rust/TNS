@@ -10,7 +10,7 @@ import (
 )
 
 // openWorldCore открывает оперативную базу мира во временном каталоге, мигрирует
-// её (world+shared) и возвращает писателя core — тот же порядок, что в конвейере.
+// её (world+shared) и возвращает писателя core — тот же порядок, что в алгоритме оседания.
 func openWorldCore(t *testing.T, dir string) *db.Handle {
 	t.Helper()
 	path := filepath.Join(dir, "world(alpha).db")

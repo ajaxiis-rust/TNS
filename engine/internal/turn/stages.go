@@ -14,13 +14,13 @@ import (
 	"tns65/internal/workshop"
 )
 
-// Stage — одна стадия конвейера хода (T-03-01, шаг 2).
+// Stage — одна стадия алгоритма хода (T-03-01, шаг 2).
 type Stage interface {
 	Name() string
 	Run(ctx context.Context, st *TurnState) error
 }
 
-// TurnState — состояние хода, проходящее по стадиям конвейера.
+// TurnState — состояние хода, проходящее по стадиям алгоритма хода.
 type TurnState struct {
 	Input     TurnInput
 	Command   *Command // не nil для слеш-команды.
@@ -103,7 +103,7 @@ type TurnState struct {
 	// дизлайк подряд даёт регенерацию или откат к сырому ходу игрока.
 	Feedback FeedbackPlan
 	// Psychotype — весовая матрица хода из world_meta.psychotype_matrix (шаг 4.3):
-	// имя метрики → вес [0,1]. Матрицу читает конвейер на входе; стадии, выбирающие
+	// имя метрики → вес [0,1]. Матрицу читает алгоритм хода на входе; стадии, выбирающие
 	// вес и приоритет, её пока не потребляют — поведение хода не меняется.
 	Psychotype psychotype.Matrix
 }

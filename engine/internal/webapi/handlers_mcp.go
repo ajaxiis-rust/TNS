@@ -44,7 +44,7 @@ const (
 )
 
 // Статусы карточки книги-источника (UI-07.3): в очереди / куется N% / готова /
-// ошибка. Ошибка — сырьё не прошло конвейер.
+// ошибка. Ошибка — сырьё не прошло алгоритм ковки.
 const (
 	sourceStatusQueued  = "queued"
 	sourceStatusForging = "forging"
@@ -99,7 +99,7 @@ func mcpSourcesDir(slug string) string {
 	return filepath.Join(mcpWorldDir(slug), "sources")
 }
 
-// sourceManifest — состояние сырья книг: имя, формат, статус конвейера,
+// sourceManifest — состояние сырья книг: имя, формат, статус алгоритма ковки,
 // прогресс и счётчики глав/шаблонов. Живёт файлом в папке мира, базы не трогает.
 type sourceManifest struct {
 	ID            string  `json:"id"`
@@ -111,7 +111,7 @@ type sourceManifest struct {
 	Templates     int64   `json:"templates"`
 	CensorRejects int64   `json:"censor_rejects"`
 	DelexReplaces int64   `json:"delex_replaces"`
-	// Error — причина отказа конвейера (IMP-8): пустая строка значит «ошибки
+	// Error — причина отказа алгоритма ковки (IMP-8): пустая строка значит «ошибки
 	// нет», непустая уходит в карточку и в журнал станка дословно.
 	Error string `json:"error"`
 	// Phase — что именно сейчас делает задача роя («чанки», «разбор: сцены»):
@@ -126,7 +126,7 @@ type sourceManifest struct {
 	LLMErrors    int64  `json:"llm_errors,omitempty"`
 	LastLLMError string `json:"last_llm_error,omitempty"`
 	LastErrorAt  string `json:"last_error_at,omitempty"`
-	// Счётчики литературной базы по книге: сколько строк конвейер уже
+	// Счётчики литературной базы по книге: сколько строк алгоритм ковки уже
 	// положил в базу знаний (главы, герои, сцены, места, теги) и сколько глав
 	// прошло через модель, а сколько выковано словарями (via_model / no_model).
 	// Заполняются чтением литературной базы при отдаче карточек.
@@ -269,7 +269,7 @@ func currentForgePhase(items []sourceManifest) string {
 	return ""
 }
 
-// lastForgeBook — карточка с самой свежей ошибкой: отказ конвейера главнее
+// lastForgeBook — карточка с самой свежей ошибкой: отказ алгоритма ковки главнее
 // отказа модели, при равенстве времени — более поздняя запись.
 func lastForgeBook(items []sourceManifest) *sourceManifest {
 	var best *sourceManifest
@@ -418,7 +418,7 @@ func mcpSourceBaseName(item sourceManifest) string {
 }
 
 // decorateSourceCounts дописывает карточкам счётчики литературной базы: сколько
-// строк конвейер уже положил в базу знаний (чанки, герои, сцены, места, теги) и
+// строк алгоритм ковки уже положил в базу знаний (чанки, герои, сцены, места, теги) и
 // сколько глав прошло через модель, а сколько выковано словарями. Базы нет или
 // таблиц ещё нет — счётчики остаются нулями, карточка не ломается.
 func decorateSourceCounts(slug string, items []sourceManifest) {

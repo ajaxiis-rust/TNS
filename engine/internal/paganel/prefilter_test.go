@@ -86,7 +86,7 @@ func TestPrefilterImpl(t *testing.T) {
 		lit := openPrefilterLiterary(t)
 		p := sediment.NewPipeline(testkit.NewFakeEmbed(), slot, prefilterCensor{}, nil, pf)
 
-		// Незавершённая сцена: дойди конвейер до очистки, Run вернул бы
+		// Незавершённая сцена: дойди алгоритм оседания до очистки, Run вернул бы
 		// ErrNotFullScene; префильтр отсеивает её раньше.
 		scene := sediment.Scene{ID: 1, Status: "", Prose: "Иван купил меч в Афинах."}
 

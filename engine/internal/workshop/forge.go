@@ -13,7 +13,7 @@ const ForgeBookRole = "forge-book"
 
 // ForgeBookKind — kind записей forge_log и artifact о ковке книги. На шаге
 // T-05-06 запись в базу не выполняется (шаг 5); kind закрепляет каркас для
-// конвейера ковки (T-05-07, писатель forge).
+// алгоритма ковки (T-05-07, писатель forge).
 const ForgeBookKind = "forge-book"
 
 // ForgeBookPayload — payload задачи ковки книги: путь к сырому файлу (txt/fb2)

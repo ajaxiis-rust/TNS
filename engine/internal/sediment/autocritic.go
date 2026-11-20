@@ -126,7 +126,7 @@ func matchNoncut(runes []rune, i int) (string, int) {
 // и записывает вердикт в поле Verdict записи (T-04-03). Модель не имеет права
 // менять CleanedText: на выходе он равен входному — строгий парсер отвергает
 // любые лишние поля ответа, а код не пишет в CleanedText. Мусорный ответ
-// повторяется не более двух раз, затем Verdict=degraded — конвейер не ломается.
+// повторяется не более двух раз, затем Verdict=degraded — алгоритм оседания не ломается.
 func Autocritic(ctx context.Context, slot Slot, logger *journal.Logger, rec SedimentRecord) SedimentRecord {
 	marked := MarkNeedsReview(rec.CleanedText)
 	prompt := buildAutocriticPrompt(marked)

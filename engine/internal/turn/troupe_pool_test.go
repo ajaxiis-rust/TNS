@@ -194,7 +194,7 @@ func TestTroupeBookPoolNames(t *testing.T) {
 	})
 }
 
-// TestPipelineBookPoolNames — конвейер подключает пул книг по культуре мира:
+// TestPipelineBookPoolNames — алгоритм хода подключает пул книг по культуре мира:
 // имя лица назначается без базы языка (МК-5).
 func TestPipelineBookPoolNames(t *testing.T) {
 	world := newMetaWorld(t, map[string]string{"description": "Древняя Русь накануне нашествия"})

@@ -33,7 +33,7 @@ func (wordLemmatizer) Lemmatize(text string) ([]lemmarpc.Token, error) {
 	return toks, nil
 }
 
-// stopCraneStages — стадии конвейера в порядке реестра (T-03-01) с подставными
+// stopCraneStages — стадии алгоритма хода в порядке реестра (T-03-01) с подставными
 // лексиконом, эмбеддером и лемматизатором: так ход проходит резку, предпуть,
 // подтверждение и стоп-кран коммита.
 func stopCraneStages(p *Pipeline, lex *Lexicon, roster Roster, cfg ConfirmConfig) []Stage {

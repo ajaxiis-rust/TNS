@@ -187,7 +187,7 @@ func (f compFixture) seedBookUsage(t *testing.T, family string, count int) {
 	}
 }
 
-// newCompositionPipeline собирает конвейер над фикстурой с журналом во временном
+// newCompositionPipeline собирает алгоритм хода над фикстурой с журналом во временном
 // файле и возвращает путь журнала.
 func newCompositionPipeline(t *testing.T, f compFixture) (*Pipeline, string) {
 	t.Helper()

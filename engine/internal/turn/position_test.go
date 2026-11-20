@@ -13,7 +13,7 @@ import (
 	"tns65/internal/journal"
 )
 
-// newPositionPipeline — пайплайн с core-хэндлом и путь к базе мира: тест сдвига
+// newPositionPipeline — алгоритм хода с core-хэндлом и путь к базе мира: тест сдвига
 // сеет places хэндлом forge (карта писателей), поэтому путь нужен отдельно.
 func newPositionPipeline(t *testing.T) (*Pipeline, string) {
 	t.Helper()
@@ -71,7 +71,7 @@ func seedPlaces(t *testing.T, path string, places []PlaceCoord) {
 	}
 }
 
-// positionStages — минимальный конвейер для проверки сдвига: стадия сдвига и
+// positionStages — минимальный алгоритм хода для проверки сдвига: стадия сдвига и
 // коммит.
 func positionStages(p *Pipeline) []Stage {
 	return []Stage{

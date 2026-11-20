@@ -134,7 +134,7 @@ type Slot interface {
 }
 
 // curSlot — подменяемый слот очереди: тесты ставят testkit.FakeSlot через SetSlot.
-// В производстве до исполнителя очереди (P4) слота нет — заказы только ставятся
+// В производстве до воркера очереди (P4) слота нет — заказы только ставятся
 // (T-02-11, шаг 2), выбор ограничивается адресом в model_bindings.
 var (
 	slotMu  sync.RWMutex
@@ -151,7 +151,7 @@ func SetSlot(s Slot) {
 	curSlot = s
 }
 
-// SetScheduler подменяет планировщик, которому подчиняется исполнитель мастерской
+// SetScheduler подменяет планировщик, которому подчиняется воркер мастерской
 // (тестовая точка входа T-03-17); nil — планировщик ядра.
 func SetScheduler(s *core.Scheduler) {
 	schedMu.Lock()
@@ -159,7 +159,7 @@ func SetScheduler(s *core.Scheduler) {
 	curSched = s
 }
 
-// scheduler — планировщик, которому подчиняется исполнитель мастерской.
+// scheduler — планировщик, которому подчиняется воркер мастерской.
 func scheduler() *core.Scheduler {
 	schedMu.RLock()
 	defer schedMu.RUnlock()

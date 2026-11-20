@@ -15,7 +15,7 @@ import (
 )
 
 // newTestPipeline создаёт оперативную базу мира и журнал во временном каталоге
-// и возвращает конвейер с открытым писателем core.
+// и возвращает алгоритм хода с открытым писателем core.
 func newTestPipeline(t *testing.T) (*Pipeline, string) {
 	t.Helper()
 	dir := t.TempDir()

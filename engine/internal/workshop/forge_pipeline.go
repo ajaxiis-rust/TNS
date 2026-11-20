@@ -61,7 +61,7 @@ func Delexify(sourceSceneID int64, text string, facts []sediment.Fact, bindings 
 	return rec.CleanedText, rec.Slots, nil
 }
 
-// ForgeBankRecord — конвейер ковки записи банка (шаги 1–3): идемпотентность по
+// ForgeBankRecord — алгоритм ковки записи банка (шаги 1–3): идемпотентность по
 // origin, делексификация, проверка фактов и сборка записи. Цензора при ковке нет
 // (IMP-13): он контролирует только выбор при ходе, записи банка пишутся без
 // отбраковки.

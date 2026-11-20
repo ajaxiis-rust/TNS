@@ -1,7 +1,7 @@
 // Оседание в очереди мастерской (T-05-16): заказ kind='sediment', поставленный
 // при закрытии сцены (T-03-10) и поднятый лайком (T-04-06), исполняется
 // планировщиком на тяжёлой ступени и в ночном окне. Один заказ — одна сцена;
-// исполнение — прогон конвейера оседания (T-04-05) на сцену-кандидата.
+// исполнение — прогон алгоритма оседания (T-04-05) на сцену-кандидата.
 package workshop
 
 import (
@@ -27,7 +27,7 @@ type SedimentOrderPayload struct {
 	Text      string `json:"text,omitempty"`
 }
 
-// SedimentOutcome — исход прогона конвейера оседания (T-04-05): пишется в
+// SedimentOutcome — исход прогона алгоритма оседания (T-04-05): пишется в
 // статус заказа и в журнал станка.
 type SedimentOutcome string
 
@@ -43,15 +43,15 @@ const (
 // sedimentRunEvent — событие журнала станка об исходе заказа оседания.
 const sedimentRunEvent = "workshop.sediment"
 
-// SedimentRunFunc — исполнение заказа оседания: прогон конвейера на сцену
+// SedimentRunFunc — исполнение заказа оседания: прогон алгоритма оседания на сцену
 // кандидата, перевод заказа в done/failed и событие журнала с исходом.
 type SedimentRunFunc func(ctx context.Context, world *db.Handle, o *Order, logger *journal.Logger) (SedimentOutcome, error)
 
 // DefaultSedimentRun — реализация по умолчанию; в проде собирается с
-// литературной базой мира и конвейером оседания, в тестах подменяется.
+// литературной базой мира и алгоритмом оседания, в тестах подменяется.
 var DefaultSedimentRun SedimentRunFunc
 
-// NewSedimentRunner собирает исполнитель заказов sediment (T-05-16): конвейер
+// NewSedimentRunner собирает воркер заказов sediment (T-05-16): алгоритм оседания
 // оседания (T-04-05) на литературной базе мира.
 func NewSedimentRunner(lit *db.Handle, pipeline *sediment.Pipeline) SedimentRunFunc {
 	return func(ctx context.Context, world *db.Handle, o *Order, logger *journal.Logger) (SedimentOutcome, error) {
@@ -60,8 +60,8 @@ func NewSedimentRunner(lit *db.Handle, pipeline *sediment.Pipeline) SedimentRunF
 }
 
 // RunSedimentOrder исполняет заказ sediment (T-05-16, шаг 2): грузит сцену
-// кандидата по turn_id из payload, прогоняет конвейер оседания и закрывает заказ
-// исходом. Статус очереди меняет только ядро (писатель core); сам конвейер пишет
+// кандидата по turn_id из payload, прогоняет алгоритм оседания и закрывает заказ
+// исходом. Статус очереди меняет только ядро (писатель core); сам алгоритм оседания пишет
 // литературную базу через sediment (T-04-05).
 func RunSedimentOrder(ctx context.Context, world *db.Handle, lit *db.Handle, pipeline *sediment.Pipeline, o *Order, logger *journal.Logger) (SedimentOutcome, error) {
 	if world == nil {
@@ -106,7 +106,7 @@ func RunSedimentOrder(ctx context.Context, world *db.Handle, lit *db.Handle, pip
 	return outcome, nil
 }
 
-// outcomeFor сопоставляет причину отказа конвейера исходу оседания; успех — write.
+// outcomeFor сопоставляет причину отказа алгоритма оседания исходу оседания; успех — write.
 func outcomeFor(err error) SedimentOutcome {
 	switch {
 	case err == nil:

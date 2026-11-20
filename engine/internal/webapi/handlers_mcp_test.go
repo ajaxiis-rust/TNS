@@ -311,7 +311,7 @@ func TestMcpForgeStopRequeues(t *testing.T) {
 	waitForgeIdle(t)
 	it := waitForgeStatus(t, "alpha", "book.txt", sourceStatusQueued)
 	if it.Error != "" {
-		t.Fatalf("error = %q, want пусто: остановка — не отказ конвейера", it.Error)
+		t.Fatalf("error = %q, want пусто: остановка — не отказ алгоритма ковки", it.Error)
 	}
 }
 

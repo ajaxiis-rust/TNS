@@ -202,8 +202,8 @@ func collectTurnChunks(t *testing.T, conn net.Conn, br *bufio.Reader) []chatChun
 	return out
 }
 
-// TestTurnEndpoint — реплика уходит в конвейер и коммитится строкой turns;
-// слеш-команда идёт тем же конвейером.
+// TestTurnEndpoint — реплика уходит в алгоритм хода и коммитится строкой turns;
+// слеш-команда идёт тем же алгоритмом хода.
 func TestTurnEndpoint(t *testing.T) {
 	path := seedChatWorld(t)
 
@@ -273,7 +273,7 @@ func TestTurnEndpoint(t *testing.T) {
 	}
 }
 
-// TestTurnEndpointTooLong — реплика длиннее лимита отвергается до конвейера
+// TestTurnEndpointTooLong — реплика длиннее лимита отвергается до алгоритма хода
 // (IMP-7): 400 с подсказкой, строка хода не появляется.
 func TestTurnEndpointTooLong(t *testing.T) {
 	path := seedChatWorld(t)

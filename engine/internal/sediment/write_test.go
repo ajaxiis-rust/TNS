@@ -24,7 +24,7 @@ func (c *fakeCensor) Check(string) (bool, []string) {
 }
 
 // openLiterary открывает литературную базу во временном каталоге хэндлом writer
-// (порядок — как в конвейере: схема literary, затем хэндл с тегом писателя).
+// (порядок — как в алгоритме оседания: схема literary, затем хэндл с тегом писателя).
 func openLiterary(t *testing.T, dir string, writer db.Writer, logger *journal.Logger) *db.Handle {
 	t.Helper()
 	path := filepath.Join(dir, "literary.db")
@@ -119,7 +119,7 @@ func TestWrite(t *testing.T) {
 		}
 	})
 
-	t.Run("после одного прогона конвейера одна строка", func(t *testing.T) {
+	t.Run("после одного прогона алгоритма оседания одна строка", func(t *testing.T) {
 		h := openLiterary(t, t.TempDir(), db.WriterSediment, nil)
 		p := sediment.NewPipeline(
 			testkit.NewFakeEmbed(),
