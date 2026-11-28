@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"tns65/internal/db"
 	"tns65/internal/journal"
@@ -106,6 +107,14 @@ type sourceManifest struct {
 	// Error — причина отказа конвейера (IMP-8): пустая строка значит «ошибки
 	// нет», непустая уходит в карточку и в журнал станка дословно.
 	Error string `json:"error"`
+	// LLMCalls/LLMErrors — сколько раз за прогон звали модель и сколько
+	// вызовов отказало (T-22-04): в карточке видно, шла обработка через модель
+	// или словарями. LastLLMError/LastErrorAt — роль, текст и время последнего
+	// отказа: «ключ сохранён, а ковка стоит» объясняется на месте.
+	LLMCalls     int64  `json:"llm_calls,omitempty"`
+	LLMErrors    int64  `json:"llm_errors,omitempty"`
+	LastLLMError string `json:"last_llm_error,omitempty"`
+	LastErrorAt  string `json:"last_error_at,omitempty"`
 }
 
 const sourceManifestName = "sources.json"
@@ -483,6 +492,44 @@ func SetForgeProgress(slug, name string, progress float64) error {
 		}
 		items[i].Status = sourceStatusForging
 		items[i].Progress = progress
+		changed = true
+	}
+	if !changed {
+		return nil
+	}
+	if err := writeSourceManifest(slug, items); err != nil {
+		return err
+	}
+	broadcastMcp(slug, "forge")
+	return nil
+}
+
+// SetForgeSlotStats пишет в карточку книги счётчики слота (T-22-04): вызовы и
+// отказы модели, роль, текст и время последнего отказа. Задача ковки зовёт его
+// по ходу прогона, чтобы карточка объясняла «ключ сохранён, а ковка стоит» без
+// чтения журнала станка; ошибка записи ковку не гасит.
+func SetForgeSlotStats(slug, name string, stats workshop.SlotStats) error {
+	items, err := readSourceManifest(slug)
+	if err != nil {
+		return err
+	}
+	changed := false
+	for i := range items {
+		if items[i].Name != name {
+			continue
+		}
+		items[i].LLMCalls = stats.Calls
+		items[i].LLMErrors = stats.Failures
+		if stats.Message != "" {
+			msg := stats.Message
+			if stats.Role != "" {
+				msg = stats.Role + ": " + msg
+			}
+			items[i].LastLLMError = msg
+			if !stats.At.IsZero() {
+				items[i].LastErrorAt = stats.At.Format(time.RFC3339)
+			}
+		}
 		changed = true
 	}
 	if !changed {

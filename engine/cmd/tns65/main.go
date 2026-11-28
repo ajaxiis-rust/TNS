@@ -187,7 +187,9 @@ func run() int {
 	// нечитаемый конфиг) — маршруты не собраны, мастерская остаётся без слота.
 	var workshopSlot workshop.Slot
 	if weaver != nil {
-		workshopSlot = wireWorkshopSlot(logger)
+		if rec := wireWorkshopSlot(logger); rec != nil {
+			workshopSlot = rec
+		}
 	}
 
 	wl, err := portgate.LoadWhitelist("config.yaml")
@@ -669,8 +671,9 @@ func launchSwarmTask(name string, args []string) error {
 // ключи и модели читаются здесь один раз, на старте процесса. Конфиг не
 // прочитался — слот не подключён, ковка идёт существующей деградацией, а отказ
 // виден событием slot.wiring_fail. Собранный слот возвращается вызывающему: его
-// же получает планировщик мастерской (T-20-04).
-func wireWorkshopSlot(logger *journal.Logger) workshop.Slot {
+// же получает планировщик мастерской (T-20-04). Возврат — обёртка-счётчик
+// (T-22-04): задача роя отдаёт её данные в карточку MCP, ядру нужен только слот.
+func wireWorkshopSlot(logger *journal.Logger) *workshop.SlotRecorder {
 	wireLLMParams()
 	cfg, err := providerroute.LoadSettings("config.yaml", "settings.toml")
 	if err != nil {
@@ -682,10 +685,18 @@ func wireWorkshopSlot(logger *journal.Logger) workshop.Slot {
 		return nil
 	}
 	router := providerroute.NewRouter(cfg, providercfg.Load("providers.toml"), logger)
-	slot := workshop.NewRoutedWorkshopSlot(router.Slot(providerroute.TaskSources)).
-		RouteRoles(router.Slot(providerroute.TaskEditor), workshop.EditorRoles()...)
-	workshop.SetSlot(slot)
-	return slot
+	recorder := workshop.NewSlotRecorder(workshop.NewRoutedWorkshopSlot(router.Slot(providerroute.TaskSources)).
+		RouteRoles(router.Slot(providerroute.TaskEditor), workshop.EditorRoles()...))
+	workshop.SetSlot(recorder)
+	return recorder
+}
+
+// slotErrorStats отдаёт счётчики слота; слот не подключён — нули.
+func slotErrorStats(r *workshop.SlotRecorder) workshop.SlotStats {
+	if r == nil {
+		return workshop.SlotStats{}
+	}
+	return r.Stats()
 }
 
 // workshopWorkerTick — шаг воркера мастерской (T-20-04): раз в минуту очередь
@@ -994,7 +1005,7 @@ func runForgeBookTask(payloadJSON string) int {
 	// Э3: ковка чанков книги идёт по маршруту sources этого процесса —
 	// отдельный запуск роя собирает слот сам, слот ядра сюда не переходит.
 	forgeLogger, _ := journal.New(filepath.Join("state", "journal", "engine.log"))
-	wireWorkshopSlot(forgeLogger)
+	recorder := wireWorkshopSlot(forgeLogger)
 	// T-20-03: ребёнок ковки поднимает клиент эмбеддингов сам — векторы чанков
 	// (writeBankVector) и векторный счёт смыслов разбора живут в этом процессе.
 	emb, err := llmparams.EmbedClient(llmparams.LoadSettings("config.yaml"), forgeLogger)
@@ -1006,6 +1017,14 @@ func runForgeBookTask(payloadJSON string) int {
 
 	name := filepath.Base(payload.InputPath)
 	_ = webapi.SetForgeProgress(slug, name, 0)
+	// T-22-04: счётчики слота пишутся в карточку книги на каждом шаге — отказ
+	// модели виден на месте, а не только в журнале станка.
+	reportSlot := func() {
+		if err := webapi.SetForgeSlotStats(slug, name, slotErrorStats(recorder)); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
+	}
+	reportSlot()
 
 	_, err = workshop.RunForgeBook(context.Background(), world, lit, payload.InputPath, workshop.ForgeBookOptions{
 		Families: fams,
@@ -1018,8 +1037,10 @@ func runForgeBookTask(payloadJSON string) int {
 			if err := webapi.SetForgeProgress(slug, name, p); err != nil {
 				fmt.Fprintln(os.Stderr, err)
 			}
+			reportSlot()
 		},
 	})
+	reportSlot()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
