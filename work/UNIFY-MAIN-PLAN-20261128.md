@@ -316,3 +316,42 @@
 `dry/22-distill-port`, fast-forward в `main` после зелёного `gates.sh`.
 Источник кода — `git show dry/16-distillation-full:<путь>` (или тег закладки);
 правки общих файлов — от main-версии, проводки T-20/T-21 сохраняются.
+
+## Ревизия 28.11.2026: что main уже реализовал (старые сессии)
+
+Источник: сессии 21–26.11 (P15, T-17-04, T-19-06, T-21, «волна эмбеддера T-20»).
+Владелец в сессии 25.11 указал: «это уже было решено… это писалось в прошлых
+чатах», «твои “отсутствуют” уже в коде». Проверка кодом `main` подтверждает
+часть: идеи закладки в main реализованы своим кодом. Но соседняя реализация
+закрывает не всё — ниже разграничение «уже есть» и «реально отсутствует».
+
+| Задача | Что уже есть в `main` | Ревизия |
+|---|---|---|
+| T-22-01 | `version.Version/BuildDate`, печать `Version:/BuildDate:` в `cmd/tns65/main.go:83`; `String()` нет | оставить: только `String()` и строка «tns65 … сборка …» |
+| T-22-02 | `birth/psychotype.go`: 4 оси, 16 кодов, 14 метрик, `ProfileFromCode`; `player_atlas.psychotype` пишет Пифия | сузить: переносить только матрицу весов хода (`world_meta.psychotype_matrix`), профиль рождения не дублировать |
+| T-22-03 | контракт промпта `compose` (93bc2c0); общего разбора JSON нет | оставить: `JSONContract`/`ParseJSONOutput` |
+| T-22-04 | телеметрии слотов нет | оставить |
+| T-22-05/06/07 | `turn/namepool.go`: `PickPoolName`, `Troupe.WithNamePool`, проводка `pipeline.go:88`, тесты TUN-5 — пул базы языка | переделать в расширение: пул книги (`pool_names`) поверх пула базы, не второй пул |
+| T-22-08/09 | `deepread.CharacterWindow` (чанк), `AttachWindowVectors` (characters.go:636, вызов 820); окна уже учтены в центроидах и спорах | сузить: под-чанковые окна (`WindowChars/Paragraphs`), `Candidate.Forms`, миграция `character_forms`, `Stage`-телеметрия |
+| T-22-10 | `cast.Scan/Describe/ChunkRoles/Promote`, `LoadNames`, атрибуция речи; хранилище `book_character`/`book_character_mention` | добавить fold/families/census/полные имена в `cast.Scan`; `cast` сейчас не в production-пути ковки |
+| T-22-11/12 | чтение карты, слияние алиасов и запись ролей есть; `InsertCharacter` вызывается только тестами, `forge_book.go:123` идёт в `deepread.RunPipeline` без `cast.Build` | оставить: `Build` — недостающий производитель строк `book_character`; врезать до deepread, не заменять его |
+| T-22-13 | `EnqueueBirthOrders` ставит analysis/forge_plan (queue.go:265); слот кладёт ответ в `checkpoint_json`; разбора анализа, `player_profile`, `book_claim.kind` нет | оставить разбор и запись; `player_profile` — по решению D-22-2 |
+| T-22-14 | постановка заказов есть; `ExecuteBirthOrders` и запись `world_meta.analysis/forge_plan` отсутствуют (`order_runner` их не регистрирует) | оставить исполнитель; пара к T-22-13 |
+| T-22-15 | дрейфа психотипа нет, психотип статичен (birth + `player_atlas`) | оставить как новую механику, зависит от T-22-02 |
+| T-22-16…18 | гигиена, канон, доки | оставить |
+
+### Что это меняет
+
+- T-22-14 не снимается: main ставит заказы, но не исполняет их в `world_meta`.
+  Пара T-22-13/14 остаётся, с зависимостью от T-22-03 (`ParseJSONOutput`).
+- T-22-05/06/07, 08/09, 10 и 11/12 — расширения main, а не перенос «с нуля».
+  Главная недостающая связка: `cast.Build` → строки `book_character` →
+  `deepread.RunPipeline`; сейчас её в main нет.
+- D-22-2 требует решения владельца: план рекомендовал две таблицы
+  (`player_atlas` + `player_profile`); сессия 25.11 пришла к одной
+  (`player_atlas` + `favorite_books`). В main `player_profile` отсутствует, а
+  `0013_player_profile.sql` фактически пересобирает `player_atlas` (T-17-04).
+  До решения T-22-13 в части `player_profile` не начинать.
+- Приказ владельца 21.11 «коммить и пуш всё… потом смержим» выполнен не
+  полностью: `dry/16-distillation-full` без upstream, 106 уникальных коммитов
+  существуют только в локальном клоне. Это Q-22-1 и первый шаг волны.
