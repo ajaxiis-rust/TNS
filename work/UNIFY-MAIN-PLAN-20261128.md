@@ -10,16 +10,19 @@
 - Полный `git merge` закладки в main даёт **62 конфликтных файла** (merge-tree):
   `main.go`, `config.yaml`, почти весь `internal/workshop`, `webapi`, `turn`
   и половина `DOCS/`. Cherry-pick подряд ломается на 3-м коммите.
-- При этом `git cherry`: **115 из 116 коммитов закладки уже в main по
-  содержимому** (patch-id) — работа переносилась по частям (как REG-P14:
-  T-15-01 перебазирован с закладки). Слепой мерж дважды пронесёт одно и то же.
+- `git cherry`: **115 из 116 коммитов закладки отсутствуют в main**
+  (patch-id); совпал только `02755d9` (T-16-08, вытеснён эволюцией main).
+  Короткая `dry/16-distillation` уже целиком в main по предку (merge-base =
+  её верх `e0f5be1`) — прирост даёт только ветка `-full`.
 - В main проверка №8 docs-check (линейность планов, T-16-08) уже живёт в
   эволюционировавшем виде (T-17-08: топологическая перенумерация, без изъятий) —
   переносить `02755d9` отдельно не нужно.
-- Реально недостающее — 64 файла (+7 777/−207): пакеты `namepool`,
-  `psychotype`, `birth/analysis.go`, `cast/build.go`, `deepread/window.go`,
+- Реально недостающее (diff main → закладка, `--diff-filter=A`): **37 новых
+  файлов engine/ (+5 582 строк)** — пакеты `namepool`, `psychotype`,
+  `birth/analysis.go`, `cast/build.go`, `deepread/window.go`,
   `workshop/{recorder,birth_orders,prompt_json}.go`, `turn/psychotype_drift.go`,
-  `version.String()`, три миграции БД и проводки.
+  `version.String()`, три миграции БД — плюс врезки-проводки в ~200 общих
+  файлах engine/ (main — всегда база).
 
 ## Архитектурное решение
 
