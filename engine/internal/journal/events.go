@@ -53,6 +53,15 @@ const (
 	// чей sha256 разошёлся с манифестом сборки — фронт новее бинарника.
 	EventWebStaticSource = "web.static.source"
 	EventWebStaticDrift  = "web.static.drift"
+	// Карта книги (P12 §5.9): сборка пишет в журнал станка начало ковки карты,
+	// итоги Scan и Describe/ChunkRoles, запись строк карты, пропуск повторного
+	// прогона по неизменному ключу и отказы лемматизатора.
+	EventCastStart    = "cast.start"
+	EventCastScan     = "cast.scan"
+	EventCastDescribe = "cast.describe"
+	EventCastWrite    = "cast.write"
+	EventCastSkip     = "cast.skip"
+	EventCastError    = "cast.error"
 )
 
 // Имена полей событий, общих для нескольких пакетов.
