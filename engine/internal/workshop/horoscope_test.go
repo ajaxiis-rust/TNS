@@ -32,8 +32,8 @@ func TestHoroscopeForge(t *testing.T) {
 
 	sceneID := insertScene(t, world, "open")
 
-	slot := testkit.NewFakeSlot()
-	slot.SetResponse(workshop.HoroscopeRole, horoscopeOutput(""))
+	slot := newPromptSlot()
+	slot.SetResponse(workshop.HoroscopeRole, fencedJSON("Вот гороскоп:", horoscopeOutput("")))
 	workshop.SetSlot(slot)
 	defer workshop.SetSlot(nil)
 
@@ -59,6 +59,8 @@ func TestHoroscopeForge(t *testing.T) {
 	if slot.Calls() < 1 {
 		t.Fatal("ковка не вызвала слот")
 	}
+	assertJSONContractPrompt(t, workshop.HoroscopeRole, slot.LastPrompt(workshop.HoroscopeRole),
+		"branches", "forecast", "probe_text")
 
 	// horoscope_issue: одна запись со ссылкой на сцену, три ветки и прогноз Пилы.
 	assertHoroscopeIssue(t, lit, sceneID, issueID)
@@ -74,7 +76,7 @@ func TestHoroscopeForge(t *testing.T) {
 	beforeVectors := countHoroscopeVectors(t, world, issueID)
 	beforeLog := countHoroscopeLog(t, lit)
 
-	slot.SetResponse(workshop.HoroscopeRole, horoscopeOutput("дурак"))
+	slot.SetResponse(workshop.HoroscopeRole, fencedJSON("Вот гороскоп:", horoscopeOutput("дурак")))
 	if _, err := workshop.RunHoroscopeForge(world, lit, payload); err == nil {
 		t.Fatal("запись с запретным словом прошла Цензора")
 	}

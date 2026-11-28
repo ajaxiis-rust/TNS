@@ -85,16 +85,17 @@ func RunPythia(world *db.Handle, literary *db.Handle, day int) error {
 		return errors.New("workshop: слот Пифии не подключён")
 	}
 	out, err := GenerateWithRetry(context.Background(), literary, GenerateOptions{
-		Role:     PythiaRole,
-		Lang:     "ru",
-		Provider: DefaultProvider,
+		Role:       PythiaRole,
+		Lang:       "ru",
+		Provider:   DefaultProvider,
+		JSONOutput: true,
 	}, func(_ int, _ string) string { return pythiaPrompt(birth, psychotype, turns) })
 	if err != nil {
 		return err
 	}
 
 	var po PythiaOutput
-	if err := json.Unmarshal([]byte(out), &po); err != nil {
+	if err := ParseJSONOutput(out, &po); err != nil {
 		return fmt.Errorf("workshop: выход Пифии не JSON: %w", err)
 	}
 	if err := validatePythiaOutput(po); err != nil {
@@ -196,14 +197,26 @@ func recentPlayerTurns(h *db.Handle) ([]string, error) {
 // стартовые данные героя, психотип и паттерны последних реплик.
 const defaultPythiaPrompt = `{"task":"pythia","hero_birth":"{hero_birth}","psychotype":"{psychotype}","turns":"{turns}"}`
 
-// pythiaPrompt строит промпт ночного прогона: стартовые данные героя, психотип
-// и паттерны последних реплик.
+// pythiaPrompt строит промпт ночного прогона: стартовые данные героя, психотип,
+// паттерны последних реплик и контракт вывода со схемой PythiaOutput (МК-4.1).
 func pythiaPrompt(birth, psychotype string, turns []string) string {
-	return prompts.Render(PythiaRole, "pythia", defaultPythiaPrompt, map[string]any{
+	prompt := prompts.Render(PythiaRole, "pythia", defaultPythiaPrompt, map[string]any{
 		"hero_birth": birth,
 		"psychotype": psychotype,
 		"turns":      turns,
 	})
+	return withJSONContract(prompt, pythiaFields())
+}
+
+// pythiaFields — схема ответа PythiaOutput для контракта промпта.
+func pythiaFields() []FieldSpec {
+	return []FieldSpec{
+		{Name: "mood", Type: "string"},
+		{Name: "interests", Type: "string[]"},
+		{Name: "habits", Type: "string[]"},
+		{Name: "avoid", Type: "string[]"},
+		{Name: "psychotype", Type: "string", Note: "не пересчитывается, поле принимается и отбрасывается"},
+	}
 }
 
 // validatePythiaOutput проверяет строгий JSON Пифии: настроение и все грани

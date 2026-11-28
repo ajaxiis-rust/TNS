@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"tns65/internal/db"
-	"tns65/internal/testkit"
 	"tns65/internal/workshop"
 )
 
@@ -38,8 +37,8 @@ func TestPythia(t *testing.T) {
 
 	const day = 3
 
-	slot := testkit.NewFakeSlot()
-	slot.SetResponse("pythia", pythiaOutput("INTP"))
+	slot := newPromptSlot()
+	slot.SetResponse(workshop.PythiaRole, fencedJSON("Вот карта игрока:", pythiaOutput("INTP")))
 	workshop.SetSlot(slot)
 	defer workshop.SetSlot(nil)
 
@@ -49,6 +48,8 @@ func TestPythia(t *testing.T) {
 	if slot.Calls() < 1 {
 		t.Fatal("ночной прогон не вызвал слот")
 	}
+	assertJSONContractPrompt(t, workshop.PythiaRole, slot.LastPrompt(workshop.PythiaRole),
+		"mood", "interests", "habits", "avoid")
 
 	// После ночного прогона player_atlas пополнен строками интересов.
 	if got := countAtlasTheme(t, world, day, "interest"); got != 2 {

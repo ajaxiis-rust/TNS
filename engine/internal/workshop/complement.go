@@ -239,13 +239,29 @@ const ForgeCardKind = "forge-card"
 // defaultForgeCardPrompt — дефолт промпта ковки карточки (без файла пакета).
 const defaultForgeCardPrompt = `{"task":"forge-card","arc":"{arc}","scene_id":"{scene_id}","pythia":""}`
 
-// ForgeCardPrompt строит промпт задачи ковки карточки: требуемая арка и
-// сцена-источник спроса. Оценка Пифии добавляется задачей T-05-03.
+// ForgeCardPrompt строит промпт задачи ковки карточки: требуемая арка,
+// сцена-источник спроса и контракт вывода со схемой карточки (МК-4.1). Оценка
+// Пифии добавляется задачей T-05-03.
 func ForgeCardPrompt(p ComplementPayload) string {
-	return prompts.Render(ForgeCardRole, "forge_card", defaultForgeCardPrompt, map[string]any{
+	prompt := prompts.Render(ForgeCardRole, "forge_card", defaultForgeCardPrompt, map[string]any{
 		"arc":      p.Arc,
 		"scene_id": p.SceneID,
 	})
+	return withJSONContract(prompt, forgeCardFields())
+}
+
+// forgeCardFields — схема ответа карточки для контракта промпта: поля карточки и
+// обязательные три слоя пачки P1.
+func forgeCardFields() []FieldSpec {
+	return []FieldSpec{
+		{Name: "psychotype", Type: "string"},
+		{Name: "estate", Type: "string"},
+		{Name: "archetype", Type: "string"},
+		{Name: "voice", Type: "string"},
+		{Name: "appearance", Type: "string"},
+		{Name: "weight", Type: "number"},
+		{Name: "layers", Type: "object", Note: "три обязательных слоя: state (health 0–100, skills — 9 навыков, memory {halfLifeDays, similarityThreshold, maxMemoryEntries}), economy (stats — 6 статов, vices — 8 пороков, temperament — 4 гумора), hidden (psychotype, motives — пустой список допустим)"},
+	}
 }
 
 // RunForgeCard — однозадачная задача ковки карточки (шаг 4): модель по арке и
@@ -257,18 +273,24 @@ func RunForgeCard(literary *db.Handle, payload ComplementPayload) (string, error
 		return "", errors.New("workshop: слот ковки карточки не подключён")
 	}
 	out, err := GenerateWithRetry(context.Background(), literary, GenerateOptions{
-		Role:     ForgeCardRole,
-		Lang:     "ru",
-		Provider: DefaultProvider,
+		Role:       ForgeCardRole,
+		Lang:       "ru",
+		Provider:   DefaultProvider,
+		JSONOutput: true,
 	}, func(_ int, _ string) string { return ForgeCardPrompt(payload) })
 	if err != nil {
 		return "", err
 	}
-	if err := validateCard(out); err != nil {
+	var raw json.RawMessage
+	if err := ParseJSONOutput(out, &raw); err != nil {
+		return "", err
+	}
+	card := string(raw)
+	if err := validateCard(card); err != nil {
 		return "", err
 	}
 
-	checksum := fmt.Sprintf("%x", sha256.Sum256([]byte(out)))
+	checksum := fmt.Sprintf("%x", sha256.Sum256([]byte(card)))
 	now := nowUTC()
 	err = literary.Tx(db.WriterForge, func(tx *db.Tx) error {
 		if _, err := tx.Exec("artifact",
@@ -284,7 +306,7 @@ func RunForgeCard(literary *db.Handle, payload ComplementPayload) (string, error
 	if err != nil {
 		return "", err
 	}
-	return out, nil
+	return card, nil
 }
 
 // WriteComplementCard — ядро пишет готовую карточку в characters оперативной
