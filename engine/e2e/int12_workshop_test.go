@@ -117,7 +117,7 @@ func TestINT12(t *testing.T) {
 	}
 
 	worldDB := worldDBPath(dir, slug)
-	literaryDB := filepath.Join(dir, "world_db", "worlds", slug, "literary.db")
+	literaryDB := filepath.Join(dir, "world_db", "literary.db")
 
 	// Шаг 1: мир с открытой главой; глава закрывается явной репликой (сон).
 	birthDB, err := db.OpenWriterAs(worldDB, db.DBWorld, db.WriterCore, nil)

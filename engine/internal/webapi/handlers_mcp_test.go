@@ -24,8 +24,8 @@ import (
 )
 
 // seedMcpWorld готовит готовый мир alpha: оперативная база worlds/alpha/alpha.db
-// и литературная worlds/alpha/literary.db в t.TempDir(), подменяет mcpRoot,
-// worldDBPath и litDBPath на реальную раскладку.
+// в папке мира и общая литературная literary.db в корне t.TempDir() (МК-6),
+// подменяет mcpRoot, worldDBPath и litDBPath на реальную раскладку.
 func seedMcpWorld(t *testing.T) {
 	t.Helper()
 	root := t.TempDir()
@@ -34,7 +34,7 @@ func seedMcpWorld(t *testing.T) {
 		t.Fatal(err)
 	}
 	worldPath := filepath.Join(worldDir, "alpha.db")
-	litPath := filepath.Join(worldDir, "literary.db")
+	litPath := filepath.Join(root, "literary.db")
 
 	raw, err := db.OpenWriter(worldPath)
 	if err != nil {
@@ -67,8 +67,8 @@ func seedMcpWorld(t *testing.T) {
 		return filepath.Join(root, "worlds", slug, slug+".db")
 	}
 	oldLit := litDBPath
-	litDBPath = func(slug string) string {
-		return filepath.Join(root, "worlds", slug, "literary.db")
+	litDBPath = func(string) string {
+		return filepath.Join(root, "literary.db")
 	}
 	oldLaunch := forgeLaunch
 	oldLogger := mcpLogger

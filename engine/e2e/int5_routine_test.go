@@ -43,7 +43,7 @@ func TestINT5(t *testing.T) {
 
 	// Шаг 1: наполненный банк рутины — запись в bank_pool литературной базы
 	// хэндлом forge (карта писателей T-01-07).
-	literaryDB := filepath.Join(dir, "world_db", "worlds", slug, "literary.db")
+	literaryDB := filepath.Join(dir, "world_db", "literary.db")
 	seedBankRoutine(t, literaryDB)
 
 	worldDB := worldDBPath(dir, slug)

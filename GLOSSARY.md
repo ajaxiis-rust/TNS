@@ -60,7 +60,7 @@
 | термин | суть | кодовый идентификатор | запрещённые синонимы | пункт канона |
 |---|---|---|---|---|
 | base.db | База движка в папке движка, read-only для живого хода; базовые нарративы. | `engine/internal/db/schema/base`; `base.db` | — | `DOCS/01-PARADIGM.md` п.20 |
-| literary.db | База мира в папке мира: точечные заготовки и осевшее; пополняется Гефестом. | `engine/internal/db/schema/literary` | — | `DOCS/01-PARADIGM.md` п.20 |
+| literary.db | Общая литературная база инстанса в `world_db/literary.db` рядом с папкой `worlds/`: заготовки, банки и осевшее всех миров; пополняется Гефестом. | `engine/internal/db/schema/literary`; `world_db/literary.db` | — | `DOCS/01-PARADIGM.md` п.20 |
 | world(name).db | Оперативная база мира: вся игра; живой ход пишет только сюда. | `engine/internal/db/schema/world`; `worlds/<slug>/<slug>.db` | — | `DOCS/01-PARADIGM.md` п.20 |
 | Вектор смысла | Точка смыслового пространства реплики: близкие смыслы — близкие точки независимо от языка. | `vectors`; `internal/models/embed.go`; :5002 | эмбеддинг | `DOCS/01-PARADIGM.md` п.8 |
 | Вектор судьбы | Структурная запись траектории NPC вне орбиты игрока: домен, направление, сила, срок. | `internal/turn/fate.go` | — | `DOCS/01-PARADIGM.md` п.7 |

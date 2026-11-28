@@ -81,10 +81,15 @@ func seedChatWorld(t *testing.T) string {
 	worldDBPath = func(slug string) string {
 		return filepath.Join(root, "worlds", slug, slug+".db")
 	}
+	// Общая литературная база инстанса (МК-6) — в корне временного каталога:
+	// тест не пишет в рабочий каталог пакета.
+	oldLit := litDBPath
+	litDBPath = func(string) string { return filepath.Join(root, "literary.db") }
 	oldLast := chatLastActive
 	chatLastActive = map[string]time.Time{}
 	t.Cleanup(func() {
 		worldDBPath = oldPath
+		litDBPath = oldLit
 		chatLastActive = oldLast
 		setActiveSlug("")
 		chatHub = nil

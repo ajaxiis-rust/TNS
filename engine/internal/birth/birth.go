@@ -1,6 +1,7 @@
 package birth
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -62,7 +63,7 @@ type Result struct {
 	Slug       string
 	Dir        string
 	WorldDB    string          // оперативная база <slug>.db.
-	LiteraryDB string          // литературная база literary.db.
+	LiteraryDB string          // общая литературная база инстанса world_db/literary.db (МК-6).
 	ScoutDone  <-chan struct{} // закрывается по завершении фоновой разведки; nil — разведки нет.
 }
 
@@ -199,7 +200,7 @@ func Birth(a *Ancketa, cfg Config) (*Result, error) {
 		a:              a,
 		dir:            dir,
 		worldDB:        filepath.Join(dir, a.Slug+".db"),
-		literaryDB:     filepath.Join(dir, "literary.db"),
+		literaryDB:     filepath.Join(root, "literary.db"),
 		logger:         cfg.Logger,
 		packCalls:      cfg.PackCalls,
 		packsRoot:      packsRoot,
@@ -267,7 +268,7 @@ type birthStep struct {
 func (b *builder) steps() []birthStep {
 	return []birthStep{
 		{name: "world_db", fn: (*builder).createWorldDB},
-		{name: "literary_db", fn: (*builder).createLiteraryDB},
+		{name: "literary_db", fn: (*builder).ensureSharedLiteraryDB},
 		{name: "world_meta", fn: (*builder).writeWorldMeta},
 		{name: "pack", fn: (*builder).pack},
 		{name: "orders", fn: (*builder).enqueueOrders},
@@ -297,9 +298,11 @@ func (b *builder) createWorldDB() error {
 	return createDB(b.worldDB, "world", "shared")
 }
 
-// createLiteraryDB — литературная база literary.db по схеме literary и общей
-// миграции векторов shared (D-20.2, T-14-02).
-func (b *builder) createLiteraryDB() error {
+// ensureSharedLiteraryDB — общая литературная база инстанса world_db/literary.db
+// (МК-6): книги, герои, банк и пул имён видны всем мирам, папка мира держит
+// только оперативную <slug>.db. База создаётся и мигрирует идемпотентно:
+// повторное рождение того же или другого мира лишь доводит схему до текущей.
+func (b *builder) ensureSharedLiteraryDB() error {
 	return createDB(b.literaryDB, "literary", "shared")
 }
 
@@ -345,8 +348,8 @@ func (b *builder) writeWorldMeta() error {
 			return err
 		}
 	}
-	// Привязка фанфика (P11 §5.5): книга полки регистрируется в реестре
-	// literary.db, а в world_meta пишутся source_book_id и source_book_name.
+	// Привязка фанфика (P11 §5.5): книга полки регистрируется в общем реестре
+	// literary.db инстанса, а в world_meta пишутся source_book_id и source_book_name.
 	return b.writeSourceBookBinding(h)
 }
 
@@ -363,12 +366,9 @@ func (b *builder) writeSourceBookBinding(world *db.Handle) error {
 	}
 	defer lit.Close()
 
-	id, err := workshop.InsertBook(lit, workshop.Book{
-		ShelfID: b.sourceBook.ID,
-		Name:    b.sourceBook.Name,
-		Lang:    b.a.Lang,
-		Status:  library.StatusReady,
-	})
+	// Общий реестр инстанса (МК-6): книга-источник вставляется по shelf_id без
+	// дублей, второй мир-фанфик той же книги переиспользует строку реестра.
+	id, err := ensureShelfBook(lit, b.sourceBook, b.a.Lang)
 	if err != nil {
 		return err
 	}
@@ -379,6 +379,28 @@ func (b *builder) writeSourceBookBinding(world *db.Handle) error {
 	_, err = world.Exec("world_meta",
 		`INSERT INTO world_meta ("key", value) VALUES (?, ?)`, "source_book_name", b.sourceBook.Name)
 	return err
+}
+
+// ensureShelfBook — строка общего реестра книг по shelf_id: строки нет —
+// вставляется, есть — имя обновляется, id сохраняется (upsert без дублей).
+func ensureShelfBook(lit *db.Handle, book library.Book, lang string) (int64, error) {
+	var id int64
+	err := lit.QueryRow(`SELECT id FROM book WHERE shelf_id = ? ORDER BY id LIMIT 1`, book.ID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return workshop.InsertBook(lit, workshop.Book{
+			ShelfID: book.ID,
+			Name:    book.Name,
+			Lang:    lang,
+			Status:  library.StatusReady,
+		})
+	}
+	if err != nil {
+		return 0, err
+	}
+	if _, err := lit.Exec("book", `UPDATE book SET name = ? WHERE id = ?`, book.Name, id); err != nil {
+		return 0, err
+	}
+	return id, nil
 }
 
 // resolveSourceBook резолвит книгу-источник фанфика по id полки (P11 §5.5).
