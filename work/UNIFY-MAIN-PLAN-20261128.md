@@ -42,15 +42,23 @@
 4. **Миграции перенумеровываются.** Номера закладки заняты в main другими
    миграциями (см. D-22-1). Перенос без перенумерации невозможен.
 
-## Решения владельца до кода (рекомендации; отметка в ledger при старте волны)
+## Решения владельца (D-22-2 и D-22-6 закрыты 28.11; остальные — рекомендации до старта волны)
 
 - **D-22-1 (миграции).** literary: `0007_pool_names` (закладка) → **0009**,
   `0008_character_forms` → **0010**; world: `0013_player_profile` → **0014**.
   Рекомендация: да — номера 0007/0008/0013 в main заняты
   (`gefest_rename`, `bank_tags`, `player_atlas`).
-- **D-22-2 (два психопрофиля).** `player_atlas` (main, T-17-04, пишет Пифия)
-  остаётся без изменений; `player_profile` (закладка, пишет анализ рождения) —
-  новая таблица рядом. Слияние таблиц не делается. Рекомендация: принять.
+- **D-22-2 (психопрофиль, решено 28.11).** Две сущности с явным владельцем.
+  `player_atlas` (main, T-17-04) остаётся журналом наблюдений Пифии: строка на
+  паттерн, `psychotype` — замороженный снимок первого вычисления (W-12.4),
+  `habits` пополняются, таблица не перестраивается. `player_profile`
+  (закладка, шаг 4.2) — единственный живой профиль игрока: оси, 14 метрик, код,
+  голос. Его пишет анализ рождения (T-22-13), метрики обновляет дрейф
+  (T-22-15), матрица весов лежит в `world_meta.psychotype_matrix`. Поля
+  `axes_json`, `type_code`, `voice_json` — снимок рождения; живое состояние —
+  `metrics_json`. `characters.psychotype` остаётся архетипом героя для каста и
+  слоёв NPC. Владелец механики — `player_profile`; снимок в `player_atlas`
+  читает карточка Пифии. Слияние таблиц не делается.
 - **D-22-3 (анкета).** Поле `favorite_books` (T-19-06, рабочее в main)
   сохраняется; анализ двух текстов добавляет психотип и банк заявки, анкету
   не сужает. Рекомендация: сохранить оба источника.
@@ -61,6 +69,15 @@
 - **D-22-5 (ветки).** Слитые ветки (ahead=0) удалить после тегов-меток;
   `dry/full-fixes` и `dry/16-distillation-full` — под тег закладки до закрытия
   T-22, затем удалить. Рекомендация: да (см. T-22-16).
+- **D-22-6 (слияние алиасов, решено 28.11).** Принимается политика закладки:
+  `alias_auto_merge: false` (пары решает слот), `alias_cosine: 0.92`
+  (калибровка 17.11, книги 10 и 12), `alias_min_mentions: 2`, полоса
+  `0.87…0.92` уходит в `BuildDisputes`; автослияние остаётся переключателем на
+  мир. Основания: main сливает на 0.90 (0.85 + 0.05) без гарда, а порог 0.85
+  пришёл из T-14-05 (салиентность), не из калибровки алиасов; совпавшие окна
+  дают косинус 1.0; ложное слияние необратимо до повторной ковки, а МК-3 в
+  main нет. Источники: `5f3ce64` (T-14-24), `d5c7b3a` (T-14-15), `ce352a4`
+  (T-14-29).
 
 ## Волна 1. Чистые переносы (новые файлы, общие файлы почти не трогаем)
 
@@ -155,14 +172,22 @@
   (словоформы скана) + `CharacterConfig.WindowChars/WindowParagraphs` +
   миграция literary **0010** `character_forms` (ALTER `book_character` ADD
   `forms`, из закладочной 0008; D-22-1).
+- Политика алиасов (D-22-6): `AliasMergeMode` (`alias_auto_merge`, по
+  умолчанию false — пары решает слот), `alias_cosine: 0.92`,
+  `alias_min_mentions: 2`; слияние при `cosine >= AliasCosine` работает только
+  в режиме by-cosine, полоса `>= AliasCosine − 0.05` уходит в `BuildDisputes`.
+  Действующие в main 0.85 (фактически 0.90) и отсутствие гарда заменяются.
 - Закладка: `0c8da91` (T-14-14), `d5c7b3a` (T-14-15), `c209ace` (T-14-19),
-  `13bdbde` (T-14-32).
+  `13bdbde` (T-14-32), `5f3ce64` (T-14-24), `ce352a4` (T-14-29).
 - Файлы: `engine/internal/deepread/{window,configkeys}.go` (216) + тесты (474),
-  правки `characters.go` (Forms, Window*), `engine/internal/db/schema/literary/0010_character_forms.sql`,
+  правки `characters.go` (Forms, Window*, `AliasMerge`, гард упоминаний),
+  `engine/config.yaml` (`alias_auto_merge`, `alias_cosine`,
+  `alias_min_mentions`, `window_*`), `engine/internal/workshop/forge_book.go`
+  (передача окон), `engine/internal/db/schema/literary/0010_character_forms.sql`,
   `literary/tables.txt`, `engine/ARCHITECTURE.md`.
 - Проверка: `cd engine && go test ./internal/deepread -count=1` — PASS
-  (окно по абзацам, гард упоминаний, fallback-вектор чанка, сплитSameChunk);
-  docs-check — без DRIFT.
+  (окно по абзацам, гард упоминаний, fallback-вектор чанка, сплитSameChunk,
+  режимы слияния и полоса спорных); docs-check — без DRIFT.
 
 ### T-22-09. Врезка окон в `RunPipeline` с сохранением смыслового слоя
 
@@ -170,8 +195,10 @@
   смысловой слой (`senses.go`, `senses_dispute.go`, T-15-02/T-20-03) и поле
   `RunInput.Embedder` (векторный счёт смыслов) сохраняются — семантику поля не
   подменять, окно векторизуется тем же эмбеддером отдельным вызовом. Фазы
-  `Stage` в `forge_log` для карточки MCP.
-- Закладка: `0c8da91`, `e6e5931`.
+  `Stage` в `forge_log` для карточки MCP. Спорные пары алиасов main уже
+  передаёт в `BuildDisputes` (`run.go:432`); врезка сохраняет этот путь и
+  дополняет его политикой D-22-6.
+- Закладка: `0c8da91`, `afdd922` (фазы `Stage` и карточка MCP).
 - Файлы: `engine/internal/deepread/run.go` (врезка, main за базу),
   `characters.go` (`AttachWindowVectors`).
 - Проверка: `cd engine && go test ./internal/deepread ./internal/db -count=1`
@@ -224,7 +251,10 @@
   `data/metrics.json`, код из 16, голос мира; банк заявки/крючка/обещания) и
   запись: профиль → `player_profile`, банк → `book_claim.kind`, матрица →
   `world_meta`. Миграция world **0014** из закладочной 0013 (D-22-1/-2/-3:
-  favorite_books остаётся, player_atlas не трогается).
+  favorite_books остаётся, player_atlas не трогается). По D-22-2
+  `player_profile` — единственный живой профиль: `axes_json`, `type_code`,
+  `voice_json` фиксируются при рождении, `metrics_json` дальше меняет дрейф
+  (T-22-15); `player_atlas` и `characters.psychotype` задача не меняет.
 - Закладка: `ada986e` (Шаг 4).
 - Файлы: `engine/internal/birth/analysis.go` (292) + `analysis_test.go` (253),
   `engine/internal/db/schema/world/0014_player_profile.sql`,
@@ -249,8 +279,11 @@
 
 - Суть: механика №39: после commit-стадии реплика игрока с шансом 0.15 двигает
   1–2 метрики на 0.05 (таблица 7 признаков: вопрос/приказ/план/…) и пересчитывает
-  матрицу. Стадия вставляется в main-реестр 18+ стадий одной строкой (после
-  commit, перед audit); сбой записи ход не валит.
+  матрицу. Пишет `player_profile.metrics_json` и `updated_at`; `axes_json`,
+  `type_code`, `voice_json` остаются снимком рождения (D-22-2), матрица —
+  upsert в `world_meta.psychotype_matrix`. `player_atlas` и
+  `characters.psychotype` не трогаются. Стадия вставляется в main-реестр 18+
+  стадий одной строкой (после commit, перед audit); сбой записи ход не валит.
 - Закладка: `e0d873e` (Шаг 5), `ada986e`.
 - Файлы: `engine/internal/turn/psychotype_drift.go` (228) + тесты (547),
   `stages.go` (строка реестра + `TurnState.Psychotype`), `pipeline.go`
@@ -332,10 +365,10 @@
 | T-22-03 | контракт промпта `compose` (93bc2c0); общего разбора JSON нет | оставить: `JSONContract`/`ParseJSONOutput` |
 | T-22-04 | телеметрии слотов нет | оставить |
 | T-22-05/06/07 | `turn/namepool.go`: `PickPoolName`, `Troupe.WithNamePool`, проводка `pipeline.go:88`, тесты TUN-5 — пул базы языка | переделать в расширение: пул книги (`pool_names`) поверх пула базы, не второй пул |
-| T-22-08/09 | `deepread.CharacterWindow` (чанк), `AttachWindowVectors` (characters.go:636, вызов 820); окна уже учтены в центроидах и спорах | сузить: под-чанковые окна (`WindowChars/Paragraphs`), `Candidate.Forms`, миграция `character_forms`, `Stage`-телеметрия |
+| T-22-08/09 | `deepread.CharacterWindow` (чанк), `AttachWindowVectors` (characters.go:636, вызов 820); окна уже учтены в центроидах и спорах; спорные пары идут в `BuildDisputes` | сузить: под-чанковые окна (`WindowChars/Paragraphs`), `Candidate.Forms`, миграция `character_forms`, `Stage`-телеметрия; слияние — политика D-22-6 (auto off, 0.92, гард 2) |
 | T-22-10 | `cast.Scan/Describe/ChunkRoles/Promote`, `LoadNames`, атрибуция речи; хранилище `book_character`/`book_character_mention` | добавить fold/families/census/полные имена в `cast.Scan`; `cast` сейчас не в production-пути ковки |
 | T-22-11/12 | чтение карты, слияние алиасов и запись ролей есть; `InsertCharacter` вызывается только тестами, `forge_book.go:123` идёт в `deepread.RunPipeline` без `cast.Build` | оставить: `Build` — недостающий производитель строк `book_character`; врезать до deepread, не заменять его |
-| T-22-13 | `EnqueueBirthOrders` ставит analysis/forge_plan (queue.go:265); слот кладёт ответ в `checkpoint_json`; разбора анализа, `player_profile`, `book_claim.kind` нет | оставить разбор и запись; `player_profile` — по решению D-22-2 |
+| T-22-13 | `EnqueueBirthOrders` ставит analysis/forge_plan (queue.go:265); слот кладёт ответ в `checkpoint_json`; разбора анализа, `player_profile`, `book_claim.kind` нет | оставить разбор и запись; профиль — `player_profile` рядом с `player_atlas` (D-22-2 закрыт: две сущности) |
 | T-22-14 | постановка заказов есть; `ExecuteBirthOrders` и запись `world_meta.analysis/forge_plan` отсутствуют (`order_runner` их не регистрирует) | оставить исполнитель; пара к T-22-13 |
 | T-22-15 | дрейфа психотипа нет, психотип статичен (birth + `player_atlas`) | оставить как новую механику, зависит от T-22-02 |
 | T-22-16…18 | гигиена, канон, доки | оставить |
@@ -347,11 +380,16 @@
 - T-22-05/06/07, 08/09, 10 и 11/12 — расширения main, а не перенос «с нуля».
   Главная недостающая связка: `cast.Build` → строки `book_character` →
   `deepread.RunPipeline`; сейчас её в main нет.
-- D-22-2 требует решения владельца: план рекомендовал две таблицы
-  (`player_atlas` + `player_profile`); сессия 25.11 пришла к одной
-  (`player_atlas` + `favorite_books`). В main `player_profile` отсутствует, а
-  `0013_player_profile.sql` фактически пересобирает `player_atlas` (T-17-04).
-  До решения T-22-13 в части `player_profile` не начинать.
+- D-22-2 закрыт 28.11 решением владельца: две сущности с явным владельцем.
+  `player_atlas` остаётся журналом наблюдений Пифии со снимком первого кода и
+  привычек; `player_profile` — единственный живой профиль (оси/метрики/код/голос),
+  метрики ведёт дрейф. В main `player_profile` отсутствует, а
+  `0013_player_profile.sql` фактически пересобирает `player_atlas` (T-17-04):
+  закладочная миграция перенумеровывается в 0014, main-0013 не
+  переименовывается.
+- D-22-6 закрыт 28.11: слияние алиасов идёт по политике закладки
+  (`alias_auto_merge: false`, 0.92, гард 2, полоса 0.87–0.92 слоту), а не по
+  действующим в main 0.85/0.90 без гарда.
 - Приказ владельца 21.11 «коммить и пуш всё… потом смержим» выполнен не
   полностью: `dry/16-distillation-full` без upstream, 106 уникальных коммитов
   существуют только в локальном клоне. Это Q-22-1 и первый шаг волны.
