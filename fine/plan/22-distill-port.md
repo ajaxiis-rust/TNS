@@ -193,6 +193,8 @@
 - Проверка: `cd engine && go test ./internal/db -count=1` — PASS;
   `bash scripts/docs-check.sh` — без DRIFT (реестр миграций).
 
+> ✅ закрыт 2026-11-29 — коммит fd41a64 (таблица pool_names: UNIQUE, каскад, индексы, писатель Forge; ревью 1/3).
+
 ### T-22-06. Пакет `internal/namepool`: сбор и выбор имён
 
 - Суть: `Fill(lit)` — героев книг общей литбазы (`world_db/literary.db`,
