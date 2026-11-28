@@ -45,20 +45,22 @@
 ## Решения владельца (D-22-2 и D-22-6 закрыты 28.11; остальные — рекомендации до старта волны)
 
 - **D-22-1 (миграции).** literary: `0007_pool_names` (закладка) → **0009**,
-  `0008_character_forms` → **0010**; world: `0013_player_profile` → **0014**.
-  Рекомендация: да — номера 0007/0008/0013 в main заняты
-  (`gefest_rename`, `bank_tags`, `player_atlas`).
-- **D-22-2 (психопрофиль, решено 28.11).** Две сущности с явным владельцем.
-  `player_atlas` (main, T-17-04) остаётся журналом наблюдений Пифии: строка на
-  паттерн, `psychotype` — замороженный снимок первого вычисления (W-12.4),
-  `habits` пополняются, таблица не перестраивается. `player_profile`
-  (закладка, шаг 4.2) — единственный живой профиль игрока: оси, 14 метрик, код,
-  голос. Его пишет анализ рождения (T-22-13), метрики обновляет дрейф
-  (T-22-15), матрица весов лежит в `world_meta.psychotype_matrix`. Поля
-  `axes_json`, `type_code`, `voice_json` — снимок рождения; живое состояние —
-  `metrics_json`. `characters.psychotype` остаётся архетипом героя для каста и
-  слоёв NPC. Владелец механики — `player_profile`; снимок в `player_atlas`
-  читает карточка Пифии. Слияние таблиц не делается.
+  `0008_character_forms` → **0010**; world: закладочная 0013 распадается —
+  `player_profile` не создаётся (D-22-2), остаётся только
+  `ALTER book_claim ADD kind` → **0014_book_claim_kind**. Рекомендация: да —
+  номера 0007/0008/0013 в main заняты (`gefest_rename`, `bank_tags`,
+  `player_atlas`).
+- **D-22-2 (психопрофиль, решено и уточнено 28.11).** Две сущности, одна
+  таблица. `player_atlas` (main, T-17-04) остаётся журналом наблюдений Пифии:
+  строка на паттерн, `psychotype` — снимок первого вычисления (W-12.4),
+  `habits` пополняются. Живой профиль — слой `profile` в существующей
+  `character_layers` (рядом с `state`/`will`/`tools`): оси, 14 метрик, голос;
+  код выводится из знаков осей детерминированно. Его пишет анализ рождения
+  (T-22-13), метрики обновляет дрейф (T-22-15), матрица весов лежит в
+  `world_meta.psychotype_matrix`. `characters.psychotype` остаётся архетипом
+  героя для каста и слоёв NPC. Новой таблицы `player_profile` нет: четвёртая
+  копия психотипа не появляется, миграция 0014 нужна только под
+  `book_claim.kind`.
 - **D-22-3 (анкета).** Поле `favorite_books` (T-19-06, рабочее в main)
   сохраняется; анализ двух текстов добавляет психотип и банк заявки, анкету
   не сужает. Рекомендация: сохранить оба источника.
@@ -245,22 +247,24 @@
 
 ## Волна 5. Психотип: анализ рождения и дрейф хода
 
-### T-22-13. `birth/analysis` + миграция world 0014
+### T-22-13. `birth/analysis` + миграция world 0014_book_claim_kind
 
 - Суть: строгий разбор JSON-ответа внешней LLM (психотип: 4 оси + 14 метрик из
   `data/metrics.json`, код из 16, голос мира; банк заявки/крючка/обещания) и
-  запись: профиль → `player_profile`, банк → `book_claim.kind`, матрица →
-  `world_meta`. Миграция world **0014** из закладочной 0013 (D-22-1/-2/-3:
-  favorite_books остаётся, player_atlas не трогается). По D-22-2
-  `player_profile` — единственный живой профиль: `axes_json`, `type_code`,
-  `voice_json` фиксируются при рождении, `metrics_json` дальше меняет дрейф
-  (T-22-15); `player_atlas` и `characters.psychotype` задача не меняет.
+  запись: профиль → слой `profile` в `character_layers`, банк →
+  `book_claim.kind`, матрица → `world_meta`. По D-22-2 живой профиль хранится
+  слоем `profile` (оси, метрики, голос; код выводится из знаков осей),
+  `player_atlas` и `characters.psychotype` задача не меняет. Миграция world
+  **0014_book_claim_kind** — только `ALTER book_claim ADD kind` (D-22-1/-2/-3:
+  favorite_books остаётся, таблица `player_profile` не создаётся).
 - Закладка: `ada986e` (Шаг 4).
 - Файлы: `engine/internal/birth/analysis.go` (292) + `analysis_test.go` (253),
-  `engine/internal/db/schema/world/0014_player_profile.sql`,
-  `world/tables.txt`, `engine/internal/db/writers.go`, `engine/ARCHITECTURE.md`.
+  `engine/internal/db/schema/world/0014_book_claim_kind.sql`,
+  `engine/ARCHITECTURE.md`; запись профиля — через `character_layers`
+  (писатель core уже зарегистрирован).
 - Проверка: `cd engine && go test ./internal/birth ./internal/db -count=1` —
-  PASS; docs-check — без DRIFT.
+  PASS (слой `profile` записан и читается, `book_claim.kind` работает на живой
+  базе); docs-check — без DRIFT.
 
 ### T-22-14. `workshop/birth_orders`: исполнение заказов рождения по модели T-21
 
@@ -279,11 +283,12 @@
 
 - Суть: механика №39: после commit-стадии реплика игрока с шансом 0.15 двигает
   1–2 метрики на 0.05 (таблица 7 признаков: вопрос/приказ/план/…) и пересчитывает
-  матрицу. Пишет `player_profile.metrics_json` и `updated_at`; `axes_json`,
-  `type_code`, `voice_json` остаются снимком рождения (D-22-2), матрица —
-  upsert в `world_meta.psychotype_matrix`. `player_atlas` и
-  `characters.psychotype` не трогаются. Стадия вставляется в main-реестр 18+
-  стадий одной строкой (после commit, перед audit); сбой записи ход не валит.
+  матрицу. Пишет метрики в слой `profile` таблицы `character_layers`
+  (`DELETE`+`INSERT`, как `will`/`tools`), матрица — upsert в
+  `world_meta.psychotype_matrix`. Оси и голос остаются снимком рождения, код
+  выводится из знаков осей (D-22-2); `player_atlas` и `characters.psychotype`
+  не трогаются. Стадия вставляется в main-реестр 18+ стадий одной строкой
+  (после commit, перед audit); сбой записи ход не валит.
 - Закладка: `e0d873e` (Шаг 5), `ada986e`.
 - Файлы: `engine/internal/turn/psychotype_drift.go` (228) + тесты (547),
   `stages.go` (строка реестра + `TurnState.Psychotype`), `pipeline.go`
@@ -319,8 +324,8 @@
 ### T-22-18. Финал волны: доки, гейт, переиндексация
 
 - Суть: DOCS/02-ARCHITECTURE (новые пакеты namepool/psychotype/recorder),
-  DOCS/05-DATABASES (таблицы pool_names, character_forms, player_profile,
-  book_claim.kind), реестр миграций `engine/ARCHITECTURE.md`; полный
+  DOCS/05-DATABASES (таблицы pool_names, character_forms, book_claim.kind;
+  слой `profile` в `character_layers`), реестр миграций `engine/ARCHITECTURE.md`; полный
   `gates.sh`; переиндексация codebase-memory (`index_repository`) и gograph;
   закрытие задач в ledger, чеки реализации в плане.
 - Файлы: `DOCS/02-ARCHITECTURE.md`, `DOCS/05-DATABASES.md`,
@@ -368,7 +373,7 @@
 | T-22-08/09 | `deepread.CharacterWindow` (чанк), `AttachWindowVectors` (characters.go:636, вызов 820); окна уже учтены в центроидах и спорах; спорные пары идут в `BuildDisputes` | сузить: под-чанковые окна (`WindowChars/Paragraphs`), `Candidate.Forms`, миграция `character_forms`, `Stage`-телеметрия; слияние — политика D-22-6 (auto off, 0.92, гард 2) |
 | T-22-10 | `cast.Scan/Describe/ChunkRoles/Promote`, `LoadNames`, атрибуция речи; хранилище `book_character`/`book_character_mention` | добавить fold/families/census/полные имена в `cast.Scan`; `cast` сейчас не в production-пути ковки |
 | T-22-11/12 | чтение карты, слияние алиасов и запись ролей есть; `InsertCharacter` вызывается только тестами, `forge_book.go:123` идёт в `deepread.RunPipeline` без `cast.Build` | оставить: `Build` — недостающий производитель строк `book_character`; врезать до deepread, не заменять его |
-| T-22-13 | `EnqueueBirthOrders` ставит analysis/forge_plan (queue.go:265); слот кладёт ответ в `checkpoint_json`; разбора анализа, `player_profile`, `book_claim.kind` нет | оставить разбор и запись; профиль — `player_profile` рядом с `player_atlas` (D-22-2 закрыт: две сущности) |
+| T-22-13 | `EnqueueBirthOrders` ставит analysis/forge_plan (queue.go:265); слот кладёт ответ в `checkpoint_json`; разбора анализа, профиля, `book_claim.kind` нет | оставить разбор и запись; профиль — слой `profile` в `character_layers` (D-22-2: две сущности, одна таблица) |
 | T-22-14 | постановка заказов есть; `ExecuteBirthOrders` и запись `world_meta.analysis/forge_plan` отсутствуют (`order_runner` их не регистрирует) | оставить исполнитель; пара к T-22-13 |
 | T-22-15 | дрейфа психотипа нет, психотип статичен (birth + `player_atlas`) | оставить как новую механику, зависит от T-22-02 |
 | T-22-16…18 | гигиена, канон, доки | оставить |
@@ -380,13 +385,13 @@
 - T-22-05/06/07, 08/09, 10 и 11/12 — расширения main, а не перенос «с нуля».
   Главная недостающая связка: `cast.Build` → строки `book_character` →
   `deepread.RunPipeline`; сейчас её в main нет.
-- D-22-2 закрыт 28.11 решением владельца: две сущности с явным владельцем.
-  `player_atlas` остаётся журналом наблюдений Пифии со снимком первого кода и
-  привычек; `player_profile` — единственный живой профиль (оси/метрики/код/голос),
-  метрики ведёт дрейф. В main `player_profile` отсутствует, а
-  `0013_player_profile.sql` фактически пересобирает `player_atlas` (T-17-04):
-  закладочная миграция перенумеровывается в 0014, main-0013 не
-  переименовывается.
+- D-22-2 закрыт и уточнён 28.11 после сверки с логами и кодом: две сущности,
+  одна таблица. `player_atlas` остаётся журналом наблюдений Пифии со снимком
+  первого кода и привычек; живой профиль — слой `profile` в существующей
+  `character_layers` (рядом с `state`/`will`/`tools`), а не новая таблица;
+  матрица в `world_meta.psychotype_matrix`. `characters.psychotype` — архетип
+  героя. Миграция 0014 нужна только под `book_claim.kind`
+  (`0014_book_claim_kind`); main-0013 не переименовывается.
 - D-22-6 закрыт 28.11: слияние алиасов идёт по политике закладки
   (`alias_auto_merge: false`, 0.92, гард 2, полоса 0.87–0.92 слоту), а не по
   действующим в main 0.85/0.90 без гарда.
