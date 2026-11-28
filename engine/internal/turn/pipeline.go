@@ -4,12 +4,15 @@ package turn
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
+	"strings"
 	"time"
 
 	"tns65/internal/db"
 	"tns65/internal/journal"
 	"tns65/internal/models"
+	"tns65/internal/namepool"
 )
 
 // TurnInput — вход хода (T-03-01, шаг 1): реплика игрока с идентификатором сессии
@@ -82,11 +85,10 @@ func (p *Pipeline) Run(ctx context.Context, in TurnInput) (TurnOutput, error) {
 	if cmd, ok := parseCommand(in.PlayerText); ok {
 		st.Command = &cmd
 	}
-	// Пул имён (TUN-5): подключается только при полной проводке базы языка,
-	// иначе труппа рождается без имени (деградация без отказа).
-	if p.BaseDBPath != "" && p.Lang != "" {
-		st.Troupe = NewTroupe(p.DB).WithNamePool(p.BaseDBPath, p.Lang)
-	}
+	// Пул имён (TUN-5, МК-5): труппа подключается при полной проводке базы языка
+	// или при литературной базе мира — иначе труппа рождается без имени
+	// (деградация без отказа).
+	st.Troupe = p.troupeFor()
 
 	for _, stage := range p.stages() {
 		p.logStage(stage.Name(), st)
@@ -111,4 +113,45 @@ func (p *Pipeline) logStage(name string, st *TurnState) {
 	_ = p.Logger.Event("turn", journal.EventTurnStage,
 		journal.Field{Key: "stage", Value: name},
 		journal.Field{Key: "session_id", Value: strconv.FormatInt(st.Input.SessionID, 10)})
+}
+
+// troupeFor собирает труппу конвейера: пул имён базы языка (TUN-5), литературная
+// база и культура мира (МК-5). Ни базы языка, ни литературной базы — nil
+// (деградация без отказа).
+func (p *Pipeline) troupeFor() *Troupe {
+	if (p.BaseDBPath == "" || p.Lang == "") && p.LitDB == nil {
+		return nil
+	}
+	world := p.DB
+	if world == nil {
+		world = p.DriftDB
+	}
+	culture, sourceBook := worldNaming(world)
+	return NewTroupe(p.DB).WithNamePool(p.BaseDBPath, p.Lang).WithLiterary(p.LitDB).
+		WithWorldCulture(culture, sourceBook)
+}
+
+// worldNaming определяет культуру мира и признак книги-источника по world_meta
+// (МК-5): культура — страна из заголовка, описания и синопсиса; книга-источник —
+// запись source_book_id. Хэндл не подключён — ("", false).
+func worldNaming(world *db.Handle) (string, bool) {
+	if world == nil {
+		return "", false
+	}
+	culture := namepool.WorldCulture(metaText(world, "title"), metaText(world, "description"), metaText(world, "synopsis"))
+	return culture, readSourceBookID(world) != 0
+}
+
+// metaText читает строку world_meta: значения хранятся JSON-строками (T-02-03),
+// но ключи без кодирования отдаются как есть.
+func metaText(h *db.Handle, key string) string {
+	var raw string
+	if err := h.QueryRow(`SELECT value FROM world_meta WHERE "key" = ?`, key).Scan(&raw); err != nil {
+		return ""
+	}
+	var text string
+	if err := json.Unmarshal([]byte(raw), &text); err != nil {
+		return strings.TrimSpace(raw)
+	}
+	return text
 }
