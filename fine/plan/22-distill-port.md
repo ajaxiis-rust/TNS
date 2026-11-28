@@ -296,6 +296,8 @@
 - Проверка: `cd engine && go test ./internal/cast -count=1` — PASS; фикстура
   приёмки алиасов `testdata/alias-acceptance.json` — PASS.
 
+> ✅ закрыт 2026-11-29 — коммит 26dfe1b (склейка словоформ, семьи имён, полные имена, отчество, ценз нарицательных; ревью 1/3).
+
 ### T-22-11. `cast/build`: оркестратор карты книги
 
 - Суть: `Build(lit, opts)`: куски → Scan → Describe → ChunkRoles → строки
