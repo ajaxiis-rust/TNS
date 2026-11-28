@@ -54,6 +54,7 @@
 | 0007_gefest_rename | literary | T-17-06 |
 | 0008_bank_tags | literary | T-05-07 |
 | 0009_pool_names | literary | T-22-05 |
+| 0010_character_forms | literary | T-22-08 |
 | 0001_init | world | T-01-06 |
 | 0003_workshop_queue | world | T-02-11 |
 | 0004_saw | world | T-03-06 |
@@ -137,5 +138,44 @@ var ErrDeniedHost = errors.New("netgate: denied host")
 
 Полнота поставки: каждый файл пака перечислен в `REQUIRED_PACK_FILES` сборки
 `scripts/build.sh`, пинимые файлы сверяются по sha256 из `manifest.json`.
+
+## 8. Разбор книги: окно упоминания и слияние карточек
+
+Ключи секции `deepread` файла `config.yaml`:
+
+| Ключ | Значение |
+| --- | --- |
+| alias_auto_merge | союз кандидатов по косинусу центроидов окон; по умолчанию `false` (T-14-24) |
+| alias_cosine | порог косинуса слияния, 0.92 |
+| alias_min_mentions | гард упоминаний: кандидат ниже порога не сливается и окна не эмбеддит, 2 |
+| window_chars | длина окна упоминания героя, рун: 600 |
+| window_paragraphs | абзацев окна на чанк: 2 |
+
+Окно упоминания героя — не весь чанк, а 1–2 подряд идущих абзаца начиная с
+абзаца, где встретилось слово имени или словоформы скана (`window.go`, W-25.1):
+иначе у героев одного чанка один вектор, косинус 1.0 и ложное слияние алиасов.
+Словоформы скана живут в `book_character.forms` (миграция 0010), в
+`book_character.aliases` — только результат слияния разбора.
+
+Секцию читают пять парсеров (`parseCharacterSection`, `parseDisputeSection`,
+`parseStagingSection`, `parseRatingSection`, `parseSalienceSection`): каждый
+берёт свои ключи, а полный реестр держит `internal/deepread/configkeys.go` —
+плоские `alias_auto_merge`, `alias_cosine`, `alias_min_mentions`, `window_chars`,
+`window_paragraphs`, `slot_budget`, `slot_batch`, `slot_min_confidence`,
+`senses_margin`, `senses_embed_weight`, `staging_cosine`, `rating_16`,
+`rating_18`, `golden_min_precision` и поля блока `thresholds` (`confident`,
+`reject`). Неизвестный плоский ключ, неизвестный вложенный блок или неизвестное
+поле `thresholds` — ошибка конфигурации с именем ключа (T-14-32): опечатка вроде
+`window_char` больше не даёт тихий дефолт.
+
+При `alias_auto_merge: false` союз по косинусу не выполняется: пара с общим
+чанком упоминаний и косинусом не ниже `alias_cosine − 0.05` попадает в очередь
+спорных, решение принимает слот в пределах `slot_budget`. Окна упоминаний тогда
+не эмбеддятся — окно живёт вектором своего чанка, а центроид персонажа
+остаётся средним векторов чанков его окон. При `true` действует прежнее
+правило: косинус ≥ `alias_cosine` (0.92 — калиброванная 17.11 рабочая точка)
+сливает пару в старшую запись, спорные — от `alias_cosine − 0.05` (0.87).
+Полоса спорных одна в обоих режимах (T-14-29): при выключенном автослиянии
+она видит и уверенные пары, поэтому дыра [0.92, 0.97) слияния ничего не теряет.
 
 

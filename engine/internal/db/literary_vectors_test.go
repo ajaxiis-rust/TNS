@@ -171,9 +171,9 @@ func TestLiteraryVectors(t *testing.T) {
 			t.Errorf("строк учёта 0002_vectors после легаси-миграции = %d, want 1", vectorsRows)
 		}
 		// Поверх легаси-мира встают 0006_book_deepread (T-14-03), 0007_gefest_rename,
-		// 0008_bank_tags и 0009_pool_names.
-		if uv := userVersionOf(t, lw); uv != 9 {
-			t.Errorf("user_version = %d, want 9", uv)
+		// 0008_bank_tags, 0009_pool_names и 0010_character_forms.
+		if uv := userVersionOf(t, lw); uv != 10 {
+			t.Errorf("user_version = %d, want 10", uv)
 		}
 	})
 }

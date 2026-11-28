@@ -197,9 +197,14 @@ deepread:
     reject: 0.15     # полоса «брак»
   slot_budget: 20    # вопросов слоту на книгу
   slot_batch: 5      # вопросов в одном вызове
+  slot_min_confidence: 0.6 # ниже порога решение слияния не применяется
   senses_margin: 0.5 # отрыв лучшего смысла омонима от второго (0 — константа T-15-01)
   senses_embed_weight: 3.0 # вес векторного счёта смысла: trigger + вес × cosine(окно, центроид); 0 — только триггеры (T-15-03)
-  alias_cosine: 0.85 # слияние кандидатов персонажей
+  alias_auto_merge: false # слияние по косинусу: пары уходят слоту, окна не эмбеддятся
+  alias_cosine: 0.92 # порог слияния кандидатов персонажей (при alias_auto_merge)
+  alias_min_mentions: 2 # гард: кандидат ниже порога не сливается и окна не эмбеддит
+  window_chars: 600  # длина окна упоминания героя, рун
+  window_paragraphs: 2 # абзацев окна на чанк
   staging_cosine: 0.8 # порог кандидата в dict_staging
   golden_min_precision: 0.7 # гейт золотых отрывков
   rating_16: 0.05    # доля confident-чанков erotic/violence для предложения 16+

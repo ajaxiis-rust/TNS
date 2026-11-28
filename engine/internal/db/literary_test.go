@@ -66,16 +66,17 @@ func TestLiterarySchema(t *testing.T) {
 		}
 	}
 
-	// 3. Учёт миграций: user_version == 9 и schema_migrations ==
+	// 3. Учёт миграций: user_version == 10 и schema_migrations ==
 	// [{1, "0001_init"}, {2, "0002_sediment_idempotency"}, {3, "0003_composition"},
 	// {4, "0004_book"}, {5, "0005_cast"}, {6, "0006_book_deepread"},
-	// {7, "0007_gefest_rename"}, {8, "0008_bank_tags"}, {9, "0009_pool_names"}].
+	// {7, "0007_gefest_rename"}, {8, "0008_bank_tags"}, {9, "0009_pool_names"},
+	// {10, "0010_character_forms"}].
 	var uv int
 	if err := w.QueryRow(`PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("PRAGMA user_version: %v", err)
 	}
-	if uv != 9 {
-		t.Errorf("user_version = %d, want 9", uv)
+	if uv != 10 {
+		t.Errorf("user_version = %d, want 10", uv)
 	}
 
 	type migration struct {
@@ -96,7 +97,7 @@ func TestLiterarySchema(t *testing.T) {
 	}
 	mrows.Close()
 
-	wantMigs := []migration{{1, "0001_init"}, {2, "0002_sediment_idempotency"}, {3, "0003_composition"}, {4, "0004_book"}, {5, "0005_cast"}, {6, "0006_book_deepread"}, {7, "0007_gefest_rename"}, {8, "0008_bank_tags"}, {9, "0009_pool_names"}}
+	wantMigs := []migration{{1, "0001_init"}, {2, "0002_sediment_idempotency"}, {3, "0003_composition"}, {4, "0004_book"}, {5, "0005_cast"}, {6, "0006_book_deepread"}, {7, "0007_gefest_rename"}, {8, "0008_bank_tags"}, {9, "0009_pool_names"}, {10, "0010_character_forms"}}
 	if !slices.Equal(gotMigs, wantMigs) {
 		t.Errorf("schema_migrations = %v, want %v", gotMigs, wantMigs)
 	}
@@ -228,7 +229,7 @@ func TestLiterarySchema(t *testing.T) {
 		"book_character": {
 			"id", "book_id", "name", "aliases", "appearance", "description",
 			"traits", "confidence", "first_chunk", "last_chunk", "mentions",
-			"status", "created_at",
+			"status", "created_at", "forms",
 		},
 		"book_character_mention": {
 			"character_id", "chunk_id", "count",
@@ -263,6 +264,14 @@ func TestLiterarySchema(t *testing.T) {
 	charID, err := charRes.LastInsertId()
 	if err != nil {
 		t.Fatalf("book_character LastInsertId: %v", err)
+	}
+	// 6c. Словоформы скана (T-22-08): строка карты без forms получает дефолт '[]'.
+	var defaultForms string
+	if err := w.QueryRow(`SELECT forms FROM book_character WHERE id = ?`, charID).Scan(&defaultForms); err != nil {
+		t.Fatalf("SELECT forms строки карты: %v", err)
+	}
+	if defaultForms != "[]" {
+		t.Errorf("дефолт forms строки карты = %q, want %q", defaultForms, "[]")
 	}
 	if _, err := w.Exec(`INSERT INTO book_character_mention (character_id, chunk_id, count) VALUES (?, ?, 3)`, charID, chunkID); err != nil {
 		t.Fatalf("INSERT book_character_mention: %v", err)

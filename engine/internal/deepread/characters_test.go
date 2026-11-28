@@ -37,13 +37,29 @@ func TestCharacterCentroids(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadCharacterConfig(engine/config.yaml): %v", err)
 	}
-	if math.Abs(cfg.AliasCosine-0.85) > 1e-9 {
-		t.Fatalf("alias_cosine config.yaml = %g, ожидалось 0.85", cfg.AliasCosine)
+	if math.Abs(cfg.AliasCosine-0.92) > 1e-9 {
+		t.Fatalf("alias_cosine config.yaml = %g, ожидалось 0.92", cfg.AliasCosine)
+	}
+	if cfg.MinMentions != 2 {
+		t.Fatalf("alias_min_mentions config.yaml = %d, ожидалось 2", cfg.MinMentions)
+	}
+	if cfg.AliasMerge != deepread.AliasMergeBySlot {
+		t.Fatalf("alias_auto_merge config.yaml = %v, ожидалось false (T-14-24)", cfg.AliasMerge)
+	}
+	if cfg.WindowChars != 600 || cfg.WindowParagraphs != 2 {
+		t.Fatalf("окна config.yaml = %d/%d, ожидалось 600/2", cfg.WindowChars, cfg.WindowParagraphs)
 	}
 
 	t.Run("порог и словарь", func(t *testing.T) {
-		if def := deepread.DefaultCharacterConfig(); math.Abs(def.AliasCosine-0.85) > 1e-9 {
-			t.Errorf("DefaultCharacterConfig = %g, want 0.85", def.AliasCosine)
+		def := deepread.DefaultCharacterConfig()
+		if math.Abs(def.AliasCosine-0.92) > 1e-9 {
+			t.Errorf("DefaultCharacterConfig = %g, want 0.92", def.AliasCosine)
+		}
+		if def.MinMentions != 2 {
+			t.Errorf("DefaultCharacterConfig MinMentions = %d, want 2", def.MinMentions)
+		}
+		if def.AliasMerge != deepread.AliasMergeBySlot {
+			t.Error("DefaultCharacterConfig AliasMerge != AliasMergeBySlot, want слот (T-14-24)")
 		}
 
 		dir := t.TempDir()
@@ -93,11 +109,17 @@ func TestCharacterCentroids(t *testing.T) {
 		world := newTestWorld(t)
 		fix := newCharacterFixture(t, lit, world, bookID)
 
+		// Косинус центроидов пары фикстуры ≈ 0.918: порог слияния берётся под
+		// неё, гард упоминаний — из config.yaml. Слияние по косинусу включается
+		// явно: по умолчанию оно выключено (T-14-24).
+		mergeCfg := cfg
+		mergeCfg.AliasCosine = 0.85
+		mergeCfg.AliasMerge = deepread.AliasMergeByCosine
 		groups, disputed, err := deepread.BuildCharacters(lit, world, deepread.CharacterInput{
 			BookID:  bookID,
 			Chunks:  fix.chunks,
 			Emotion: mood,
-			Config:  cfg,
+			Config:  mergeCfg,
 		})
 		if err != nil {
 			t.Fatalf("BuildCharacters: %v", err)
