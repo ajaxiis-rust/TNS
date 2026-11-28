@@ -5,11 +5,12 @@
 
 ## Контекст: почему «слить ветки» нельзя, а «перенести задачи» можно
 
-- `main` и `dry/16-distillation-full` разошлись от `34929fb`: main +174 коммита
+- `main` и `dry/16-distillation-full` разошлись от `34929fb`: main +179 коммитов
   (T-17/T-19/T-20/T-21), закладка +116 (T-14/T-16, МК-1…6, Шаги 1–5).
 - Полный `git merge` закладки в main даёт **62 конфликтных файла** (merge-tree):
   `main.go`, `config.yaml`, почти весь `internal/workshop`, `webapi`, `turn`
-  и половина `DOCS/`. Cherry-pick подряд ломается на 3-м коммите.
+  и половина `DOCS/`. Cherry-pick подряд ломается на первом коммите `eb2df4c`
+  (конфликт `engine/web/manifest.json`).
 - `git cherry`: **115 из 116 коммитов закладки отсутствуют в main**
   (patch-id); совпал только `02755d9` (T-16-08, вытеснён эволюцией main).
   Короткая `dry/16-distillation` уже целиком в main по предку (merge-base =
@@ -21,8 +22,9 @@
   файлов engine/ (+5 582 строк)** — пакеты `namepool`, `psychotype`,
   `birth/analysis.go`, `cast/build.go`, `deepread/window.go`,
   `workshop/{recorder,birth_orders,prompt_json}.go`, `turn/psychotype_drift.go`,
-  `version.String()`, три миграции БД — плюс врезки-проводки в ~200 общих
-  файлах engine/ (main — всегда база).
+  `version.String()`, три миграции БД — плюс врезки-проводки в 106 общих
+  файлах, изменённых обеими сторонами (engine 61); весь дифф — 232 файла,
+  +19 921/−1 798 (main — всегда база).
 
 ## Архитектурное решение
 
@@ -31,9 +33,9 @@
    Долгоживущие параллельные линии запрещены: расхождение >50 коммитов
    считается аварийным сигналом.
 2. **Закладки — тегами, не ветками.** `dry/16-distillation-full` помечается
-   тегом `backup/distillation-full-20261121` и остаётся до закрытия волны T-22;
-   после — ветка удаляется, тег хранит историю. Перенос работы из закладки —
-   только задачами плана с источником-коммитом (как T-15-01/6d45356).
+   тегом `backup/distillation-full-20261121` и остаётся до закрытия T-23 (фичи
+   закладки); после — ветки удаляются, тег хранит историю. Перенос работы из
+   закладки — только задачами плана с источником-коммитом (как T-15-01/6d45356).
 3. **Перенос = задача, не мерж.** Каждая задача: взять `git show
    dry/16-distillation-full:<файл>` за основу, вписать в main-версии общих
    файлов (main всегда база), принести тесты закладки, прогнать свой гейт.
@@ -42,7 +44,7 @@
 4. **Миграции перенумеровываются.** Номера закладки заняты в main другими
    миграциями (см. D-22-1). Перенос без перенумерации невозможен.
 
-## Решения владельца (D-22-2 и D-22-6 закрыты 28.11; остальные — рекомендации до старта волны)
+## Решения владельца (D-22-2, D-22-4, D-22-6 закрыты 28.11; остальные — рекомендации до старта волны)
 
 - **D-22-1 (миграции).** literary: `0007_pool_names` (закладка) → **0009**,
   `0008_character_forms` → **0010**; world: закладочная 0013 распадается —
@@ -64,13 +66,20 @@
 - **D-22-3 (анкета).** Поле `favorite_books` (T-19-06, рабочее в main)
   сохраняется; анализ двух текстов добавляет психотип и банк заявки, анкету
   не сужает. Рекомендация: сохранить оба источника.
-- **D-22-4 (МК-6 общая литбаза).** Поэтапно: волна T-22 проводит namepool на
-  per-world `literary.db` мира (без перекройки путей рождения/воркера/чата);
-  общая база инстанса — отдельное решение после волны, если пул покажет
-  ценность. Рекомендация: поэтапно.
+- **D-22-4 (МК-6 общая литбаза, решено 28.11).** Канон уже вынес
+  литературную базу из мира: DEC-5 от 21.11, атом B-03.7 и DOCS/07 (T-17-07,
+  `881609e`) говорят «в папке мира только мир», литературная база одна на
+  инстанс, сид — из языкового пакета. Код main отстал от канона: рождение и
+  webapi открывают `worlds/<slug>/literary.db` (`main.go:778,968`,
+  `handlers_mcp.go:79`). Волна сначала приводит код к канону задачей T-22-00
+  (перенос `5a8d620`: `world_db/literary.db`, идемпотентное создание, сид по
+  языку, upsert книги по `shelf_id`, `birth/shared_literary_test.go`; два
+  теста на `namepool` — в T-22-07), и только после этого namepool
+  (T-22-05…07) пишет в общий `pool_names`. Прод-базу `kventin` переводим
+  вручную по чеклисту `5a8d620`; удаление мира книги не стирает.
 - **D-22-5 (ветки).** Слитые ветки (ahead=0) удалить после тегов-меток;
-  `dry/full-fixes` и `dry/16-distillation-full` — под тег закладки до закрытия
-  T-22, затем удалить. Рекомендация: да (см. T-22-16).
+  `dry/full-fixes` и `dry/16-distillation-full` — под тегом закладки до
+  закрытия T-23 (фичи закладки), затем удалить. Рекомендация: да (см. T-22-16).
 - **D-22-6 (слияние алиасов, решено 28.11).** Принимается политика закладки:
   `alias_auto_merge: false` (пары решает слот), `alias_cosine: 0.92`
   (калибровка 17.11, книги 10 и 12), `alias_min_mentions: 2`, полоса
@@ -81,6 +90,33 @@
   main нет. Источники: `5f3ce64` (T-14-24), `d5c7b3a` (T-14-15), `ce352a4`
   (T-14-29).
 
+## Подготовка. Канон DEC-5: общая литературная база (T-22-00)
+
+### T-22-00. МК-6: код к канону — `world_db/literary.db`
+
+- Суть: привести код к канону 21.11 (DEC-5, атом B-03.7, DOCS/07): литературная
+  база одна на инстанс `world_db/literary.db`, папка мира держит только
+  оперативную `<slug>.db`. Рождение создаёт и мигрирует общую базу
+  идемпотентно; сид пакета — по языку (`forge_log kind='seed' AND log_path =
+  <packDir>`), второй язык дополняет банк; книга-источник привязывается upsert
+  по `shelf_id`; ковка, ход и удаление мира работают с общей базой, удаление
+  мира книги не стирает. Задача идёт первой: T-22-05…07 и T-22-18 опираются на
+  общий путь.
+- Закладка: `5a8d620` (МК-6), регистрация `2bea5e2`.
+- Файлы: `engine/internal/webapi/handlers_mcp.go` (`litDBPath` без слага),
+  `handlers_atlas.go`, `engine/internal/birth/{birth,seed,isekai}.go`,
+  `engine/cmd/tns65/main.go`, `engine/internal/turn/{pipeline,troupe}.go`,
+  `engine/e2e/{int4_dimension,int5_routine}_test.go`,
+  `engine/internal/birth/shared_literary_test.go`, тесты-подмены
+  `handlers_{mcp,forge}_test.go`; доки `engine/ARCHITECTURE.md`,
+  `DOCS/{00,01,02,04,05}`. Два теста, которым нужен пакет `namepool`
+  (`cmd/tns65/shared_literary_test.go`, `webapi/shared_literary_test.go`),
+  переносятся в T-22-07 вместе с проводкой пула.
+- Проверка: `cd engine && go test ./internal/birth ./internal/webapi
+  ./internal/turn ./internal/db -race -count=1` — PASS; два мира видят одну
+  литературную базу (общая книга и пул имён); `bash scripts/gates.sh` —
+  GATES_EXIT=0; живая база `kventin` переведена вручную, книги на месте.
+
 ## Волна 1. Чистые переносы (новые файлы, общие файлы почти не трогаем)
 
 ### T-22-01. `version.String()`: строка сборки в бинарнике
@@ -89,7 +125,7 @@
   <дата>»; значения прошиваются `-ldflags` через scripts/build.sh.
 - Закладка: `3e66779` (T-14-31).
 - Файлы: `engine/internal/version/version.go` (+~15 строк), `version_test.go`,
-  `engine/scripts/build.sh`.
+  `engine/cmd/tns65/main.go` (печать строки сборки), `engine/scripts/build.sh`.
 - Проверка: `cd engine && go test ./internal/version -count=1` — PASS;
   `go run ./cmd/tns65 --version` печатает строку сборки.
 
@@ -127,7 +163,7 @@
 - Проверка: `cd engine && go test ./internal/workshop -run TestSlotRecorder -count=1`
   — PASS; `go vet ./...` чисто; e2e Verne не упал.
 
-## Волна 2. Пул имён героев книг (namepool, per-world)
+## Волна 2. Пул имён героев книг (namepool, общая литбаза)
 
 ### T-22-05. Миграция literary 0009: `pool_names` + писатель
 
@@ -143,7 +179,8 @@
 
 ### T-22-06. Пакет `internal/namepool`: сбор и выбор имён
 
-- Суть: `Fill(lit)` — героев книг литбазы в `pool_names` (идемпотентный upsert);
+- Суть: `Fill(lit)` — героев книг общей литбазы (`world_db/literary.db`,
+  T-22-00) в `pool_names` (идемпотентный upsert);
   `Pick(lit, culture, taken)` — имя по культуре мира с приоритетом полного
   описания; `DescRating`, `NameCulture`, `WorldCulture`.
 - Закладка: `d597188` (МК-5).
@@ -156,12 +193,17 @@
 - Суть: `RunForgeBook` вызывает `namepool.Fill` после ковки книги; в
   `turn/troupe.go` `assignPoolName` для мира без книги-источника берёт
   `namepool.Pick` (fallback-цепочка «пул книг → base.<lang>.db», культура мира
-  из `worldNaming()` по title/description/synopsis). Per-world литбаза (D-22-4).
-- Закладка: `d597188` (МК-5), проводка `5a8d620` без МК-6.
+  из `worldNaming()` по title/description/synopsis). Общая литературная база
+  инстанса (D-22-4, T-22-00).
+- Закладка: `d597188` (МК-5), проводка `5a8d620` (МК-6, T-22-00).
 - Файлы: `engine/internal/workshop/forge_book.go`, `engine/internal/turn/troupe.go`,
-  `engine/internal/turn/pipeline.go` (`troupeFor`).
-- Проверка: `cd engine && go test ./internal/turn ./internal/workshop -count=1`
-  — PASS; новый юнит fallback-цепочки имён — PASS.
+  `engine/internal/turn/pipeline.go` (`troupeFor`), `engine/cmd/tns65/main.go`
+  (`runNamePoolFill`), `engine/internal/turn/troupe_pool_test.go`,
+  `engine/cmd/tns65/shared_literary_test.go`,
+  `engine/internal/webapi/shared_literary_test.go`.
+- Проверка: `cd engine && go test ./internal/turn ./internal/workshop ./cmd/tns65
+  ./internal/webapi -race -count=1` — PASS; новый юнит fallback-цепочки имён —
+  PASS; два мира видят общий пул.
 
 ## Волна 3. Окна упоминаний deepread (окнные векторы)
 
@@ -273,9 +315,10 @@
   исполнитель регистрируется по Kind в реестре T-21-04, а не немедленное
   исполнение при рождении. Промпт из пролога/описания/синопсиса, ответ — в
   checkpoint заказа и `world_meta`.
-- Закладка: `ada986e` (Шаг 4), сплит `enqueue(..., attemptNow)` из `8e27246`.
+- Закладка: `ada986e` (Шаг 4), сплит `enqueue(..., attemptNow)` из `ada986e`.
 - Файлы: `engine/internal/workshop/birth_orders.go` (200) + тесты (227),
-  `queue.go`, `scheduler.go` (реестр исполнителей), `birth.go` (постановка).
+  `queue.go`, `order_runner.go:29` (`NewOrderRunners()` — реестр исполнителей),
+  `birth.go` (постановка).
 - Проверка: `cd engine && go test ./internal/workshop ./internal/birth -count=1`
   — PASS (заказ queued→running→done, отказ растит attempts, без слота — queued).
 
@@ -291,8 +334,9 @@
   (после commit, перед audit); сбой записи ход не валит.
 - Закладка: `e0d873e` (Шаг 5), `ada986e`.
 - Файлы: `engine/internal/turn/psychotype_drift.go` (228) + тесты (547),
-  `stages.go` (строка реестра + `TurnState.Psychotype`), `pipeline.go`
-  (`ForgeDB`, `Draw`).
+  `engine/internal/turn/psychotype_matrix_test.go` (матрица и чтение
+  `world_meta`), `stages.go` (строка реестра + `TurnState.Psychotype`),
+  `pipeline.go` (`ForgeDB`, `Draw`).
 - Проверка: `cd engine && go test ./internal/turn -count=1` — PASS
   (движение метрик, аккумуляция, шанс, не блокирует ход).
 
@@ -300,51 +344,64 @@
 
 ### T-22-16. Теги закладок и чистка слитых веток
 
-- Суть: тег `backup/distillation-full-20261121` → `dry/16-distillation-full`,
-  `backup/full-fixes-20261121` → `dry/full-fixes`; слитые ветки (ahead=0:
+- Суть: теги `backup/distillation-full-20261121` и
+  `backup/full-fixes-20261121` созданы и опубликованы 28.11 (Q-22-1 закрыт,
+  ветка `dry/16-distillation-full` запушена с upstream). Задача проверяет
+  теги и удаляет слитые ветки (ahead=0:
   `dry/16-distillation`, `dry/17-hole-curing`, `dry/anchor-threshold`,
   `dry/fine-spec-v1`, `fix/live-test-2`, `fix/live-test-20261124`,
   `fix/live-test-3`, `golden/edit`, `dry/20-llama-dicts`, `dry/21-gen-params`)
-  удалить локально и на origin (по подтверждению владельца, D-22-5). Ветки
-  закладок — после закрытия T-22-18.
+  локально и на origin (по подтверждению владельца, D-22-5). Ветки закладок
+  остаются до закрытия T-23.
 - Файлы: только git-операции; запись в ledger.
-- Проверка: `git branch -vv` — только `main` и активные волны; теги
-  `git tag -l 'backup/*'` на месте; `git log backup/distillation-full-20261121 -1`.
+- Проверка: `git branch -vv` — только `main` и активные волны;
+  `git ls-remote --tags origin 'backup/*'` — два тега;
+  `git log backup/distillation-full-20261121 -1` — `50235e7`.
 
 ### T-22-17. Правило ветвления в канон разработки
 
-- Суть: одна линия интеграции (`main`), волны `dry/N-<тема>` короткоживущие,
-  fast-forward после зелёного `gates.sh`; закладки — теги `backup/*`, перенос
-  из закладки — задачами плана с источником-коммитом; расхождение >50 коммитов
-  — тревога. Регистрация в `fine/plan/00-INDEX.md` (нормы) и
-  `DOCS/08-DEVELOPMENT-PLAN.md`.
+- Суть: канон приводится к фактической линии main: одна линия интеграции
+  (`main`), волны `dry/N-<тема>` короткоживущие, fast-forward после зелёного
+  `gates.sh`; `fine/**`, `DOCS/**` и `work/**` живут на main, `RAW/` и `.grok/`
+  не публикуются; закладки — теги `backup/*`, перенос из закладки — задачами
+  плана с источником-коммитом; GitHub PR `dry→main` не открывается (интеграция
+  — локальный fast-forward); расхождение >50 коммитов — тревога. Регистрация в
+  `fine/plan/00-INDEX.md` (нормы) и `DOCS/08-DEVELOPMENT-PLAN.md`; локальный
+  `AGENT-MECHANICS.md` (вне git) синхронизирует владелец.
 - Файлы: `fine/plan/00-INDEX.md`, `DOCS/08-DEVELOPMENT-PLAN.md`.
-- Проверка: `bash scripts/docs-check.sh` — без DRIFT.
+- Проверка: `cd engine && bash scripts/docs-check.sh` — без DRIFT.
 
 ### T-22-18. Финал волны: доки, гейт, переиндексация
 
 - Суть: DOCS/02-ARCHITECTURE (новые пакеты namepool/psychotype/recorder),
-  DOCS/05-DATABASES (таблицы pool_names, character_forms, book_claim.kind;
-  слой `profile` в `character_layers`), реестр миграций `engine/ARCHITECTURE.md`; полный
-  `gates.sh`; переиндексация codebase-memory (`index_repository`) и gograph;
-  закрытие задач в ledger, чеки реализации в плане.
+  DOCS/05-DATABASES (общая `world_db/literary.db`, таблицы pool_names,
+  character_forms, book_claim.kind; слой `profile` в `character_layers`),
+  реестр миграций `engine/ARCHITECTURE.md`; инструмент сверки SQL со схемой
+  (`scripts/sqlcheck.sh` + `.awk`); полный `gates.sh`; переиндексация
+  codebase-memory (`index_repository`) и gograph; проверка, что T-23
+  зарегистрирована до удаления закладки; закрытие задач в ledger, чеки
+  реализации в плане.
 - Файлы: `DOCS/02-ARCHITECTURE.md`, `DOCS/05-DATABASES.md`,
-  `engine/ARCHITECTURE.md`, `fine/plan/99-LEDGER.md`, этот план (чеки).
-- Проверка: `bash scripts/gates.sh` — GATES_EXIT=0; docs-check — без DRIFT;
-  MCP-индекс перестроен (список проектов подтверждает свежую дату).
+  `engine/ARCHITECTURE.md`, `engine/scripts/sqlcheck.sh`,
+  `engine/scripts/sqlcheck.awk`, `fine/plan/99-LEDGER.md`, этот план (чеки).
+- Проверка: `cd engine && bash scripts/gates.sh` — GATES_EXIT=0; docs-check —
+  без DRIFT; MCP-индекс перестроен (список проектов подтверждает свежую дату).
 
 ## DoD волны
 
-- Все задачи T-22-01…T-22-18 закрыты, чеки реализации стоят, ledger обновлён.
-- `bash scripts/gates.sh` зелёный; e2e Verne и воркшоп-тесты зелёные.
+- Все задачи T-22-00…T-22-18 закрыты, чеки реализации стоят, ledger обновлён.
+- `cd engine && bash scripts/gates.sh` зелёный; e2e Verne и воркшоп-тесты
+  зелёные.
+- Литературная база одна на инстанс (`world_db/literary.db`), два мира видят
+  общие книги и пул имён; удаление мира книги не стирает.
 - Живая ковка малой книги наполняет `book_character` (карта), окна дают
   разные векторы героев одного чанка, пул имён работает на мире без книги.
-- В репозитории одна линия интеграции; закладки — теги; правило ветвления
-  в каноне разработки.
+- T-23 зарегистрирована; в репозитории одна линия интеграции; закладки — теги;
+  правило ветвления в каноне разработки.
 
 ## Порядок и зависимости
 
-Линейно по номерам: 1→2→3→4→5→6. Внутри волн: 01–04 независимы (можно
+Подготовка T-22-00 → волны 1→6. Внутри волн: 01–04 независимы (можно
 параллельно); 05→06→07; 08→09; 10→11→12; 13→14→15; 16–17 после всех, 18
 финал. Миграции: 0009 (T-22-05) → 0010 (T-22-08) → 0014 (T-22-13).
 
@@ -354,6 +411,14 @@
 `dry/22-distill-port`, fast-forward в `main` после зелёного `gates.sh`.
 Источник кода — `git show dry/16-distillation-full:<путь>` (или тег закладки);
 правки общих файлов — от main-версии, проводки T-20/T-21 сохраняются.
+
+### Не переносится
+
+- `engine/scripts/atlas.sh` и `engine/.go-arch-lint.yml`: `atlas.sh` требует
+  `.atlas/atlas.py`, который в git не хранится («личный инструмент, не часть
+  поставки»); `go-arch-lint` в main ни к чему не подключён.
+- `engine/scripts/wave-metrics.sh`: метрики волны T-14, привязаны к
+  `alias-acceptance.json`; исторический инструмент.
 
 ## Ревизия 28.11.2026: что main уже реализовал (старые сессии)
 
@@ -365,11 +430,12 @@
 
 | Задача | Что уже есть в `main` | Ревизия |
 |---|---|---|
+| T-22-00 | канон DEC-5 уже вынес литбазу из мира (T-17-07, `881609e`); код отстал: `litDBPath` и рождение открывают `worlds/<slug>/literary.db` | оставить: перенос `5a8d620` — общая `world_db/literary.db`, сид по языку, upsert книги |
 | T-22-01 | `version.Version/BuildDate`, печать `Version:/BuildDate:` в `cmd/tns65/main.go:83`; `String()` нет | оставить: только `String()` и строка «tns65 … сборка …» |
 | T-22-02 | `birth/psychotype.go`: 4 оси, 16 кодов, 14 метрик, `ProfileFromCode`; `player_atlas.psychotype` пишет Пифия | сузить: переносить только матрицу весов хода (`world_meta.psychotype_matrix`), профиль рождения не дублировать |
 | T-22-03 | контракт промпта `compose` (93bc2c0); общего разбора JSON нет | оставить: `JSONContract`/`ParseJSONOutput` |
 | T-22-04 | телеметрии слотов нет | оставить |
-| T-22-05/06/07 | `turn/namepool.go`: `PickPoolName`, `Troupe.WithNamePool`, проводка `pipeline.go:88`, тесты TUN-5 — пул базы языка | переделать в расширение: пул книги (`pool_names`) поверх пула базы, не второй пул |
+| T-22-05/06/07 | `turn/namepool.go`: `PickPoolName`, `Troupe.WithNamePool`, проводка `pipeline.go:88`, тесты TUN-5 — пул базы языка | переделать в расширение: пул книги (`pool_names`) поверх пула базы; пишет в общую `world_db/literary.db` (D-22-4, T-22-00) |
 | T-22-08/09 | `deepread.CharacterWindow` (чанк), `AttachWindowVectors` (characters.go:636, вызов 820); окна уже учтены в центроидах и спорах; спорные пары идут в `BuildDisputes` | сузить: под-чанковые окна (`WindowChars/Paragraphs`), `Candidate.Forms`, миграция `character_forms`, `Stage`-телеметрия; слияние — политика D-22-6 (auto off, 0.92, гард 2) |
 | T-22-10 | `cast.Scan/Describe/ChunkRoles/Promote`, `LoadNames`, атрибуция речи; хранилище `book_character`/`book_character_mention` | добавить fold/families/census/полные имена в `cast.Scan`; `cast` сейчас не в production-пути ковки |
 | T-22-11/12 | чтение карты, слияние алиасов и запись ролей есть; `InsertCharacter` вызывается только тестами, `forge_book.go:123` идёт в `deepread.RunPipeline` без `cast.Build` | оставить: `Build` — недостающий производитель строк `book_character`; врезать до deepread, не заменять его |
@@ -392,9 +458,14 @@
   матрица в `world_meta.psychotype_matrix`. `characters.psychotype` — архетип
   героя. Миграция 0014 нужна только под `book_claim.kind`
   (`0014_book_claim_kind`); main-0013 не переименовывается.
+- D-22-4 закрыт 28.11: канон DEC-5 (T-17-07, `881609e`) уже вынес
+  литературную базу из мира; код main отстал от канона. Волна приводит код к
+  канону задачей T-22-00 (`5a8d620`), пул имён пишет в общий
+  `world_db/literary.db`.
 - D-22-6 закрыт 28.11: слияние алиасов идёт по политике закладки
   (`alias_auto_merge: false`, 0.92, гард 2, полоса 0.87–0.92 слоту), а не по
   действующим в main 0.85/0.90 без гарда.
-- Приказ владельца 21.11 «коммить и пуш всё… потом смержим» выполнен не
-  полностью: `dry/16-distillation-full` без upstream, 106 уникальных коммитов
-  существуют только в локальном клоне. Это Q-22-1 и первый шаг волны.
+- Приказ владельца 21.11 «коммить и пуш всё… потом смержим» закрыт 28.11:
+  `dry/16-distillation-full` запушена с upstream, теги
+  `backup/distillation-full-20261121` и `backup/full-fixes-20261121`
+  опубликованы; 116 коммитов закладки больше не существуют в одном экземпляре.
