@@ -144,6 +144,8 @@
 - Проверка: `cd engine && go test ./internal/psychotype -count=1` — PASS
   (детерминизм, дефолт 0.5, чтение из world_meta, битый JSON).
 
+> ✅ закрыт 2026-11-29 — коммит 978957c (весовая матрица хода психотипа из профиля в world_meta; ревью 1/3).
+
 ### T-22-03. `workshop/prompt_json`: строгий JSON-контракт промптов
 
 - Суть: `JSONContract(fields)` строит контракт в промпте, `ParseJSONOutput`
