@@ -225,6 +225,8 @@
   ./internal/webapi -race -count=1` — PASS; новый юнит fallback-цепочки имён —
   PASS; два мира видят общий пул.
 
+> ✅ закрыт 2026-11-29 — коммит 200e9a7 (проводка пула: Fill после ковки, выбор труппой с fallback; ревью 1/3).
+
 ## Волна 3. Окна упоминаний deepread (окнные векторы)
 
 ### T-22-08. `deepread/window` + `configkeys` + поле Forms
