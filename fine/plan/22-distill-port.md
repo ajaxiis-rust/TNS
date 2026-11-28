@@ -5,8 +5,8 @@
 
 ## Контекст: почему «слить ветки» нельзя, а «перенести задачи» можно
 
-- `main` и `dry/16-distillation-full` разошлись от `34929fb`: main +179 коммитов
-  (T-17/T-19/T-20/T-21), закладка +116 (T-14/T-16, МК-1…6, Шаги 1–5).
+- `main` и `dry/16-distillation-full` разошлись от `34929fb`: main +180 коммитов
+  на 28.11 (T-17/T-19/T-20/T-21), закладка +116 (T-14/T-16, МК-1…6, Шаги 1–5).
 - Полный `git merge` закладки в main даёт **62 конфликтных файла** (merge-tree):
   `main.go`, `config.yaml`, почти весь `internal/workshop`, `webapi`, `turn`
   и половина `DOCS/`. Cherry-pick подряд ломается на первом коммите `eb2df4c`
@@ -23,8 +23,9 @@
   `birth/analysis.go`, `cast/build.go`, `deepread/window.go`,
   `workshop/{recorder,birth_orders,prompt_json}.go`, `turn/psychotype_drift.go`,
   `version.String()`, три миграции БД — плюс врезки-проводки в 106 общих
-  файлах, изменённых обеими сторонами (engine 61); весь дифф — 232 файла,
-  +19 921/−1 798 (main — всегда база).
+  файлах, изменённых обеими сторонами (engine 61); след закладки от точки
+  ветвления — 232 файла, +19 921/−1 798 (двусторонний дифф main↔закладка —
+  426 файлов; main — всегда база слияния).
 
 ## Архитектурное решение
 
@@ -147,8 +148,13 @@
   свести разбор на общий помощник).
 - Закладка: `4d1a6bf` (МК-4.1).
 - Файлы: `engine/internal/workshop/prompt_json.go` (96); правки вызовов в
-  `compose.go`, `complement.go` (разбор ответа через `ParseJSONOutput`).
-- Проверка: `cd engine && go test ./internal/workshop -run 'TestCompose|TestComplement' -count=1`
+  `compose.go`, `complement.go`, `epoch.go`, `horoscope.go`, `pythia.go`
+  (контракт `JSONContract` в промпте, разбор ответа через `ParseJSONOutput`)
+  и `generate.go` (флаг `JSONOutput` в `GenerateOptions`: JSON-роли не
+  получают художественную рамку `ladderPrompt`). Ревизия 28.11 (вечер): МК-4.1
+  в закладке перевёл все пять слотов; без этих врезок остаются голые
+  `json.Unmarshal`, как в main сейчас.
+- Проверка: `cd engine && go test ./internal/workshop -run 'TestCompose|TestComplement|TestPythia|TestEpoch|TestHoroscope' -count=1`
   — PASS; новые юниты контракта — PASS.
 
 ### T-22-04. `workshop/recorder`: счётчик вызовов/отказов слота + карточка MCP
@@ -226,7 +232,7 @@
 - Файлы: `engine/internal/deepread/{window,configkeys}.go` (216) + тесты (474),
   правки `characters.go` (Forms, Window*, `AliasMerge`, гард упоминаний),
   `engine/config.yaml` (`alias_auto_merge`, `alias_cosine`,
-  `alias_min_mentions`, `window_*`), `engine/internal/workshop/forge_book.go`
+  `alias_min_mentions`, `slot_min_confidence`, `window_*`), `engine/internal/workshop/forge_book.go`
   (передача окон), `engine/internal/db/schema/literary/0010_character_forms.sql`,
   `literary/tables.txt`, `engine/ARCHITECTURE.md`.
 - Проверка: `cd engine && go test ./internal/deepread -count=1` — PASS
@@ -244,7 +250,13 @@
   дополняет его политикой D-22-6.
 - Закладка: `0c8da91`, `afdd922` (фазы `Stage` и карточка MCP).
 - Файлы: `engine/internal/deepread/run.go` (врезка, main за базу),
-  `characters.go` (`AttachWindowVectors`).
+  `characters.go` (`AttachWindowVectors`), `dispute.go` (врезки закладки
+  T-14-22: порог уверенности слияния `gateMergeConfidence` по
+  `deepread.slot_min_confidence`, событие журнала `deepread.dispute`,
+  состояние `low_confidence`, ранжирование `disputeKindRank`; main-овые
+  `ResolveDisputes`/`ApplyDecision` — база, не замена). Ревизия 28.11 (вечер):
+  без врезок dispute.go политика D-22-6 декларативна — решения ниже порога
+  применяются и не журналируются.
 - Проверка: `cd engine && go test ./internal/deepread ./internal/db -count=1`
   — PASS; смысловые юниты (`TestSenseDispute` и др.) не упали.
 

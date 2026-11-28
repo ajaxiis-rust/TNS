@@ -63,6 +63,9 @@ T-22 — перенос баз, психотипа и карты книги. С�
 - Закладка: `d8e980f`.
 - Файлы: `engine/web/{settings.html,wizard.html}`,
   `engine/web/static/{app.js,app.css,i18n.js,tokenlimit.js}`,
+  `engine/internal/birth/ancketa.go` (серверные потолки: `synopsisLimit`
+  350 рун, `validateForConfig` с настройками рождения — ревизия 28.11: без
+  движковой валидации счётчики UI останутся без гарда),
   `fine/04-spec/03-birth.md`.
 - Проверка: `cd engine && bash scripts/ui-check.sh` — PASS; в браузере
   счётчики 0/350 и 0/2000, сохранение не теряет текст.
