@@ -53,7 +53,9 @@ type RunChunk struct {
 // RunInput — вход прогона разбора книги: книга реестра, чанки, каталог пака,
 // файл конфигурации, слот спорных вопросов и журнал. Пустые PackDir и
 // ConfigPath разрешаются от корня движка. Embedder (T-20-03) подключает к
-// смысловому слою векторный счёт смыслов; nil — только триггеры.
+// смысловому слою векторный счёт смыслов, а тексты окон персонажей (T-22-09)
+// эмбеддит тем же эмбеддером отдельным вызовом; nil — только триггеры, окна
+// живут вектором чанка.
 type RunInput struct {
 	BookID     int64
 	Author     string
@@ -63,7 +65,11 @@ type RunInput struct {
 	Slot       DisputeSlot
 	Logger     *journal.Logger
 	Now        string
-	Embedder   models.Embedder
+	// Stage — что сейчас делает разбор («сцены», «спорные места»): задача роя
+	// отдаёт фазу в карточку MCP, чтобы по одному проценту не гадать о причине
+	// долгой паузы. nil — фазы не репортятся.
+	Stage    func(name string)
+	Embedder models.Embedder
 }
 
 // Summary — сводка прогона разбора (шаг 4 T-14-13): число чанков, полосы тегов
@@ -174,6 +180,14 @@ func validateRatingConfig(cfg RatingConfig) error {
 			cfg.Rating16, cfg.Rating18)
 	}
 	return nil
+}
+
+// stage сообщает фазу разбора, если задача её слушает: вкладка MCP показывает,
+// на чём стоит книга.
+func (in RunInput) stage(name string) {
+	if in.Stage != nil {
+		in.Stage(name)
+	}
 }
 
 // RunPipeline прогоняет разбор книги по ключу пересчёта (D-20.3): слои идут в
@@ -290,6 +304,7 @@ func runLayers(lit, world *db.Handle, in RunInput, chunks []runChunk, packDir, c
 	for i, chunk := range chunks {
 		texts[i] = chunk.Text
 	}
+	in.stage("словари и леммы")
 	lemmaRun, err := OpenRun(packDir)
 	if err != nil {
 		return Summary{}, err
@@ -344,11 +359,13 @@ func runLayers(lit, world *db.Handle, in RunInput, chunks []runChunk, packDir, c
 		}
 	}
 
+	in.stage("персонажи")
 	groups, disputedAliases, err := BuildCharacters(lit, world, CharacterInput{
-		BookID:  in.BookID,
-		Chunks:  salChunks,
-		Emotion: mood,
-		Config:  charCfg,
+		BookID:   in.BookID,
+		Chunks:   salChunks,
+		Emotion:  mood,
+		Config:   charCfg,
+		Embedder: in.Embedder,
 	})
 	if err != nil {
 		return Summary{}, err
@@ -366,6 +383,7 @@ func runLayers(lit, world *db.Handle, in RunInput, chunks []runChunk, packDir, c
 		}
 	}
 
+	in.stage("сцены")
 	scenes, err := BuildScenes(lit, world, SceneInput{
 		BookID:     in.BookID,
 		Chunks:     salChunks,
@@ -392,6 +410,7 @@ func runLayers(lit, world *db.Handle, in RunInput, chunks []runChunk, packDir, c
 	for i := range styleChunks {
 		styleChunks[i].Salience = salienceByChunk[styleChunks[i].ID]
 	}
+	in.stage("стиль книги")
 	style, err := BuildBookStyle(StyleInput{
 		Author: in.Author,
 		Text:   joinChunkTexts(chunks),
@@ -412,6 +431,7 @@ func runLayers(lit, world *db.Handle, in RunInput, chunks []runChunk, packDir, c
 		}
 	}
 
+	in.stage("словарные кандидаты")
 	if _, err := StageDictionaries(lit, world, StagingInput{
 		BookID: in.BookID,
 		Chunks: salChunks,
@@ -426,6 +446,7 @@ func runLayers(lit, world *db.Handle, in RunInput, chunks []runChunk, packDir, c
 	for _, chunk := range salChunks {
 		windows[chunk.ID] = chunk.Text
 	}
+	in.stage("спорные места")
 	questions, err := BuildDisputes(DisputeInput{
 		BookID:     in.BookID,
 		Tags:       tags,

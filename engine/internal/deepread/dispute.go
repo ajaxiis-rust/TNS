@@ -28,6 +28,10 @@ import (
 // журнала на каждый вызов, включая повторы после провала проверки.
 const EventDeepreadSlot = "deepread.slot"
 
+// EventDeepreadDispute — след решения спора в журнале (T-14-22): тип, значение,
+// уверенность, карточки слияния и цитата; у неприменённого решения — причина.
+const EventDeepreadDispute = "deepread.dispute"
+
 // DisputeSlotRole — роль слота вопросов разбора: отдельный маршрут от разбора
 // первой реплики (book.DeepReadRole), в тестах — ответ фейка по этой роли.
 const DisputeSlotRole = "deepread.dispute"
@@ -37,6 +41,11 @@ const (
 	defaultSlotBudget = 20
 	// defaultSlotBatch — вопросов в одном вызове слота по умолчанию (W-24.1).
 	defaultSlotBatch = 5
+	// defaultSlotMinConfidence — порог уверенности ответа слияния по умолчанию
+	// (T-14-22): ниже порога пара карточек остаётся раздельной.
+	defaultSlotMinConfidence = 0.6
+	// maxEventQuote — предел цитаты в событии deepread.dispute, рун (T-14-22).
+	maxEventQuote = 120
 	// disputeRetries — повторы батча при провале проверки (W-24.3): всего не
 	// более трёх вызовов на батч.
 	disputeRetries = 2
@@ -77,18 +86,23 @@ const (
 	DisputeEmpty DisputeState = "empty"
 	// DisputeFailed — проверка не прошла после всех повторов (W-24.3).
 	DisputeFailed DisputeState = "failed"
+	// DisputeLowConfidence — ответ слияния ниже deepread.slot_min_confidence
+	// (T-14-22): решение не применяется, пара остаётся раздельной.
+	DisputeLowConfidence DisputeState = "low_confidence"
 )
 
-// DisputeConfig — бюджет вопросов книге и размер батча (W-24.1): значения
-// deepread.slot_budget и deepread.slot_batch конфигурации.
+// DisputeConfig — бюджет вопросов книге, размер батча и порог уверенности
+// слияния (W-24.1, T-14-22): значения deepread.slot_budget, deepread.slot_batch
+// и deepread.slot_min_confidence конфигурации.
 type DisputeConfig struct {
-	Budget int // вопросов на книгу; 0 — слот не спрашивают
-	Batch  int // вопросов в одном вызове слота
+	Budget        int     // вопросов на книгу; 0 — слот не спрашивают
+	Batch         int     // вопросов в одном вызове слота
+	MinConfidence float64 // порог слияния; 0 — defaultSlotMinConfidence
 }
 
 // DefaultDisputeConfig возвращает значения, совпадающие с config.yaml.
 func DefaultDisputeConfig() DisputeConfig {
-	return DisputeConfig{Budget: defaultSlotBudget, Batch: defaultSlotBatch}
+	return DisputeConfig{Budget: defaultSlotBudget, Batch: defaultSlotBatch, MinConfidence: defaultSlotMinConfidence}
 }
 
 // LoadDisputeConfig читает бюджет и батч из файла конфигурации.
@@ -101,7 +115,8 @@ func LoadDisputeConfig(path string) (DisputeConfig, error) {
 }
 
 // parseDisputeSection разбирает плоские ключи секции deepread
-// (slot_budget, slot_batch); вложенные блоки (thresholds) не читаются.
+// (slot_budget, slot_batch, slot_min_confidence); вложенные блоки (thresholds)
+// не читаются.
 func parseDisputeSection(data string) (DisputeConfig, error) {
 	cfg := DefaultDisputeConfig()
 
@@ -128,15 +143,19 @@ func parseDisputeSection(data string) (DisputeConfig, error) {
 			continue
 		}
 		value = strings.TrimSpace(strings.SplitN(value, "#", 2)[0])
-		n, err := strconv.Atoi(value)
-		if err != nil {
-			continue
-		}
 		switch strings.TrimSpace(key) {
 		case "slot_budget":
-			cfg.Budget = n
+			if n, err := strconv.Atoi(value); err == nil {
+				cfg.Budget = n
+			}
 		case "slot_batch":
-			cfg.Batch = n
+			if n, err := strconv.Atoi(value); err == nil {
+				cfg.Batch = n
+			}
+		case "slot_min_confidence":
+			if f, err := strconv.ParseFloat(value, 64); err == nil {
+				cfg.MinConfidence = f
+			}
 		}
 	}
 	if err := sc.Err(); err != nil {
@@ -148,13 +167,29 @@ func parseDisputeSection(data string) (DisputeConfig, error) {
 	return cfg, nil
 }
 
-// validateDisputeConfig проверяет бюджет и батч: budget ≥ 0, batch ≥ 1.
+// normalizeDisputeConfig — незаполненные поля получают значения по умолчанию
+// (T-14-22): структура с одним бюджетом не отключает гард уверенности.
+func normalizeDisputeConfig(cfg DisputeConfig) DisputeConfig {
+	if cfg == (DisputeConfig{}) {
+		return DefaultDisputeConfig()
+	}
+	if cfg.MinConfidence == 0 {
+		cfg.MinConfidence = defaultSlotMinConfidence
+	}
+	return cfg
+}
+
+// validateDisputeConfig проверяет бюджет, батч и порог: budget ≥ 0, batch ≥ 1,
+// min_confidence в 0..1.
 func validateDisputeConfig(cfg DisputeConfig) error {
 	if cfg.Budget < 0 {
 		return fmt.Errorf("deepread: slot_budget %d < 0", cfg.Budget)
 	}
 	if cfg.Batch < 1 {
 		return fmt.Errorf("deepread: slot_batch %d < 1", cfg.Batch)
+	}
+	if cfg.MinConfidence < 0 || cfg.MinConfidence > 1 {
+		return fmt.Errorf("deepread: slot_min_confidence %g вне 0..1", cfg.MinConfidence)
 	}
 	return nil
 }
@@ -353,9 +388,7 @@ func disputeKindRank(kind DisputeKind) int {
 // возвращает итог по каждому вопросу в порядке ранжирования. Споры сверх бюджета
 // остаются uncertain; без слота разбор завершается без запросов (приёмка W-24).
 func ResolveDisputes(questions []DisputeQuestion, cfg DisputeConfig, slot DisputeSlot, logger *journal.Logger) ([]DisputeOutcome, error) {
-	if cfg == (DisputeConfig{}) {
-		cfg = DefaultDisputeConfig()
-	}
+	cfg = normalizeDisputeConfig(cfg)
 	if err := validateDisputeConfig(cfg); err != nil {
 		return nil, err
 	}
@@ -382,7 +415,69 @@ func ResolveDisputes(questions []DisputeQuestion, cfg DisputeConfig, slot Disput
 		}
 		copy(out[start:end], askBatch(queue[start:end], start/cfg.Batch+1, slot, logger))
 	}
+	gateMergeConfidence(out, cfg.MinConfidence)
+	logDisputes(out, cfg.MinConfidence, logger)
 	return out, nil
+}
+
+// gateMergeConfidence гасит решение слияния ниже порога уверенности (T-14-22):
+// пара остаётся раздельной, ответ сохраняется для журнала.
+func gateMergeConfidence(outcomes []DisputeOutcome, min float64) {
+	for i := range outcomes {
+		out := &outcomes[i]
+		if out.State != DisputeAnswered || out.Question.Kind != DisputeMerge {
+			continue
+		}
+		if out.Confidence < min {
+			out.State = DisputeLowConfidence
+		}
+	}
+}
+
+// logDisputes пишет след каждого решения спора событием deepread.dispute
+// (T-14-22): применённое решение и погашенное порогом — с причиной.
+func logDisputes(outcomes []DisputeOutcome, min float64, logger *journal.Logger) {
+	for _, out := range outcomes {
+		if out.State != DisputeAnswered && out.State != DisputeLowConfidence {
+			continue
+		}
+		disputeEvent(logger, out, min)
+	}
+}
+
+// disputeEvent — одна строка deepread.dispute: тип, значение, уверенность,
+// карточки слияния и цитата не длиннее maxEventQuote рун.
+func disputeEvent(logger *journal.Logger, out DisputeOutcome, min float64) {
+	if logger == nil {
+		return
+	}
+	q := out.Question
+	fields := []journal.Field{
+		{Key: "kind", Value: string(q.Kind)},
+		{Key: "value", Value: out.Value},
+		{Key: "confidence", Value: strconv.FormatFloat(out.Confidence, 'f', 3, 64)},
+		{Key: "quote", Value: truncateRunes(out.Quote, maxEventQuote)},
+	}
+	if q.SeniorID > 0 {
+		fields = append(fields, journal.Field{Key: "senior", Value: strconv.FormatInt(q.SeniorID, 10)})
+	}
+	if q.JuniorID > 0 {
+		fields = append(fields, journal.Field{Key: "junior", Value: strconv.FormatInt(q.JuniorID, 10)})
+	}
+	if out.State == DisputeLowConfidence {
+		fields = append(fields, journal.Field{Key: "reason", Value: fmt.Sprintf(
+			"уверенность %g ниже slot_min_confidence %g", out.Confidence, min)})
+	}
+	_ = logger.Event("deepread", EventDeepreadDispute, fields...)
+}
+
+// truncateRunes обрезает строку до n рун.
+func truncateRunes(s string, n int) string {
+	runes := []rune(s)
+	if len(runes) <= n {
+		return s
+	}
+	return string(runes[:n])
 }
 
 // askBatch задаёт один батч вопросов: вызов слота, проверка ответа, повтор при

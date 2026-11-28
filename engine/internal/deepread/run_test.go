@@ -1,8 +1,13 @@
 package deepread_test
 
 import (
+	"context"
+	"encoding/binary"
 	"encoding/json"
+	"math"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"tns65/internal/db"
@@ -158,6 +163,118 @@ func TestRunPipeline(t *testing.T) {
 	if n := countRunSummaries(t, lit); n != 1 {
 		t.Errorf("сводок kind='deepread' в forge_log = %d, want 1", n)
 	}
+}
+
+// TestRunPipelineWindows — врезка окон (T-22-09): RunPipeline отдаёт эмбеддер
+// окнам персонажей, вектор персонажа строится по тексту окна, а не чанка; фазы
+// Stage доходят до задачи роя по порядку слоёв.
+func TestRunPipelineWindows(t *testing.T) {
+	root := findEngineRoot()
+	if root == "" {
+		t.Fatal("корень движка не найден")
+	}
+	packDir := filepath.Join(root, "packs", "ru")
+	if residentBinary(t, packDir) == "" {
+		t.Skip("бинарник резидента лемматизатора недоступен")
+	}
+
+	lit, bookID := newTestLiterary(t)
+	world := newTestWorld(t)
+
+	// Два абзаца в чанке: окно упоминания — первый абзац, а не весь чанк.
+	texts := []string{
+		"Иван молчал.\nДворец стоял на холме.",
+		"Марья бежала.\nЛес шумел вокруг.",
+	}
+	chunkIDs := insertSceneChunks(t, lit, world, bookID, texts)
+	insertRunCharacter(t, lit, bookID, "Иван", map[int]int64{0: 2}, chunkIDs)
+	insertRunCharacter(t, lit, bookID, "Марья", map[int]int64{1: 2}, chunkIDs)
+
+	configPath := filepath.Join(t.TempDir(), "config.yaml")
+	data := "deepread:\n  alias_auto_merge: true\n  window_chars: 600\n  window_paragraphs: 1\n"
+	if err := os.WriteFile(configPath, []byte(data), 0o644); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+
+	chunks := make([]deepread.RunChunk, len(texts))
+	for i, id := range chunkIDs {
+		chunks[i] = deepread.RunChunk{ID: id, Ord: i, Chapter: "1", Text: texts[i]}
+	}
+
+	emb := newWindowEmbed()
+	var phases []string
+	report, err := deepread.RunPipeline(lit, world, deepread.RunInput{
+		BookID:     bookID,
+		Chunks:     chunks,
+		PackDir:    packDir,
+		ConfigPath: configPath,
+		Slot:       testkit.NewFakeSlot(),
+		Now:        "2026-11-29T00:00:00Z",
+		Stage:      func(name string) { phases = append(phases, name) },
+		Embedder:   emb,
+	})
+	if err != nil {
+		t.Fatalf("RunPipeline: %v", err)
+	}
+
+	wantPhases := []string{
+		"словари и леммы",
+		"персонажи",
+		"сцены",
+		"стиль книги",
+		"словарные кандидаты",
+		"спорные места",
+	}
+	if strings.Join(phases, "|") != strings.Join(wantPhases, "|") {
+		t.Errorf("фазы Stage = %v, want %v", phases, wantPhases)
+	}
+
+	// Окна ушли в эмбеддер своим текстом: прогон без врезки эмбеддер окон не
+	// получает вовсе, и в списке остаются только тексты смыслового слоя.
+	for _, window := range []string{"Иван молчал.", "Марья бежала."} {
+		if !hasText(emb.texts, window) {
+			t.Errorf("эмбеддер не получил текст окна %q: %v", window, emb.texts)
+		}
+	}
+
+	// Вектор героя — центроид окна: тот же эмбеддер отдельным вызовом.
+	var characterID int64
+	if err := lit.QueryRow(`SELECT id FROM book_character WHERE book_id = ? AND name = ?`,
+		bookID, "Иван").Scan(&characterID); err != nil {
+		t.Fatalf("SELECT персонажа: %v", err)
+	}
+	var blob []byte
+	if err := lit.QueryRow(`SELECT vec FROM vectors WHERE owner_table = ? AND owner_id = ?`,
+		deepread.CharacterVectorTable, characterID).Scan(&blob); err != nil {
+		t.Fatalf("SELECT вектор персонажа: %v", err)
+	}
+	want, err := emb.base.Embed(context.Background(), "Иван молчал.")
+	if err != nil {
+		t.Fatalf("Embed окна: %v", err)
+	}
+	if len(blob) != len(want)*4 {
+		t.Fatalf("BLOB вектора %d байт, want %d", len(blob), len(want)*4)
+	}
+	for i := range want {
+		got := math.Float32frombits(binary.LittleEndian.Uint32(blob[i*4:]))
+		if got != want[i] {
+			t.Fatalf("компонент вектора %d = %g, want %g: вектор построен не по окну", i, got, want[i])
+		}
+	}
+
+	if report.Summary.Characters != 2 {
+		t.Errorf("персонажей в сводке %d, want 2", report.Summary.Characters)
+	}
+}
+
+// hasText проверяет текст в списке.
+func hasText(list []string, want string) bool {
+	for _, item := range list {
+		if item == want {
+			return true
+		}
+	}
+	return false
 }
 
 // insertRunCharacter пишет героя карты и его упоминания по чанкам.
