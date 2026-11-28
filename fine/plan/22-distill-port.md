@@ -163,6 +163,8 @@
 - Проверка: `cd engine && go test ./internal/workshop -run 'TestCompose|TestComplement|TestPythia|TestEpoch|TestHoroscope' -count=1`
   — PASS; новые юниты контракта — PASS.
 
+> ✅ закрыт 2026-11-29 — коммит cd264e5 (JSONContract/ParseJSONOutput в промптах пяти слотов, JSONOutput без рамки; ревью 1/3).
+
 ### T-22-04. `workshop/recorder`: счётчик вызовов/отказов слота + карточка MCP
 
 - Суть: обёртка `SlotRecorder` вокруг слота мастерской считает вызовы и отказы
