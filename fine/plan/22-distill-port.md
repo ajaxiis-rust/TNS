@@ -177,6 +177,8 @@
 - Проверка: `cd engine && go test ./internal/workshop -run TestSlotRecorder -count=1`
   — PASS; `go vet ./...` чисто; e2e Verne не упал.
 
+> ✅ закрыт 2026-11-29 — коммит 34e8102 (счётчик вызовов/отказов слота и карточка MCP; ревью 1/3).
+
 ## Волна 2. Пул имён героев книг (namepool, общая литбаза)
 
 ### T-22-05. Миграция literary 0009: `pool_names` + писатель
