@@ -75,6 +75,7 @@ func TestCastStore(t *testing.T) {
 		BookID:      bookID,
 		Name:        "Северус Снейп",
 		Aliases:     `["Снейп","профессор Снейп"]`,
+		Forms:       `["Снейп","Снейпа"]`,
 		Appearance:  "чёрные волосы",
 		Description: "мастер зелий",
 		Traits:      `["суровый"]`,
@@ -95,6 +96,7 @@ func TestCastStore(t *testing.T) {
 		t.Fatalf("CharacterByID: %v", err)
 	}
 	if ch.Name != "Северус Снейп" || ch.Aliases != `["Снейп","профессор Снейп"]` ||
+		ch.Forms != `["Снейп","Снейпа"]` ||
 		ch.Appearance != "чёрные волосы" || ch.Status != cast.StatusCandidate ||
 		ch.Mentions != 12 || ch.CreatedAt == "" {
 		t.Errorf("CharacterByID = %+v", ch)
