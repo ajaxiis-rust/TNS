@@ -53,6 +53,7 @@
 | 0006_book_deepread | literary | T-14-03 |
 | 0007_gefest_rename | literary | T-17-06 |
 | 0008_bank_tags | literary | T-05-07 |
+| 0009_pool_names | literary | T-22-05 |
 | 0001_init | world | T-01-06 |
 | 0003_workshop_queue | world | T-02-11 |
 | 0004_saw | world | T-03-06 |

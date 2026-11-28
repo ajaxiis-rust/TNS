@@ -76,6 +76,7 @@ var writerMap = map[writerKey]Writer{
 	{DBLiterary, "bank_pool"}:              WriterForge,
 	{DBLiterary, "lit_template"}:           WriterForge,
 	{DBLiterary, "horoscope_issue"}:        WriterForge,
+	{DBLiterary, "pool_names"}:             WriterForge,
 	{DBLiterary, "forge_log"}:              WriterForge,
 	{DBLiterary, "artifact"}:               WriterForge,
 	{DBLiterary, "sediment_scene"}:         WriterSediment,
