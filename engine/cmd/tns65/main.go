@@ -81,7 +81,7 @@ func startTelegramBot(logger *journal.Logger) error {
 func main() {
 	args := os.Args[1:]
 	if len(args) > 0 && (args[0] == "-version" || args[0] == "--version") {
-		fmt.Printf("Version: %s\nBuildDate: %s\n", version.Version, version.BuildDate)
+		fmt.Println(version.String())
 		return
 	}
 	// Скрытая точка входа однозадачной задачи роя (T-01-15, T-05-02): задача
