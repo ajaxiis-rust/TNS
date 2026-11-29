@@ -116,12 +116,12 @@ func RunPythia(ctx context.Context, world *db.Handle, literary *db.Handle, day i
 	return nil
 }
 
-// RunNightPythia — ночной прогон Пифии на ступени паузы (T-21-06): воркер
-// вызывает его на каждом тике, а прогон идёт только в ночном окне. День берётся
-// из книги — последняя глава закрытого дня; повтор в тот же день новых строк не
-// даёт (идемпотентность по дню внутри RunPythia).
-func RunNightPythia(world, literary *db.Handle, pause PauseStep) error {
-	if pause != PauseNight {
+// RunNightPythia — ночной прогон Пифии (T-21-06): воркер вызывает его на каждом
+// тике, а прогон идёт только в ночном окне. День берётся из книги — последняя
+// глава закрытого дня; повтор в тот же день новых строк не даёт
+// (идемпотентность по дню внутри RunPythia).
+func RunNightPythia(world, literary *db.Handle, night bool) error {
+	if !night {
 		return nil
 	}
 	var day int

@@ -5,25 +5,43 @@ import (
 	"database/sql"
 	"strconv"
 	"sync"
+	"time"
 
 	"tns65/internal/db"
 	"tns65/internal/journal"
 )
 
-// pauseStepEvent — событие журнала станка о смене ступени паузы (T-05-01,
-// «Писатель»: переходы ступеней — в журнал станка).
-const pauseStepEvent = "workshop.pause_step"
-
 // orderFailedEvent — событие журнала станка о сбое заказа очереди (T-21-03):
 // сбой одного заказа не останавливает прогон воркера.
 const orderFailedEvent = "workshop.order_failed"
+
+// Пороги простоя вида (D-095): заказ допускается, когда мир молчит не меньше
+// min_idle вида. forge_plan — лёгкая подготовка, style — лёгкая проза, прочие
+// виды — тяжёлые работы.
+var kindMinIdle = map[Kind]time.Duration{
+	KindForgePlan: 10 * time.Minute,
+	KindStyle:     time.Hour,
+}
+
+// defaultMinIdle — порог простоя тяжёлых видов.
+const defaultMinIdle = 3 * time.Hour
+
+// minIdle возвращает порог простоя вида.
+func minIdle(k Kind) time.Duration {
+	if d, ok := kindMinIdle[k]; ok {
+		return d
+	}
+	return defaultMinIdle
+}
+
+// pruneRetention — срок хранения закрытых строк очереди (D-096).
+const pruneRetention = 7 * 24 * time.Hour
 
 // Order — заказ очереди, выбранный планировщиком (T-05-01, шаг 5).
 type Order struct {
 	ID         int64
 	Kind       Kind
-	Step       Step
-	Priority   int
+	NotBefore  string
 	Resumable  bool
 	Payload    string
 	Checkpoint string
@@ -35,10 +53,10 @@ type Order struct {
 func (o *Order) RequeueAllowed() bool { return o.Resumable }
 
 // Scheduler — планировщик мастерской (шаг 5): один воркер разбирает
-// workshop_queue по приоритету и (created_at, id), допускает только работы
-// текущей ступени и исполняет их по одной (шаг 7). Ступень держится в памяти,
-// её переходы пишутся в журнал станка. Жизненный цикл заказа (running →
-// done/failed) пишет ядро (T-21-03): исполненный заказ в очередь не возвращается.
+// workshop_queue по сроку готовности (not_before) и (created_at, id), допускает
+// работы по порогу простоя вида (min_idle) и исполняет их по одной (шаг 7).
+// Жизненный цикл заказа (running → done/failed) пишет ядро (T-21-03):
+// исполненный заказ в очередь не возвращается.
 type Scheduler struct {
 	db             *db.Handle
 	timer          *PauseTimer
@@ -46,11 +64,9 @@ type Scheduler struct {
 	logger         *journal.Logger
 	sedimentRunner SedimentRunFunc
 
-	mu            sync.Mutex
-	chapterClosed bool
-	lastStep      PauseStep
-	runners       map[Kind]OrderRunner
-	deps          RunnerDeps
+	mu      sync.Mutex
+	runners map[Kind]OrderRunner
+	deps    RunnerDeps
 }
 
 // NewScheduler создаёт планировщик мира: h — хэндл оперативной базы (чтение),
@@ -87,48 +103,37 @@ func (s *Scheduler) MarkActive() {
 	s.timer.MarkActive()
 }
 
-// SetChapterClosed задаёт состояние главы для ночного окна (шаг 2): при открытой
-// главе молчание дольше 8 часов остаётся тяжёлой ступенью.
-func (s *Scheduler) SetChapterClosed(closed bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.chapterClosed = closed
+// Idle — длительность молчания мира от последней активности.
+func (s *Scheduler) Idle() time.Duration {
+	return s.timer.Silence()
 }
 
-// Step — текущая ступень паузы; смена ступени пишется в журнал станка.
-func (s *Scheduler) Step() PauseStep {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	step := s.timer.Step(s.chapterClosed)
-	if step != s.lastStep {
-		s.lastStep = step
-		if s.logger != nil {
-			_ = s.logger.Event("workshop", pauseStepEvent,
-				journal.Field{Key: "step", Value: string(step)})
-		}
-	}
-	return step
+// Now — текущий момент часов планировщика.
+func (s *Scheduler) Now() time.Time {
+	return s.timer.Now()
 }
 
-// Next — следующий допустимый заказ очереди: высший приоритет, при равенстве —
-// ранний (created_at, id); только работы, допустимые текущей ступенью.
-// Возвращает nil, когда допустимых заказов нет.
-func (s *Scheduler) Next() (*Order, error) {
-	return s.next(nil)
+// Next — следующий допустимый заказ очереди: строка готова по сроку
+// (not_before), а простой мира не меньше порога вида (min_idle); порядок —
+// (not_before, created_at, id). Возвращает nil, когда допустимых заказов нет.
+// Состояние главы на допуск не влияет, но входит в контракт тика (Run).
+func (s *Scheduler) Next(chapterClosed bool) (*Order, error) {
+	return s.next(nil, chapterClosed)
 }
 
 // next — выбор следующего допустимого заказа; skip — уже исполненные в этом
 // прогоне заказы, повторно не возвращаются.
-func (s *Scheduler) next(skip map[int64]bool) (*Order, error) {
+func (s *Scheduler) next(skip map[int64]bool, chapterClosed bool) (*Order, error) {
 	if s.db == nil {
 		return nil, nil
 	}
-	pause := s.Step()
+	idle := s.Idle()
+	now := s.Now().UTC().Format(time.RFC3339)
 	rows, err := s.db.Query(
-		`SELECT id, kind, step, priority, payload_json, resumable, checkpoint_json, created_at
+		`SELECT id, kind, not_before, payload_json, resumable, checkpoint_json, created_at
 		 FROM workshop_queue
-		 WHERE status = 'queued'
-		 ORDER BY priority DESC, created_at ASC, id ASC`)
+		 WHERE status = 'queued' AND not_before <= ?
+		 ORDER BY not_before ASC, created_at ASC, id ASC`, now)
 	if err != nil {
 		return nil, err
 	}
@@ -136,14 +141,13 @@ func (s *Scheduler) next(skip map[int64]bool) (*Order, error) {
 
 	for rows.Next() {
 		var o Order
-		var kind, step string
+		var kind string
 		var resumable int
 		var checkpoint sql.NullString
-		if err := rows.Scan(&o.ID, &kind, &step, &o.Priority, &o.Payload, &resumable, &checkpoint, &o.CreatedAt); err != nil {
+		if err := rows.Scan(&o.ID, &kind, &o.NotBefore, &o.Payload, &resumable, &checkpoint, &o.CreatedAt); err != nil {
 			return nil, err
 		}
 		o.Kind = Kind(kind)
-		o.Step = Step(step)
 		o.Resumable = resumable == 1
 		if checkpoint.Valid {
 			o.Checkpoint = checkpoint.String
@@ -151,12 +155,7 @@ func (s *Scheduler) next(skip map[int64]bool) (*Order, error) {
 		if skip != nil && skip[o.ID] {
 			continue
 		}
-		if !CanRun(o.Kind, o.Step, pause) {
-			continue
-		}
-		// Оседание — тяжёлая работа (T-05-16): разбирается только на тяжёлой
-		// ступени и в ночном окне.
-		if o.Kind == KindSediment && pause != PauseHeavy && pause != PauseNight {
+		if idle < minIdle(o.Kind) {
 			continue
 		}
 		return &o, nil
@@ -168,10 +167,11 @@ func (s *Scheduler) next(skip map[int64]bool) (*Order, error) {
 // параллельных запросов к слоту. Заказ закрывается исходом (T-21-03): перед
 // исполнением running, после — done с чекпойнтом ответа или failed. Сбой одного
 // заказа не валит прогон: он пишется в журнал станка, воркер идёт дальше.
-func (s *Scheduler) Run(ctx context.Context) error {
+// chapterClosed — состояние главы на тике, общее с Next.
+func (s *Scheduler) Run(ctx context.Context, chapterClosed bool) error {
 	seen := make(map[int64]bool)
 	for {
-		o, err := s.next(seen)
+		o, err := s.next(seen, chapterClosed)
 		if err != nil {
 			return err
 		}
@@ -183,6 +183,23 @@ func (s *Scheduler) Run(ctx context.Context) error {
 			s.logOrderFailed(o, err)
 		}
 	}
+}
+
+// Prune удаляет закрытые строки очереди старше pruneRetention (D-096): живые
+// queued/running и снятые cancelled не трогаются, недавние done/failed остаются
+// для чтения снимков и плана ковки.
+func (s *Scheduler) Prune(ctx context.Context) error {
+	if s.db == nil {
+		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	cutoff := s.Now().Add(-pruneRetention).UTC().Format(time.RFC3339)
+	_, err := s.db.Exec("workshop_queue",
+		`DELETE FROM workshop_queue WHERE status IN (?, ?) AND finished_at IS NOT NULL AND finished_at < ?`,
+		string(StatusDone), string(StatusFailed), cutoff)
+	return err
 }
 
 // runOne исполняет один заказ через исполнителя вида (T-21-04) или слот

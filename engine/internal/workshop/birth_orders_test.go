@@ -134,12 +134,13 @@ func TestExecuteBirthOrders(t *testing.T) {
 		statuses: map[string]string{},
 	}
 	clk := testkit.NewClock()
+	startClock(clk)
 	s := workshop.NewScheduler(core, clk, slot, nil)
 	s.SetOrderRunners(workshop.NewOrderRunners(),
 		workshop.RunnerDeps{World: core, Forge: forge, Slot: slot})
 	clk.Advance(4 * time.Hour)
 
-	if err := s.Run(context.Background()); err != nil {
+	if err := s.Run(context.Background(), false); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 
@@ -209,6 +210,7 @@ func TestExecuteBirthOrdersStoreAnalysis(t *testing.T) {
 	var gotRaw string
 	calls := 0
 	clk := testkit.NewClock()
+	startClock(clk)
 	s := workshop.NewScheduler(core, clk, slot, nil)
 	s.SetOrderRunners(workshop.NewOrderRunners(), workshop.RunnerDeps{
 		World: core, Forge: forge, Slot: slot,
@@ -219,7 +221,7 @@ func TestExecuteBirthOrdersStoreAnalysis(t *testing.T) {
 		},
 	})
 	clk.Advance(4 * time.Hour)
-	if err := s.Run(context.Background()); err != nil {
+	if err := s.Run(context.Background(), false); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 
@@ -268,6 +270,7 @@ func TestExecuteBirthOrdersStoreAnalysisFailure(t *testing.T) {
 		statuses: map[string]string{},
 	}
 	clk := testkit.NewClock()
+	startClock(clk)
 	s := workshop.NewScheduler(core, clk, slot, logger)
 	s.SetOrderRunners(workshop.NewOrderRunners(), workshop.RunnerDeps{
 		World: core, Forge: forge, Slot: slot,
@@ -276,7 +279,7 @@ func TestExecuteBirthOrdersStoreAnalysisFailure(t *testing.T) {
 		},
 	})
 	clk.Advance(4 * time.Hour)
-	if err := s.Run(context.Background()); err != nil {
+	if err := s.Run(context.Background(), false); err != nil {
 		t.Fatalf("Run при отказе разбора: %v", err)
 	}
 
@@ -329,12 +332,13 @@ func TestExecuteBirthOrdersSlotFailure(t *testing.T) {
 	slot := testkit.NewFakeSlot()
 	slot.FailWith(errors.New("slot down"))
 	clk := testkit.NewClock()
+	startClock(clk)
 	s := workshop.NewScheduler(core, clk, slot, nil)
 	s.SetOrderRunners(workshop.NewOrderRunners(),
 		workshop.RunnerDeps{World: core, Forge: forge, Slot: slot})
 	clk.Advance(4 * time.Hour)
 
-	if err := s.Run(context.Background()); err != nil {
+	if err := s.Run(context.Background(), false); err != nil {
 		t.Fatalf("Run при отказе слота: %v", err)
 	}
 	if got := slot.Calls(); got != 2 {
@@ -394,9 +398,10 @@ func TestExecuteBirthOrdersNoSlot(t *testing.T) {
 
 	// Без слота исполнять нечем: воркер проходит мимо, заказ остаётся queued.
 	clk := testkit.NewClock()
+	startClock(clk)
 	s := workshop.NewScheduler(core, clk, nil, nil)
 	clk.Advance(4 * time.Hour)
-	if err := s.Run(context.Background()); err != nil {
+	if err := s.Run(context.Background(), false); err != nil {
 		t.Fatalf("Run без слота: %v", err)
 	}
 	if got := birthOrdersQueued(t, core); got != 2 {

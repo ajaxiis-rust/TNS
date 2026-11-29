@@ -64,12 +64,12 @@ type ForgePlan struct {
 	Busy    bool
 }
 
-// PlanForge собирает план ковки (W-02.2–W-02.4): ступень паузы задаёт цели
-// (ночное окно — ночь), made — заготовки, скованные за сутки, queued — число
+// PlanForge собирает план ковки (W-02.2–W-02.4): ночное окно задаёт цели
+// (night — ночь), made — заготовки, скованные за сутки, queued — число
 // других незакрытых заказов очереди. Днём цель одна — вечер; в ночном окне утро
 // покрывает возврат к игре, завтрашний день — дальняя заготовка.
-func PlanForge(pause PauseStep, made, queued int) ForgePlan {
-	p := ForgePlan{Night: pause == PauseNight, Made: made, Busy: queued > 0}
+func PlanForge(night bool, made, queued int) ForgePlan {
+	p := ForgePlan{Night: night, Made: made, Busy: queued > 0}
 	if p.Night {
 		p.Targets = []ForgeTarget{TargetMorning, TargetTomorrow}
 	} else {
@@ -134,7 +134,7 @@ type queuedBlank struct {
 // окна, сверх суточной нормы и дальние при занятой очереди снимаются до
 // исполнения — status=cancelled (W-02.5). Заказы без цели в payload планом не
 // управляются. Возвращает число снятых заготовок.
-func ApplyForgePlan(h *db.Handle, pause PauseStep, now time.Time) (int, error) {
+func ApplyForgePlan(h *db.Handle, night bool, now time.Time) (int, error) {
 	queued, blanks, err := queueBlanks(h)
 	if err != nil {
 		return 0, err
@@ -156,7 +156,7 @@ func ApplyForgePlan(h *db.Handle, pause PauseStep, now time.Time) (int, error) {
 	}
 	var cancelled int
 	for _, b := range blanks {
-		plan := PlanForge(pause, made, others).restrict(declared)
+		plan := PlanForge(night, made, others).restrict(declared)
 		if plan.Admit(b.target) {
 			continue
 		}

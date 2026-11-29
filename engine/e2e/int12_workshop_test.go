@@ -230,37 +230,40 @@ func TestINT12(t *testing.T) {
 
 	ctx := context.Background()
 	clock := testkit.NewClock()
+	// Сроки строк очереди (not_before) пишутся реальным временем постановки, а
+	// часы воркера в тесте фейковые: сдвигаем их к текущему моменту, чтобы
+	// строки были готовы к запуску.
+	clock.Advance(time.Since(time.Unix(0, 0).UTC()))
 	slot := &int12Slot{}
 	sched := workshop.NewScheduler(h, clock, slot, logger)
-	sched.SetChapterClosed(true)
 
-	// Шаг 1: до паузы и на лёгкой ступени заказы оседания не исполняются.
-	report["step_start"] = string(sched.Step())
+	// Шаг 1: простой меньше порога вида — заказы оседания не исполняются.
+	report["idle_start"] = sched.Idle().String()
 	clock.Advance(10 * time.Minute)
-	report["step_light"] = string(sched.Step())
-	if got := sched.Step(); got != workshop.PauseLight {
-		t.Fatalf("ступень на 10 минутах = %q, want %q", got, workshop.PauseLight)
+	report["idle_ten_min"] = sched.Idle().String()
+	if workshop.HeavyWindow(sched.Idle(), true) {
+		t.Fatalf("простой %v при закрытой главе — уже тяжёлое окно", sched.Idle())
 	}
-	if err := sched.Run(ctx); err != nil {
-		t.Fatalf("Run(light): %v", err)
+	if err := sched.Run(ctx, true); err != nil {
+		t.Fatalf("Run(10m): %v", err)
 	}
 	report["sediment_light_queued"] = int12Count(t, h,
 		`SELECT COUNT(*) FROM workshop_queue WHERE kind = 'sediment' AND status = 'queued'`)
 	if report["sediment_light_queued"] != len(orders)+1 {
-		t.Fatalf("на лёгкой ступени заказов оседания queued = %v, want %d",
+		t.Fatalf("до порога простоя заказов оседания queued = %v, want %d",
 			report["sediment_light_queued"], len(orders)+1)
 	}
 
-	// Молчание больше 8 часов при закрытой главе — ступень «ночь» (INT-10.1).
+	// Молчание больше 8 часов при закрытой главе — ночное окно (INT-10.1).
 	clock.Advance(9 * time.Hour)
-	report["step_night"] = string(sched.Step())
-	if got := sched.Step(); got != workshop.PauseNight {
-		t.Fatalf("ступень после 9 часов молчания = %q, want %q", got, workshop.PauseNight)
+	if !workshop.NightWindow(sched.Idle(), true) {
+		t.Fatalf("простой %v при закрытой главе — не ночное окно", sched.Idle())
 	}
+	report["night_window"] = true
 
 	pipeline := sediment.NewPipeline(testkit.NewFakeEmbed(), slot, int12Censor{}, logger, nil)
 	sched.SetSedimentRunner(workshop.NewSedimentRunner(litSed, pipeline))
-	if err := sched.Run(ctx); err != nil {
+	if err := sched.Run(ctx, true); err != nil {
 		t.Fatalf("Run(night): %v", err)
 	}
 

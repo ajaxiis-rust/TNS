@@ -44,11 +44,11 @@ type ComplementPayload struct {
 
 // EnsureComplementOrder ставит заказ complement (шаг 2), когда под требуемую
 // арку нет подходящей карточки: подходящая — карточка characters, чей архетип
-// входит в archetypes арки. Заказ ставится только на тяжёлой ступени паузы;
+// входит в archetypes арки. Заказ ставится только в тяжёлом окне простоя;
 // повторная постановка того же спроса не создаёт дубль. Возвращает true, если
 // заказ стоит в очереди после вызова.
-func EnsureComplementOrder(h *db.Handle, arc Arc, sceneID int64, pause PauseStep) (bool, error) {
-	if pause != PauseHeavy {
+func EnsureComplementOrder(h *db.Handle, arc Arc, sceneID int64, heavy bool) (bool, error) {
+	if !heavy {
 		return false, nil
 	}
 	ok, err := hasCardForArc(h, arc)
@@ -78,13 +78,13 @@ func EnsureComplementOrder(h *db.Handle, arc Arc, sceneID int64, pause PauseStep
 	return true, nil
 }
 
-// EnsureComplementDemand — доукомплектация пачки на ступени паузы (T-21-10):
-// на тяжёлой ступени воркер сверяет реестр арок с пачкой и ставит заказ
-// complement на каждую арку без подходящей карточки. Источник спроса — текущая
-// открытая сцена: без открытой сцены доковывать нечего. Возвращает число арок,
-// по которым заказ стоит в очереди; повтор тика дублей не создаёт.
-func EnsureComplementDemand(h *db.Handle, arcs []Arc, pause PauseStep) (int, error) {
-	if pause != PauseHeavy {
+// EnsureComplementDemand — доукомплектация пачки в тяжёлом окне простоя
+// (T-21-10): воркер сверяет реестр арок с пачкой и ставит заказ complement на
+// каждую арку без подходящей карточки. Источник спроса — текущая открытая сцена:
+// без открытой сцены доковывать нечего. Возвращает число арок, по которым заказ
+// стоит в очереди; повтор тика дублей не создаёт.
+func EnsureComplementDemand(h *db.Handle, arcs []Arc, heavy bool) (int, error) {
+	if !heavy {
 		return 0, nil
 	}
 	sceneID, err := openSceneID(h)
@@ -96,7 +96,7 @@ func EnsureComplementDemand(h *db.Handle, arcs []Arc, pause PauseStep) (int, err
 	}
 	var placed int
 	for _, a := range arcs {
-		ok, err := EnsureComplementOrder(h, a, sceneID, pause)
+		ok, err := EnsureComplementOrder(h, a, sceneID, heavy)
 		if err != nil {
 			return placed, err
 		}

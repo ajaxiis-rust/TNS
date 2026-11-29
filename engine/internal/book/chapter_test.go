@@ -422,15 +422,14 @@ func TestAutoClose(t *testing.T) {
 		t.Fatalf("пометка автозакрытия = %+v, want chapter=%d reason=%s hours=21", mark, ch.ID, CloseByLimit)
 	}
 
-	// Ночная ступень паузы после автозакрытия наступает (W-01.5): молчание
-	// больше 8 часов при закрытой главе — ночь.
+	// Ночное окно после автозакрытия наступает (W-01.5): молчание больше 8
+	// часов при закрытой главе — ночь.
 	clock := &fakePauseClock{now: time.Date(2026, 10, 28, 6, 0, 0, 0, time.UTC)}
 	sched := workshop.NewScheduler(world, clock, nil, nil)
 	sched.MarkActive()
 	clock.now = clock.now.Add(9 * time.Hour)
-	sched.SetChapterClosed(true)
-	if step := sched.Step(); step != workshop.PauseNight {
-		t.Fatalf("ступень паузы после автозакрытия = %q, want night", step)
+	if !workshop.NightWindow(sched.Idle(), true) {
+		t.Fatalf("простой %v при закрытой главе — не ночное окно", sched.Idle())
 	}
 
 	// Повторное автозакрытие — не ошибка и не второй проход.

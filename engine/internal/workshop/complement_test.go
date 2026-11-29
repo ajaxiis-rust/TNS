@@ -41,7 +41,7 @@ func TestComplement(t *testing.T) {
 
 	// При нехватке карточки под арку ставится заказ complement.
 	scene1 := insertScene(t, world, "open")
-	placed, err := workshop.EnsureComplementOrder(world, arcA, scene1, workshop.PauseHeavy)
+	placed, err := workshop.EnsureComplementOrder(world, arcA, scene1, true)
 	if err != nil {
 		t.Fatalf("EnsureComplementOrder: %v", err)
 	}
@@ -63,7 +63,7 @@ func TestComplement(t *testing.T) {
 
 	// Покрытие арки подходящей карточкой тоже снимает заказ.
 	scene2 := insertScene(t, world, "open")
-	if _, err := workshop.EnsureComplementOrder(world, arcA, scene2, workshop.PauseHeavy); err != nil {
+	if _, err := workshop.EnsureComplementOrder(world, arcA, scene2, true); err != nil {
 		t.Fatalf("EnsureComplementOrder (повтор): %v", err)
 	}
 	insertCard(t, world, arcA.Archetypes[0])
@@ -78,7 +78,7 @@ func TestComplement(t *testing.T) {
 
 	// Исполнение: ковка идёт через swarm-задачу (фейковый слот) и пишет карточку.
 	scene3 := insertScene(t, world, "open")
-	if _, err := workshop.EnsureComplementOrder(world, arcB, scene3, workshop.PauseHeavy); err != nil {
+	if _, err := workshop.EnsureComplementOrder(world, arcB, scene3, true); err != nil {
 		t.Fatalf("EnsureComplementOrder (исполнение): %v", err)
 	}
 
@@ -121,9 +121,9 @@ func TestComplement(t *testing.T) {
 	}
 }
 
-// TestComplementHeavyDemand — доковка пачки из воркера (T-21-10): на лёгкой
-// ступени заказ не ставится, на тяжёлой — ставится на арку без подходящей
-// карточки; повтор тика дублей не даёт, без открытой сцены спроса нет.
+// TestComplementHeavyDemand — доковка пачки из воркера (T-21-10): вне тяжёлого
+// окна заказ не ставится, в тяжёлом — ставится на арку без подходящей карточки;
+// повтор тика дублей не даёт, без открытой сцены спроса нет.
 func TestComplementHeavyDemand(t *testing.T) {
 	dir := t.TempDir()
 	worldPath := filepath.Join(dir, "world(b).db")
@@ -142,25 +142,25 @@ func TestComplementHeavyDemand(t *testing.T) {
 
 	sceneID := insertScene(t, world, "open")
 
-	// Лёгкая ступень доковку не ставит.
-	n, err := workshop.EnsureComplementDemand(world, arcs, workshop.PauseLight)
+	// Вне тяжёлого окна доковку не ставим.
+	n, err := workshop.EnsureComplementDemand(world, arcs, false)
 	if err != nil {
-		t.Fatalf("EnsureComplementDemand(light): %v", err)
+		t.Fatalf("EnsureComplementDemand(false): %v", err)
 	}
 	if n != 0 {
-		t.Fatalf("на лёгкой ступени заказов: %d, want 0", n)
+		t.Fatalf("вне тяжёлого окна заказов: %d, want 0", n)
 	}
 	if got := countComplementQueued(t, world); got != 0 {
-		t.Fatalf("на лёгкой ступени заказов complement в очереди: %d, want 0", got)
+		t.Fatalf("вне тяжёлого окна заказов complement в очереди: %d, want 0", got)
 	}
 
-	// Тяжёлая ступень: заказ на каждую арку без подходящей карточки.
-	n, err = workshop.EnsureComplementDemand(world, arcs, workshop.PauseHeavy)
+	// Тяжёлое окно: заказ на каждую арку без подходящей карточки.
+	n, err = workshop.EnsureComplementDemand(world, arcs, true)
 	if err != nil {
-		t.Fatalf("EnsureComplementDemand(heavy): %v", err)
+		t.Fatalf("EnsureComplementDemand(true): %v", err)
 	}
 	if n != len(arcs) {
-		t.Fatalf("на тяжёлой ступени заказов: %d, want %d", n, len(arcs))
+		t.Fatalf("в тяжёлом окне заказов: %d, want %d", n, len(arcs))
 	}
 	assertComplementQueued(t, world, arcs[0].Arc, sceneID, true)
 	if got := countComplementQueued(t, world); got != len(arcs) {
@@ -168,7 +168,7 @@ func TestComplementHeavyDemand(t *testing.T) {
 	}
 
 	// Повтор тика дублей не создаёт.
-	if n, err = workshop.EnsureComplementDemand(world, arcs, workshop.PauseHeavy); err != nil {
+	if n, err = workshop.EnsureComplementDemand(world, arcs, true); err != nil {
 		t.Fatalf("EnsureComplementDemand(повтор): %v", err)
 	}
 	if n != len(arcs) {
@@ -180,7 +180,7 @@ func TestComplementHeavyDemand(t *testing.T) {
 
 	// Закрытая сцена спрос не держит: новых заказов нет.
 	closeScene(t, world, sceneID)
-	if n, err = workshop.EnsureComplementDemand(world, arcs, workshop.PauseHeavy); err != nil {
+	if n, err = workshop.EnsureComplementDemand(world, arcs, true); err != nil {
 		t.Fatalf("EnsureComplementDemand(сцена закрыта): %v", err)
 	}
 	if n != 0 {

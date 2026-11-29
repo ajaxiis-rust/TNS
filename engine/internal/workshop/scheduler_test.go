@@ -15,8 +15,8 @@ import (
 )
 
 // TestSchedulerWorker — воркер мастерской на фейковых часах (T-20-04): заказ
-// sediment доходит до исполнителя только на тяжёлой ступени, на лёгкой
-// остаётся queued.
+// sediment доходит до исполнителя только после порога простоя вида (3 часа),
+// на 10 минутах остаётся queued.
 func TestSchedulerWorker(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "world(a).db")
 	newDB(t, path, "world", "shared")
@@ -27,9 +27,10 @@ func TestSchedulerWorker(t *testing.T) {
 	}
 	defer world.Close()
 
-	order := insertSedimentOrder(t, world, 1, 50, "2026-01-01T00:00:00Z")
+	order := insertSedimentOrder(t, world, 1, "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z")
 
 	clk := testkit.NewClock()
+	startClock(clk)
 	s := workshop.NewScheduler(world, clk, nil, nil)
 
 	var runs int32
@@ -40,32 +41,32 @@ func TestSchedulerWorker(t *testing.T) {
 		return workshop.SedimentWrite, err
 	})
 
-	// Лёгкая ступень: заказ sediment не запускается, очередь не тронута.
+	// Простой меньше порога: заказ sediment не запускается, очередь не тронута.
 	clk.Advance(10 * time.Minute)
-	if err := s.Run(context.Background()); err != nil {
-		t.Fatalf("Run(light): %v", err)
+	if err := s.Run(context.Background(), false); err != nil {
+		t.Fatalf("Run(10m): %v", err)
 	}
 	if got := atomic.LoadInt32(&runs); got != 0 {
-		t.Fatalf("на лёгкой ступени исполнитель вызван %d раз, want 0", got)
+		t.Fatalf("до порога простоя исполнитель вызван %d раз, want 0", got)
 	}
 	if got := orderStatus(t, world, order); got != string(workshop.StatusQueued) {
-		t.Fatalf("на лёгкой ступени статус заказа = %q, want queued", got)
+		t.Fatalf("до порога простоя статус заказа = %q, want queued", got)
 	}
 
-	// Тяжёлая ступень: исполнитель получил заказ, статус закрыт исходом.
+	// Простой выше порога: исполнитель получил заказ, статус закрыт исходом.
 	clk.Advance(4 * time.Hour)
-	if err := s.Run(context.Background()); err != nil {
-		t.Fatalf("Run(heavy): %v", err)
+	if err := s.Run(context.Background(), false); err != nil {
+		t.Fatalf("Run(4h): %v", err)
 	}
 	if got := atomic.LoadInt32(&runs); got != 1 {
-		t.Fatalf("на тяжёлой ступени исполнитель вызван %d раз, want 1", got)
+		t.Fatalf("после порога простоя исполнитель вызван %d раз, want 1", got)
 	}
 	if got := orderStatus(t, world, order); got != string(workshop.StatusDone) {
-		t.Fatalf("на тяжёлой ступени статус заказа = %q, want done", got)
+		t.Fatalf("после порога простоя статус заказа = %q, want done", got)
 	}
 
 	// Повторный тик заказ не исполняет: исполненные в прогоне не возвращаются.
-	if err := s.Run(context.Background()); err != nil {
+	if err := s.Run(context.Background(), false); err != nil {
 		t.Fatalf("Run(повтор): %v", err)
 	}
 	if got := atomic.LoadInt32(&runs); got != 1 {
@@ -85,10 +86,11 @@ func TestSchedulerSedimentOutcome(t *testing.T) {
 	}
 	defer world.Close()
 
-	dup := insertSedimentOrder(t, world, 1, 50, "2026-01-01T00:00:00Z")
-	reject := insertSedimentOrder(t, world, 2, 40, "2026-01-01T00:00:01Z")
+	dup := insertSedimentOrder(t, world, 1, "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z")
+	reject := insertSedimentOrder(t, world, 2, "2026-01-01T00:00:01Z", "2026-01-01T00:00:01Z")
 
 	clk := testkit.NewClock()
+	startClock(clk)
 	s := workshop.NewScheduler(world, clk, nil, nil)
 	s.SetSedimentRunner(func(_ context.Context, _ *db.Handle, o *workshop.Order, _ *journal.Logger) (workshop.SedimentOutcome, error) {
 		if o.ID == dup {
@@ -98,7 +100,7 @@ func TestSchedulerSedimentOutcome(t *testing.T) {
 	})
 	clk.Advance(4 * time.Hour)
 
-	if err := s.Run(context.Background()); err != nil {
+	if err := s.Run(context.Background(), false); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 
@@ -113,22 +115,21 @@ func TestSchedulerSedimentOutcome(t *testing.T) {
 }
 
 // TestSchedulerWorkerNoWorld — тик воркера без активного мира не падает:
-// хэндла нет, Run возвращает пустую очередь на любой ступени.
+// хэндла нет, Run возвращает пустую очередь на любом простое.
 func TestSchedulerWorkerNoWorld(t *testing.T) {
 	clk := testkit.NewClock()
 	s := workshop.NewScheduler(nil, clk, nil, nil)
 
 	for _, d := range []time.Duration{0, 10 * time.Minute, 4 * time.Hour} {
 		clk.Advance(d)
-		if err := s.Run(context.Background()); err != nil {
+		if err := s.Run(context.Background(), false); err != nil {
 			t.Fatalf("Run без активного мира (молчание %v): %v", d, err)
 		}
 	}
 
 	// Закрытая глава открывает ночное окно — без мира тик так же пуст.
-	s.SetChapterClosed(true)
 	clk.Advance(5 * time.Hour)
-	if err := s.Run(context.Background()); err != nil {
+	if err := s.Run(context.Background(), true); err != nil {
 		t.Fatalf("Run без активного мира (ночь): %v", err)
 	}
 }
@@ -151,12 +152,20 @@ func (p *probeSlot) Generate(_ context.Context, _, _ string) (string, error) {
 	return p.out, p.err
 }
 
-// insertQueueOrder ставит заказ вида kind со ступенью step в очередь мира.
-func insertQueueOrder(t *testing.T, h *db.Handle, kind workshop.Kind, step workshop.Step, priority int, created string) int64 {
+// startClock сдвигает фейковые часы к текущему моменту: сроки строк очереди
+// (not_before) ставятся реальным временем постановки, поэтому часы теста должны
+// быть не позже него.
+func startClock(clk *testkit.Clock) {
+	clk.Advance(time.Since(time.Unix(0, 0).UTC()) + time.Minute)
+}
+
+// insertQueueOrder ставит заказ вида kind в очередь мира со сроком готовности
+// not_before и временем создания created.
+func insertQueueOrder(t *testing.T, h *db.Handle, kind workshop.Kind, notBefore, created string) int64 {
 	t.Helper()
 	res, err := h.Exec("workshop_queue",
-		`INSERT INTO workshop_queue (kind, payload_json, priority, status, step, resumable, attempts, created_at) VALUES (?, '{}', ?, 'queued', ?, 0, 0, ?)`,
-		string(kind), priority, string(step), created)
+		`INSERT INTO workshop_queue (kind, payload_json, priority, status, step, resumable, attempts, created_at, not_before) VALUES (?, '{}', 50, 'queued', 'heavy', 0, 0, ?, ?)`,
+		string(kind), created, notBefore)
 	if err != nil {
 		t.Fatalf("INSERT workshop_queue: %v", err)
 	}
@@ -165,6 +174,14 @@ func insertQueueOrder(t *testing.T, h *db.Handle, kind workshop.Kind, step works
 		t.Fatalf("workshop_queue id: %v", err)
 	}
 	return id
+}
+
+// removeOrder снимает заказ, чтобы следующий порог проверялся на другой строке.
+func removeOrder(t *testing.T, h *db.Handle, id int64) {
+	t.Helper()
+	if err := workshop.Cancel(h, id); err != nil {
+		t.Fatalf("Cancel %d: %v", id, err)
+	}
 }
 
 // orderLifecycle читает статус, число попыток и чекпойнт заказа.
@@ -193,14 +210,15 @@ func TestSchedulerOrderLifecycle(t *testing.T) {
 	}
 	defer world.Close()
 
-	order := insertQueueOrder(t, world, workshop.KindForgePlan, workshop.StepLight, 10, "2026-01-01T00:00:00Z")
+	order := insertQueueOrder(t, world, workshop.KindForgePlan, "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z")
 
 	slot := &probeSlot{h: world, id: order, out: "план ковки"}
 	clk := testkit.NewClock()
+	startClock(clk)
 	s := workshop.NewScheduler(world, clk, slot, nil)
 	clk.Advance(10 * time.Minute)
 
-	if err := s.Run(context.Background()); err != nil {
+	if err := s.Run(context.Background(), false); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	if len(slot.seen) != 1 || slot.seen[0] != string(workshop.StatusRunning) {
@@ -218,7 +236,7 @@ func TestSchedulerOrderLifecycle(t *testing.T) {
 	}
 
 	// Повторный тик done не исполняет.
-	if err := s.Run(context.Background()); err != nil {
+	if err := s.Run(context.Background(), false); err != nil {
 		t.Fatalf("Run(повтор): %v", err)
 	}
 	if len(slot.seen) != 1 {
@@ -239,16 +257,17 @@ func TestSchedulerOrderFailure(t *testing.T) {
 	}
 	defer world.Close()
 
-	first := insertQueueOrder(t, world, workshop.KindForgePlan, workshop.StepLight, 20, "2026-01-01T00:00:00Z")
-	second := insertQueueOrder(t, world, workshop.KindForgePlan, workshop.StepLight, 10, "2026-01-01T00:00:01Z")
+	first := insertQueueOrder(t, world, workshop.KindForgePlan, "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z")
+	second := insertQueueOrder(t, world, workshop.KindForgePlan, "2026-01-01T00:00:01Z", "2026-01-01T00:00:01Z")
 
 	slot := testkit.NewFakeSlot()
 	slot.FailWith(errors.New("слот отказал"))
 	clk := testkit.NewClock()
+	startClock(clk)
 	s := workshop.NewScheduler(world, clk, slot, nil)
 	clk.Advance(10 * time.Minute)
 
-	if err := s.Run(context.Background()); err != nil {
+	if err := s.Run(context.Background(), false); err != nil {
 		t.Fatalf("Run на сбое заказа вернул ошибку: %v", err)
 	}
 	if got := slot.Calls(); got != 2 {
@@ -265,7 +284,7 @@ func TestSchedulerOrderFailure(t *testing.T) {
 	}
 
 	// Повторный тик failed не исполняет.
-	if err := s.Run(context.Background()); err != nil {
+	if err := s.Run(context.Background(), false); err != nil {
 		t.Fatalf("Run(повтор): %v", err)
 	}
 	if got := slot.Calls(); got != 2 {
@@ -335,23 +354,25 @@ func TestSchedulerKindDispatch(t *testing.T) {
 	}
 
 	orders := make(map[workshop.Kind]int64, len(registered)+2)
-	created := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	created := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
+	nb := "2026-01-01T09:00:00Z"
 	for i, kind := range registered {
-		orders[kind] = insertQueueOrder(t, world, kind, workshop.StepLight, 10, created.Add(time.Duration(i)*time.Second).Format(time.RFC3339))
+		orders[kind] = insertQueueOrder(t, world, kind, nb, created.Add(time.Duration(i)*time.Second).Format(time.RFC3339))
 	}
 	slotted := []workshop.Kind{workshop.KindAnalysis, workshop.KindForgePlan}
 	for i, kind := range slotted {
-		orders[kind] = insertQueueOrder(t, world, kind, workshop.StepLight, 10, created.Add(time.Duration(10+i)*time.Second).Format(time.RFC3339))
+		orders[kind] = insertQueueOrder(t, world, kind, nb, created.Add(time.Duration(10+i)*time.Second).Format(time.RFC3339))
 	}
 
 	slot := testkit.NewFakeSlot()
 	clk := testkit.NewClock()
+	startClock(clk)
 	s := workshop.NewScheduler(world, clk, slot, nil)
 	s.SetOrderRunners(runners, workshop.RunnerDeps{World: world})
-	// Тяжёлая ступень: прозаические виды допустимы.
+	// Простой выше всех порогов видов: прозаические и тяжёлые виды допустимы.
 	clk.Advance(4 * time.Hour)
 
-	if err := s.Run(context.Background()); err != nil {
+	if err := s.Run(context.Background(), false); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 
@@ -380,8 +401,8 @@ func TestSchedulerKindDispatch(t *testing.T) {
 	}
 }
 
-// TestSchedulerNightPythia — ночной прогон Пифии из воркера (T-21-06): на лёгкой
-// ступени RunPythia не вызывается, на ночной — пополняет карту за день
+// TestSchedulerNightPythia — ночной прогон Пифии из воркера (T-21-06): вне
+// ночного окна RunPythia не вызывается, в ночном — пополняет карту за день
 // последней главы; повтор тика в тот же день слот не дёргает.
 func TestSchedulerNightPythia(t *testing.T) {
 	dir := t.TempDir()
@@ -416,42 +437,42 @@ func TestSchedulerNightPythia(t *testing.T) {
 	defer workshop.SetSlot(nil)
 
 	clk := testkit.NewClock()
+	startClock(clk)
 	s := workshop.NewScheduler(world, clk, nil, nil)
 
-	// Лёгкая ступень: ночного прогона нет.
+	// Простой 10 минут: ночного прогона нет.
 	clk.Advance(10 * time.Minute)
-	if step := s.Step(); step != workshop.PauseLight {
-		t.Fatalf("ступень после 10 минут = %q, want light", step)
+	if night := workshop.NightWindow(s.Idle(), true); night {
+		t.Fatalf("простой %v при закрытой главе — ночное окно, want нет", s.Idle())
 	}
-	if err := workshop.RunNightPythia(world, lit, s.Step()); err != nil {
-		t.Fatalf("RunNightPythia(light): %v", err)
+	if err := workshop.RunNightPythia(world, lit, workshop.NightWindow(s.Idle(), true)); err != nil {
+		t.Fatalf("RunNightPythia(день): %v", err)
 	}
 	if got := countAtlasDay(t, world, day); got != 0 {
-		t.Fatalf("на лёгкой ступени карта дня пополнена: %d строк, want 0", got)
+		t.Fatalf("вне ночного окна карта дня пополнена: %d строк, want 0", got)
 	}
 	if got := slot.Calls(); got != 0 {
-		t.Fatalf("на лёгкой ступени слот Пифии вызван %d раз, want 0", got)
+		t.Fatalf("вне ночного окна слот Пифии вызван %d раз, want 0", got)
 	}
 
 	// Ночное окно: прогон за день последней главы книги.
-	s.SetChapterClosed(true)
 	clk.Advance(8 * time.Hour)
-	if step := s.Step(); step != workshop.PauseNight {
-		t.Fatalf("ступень в ночном окне = %q, want night", step)
+	if night := workshop.NightWindow(s.Idle(), true); !night {
+		t.Fatalf("простой %v при закрытой главе — не ночное окно", s.Idle())
 	}
-	if err := workshop.RunNightPythia(world, lit, s.Step()); err != nil {
-		t.Fatalf("RunNightPythia(night): %v", err)
+	if err := workshop.RunNightPythia(world, lit, workshop.NightWindow(s.Idle(), true)); err != nil {
+		t.Fatalf("RunNightPythia(ночь): %v", err)
 	}
 	rows := countAtlasDay(t, world, day)
 	if rows == 0 {
-		t.Fatal("на ночной ступени RunPythia не пополнил карту дня")
+		t.Fatal("в ночном окне RunPythia не пополнил карту дня")
 	}
 	if got := slot.Calls(); got != 1 {
-		t.Fatalf("на ночной ступени слот Пифии вызван %d раз, want 1", got)
+		t.Fatalf("в ночном окне слот Пифии вызван %d раз, want 1", got)
 	}
 
 	// Повтор ночного тика карту не дублирует и слот не дёргает.
-	if err := workshop.RunNightPythia(world, lit, s.Step()); err != nil {
+	if err := workshop.RunNightPythia(world, lit, workshop.NightWindow(s.Idle(), true)); err != nil {
 		t.Fatalf("RunNightPythia(повтор): %v", err)
 	}
 	if got := countAtlasDay(t, world, day); got != rows {
@@ -459,5 +480,77 @@ func TestSchedulerNightPythia(t *testing.T) {
 	}
 	if got := slot.Calls(); got != 1 {
 		t.Fatalf("повторный ночной тик вызвал слот %d раз, want 1", got)
+	}
+}
+
+// TestSchedulerPrune — уборка закрытых строк (D-096): done/failed старше семи
+// суток удаляются, недавние закрытые, снятые и живые строки остаются.
+func TestSchedulerPrune(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "world(a).db")
+	newDB(t, path, "world", "shared")
+
+	world, err := db.OpenWriterAs(path, db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(world): %v", err)
+	}
+	defer world.Close()
+
+	insert := func(kind workshop.Kind, status, finished string) int64 {
+		t.Helper()
+		var fin any
+		if finished != "" {
+			fin = finished
+		}
+		res, err := world.Exec("workshop_queue",
+			`INSERT INTO workshop_queue (kind, payload_json, priority, status, step, resumable, attempts, created_at, not_before, finished_at) VALUES (?, '{}', 50, ?, 'heavy', 0, 0, '2025-12-01T00:00:00Z', '2025-12-01T00:00:00Z', ?)`,
+			string(kind), status, fin)
+		if err != nil {
+			t.Fatalf("INSERT workshop_queue (%s/%s): %v", kind, status, err)
+		}
+		id, err := res.LastInsertId()
+		if err != nil {
+			t.Fatalf("workshop_queue id: %v", err)
+		}
+		return id
+	}
+
+	// Сроки закрытия — относительно текущего момента: часы теста сдвинуты к нему
+	// же, поэтому граница хранения в семь суток проверяется без дат-констант.
+	base := time.Now().UTC()
+	old := base.Add(-8 * 24 * time.Hour).Format(time.RFC3339)
+	recent := base.Add(-6 * 24 * time.Hour).Format(time.RFC3339)
+	oldDone := insert(workshop.KindHoroscope, string(workshop.StatusDone), old)
+	oldFailed := insert(workshop.KindStyle, string(workshop.StatusFailed), base.Add(-9*24*time.Hour).Format(time.RFC3339))
+	recentDone := insert(workshop.KindHoroscope, string(workshop.StatusDone), recent)
+	oldCancelled := insert(workshop.KindHoroscope, string(workshop.StatusCancelled), base.Add(-30*24*time.Hour).Format(time.RFC3339))
+	failedNoFinish := insert(workshop.KindHoroscope, string(workshop.StatusFailed), "")
+	queued := insert(workshop.KindHoroscope, string(workshop.StatusQueued), "")
+
+	clk := testkit.NewClock()
+	startClock(clk)
+	s := workshop.NewScheduler(world, clk, nil, nil)
+	if err := s.Prune(context.Background()); err != nil {
+		t.Fatalf("Prune: %v", err)
+	}
+
+	alive := func(id int64) bool {
+		var n int
+		if err := world.QueryRow(`SELECT COUNT(*) FROM workshop_queue WHERE id = ?`, id).Scan(&n); err != nil {
+			t.Fatalf("SELECT заказа %d: %v", id, err)
+		}
+		return n > 0
+	}
+	for name, id := range map[string]int64{"старый done": oldDone, "старый failed": oldFailed} {
+		if alive(id) {
+			t.Fatalf("%s не удалён уборкой", name)
+		}
+	}
+	for name, id := range map[string]int64{
+		"недавний done": recentDone, "снятый": oldCancelled,
+		"failed без finished_at": failedNoFinish, "queued": queued,
+	} {
+		if !alive(id) {
+			t.Fatalf("%s удалён уборкой", name)
+		}
 	}
 }

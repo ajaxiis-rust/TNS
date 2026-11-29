@@ -38,17 +38,18 @@ func insertSedimentScene(t *testing.T, h *db.Handle, turnID int64, prose string)
 	return id
 }
 
-// insertSedimentOrder ставит заказ sediment со статусом queued и заданным
-// приоритетом; payload — ссылка на сцену по turn_id и теги сцены из разбора.
-func insertSedimentOrder(t *testing.T, h *db.Handle, turnID int64, priority int, created string, tags ...string) int64 {
+// insertSedimentOrder ставит заказ sediment со статусом queued, сроком
+// готовности not_before и временем создания created; payload — ссылка на сцену
+// по turn_id и теги сцены из разбора.
+func insertSedimentOrder(t *testing.T, h *db.Handle, turnID int64, notBefore, created string, tags ...string) int64 {
 	t.Helper()
 	payload, err := json.Marshal(workshop.SedimentOrderPayload{TurnID: turnID, SessionID: 1, Kind: "bank", Tags: tags})
 	if err != nil {
 		t.Fatalf("marshal payload: %v", err)
 	}
 	res, err := h.Exec("workshop_queue",
-		`INSERT INTO workshop_queue (kind, payload_json, priority, status, step, resumable, attempts, created_at) VALUES ('sediment', ?, ?, 'queued', 'light', 0, 0, ?)`,
-		string(payload), priority, created)
+		`INSERT INTO workshop_queue (kind, payload_json, priority, status, step, resumable, attempts, created_at, not_before) VALUES ('sediment', ?, 50, 'queued', 'heavy', 0, 0, ?, ?)`,
+		string(payload), created, notBefore)
 	if err != nil {
 		t.Fatalf("INSERT workshop_queue: %v", err)
 	}
@@ -142,39 +143,55 @@ func TestSedimentRun(t *testing.T) {
 	pipeline := sediment.NewPipeline(testkit.NewFakeEmbed(), slot, passCensor{}, logger, nil)
 
 	clk := testkit.NewClock()
+	startClock(clk)
 	s := workshop.NewScheduler(world, clk, nil, logger)
 	s.SetSedimentRunner(workshop.NewSedimentRunner(lit, pipeline))
 
-	// Сцена без лайка — приоритет 50; сцена с лайком — 70 (T-04-06, +20).
-	_ = insertSedimentScene(t, world, 11, "Он поднялся по тропе к воротам.")
+	// Порядок — FIFO по not_before: лайк больше не поднимает заказ, дизлайк
+	// по-прежнему отклоняет сцену (D-099).
+	unliked := insertSedimentScene(t, world, 11, "Он поднялся по тропе к воротам.")
 	liked := insertSedimentScene(t, world, 12, "Она вошла в зал и огляделась.")
+	disliked := insertSedimentScene(t, world, 13, "Он вышел на площадь и замер.")
+	if _, err := world.Exec("scene_signals",
+		`INSERT INTO scene_signals (scene_id, kind, created_at) VALUES (?, 'like', '2026-01-01T00:00:00Z')`,
+		liked); err != nil {
+		t.Fatalf("INSERT scene_signals(like): %v", err)
+	}
+	if _, err := world.Exec("scene_signals",
+		`INSERT INTO scene_signals (scene_id, kind, created_at) VALUES (?, 'dislike', '2026-01-01T00:00:00Z')`,
+		disliked); err != nil {
+		t.Fatalf("INSERT scene_signals(dislike): %v", err)
+	}
 
-	orderUnliked := insertSedimentOrder(t, world, 11, 50, "2026-01-01T00:00:00Z")
-	orderLiked := insertSedimentOrder(t, world, 12, 70, "2026-01-01T00:00:01Z")
+	orderUnliked := insertSedimentOrder(t, world, 11, "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z")
+	orderLiked := insertSedimentOrder(t, world, 12, "2026-01-01T00:00:01Z", "2026-01-01T00:00:01Z")
+	orderDisliked := insertSedimentOrder(t, world, 13, "2026-01-01T00:00:02Z", "2026-01-01T00:00:02Z")
 
-	// Лёгкая ступень: заказы sediment не запускаются, очередь не тронута.
+	// Простой меньше порога вида: заказы sediment не запускаются.
 	clk.Advance(10 * time.Minute)
-	if err := s.Run(context.Background()); err != nil {
-		t.Fatalf("Run(light): %v", err)
+	if err := s.Run(context.Background(), false); err != nil {
+		t.Fatalf("Run(10m): %v", err)
 	}
-	if got := orderStatus(t, world, orderUnliked); got != string(workshop.StatusQueued) {
-		t.Fatalf("на лёгкой ступени статус заказа sediment = %q, want queued", got)
-	}
-	if got := orderStatus(t, world, orderLiked); got != string(workshop.StatusQueued) {
-		t.Fatalf("на лёгкой ступени статус заказа sediment с лайком = %q, want queued", got)
+	for _, id := range []int64{orderUnliked, orderLiked, orderDisliked} {
+		if got := orderStatus(t, world, id); got != string(workshop.StatusQueued) {
+			t.Fatalf("до порога простоя статус заказа sediment = %q, want queued", got)
+		}
 	}
 
-	// Тяжёлая ступень: конвейер отработал, заказы закрыты исходом write; сцена с
-	// лайком (приоритет 70) встала раньше сцены без лайка.
+	// Простой выше порога: конвейер отработал, заказы без дизлайка закрыты
+	// исходом write, сцена с дизлайком отклонена до очистки.
 	clk.Advance(4 * time.Hour)
-	if err := s.Run(context.Background()); err != nil {
-		t.Fatalf("Run(heavy): %v", err)
+	if err := s.Run(context.Background(), false); err != nil {
+		t.Fatalf("Run(4h): %v", err)
 	}
 	if got := orderStatus(t, world, orderUnliked); got != string(workshop.StatusDone) {
-		t.Fatalf("на тяжёлой ступени статус заказа sediment = %q, want done", got)
+		t.Fatalf("статус заказа sediment = %q, want done", got)
 	}
 	if got := orderStatus(t, world, orderLiked); got != string(workshop.StatusDone) {
-		t.Fatalf("на тяжёлой ступени статус заказа sediment с лайком = %q, want done", got)
+		t.Fatalf("статус заказа sediment с лайком = %q, want done", got)
+	}
+	if got := orderStatus(t, world, orderDisliked); got != string(workshop.StatusFailed) {
+		t.Fatalf("статус заказа sediment с дизлайком = %q, want failed", got)
 	}
 
 	outcomes := journalOutcomes(t, journalPath)
@@ -185,7 +202,7 @@ func TestSedimentRun(t *testing.T) {
 		t.Fatalf("исходы заказов = %v, want [write write]", outcomes)
 	}
 
-	// Осевшие записи в литературной базе: по одной на сцену.
+	// Осевшие записи в литературной базе: по одной на сцену без дизлайка.
 	var n int
 	if err := lit.QueryRow(`SELECT COUNT(*) FROM sediment_scene`).Scan(&n); err != nil {
 		t.Fatalf("COUNT(sediment_scene): %v", err)
@@ -194,108 +211,14 @@ func TestSedimentRun(t *testing.T) {
 		t.Fatalf("строк sediment_scene = %d, want 2", n)
 	}
 
-	// Порядок исполнения: заказ с лайком (приоритет 70) должен отработать раньше
-	// заказа без лайка — его запись в литературной базе создана первой.
+	// Порядок исполнения — FIFO по not_before: первой осела сцена без лайка,
+	// хотя лайк стоит у следующей сцены.
 	var firstID int64
 	if err := lit.QueryRow(`SELECT source_scene_id FROM sediment_scene ORDER BY id ASC LIMIT 1`).Scan(&firstID); err != nil {
 		t.Fatalf("SELECT source_scene_id: %v", err)
 	}
-	if firstID != liked {
-		t.Fatalf("первой осела сцена %d, want %d (с лайком)", firstID, liked)
-	}
-}
-
-// TestSedimentPriorityFromPeaksAndLuck — приоритет оседания берёт базу у
-// провайдера меток пиков (D-024) и учитывает бросок удачи мира (D-072).
-func TestSedimentPriorityFromPeaksAndLuck(t *testing.T) {
-	dir := t.TempDir()
-	worldPath := filepath.Join(dir, "world(a).db")
-	litPath := filepath.Join(dir, "literary.db")
-
-	newDB(t, worldPath, "world", "shared")
-	newDB(t, litPath, "literary")
-
-	world, err := db.OpenWriterAs(worldPath, db.DBWorld, db.WriterCore, nil)
-	if err != nil {
-		t.Fatalf("OpenWriterAs(world): %v", err)
-	}
-	defer world.Close()
-	lit, err := db.OpenWriterAs(litPath, db.DBLiterary, db.WriterSediment, nil)
-	if err != nil {
-		t.Fatalf("OpenWriterAs(literary): %v", err)
-	}
-	defer lit.Close()
-
-	sceneID := insertSedimentScene(t, world, 31, "Он поднялся по тропе к воротам.")
-	if _, err := world.Exec("scene_signals",
-		`INSERT INTO scene_signals (scene_id, kind, created_at) VALUES (?, 'like', '2026-01-01T00:00:00Z')`,
-		sceneID); err != nil {
-		t.Fatalf("INSERT scene_signals: %v", err)
-	}
-	orderID := insertSedimentOrder(t, world, 31, 50, "2026-01-01T00:00:00Z")
-
-	slot := testkit.NewFakeSlot()
-	slot.SetResponse("autocritic", `{"verdict":"clean"}`)
-	calls := 0
-	var secondSceneID int64
-	pipeline := sediment.NewPipeline(testkit.NewFakeEmbed(), slot, passCensor{}, nil,
-		func(_ *db.Handle, got int64) (int, error) {
-			calls++
-			if got != sceneID && (secondSceneID == 0 || got != secondSceneID) {
-				t.Fatalf("провайдер приоритета: сцена = %d, want %d", got, sceneID)
-			}
-			return 80, nil
-		})
-
-	clk := testkit.NewClock()
-	s := workshop.NewScheduler(world, clk, nil, nil)
-	s.SetSedimentRunner(workshop.NewSedimentRunner(lit, pipeline))
-	clk.Advance(4 * time.Hour)
-	if err := s.Run(context.Background()); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
-	if calls != 1 {
-		t.Fatalf("провайдер приоритета вызван %d раз, want 1", calls)
-	}
-
-	var priority int
-	if err := world.QueryRow(`SELECT priority FROM workshop_queue WHERE id = ?`, orderID).Scan(&priority); err != nil {
-		t.Fatalf("SELECT priority: %v", err)
-	}
-	// База провайдера 80 плюс лайк 20; удача может добавить свою надбавку.
-	if priority < 100 {
-		t.Fatalf("приоритет оседания = %d, want не ниже 100 (80 пиков + 20 лайка)", priority)
-	}
-	rolls, err := workshop.LoadRollEvents(world)
-	if err != nil {
-		t.Fatalf("LoadRollEvents: %v", err)
-	}
-	if len(rolls) != 1 {
-		t.Fatalf("бросков удачи в журнале = %d, want 1", len(rolls))
-	}
-	if rolls[0].P != 0.5 {
-		t.Fatalf("базовая вероятность броска = %v, want 0.5", rolls[0].P)
-	}
-
-	// Второй заказ в том же мире: поток ГСЧ продолжается со снапшота, броски не
-	// повторяют первое значение (D-072).
-	secondSceneID = insertSedimentScene(t, world, 32, "Она вошла в зал и огляделась.")
-	insertSedimentOrder(t, world, 32, 50, "2026-01-01T00:00:01Z")
-	if err := s.Run(context.Background()); err != nil {
-		t.Fatalf("Run(второй заказ): %v", err)
-	}
-	if calls != 2 {
-		t.Fatalf("провайдер приоритета вызван %d раз, want 2", calls)
-	}
-	rolls, err = workshop.LoadRollEvents(world)
-	if err != nil {
-		t.Fatalf("LoadRollEvents после второго заказа: %v", err)
-	}
-	if len(rolls) != 2 {
-		t.Fatalf("бросков удачи в журнале = %d, want 2", len(rolls))
-	}
-	if rolls[0].R == rolls[1].R {
-		t.Fatalf("два броска в мире совпали (R=%v): поток ГСЧ не продвинулся", rolls[0].R)
+	if firstID != unliked {
+		t.Fatalf("первой осела сцена %d, want %d (ранняя по not_before)", firstID, unliked)
 	}
 }
 
@@ -338,23 +261,24 @@ func TestSedimentRemelt(t *testing.T) {
 	pipeline := sediment.NewPipeline(testkit.NewFakeEmbed(), slot, passCensor{}, nil, nil)
 
 	clk := testkit.NewClock()
+	startClock(clk)
 	s := workshop.NewScheduler(world, clk, nil, nil)
 	s.SetSedimentRunner(workshop.NewSedimentRunner(lit, pipeline))
 
 	trusted := insertSedimentScene(t, world, 21, "Он поднялся по тропе к воротам.")
-	insertSedimentOrder(t, world, 21, 50, "2026-01-01T00:00:00Z", "перемещение", "тревога")
+	insertSedimentOrder(t, world, 21, "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "перемещение", "тревога")
 
-	// Лёгкая ступень заказ не запускает, тяжёлая — прогоняет конвейер.
+	// До порога простоя заказ не запускается, после — конвейер отрабатывает.
 	clk.Advance(10 * time.Minute)
-	if err := s.Run(context.Background()); err != nil {
-		t.Fatalf("Run(light): %v", err)
+	if err := s.Run(context.Background(), false); err != nil {
+		t.Fatalf("Run(10m): %v", err)
 	}
 	if n := bankPoolCount(t, lit); n != 0 {
-		t.Fatalf("на лёгкой ступени строк bank_pool = %d, want 0", n)
+		t.Fatalf("до порога простоя строк bank_pool = %d, want 0", n)
 	}
 	clk.Advance(4 * time.Hour)
-	if err := s.Run(context.Background()); err != nil {
-		t.Fatalf("Run(heavy): %v", err)
+	if err := s.Run(context.Background(), false); err != nil {
+		t.Fatalf("Run(4h): %v", err)
 	}
 
 	var sedimentID int64
@@ -390,10 +314,10 @@ func TestSedimentRemelt(t *testing.T) {
 	// Низкое доверие: авто-критик нашёл замечания — записи банка нет.
 	slot.SetResponse("autocritic", `{"verdict":"issues","issues":["сухо"]}`)
 	insertSedimentScene(t, world, 22, "Она вошла в зал и огляделась по сторонам.")
-	insertSedimentOrder(t, world, 22, 50, "2026-01-01T00:01:00Z")
+	insertSedimentOrder(t, world, 22, "2026-01-01T00:01:00Z", "2026-01-01T00:01:00Z")
 	clk.Advance(4 * time.Hour)
-	if err := s.Run(context.Background()); err != nil {
-		t.Fatalf("Run(heavy, issues): %v", err)
+	if err := s.Run(context.Background(), false); err != nil {
+		t.Fatalf("Run(issues): %v", err)
 	}
 
 	var settled int

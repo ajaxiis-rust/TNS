@@ -781,12 +781,12 @@ func slotErrorStats(r *workshop.SlotRecorder) workshop.SlotStats {
 }
 
 // workshopWorkerTick — шаг воркера мастерской (T-20-04): раз в минуту очередь
-// перечитывается, допустимые ступенью заказы исполняются по одному.
+// перечитывается, допустимые по простою заказы исполняются по одному.
 const workshopWorkerTick = time.Minute
 
 // workshopWorker — живой разбор очереди мастерской (T-20-04). Мир и его хэндлы
 // открываются на первом тике и меняются при смене активного мира; планировщик
-// держит ступень паузы, чат сообщает ему активность игрока (webapi).
+// держит простой мира, чат сообщает ему активность игрока (webapi).
 type workshopWorker struct {
 	svc  *webapi.Service
 	slot workshop.Slot
@@ -819,8 +819,8 @@ func (w *workshopWorker) run(ctx context.Context) {
 }
 
 // tick — один прогон: активный мир не выбран или не открылся — пропуск, воркер
-// остаётся жив. Состояние главы перечитывается каждый тик: закрытая глава
-// открывает ночное окно (T-05-01, шаг 2).
+// остаётся жив. Простой и состояние главы перечитываются каждый тик: они
+// задают ночное и тяжёлое окна (D-095).
 func (w *workshopWorker) tick(ctx context.Context) {
 	slug := strings.TrimSpace(readActiveWorldSlug())
 	if slug == "" {
@@ -832,16 +832,24 @@ func (w *workshopWorker) tick(ctx context.Context) {
 			return
 		}
 	}
-	w.sched.SetChapterClosed(chapterClosed(w.world))
+	closed := chapterClosed(w.world)
+	idle := w.sched.Idle()
+	night := workshop.NightWindow(idle, closed)
+	heavy := workshop.HeavyWindow(idle, closed)
 	// План ковки по релевантности пути (T-21-12): до разбора очереди воркер
-	// снимает заготовки вне окна ступени, сверх суточной нормы и дальние при
+	// снимает заготовки вне окна плана, сверх суточной нормы и дальние при
 	// занятой очереди — исполняется только релевантное текущему пути. Сбой не
 	// валит воркер.
-	if _, err := workshop.ApplyForgePlan(w.world, w.sched.Step(), time.Now()); err != nil {
+	if _, err := workshop.ApplyForgePlan(w.world, night, time.Now()); err != nil {
 		w.event("workshop.worker_forge_plan", err)
 	}
-	if err := w.sched.Run(ctx); err != nil {
+	if err := w.sched.Run(ctx, closed); err != nil {
 		w.event("workshop.worker_run", err)
+	}
+	// Уборка закрытых строк очереди (D-096): done/failed старше срока хранения
+	// удаляются, живые и снятые остаются. Сбой не валит воркер.
+	if err := w.sched.Prune(ctx); err != nil {
+		w.event("workshop.worker_prune", err)
 	}
 	// Заявка книги (D-021): после трёх сессий воркер ставит предложение заявки
 	// ночной ковкой; повторный тик возвращает действующую или ждущую решения
@@ -851,15 +859,15 @@ func (w *workshopWorker) tick(ctx context.Context) {
 			w.event("workshop.worker_claim", err)
 		}
 	}
-	// Доковка персонажей пачки на тяжёлой ступени (T-21-10): по реестру арок
+	// Доковка персонажей пачки в тяжёлом окне (T-21-10): по реестру арок
 	// воркер ставит заказ complement, если под арку нет карточки. Сбой чтения
 	// реестра не валит воркер.
-	if err := ensureComplementDemand(w.world, w.sched.Step()); err != nil {
+	if err := ensureComplementDemand(w.world, heavy); err != nil {
 		w.event("workshop.worker_complement", err)
 	}
 	// Ночное окно — прогон Пифии за прошедший день книги (T-21-06); повтор тика
 	// в тот же день карту не дублирует. Сбой прогона не валит воркер.
-	if err := workshop.RunNightPythia(w.world, w.lit, w.sched.Step()); err != nil {
+	if err := workshop.RunNightPythia(w.world, w.lit, night); err != nil {
 		w.event("workshop.worker_pythia", err)
 	}
 	// Рост карты (T-26-01, D-001): один шаг ковки кольца за тик — очередь
@@ -915,14 +923,14 @@ func (w *workshopWorker) ringStep() error {
 }
 
 // ensureComplementDemand ставит заказы доукомплектации пачки по реестру арок
-// (T-21-10): реестр читается из файла пакета, ступень паузы решает, идёт ли
+// (T-21-10): реестр читается из файла пакета, тяжёлое окно решает, идёт ли
 // доковка.
-func ensureComplementDemand(world *db.Handle, step workshop.PauseStep) error {
+func ensureComplementDemand(world *db.Handle, heavy bool) error {
 	arcs, err := workshop.LoadArcs()
 	if err != nil {
 		return err
 	}
-	_, err = workshop.EnsureComplementDemand(world, arcs, step)
+	_, err = workshop.EnsureComplementDemand(world, arcs, heavy)
 	return err
 }
 
@@ -955,7 +963,7 @@ func (w *workshopWorker) openWorld(slug string) error {
 	// клиент T-20-01, без него оседание деградирует, заказ закрывается отказом.
 	sched := workshop.NewScheduler(world, nil, w.slot, w.logger)
 	// Пауза набегает от последней активности мира, а не от запуска ядра
-	// (T-21-05): до первой реплики игрока ступень уже соответствует простою.
+	// (T-21-05): до первой реплики игрока простой уже соответствует прошлому.
 	sched.SetLastActive(w.lastWorldActive(slug, world))
 	// Заказ edit ведёт book.RunEditOrder: редактура, затем гейт публикации
 	// (T-26-08). Эмбеддер нужен публикации — без него заказ закрывается без неё.

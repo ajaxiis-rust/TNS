@@ -14,80 +14,111 @@ import (
 
 func TestPauseBoundaries(t *testing.T) {
 	cases := []struct {
-		name    string
-		silence time.Duration
-		closed  bool
-		want    workshop.PauseStep
+		name   string
+		idle   time.Duration
+		closed bool
+		night  bool
+		heavy  bool
 	}{
-		{"9:59 нет работы", 9*time.Minute + 59*time.Second, true, workshop.PauseNone},
-		{"10:00 light", 10 * time.Minute, true, workshop.PauseLight},
-		{"60:00 light", time.Hour, true, workshop.PauseLight},
-		{"60:01 средняя", time.Hour + time.Second, true, workshop.PauseMedium},
-		{"3:00:00 средняя", 3 * time.Hour, true, workshop.PauseMedium},
-		{"3:00:01 тяжёлая", 3*time.Hour + time.Second, true, workshop.PauseHeavy},
-		{"8:00:00 тяжёлая", 8 * time.Hour, true, workshop.PauseHeavy},
-		{"8:00:01 закрытая → ночь", 8*time.Hour + time.Second, true, workshop.PauseNight},
-		{"8:00:01 открытая → тяжёлая", 8*time.Hour + time.Second, false, workshop.PauseHeavy},
+		{"7:59:59 закрытая — только тяжёлое", 8*time.Hour - time.Second, true, false, true},
+		{"8:00 закрытая — ночь", 8 * time.Hour, true, true, false},
+		{"8:00 открытая — тяжёлое", 8 * time.Hour, false, false, true},
+		{"3:00 — тяжёлое", 3 * time.Hour, true, false, true},
+		{"2:59:59 — ни одного окна", 3*time.Hour - time.Second, true, false, false},
+		{"9:00 открытая — тяжёлое", 9 * time.Hour, false, false, true},
+		{"9:00 закрытая — ночь", 9 * time.Hour, true, true, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := workshop.PauseStepFor(c.silence, c.closed); got != c.want {
-				t.Fatalf("PauseStepFor(%v, closed=%v) = %q, want %q", c.silence, c.closed, got, c.want)
+			if got := workshop.NightWindow(c.idle, c.closed); got != c.night {
+				t.Fatalf("NightWindow(%v, closed=%v) = %v, want %v", c.idle, c.closed, got, c.night)
+			}
+			if got := workshop.HeavyWindow(c.idle, c.closed); got != c.heavy {
+				t.Fatalf("HeavyWindow(%v, closed=%v) = %v, want %v", c.idle, c.closed, got, c.heavy)
 			}
 		})
 	}
 }
 
+// TestPauseSteps — пороги простоя видов (D-095): forge_plan — 10 минут, style —
+// час, прочие виды — три часа; граница включительная.
 func TestPauseSteps(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "world(a).db")
+	newDB(t, path, "world", "shared")
+
+	world, err := db.OpenWriterAs(path, db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs: %v", err)
+	}
+	defer world.Close()
+
+	forge := insertQueueOrder(t, world, workshop.KindForgePlan, "2026-01-01T10:00:00Z", "2026-01-01T10:00:00Z")
+	style := insertQueueOrder(t, world, workshop.KindStyle, "2026-01-01T10:01:00Z", "2026-01-01T10:01:00Z")
+	heavy := insertQueueOrder(t, world, workshop.KindSediment, "2026-01-01T10:02:00Z", "2026-01-01T10:02:00Z")
+
 	clk := testkit.NewClock()
-	tm := workshop.NewPauseTimer(clk)
+	startClock(clk)
+	s := workshop.NewScheduler(world, clk, nil, nil)
 
-	if got := tm.Step(false); got != workshop.PauseNone {
-		t.Fatalf("0 мин = %q, want none", got)
+	// 9:59 — forge_plan ещё не дозрел.
+	clk.Advance(10*time.Minute - time.Second)
+	if o, err := s.Next(false); err != nil || o != nil {
+		t.Fatalf("Next(9:59) = %+v, %v, want nil", o, err)
 	}
+	// 10:00 — допускается один forge_plan.
+	clk.Advance(time.Second)
+	if o, err := s.Next(false); err != nil || o == nil || o.ID != forge {
+		t.Fatalf("Next(10:00) = %+v, %v, want forge_plan %d", o, err, forge)
+	}
+	removeOrder(t, world, forge)
 
-	clk.Advance(10 * time.Minute)
-	if got := tm.Step(false); got != workshop.PauseLight {
-		t.Fatalf("10 мин = %q, want light", got)
+	// 59:59 — style ещё не дозрел, ровно час — допускается.
+	clk.Advance(50*time.Minute - time.Second)
+	if o, err := s.Next(false); err != nil || o != nil {
+		t.Fatalf("Next(59:59) = %+v, %v, want nil", o, err)
 	}
+	clk.Advance(time.Second)
+	if o, err := s.Next(false); err != nil || o == nil || o.ID != style {
+		t.Fatalf("Next(1:00) = %+v, %v, want style %d", o, err, style)
+	}
+	removeOrder(t, world, style)
 
-	// На лёгкой ступени проза запрещена, подготовка без прозы — разрешена (шаг 4).
-	if workshop.CanRun(workshop.KindHoroscope, workshop.StepLight, workshop.PauseLight) {
-		t.Fatal("проза на light должна быть отклонена")
+	// 2:59:59 — тяжёлый вид ещё не дозрел, ровно три часа — допускается.
+	clk.Advance(2*time.Hour - time.Second)
+	if o, err := s.Next(false); err != nil || o != nil {
+		t.Fatalf("Next(2:59:59) = %+v, %v, want nil", o, err)
 	}
-	if !workshop.CanRun(workshop.KindForgePlan, workshop.StepLight, workshop.PauseLight) {
-		t.Fatal("подготовка без прозы на light должна быть разрешена")
-	}
-
-	// Возврат игрока обнуляет молчание.
-	tm.MarkActive()
-	if got := tm.Step(false); got != workshop.PauseNone {
-		t.Fatalf("после MarkActive = %q, want none", got)
+	clk.Advance(time.Second)
+	if o, err := s.Next(false); err != nil || o == nil || o.ID != heavy {
+		t.Fatalf("Next(3:00) = %+v, %v, want sediment %d", o, err, heavy)
 	}
 }
 
 // TestPauseFromLastActive — таймер, заведённый от последней активности мира
-// (T-21-05), сразу показывает ступень прошлого простоя, а не отсчёт от запуска
-// ядра: час молчания — лёгкая ступень, два часа — средняя.
+// (T-21-05), сразу показывает простой прошлого простоя, а не отсчёт от запуска
+// ядра: час молчания, два часа у планировщика.
 func TestPauseFromLastActive(t *testing.T) {
 	clk := testkit.NewClock()
 	tm := workshop.NewPauseTimer(clk)
 	tm.SetLastActive(clk.Now().Add(-time.Hour))
-	if got := tm.Step(false); got != workshop.PauseLight {
-		t.Fatalf("час молчания от последней активности = %q, want light", got)
+	if got := tm.Silence(); got != time.Hour {
+		t.Fatalf("час молчания от последней активности = %v, want 1h", got)
 	}
 
 	// Планировщик получает тот же момент от воркера при открытии мира.
 	s := workshop.NewScheduler(nil, clk, nil, nil)
 	s.SetLastActive(clk.Now().Add(-2 * time.Hour))
-	if got := s.Step(); got != workshop.PauseMedium {
-		t.Fatalf("два часа молчания = %q, want medium", got)
+	if got := s.Idle(); got != 2*time.Hour {
+		t.Fatalf("два часа молчания = %v, want 2h", got)
+	}
+	if got := s.Now(); !got.Equal(clk.Now()) {
+		t.Fatalf("Now = %v, want %v", got, clk.Now())
 	}
 
 	// Нулевое время отсчёт не сбрасывает: остаётся прошлая активность.
 	tm.SetLastActive(time.Time{})
-	if got := tm.Step(false); got != workshop.PauseLight {
-		t.Fatalf("нулевое время сбросило отсчёт: %q, want light", got)
+	if got := tm.Silence(); got != time.Hour {
+		t.Fatalf("нулевое время сбросило отсчёт: %v, want 1h", got)
 	}
 }
 
@@ -138,31 +169,28 @@ func TestSchedulerOrder(t *testing.T) {
 	}
 	defer h.Close()
 
-	insert := func(kind workshop.Kind, priority int, created string) {
+	insert := func(kind workshop.Kind, notBefore, created string) {
 		t.Helper()
-		if _, err := h.Exec("workshop_queue",
-			`INSERT INTO workshop_queue (kind, payload_json, priority, status, step, resumable, attempts, created_at) VALUES (?, '{}', ?, 'queued', 'heavy', 0, 0, ?)`,
-			string(kind), priority, created); err != nil {
-			t.Fatalf("insert %s: %v", kind, err)
-		}
+		insertQueueOrder(t, h, kind, notBefore, created)
 	}
 
-	insert(workshop.KindStyle, 10, "2026-01-01T00:00:00Z")
-	insert(workshop.KindSediment, 50, "2026-01-01T01:00:00Z")
-	insert(workshop.KindComplement, 30, "2026-01-01T00:30:00Z")
-	insert(workshop.KindHoroscope, 60, "2026-01-01T00:00:00Z")
-	// Равный приоритет с sediment выше, но более ранний created_at.
-	insert(workshop.KindSediment, 50, "2026-01-01T00:00:00Z")
+	// Порядок — (not_before, created_at, id): priority в выборке не участвует.
+	insert(workshop.KindStyle, "2026-01-01T10:00:00Z", "2026-01-01T10:00:00Z")
+	insert(workshop.KindSediment, "2026-01-01T11:00:00Z", "2026-01-01T10:00:00Z")
+	insert(workshop.KindComplement, "2026-01-01T10:30:00Z", "2026-01-01T10:30:00Z")
+	insert(workshop.KindHoroscope, "2026-01-01T10:00:00Z", "2026-01-01T09:00:00Z")
+	// Равные not_before и created_at с style, но вставлен позже — позже по id.
+	insert(workshop.KindSediment, "2026-01-01T10:00:00Z", "2026-01-01T10:00:00Z")
 
 	clk := testkit.NewClock()
+	startClock(clk)
 
 	slot := &recordSlot{}
 	s := workshop.NewScheduler(h, clk, slot, nil)
-	s.SetChapterClosed(false)
-	clk.Advance(4 * time.Hour) // тяжёлая ступень
+	clk.Advance(4 * time.Hour) // простой выше всех порогов видов
 
-	// Высший приоритет выбирается первым.
-	o, err := s.Next()
+	// Раньше всех по (not_before, created_at) — гороскоп.
+	o, err := s.Next(false)
 	if err != nil {
 		t.Fatalf("Next: %v", err)
 	}
@@ -170,11 +198,11 @@ func TestSchedulerOrder(t *testing.T) {
 		t.Fatalf("Next = %+v, want horoscope", o)
 	}
 
-	if err := s.Run(context.Background()); err != nil {
+	if err := s.Run(context.Background(), false); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 
-	want := []string{"horoscope", "sediment", "sediment", "complement", "style"}
+	want := []string{"horoscope", "style", "sediment", "complement", "sediment"}
 	if len(slot.roles) != len(want) {
 		t.Fatalf("исполнено заказов: %d (%v), want %d", len(slot.roles), slot.roles, len(want))
 	}

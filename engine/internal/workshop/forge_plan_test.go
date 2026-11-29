@@ -13,9 +13,9 @@ import (
 // днём окно одно — вечер, в ночном окне — утро и завтрашний день; дальняя
 // заготовка допустима только при свободной очереди.
 func TestForgePlanDayNight(t *testing.T) {
-	day := workshop.PlanForge(workshop.PauseHeavy, 0, 0)
+	day := workshop.PlanForge(false, 0, 0)
 	if day.Night {
-		t.Fatal("тяжёлая ступень днём помечена ночным окном")
+		t.Fatal("дневной план помечен ночным окном")
 	}
 	if len(day.Targets) != 1 || day.Targets[0] != workshop.TargetEvening {
 		t.Fatalf("дневные цели плана = %v, want [evening]", day.Targets)
@@ -27,7 +27,7 @@ func TestForgePlanDayNight(t *testing.T) {
 		t.Fatal("днём допущена ночная заготовка")
 	}
 
-	night := workshop.PlanForge(workshop.PauseNight, workshop.DailyBlanksMin, 0)
+	night := workshop.PlanForge(true, workshop.DailyBlanksMin, 0)
 	if !night.Night {
 		t.Fatal("ночное окно не помечено ночью")
 	}
@@ -42,7 +42,7 @@ func TestForgePlanDayNight(t *testing.T) {
 	}
 
 	// Очередь занята — дальняя не куётся, ближняя ночная остаётся.
-	busy := workshop.PlanForge(workshop.PauseNight, workshop.DailyBlanksMin, 1)
+	busy := workshop.PlanForge(true, workshop.DailyBlanksMin, 1)
 	if busy.Admit(workshop.TargetTomorrow) {
 		t.Fatal("дальняя заготовка допущена при занятой очереди")
 	}
@@ -51,7 +51,7 @@ func TestForgePlanDayNight(t *testing.T) {
 	}
 
 	// Минимальный набор суток закрывается ближней целью раньше дальней.
-	early := workshop.PlanForge(workshop.PauseNight, 0, 0)
+	early := workshop.PlanForge(true, 0, 0)
 	if early.Admit(workshop.TargetTomorrow) {
 		t.Fatal("дальняя заготовка допущена до минимального набора суток")
 	}
@@ -60,7 +60,7 @@ func TestForgePlanDayNight(t *testing.T) {
 	}
 
 	// Сверх суточной нормы не куётся ничего.
-	full := workshop.PlanForge(workshop.PauseNight, workshop.DailyBlanksMax, 0)
+	full := workshop.PlanForge(true, workshop.DailyBlanksMax, 0)
 	if full.Left != 0 {
 		t.Fatalf("остаток нормы = %d, want 0", full.Left)
 	}
@@ -87,7 +87,7 @@ func TestApplyForgePlan(t *testing.T) {
 	// День: остаётся вечер, ночная заготовка снимается.
 	evening := insertForgeBlank(t, world, workshop.TargetEvening, "2026-03-10T11:00:00Z")
 	morning := insertForgeBlank(t, world, workshop.TargetMorning, "2026-03-10T11:05:00Z")
-	cancelled, err := workshop.ApplyForgePlan(world, workshop.PauseLight, noon)
+	cancelled, err := workshop.ApplyForgePlan(world, false, noon)
 	if err != nil {
 		t.Fatalf("ApplyForgePlan(day): %v", err)
 	}
@@ -103,7 +103,7 @@ func TestApplyForgePlan(t *testing.T) {
 
 	// Ночь при занятой очереди: вечерние снимаются, дальняя ждёт свободной.
 	tomorrowBusy := insertForgeBlank(t, world, workshop.TargetTomorrow, "2026-03-10T23:00:00Z")
-	cancelled, err = workshop.ApplyForgePlan(world, workshop.PauseNight, night)
+	cancelled, err = workshop.ApplyForgePlan(world, true, night)
 	if err != nil {
 		t.Fatalf("ApplyForgePlan(night, busy): %v", err)
 	}
@@ -119,7 +119,7 @@ func TestApplyForgePlan(t *testing.T) {
 
 	// Ночь при свободной очереди: дальняя заготовка остаётся.
 	tomorrowFree := insertForgeBlank(t, world, workshop.TargetTomorrow, "2026-03-10T23:10:00Z")
-	cancelled, err = workshop.ApplyForgePlan(world, workshop.PauseNight, night)
+	cancelled, err = workshop.ApplyForgePlan(world, true, night)
 	if err != nil {
 		t.Fatalf("ApplyForgePlan(night, free): %v", err)
 	}
@@ -132,7 +132,7 @@ func TestApplyForgePlan(t *testing.T) {
 
 	// Норма суток исчерпана — снимается и ближняя заготовка.
 	morningFull := insertForgeBlank(t, world, workshop.TargetMorning, "2026-03-10T23:20:00Z")
-	cancelled, err = workshop.ApplyForgePlan(world, workshop.PauseNight, night)
+	cancelled, err = workshop.ApplyForgePlan(world, true, night)
 	if err != nil {
 		t.Fatalf("ApplyForgePlan(night, full): %v", err)
 	}
@@ -160,9 +160,9 @@ func TestApplyForgePlanOrder(t *testing.T) {
 	noon := time.Date(2026, 3, 11, 12, 0, 0, 0, time.UTC)
 	evening := insertForgeBlank(t, world, workshop.TargetEvening, "2026-03-11T11:00:00Z")
 	// Чужой заказ без цели (доукомплектация) планом не снимается.
-	foreign := insertQueueOrder(t, world, workshop.KindComplement, workshop.StepLight, 30, "2026-03-11T11:05:00Z")
+	foreign := insertQueueOrder(t, world, workshop.KindComplement, "2026-03-11T11:05:00Z", "2026-03-11T11:05:00Z")
 
-	cancelled, err := workshop.ApplyForgePlan(world, workshop.PauseLight, noon)
+	cancelled, err := workshop.ApplyForgePlan(world, false, noon)
 	if err != nil {
 		t.Fatalf("ApplyForgePlan(без плана): %v", err)
 	}
@@ -175,7 +175,7 @@ func TestApplyForgePlanOrder(t *testing.T) {
 
 	// План книги объявляет только утро — вечерняя заготовка вне окна.
 	insertForgePlanOrder(t, world, "morning")
-	cancelled, err = workshop.ApplyForgePlan(world, workshop.PauseLight, noon)
+	cancelled, err = workshop.ApplyForgePlan(world, false, noon)
 	if err != nil {
 		t.Fatalf("ApplyForgePlan(план книги): %v", err)
 	}
@@ -193,7 +193,7 @@ func TestApplyForgePlanOrder(t *testing.T) {
 // insertForgeBlank ставит заказ-заготовку с целью ковки в payload.
 func insertForgeBlank(t *testing.T, h *db.Handle, target workshop.ForgeTarget, created string) int64 {
 	t.Helper()
-	return insertForgeOrder(t, h, string(workshop.KindHoroscope), 60,
+	return insertForgeOrder(t, h, string(workshop.KindHoroscope),
 		`{"target":"`+string(target)+`","theme":"тема"}`, created)
 }
 
@@ -208,15 +208,16 @@ func insertForgePlanOrder(t *testing.T, h *db.Handle, targets ...string) int64 {
 		raw += `{"target":"` + target + `","theme":"тема","peaks":["пик"]}`
 	}
 	raw += `]}`
-	return insertForgeOrder(t, h, string(workshop.KindForgePlan), 50, raw, "2026-03-11T11:10:00Z")
+	return insertForgeOrder(t, h, string(workshop.KindForgePlan), raw, "2026-03-11T11:10:00Z")
 }
 
-// insertForgeOrder ставит ждущий заказ очереди с готовым payload.
-func insertForgeOrder(t *testing.T, h *db.Handle, kind string, priority int, payload, created string) int64 {
+// insertForgeOrder ставит ждущий заказ очереди с готовым payload; срок
+// готовности совпадает с временем создания.
+func insertForgeOrder(t *testing.T, h *db.Handle, kind string, payload, created string) int64 {
 	t.Helper()
 	res, err := h.Exec("workshop_queue",
-		`INSERT INTO workshop_queue (kind, payload_json, priority, status, step, resumable, attempts, created_at) VALUES (?, ?, ?, 'queued', 'light', 0, 0, ?)`,
-		kind, payload, priority, created)
+		`INSERT INTO workshop_queue (kind, payload_json, priority, status, step, resumable, attempts, created_at, not_before) VALUES (?, ?, 50, 'queued', 'light', 0, 0, ?, ?)`,
+		kind, payload, created, created)
 	if err != nil {
 		t.Fatalf("INSERT workshop_queue: %v", err)
 	}
