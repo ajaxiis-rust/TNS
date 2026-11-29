@@ -228,28 +228,35 @@ func TestSenseDisputeBudget(t *testing.T) {
 		t.Errorf("ответов/без ответа = %d/%d, want 2/1", answered, uncertain)
 	}
 
-	// Повторный прогон с тем же ключом пересчёта вопросов не повторяет.
+	// Повторный прогон с тем же ключом переспрашивает только вопросы без
+	// кэшированного ответа (T-25-06, D-044): два answered берутся из журнала,
+	// третий (uncertain из-за бюджета) задаётся снова.
 	again, err := deepread.AskSenseDisputes(lit, key, questions,
 		deepread.DisputeConfig{Budget: 2, Batch: 1}, slot, logger, senseNow)
 	if err != nil {
 		t.Fatalf("AskSenseDisputes (повтор): %v", err)
 	}
-	if got := slot.Calls(); got != 2 {
-		t.Errorf("повторных вызовов слота %d, want 2", got)
+	if got := slot.Calls(); got != 3 {
+		t.Errorf("повторных вызовов слота %d, want 3 (два из кэша)", got)
 	}
-	if len(again) != len(outcomes) {
-		t.Fatalf("повтор: итогов %d, want %d", len(again), len(outcomes))
+	if len(again) != len(questions) {
+		t.Fatalf("повтор: итогов %d, want %d", len(again), len(questions))
 	}
-	for i := range outcomes {
-		if again[i].State != outcomes[i].State || again[i].Value != outcomes[i].Value ||
-			again[i].Question.Key != outcomes[i].Question.Key {
-			t.Errorf("повтор[%d] = %q/%q/%q, want %q/%q/%q", i,
-				again[i].Question.Key, again[i].State, again[i].Value,
-				outcomes[i].Question.Key, outcomes[i].State, outcomes[i].Value)
+	againByKey := make(map[string]deepread.SenseOutcome, len(again))
+	for _, out := range again {
+		againByKey[out.Question.Key] = out
+	}
+	for _, out := range outcomes {
+		if out.State != deepread.DisputeAnswered {
+			continue
+		}
+		cached, ok := againByKey[out.Question.Key]
+		if !ok || cached.State != deepread.DisputeAnswered || cached.Value != out.Value {
+			t.Errorf("повтор не вернул кэшированный ответ %q: %+v", out.Question.Key, cached)
 		}
 	}
-	if n := countRows(t, lit, `SELECT COUNT(*) FROM forge_log WHERE kind = ?`, deepread.KindSenseDispute); n != 1 {
-		t.Errorf("строк forge_log kind=%q = %d, want 1", deepread.KindSenseDispute, n)
+	if n := countRows(t, lit, `SELECT COUNT(*) FROM forge_log WHERE kind = ?`, deepread.KindSenseDispute); n != 2 {
+		t.Errorf("строк forge_log kind=%q = %d, want 2 (два прогона с новыми ответами)", deepread.KindSenseDispute, n)
 	}
 
 	// Без слота вопросы не задаются и в журнал не пишутся.
@@ -266,6 +273,32 @@ func TestSenseDisputeBudget(t *testing.T) {
 	}
 	if n := countRows(t, silent, `SELECT COUNT(*) FROM forge_log WHERE kind = ?`, deepread.KindSenseDispute); n != 0 {
 		t.Errorf("без слота: строк forge_log %d, want 0", n)
+	}
+
+	// Провал проверки не кэшируется: повтор с тем же ключом снова спрашивает
+	// слот (T-25-06, D-044).
+	failed, _ := newTestLiterary(t)
+	badSlot := testkit.NewFakeSlot()
+	badSlot.SetResponse(deepread.DisputeSlotRole, `{"value":"строение","quote":"цитата не из окна","confidence":0.9}`)
+	failedKey := senseKey("failed-retry")
+	first, err := deepread.AskSenseDisputes(failed, failedKey, questions,
+		deepread.DisputeConfig{Budget: 5, Batch: 1}, badSlot, nil, senseNow)
+	if err != nil {
+		t.Fatalf("AskSenseDisputes (провал): %v", err)
+	}
+	if len(first) != len(questions) || first[0].State != deepread.DisputeFailed {
+		t.Fatalf("провал: итоги %+v, want failed", first)
+	}
+	if n := countRows(t, failed, `SELECT COUNT(*) FROM forge_log WHERE kind = ?`, deepread.KindSenseDispute); n != 0 {
+		t.Errorf("провал записан в кэш: строк forge_log %d, want 0", n)
+	}
+	callsBefore := badSlot.Calls()
+	if _, err := deepread.AskSenseDisputes(failed, failedKey, questions,
+		deepread.DisputeConfig{Budget: 5, Batch: 1}, badSlot, nil, senseNow); err != nil {
+		t.Fatalf("AskSenseDisputes (повтор провала): %v", err)
+	}
+	if got := badSlot.Calls() - callsBefore; got != len(questions)*3 {
+		t.Errorf("повтор после провала вызвал слот %d раз, want %d", got, len(questions)*3)
 	}
 }
 

@@ -299,26 +299,57 @@ func senseQuote(text, form string, occurrence int) string {
 
 // AskSenseDisputes задаёт слоту спорные смыслы прогона (шаги 2–4): вопросы
 // уходят в общем бюджете deepread.slot_budget, принятые ответы пишутся в
-// forge_log kind='deepread_sense'. Прогон с тем же ключом пересчёта вопросов не
-// повторяет и возвращает записанные ответы; без базы или ключа запись не
-// пишется.
+// forge_log kind='deepread_sense'. Прогон с тем же ключом пересчёта повторяет
+// только вопросы без кэшированного ответа (T-25-06, D-044); без базы или ключа
+// запись не пишется.
 func AskSenseDisputes(lit *db.Handle, key Key, questions []SenseQuestion, cfg DisputeConfig,
 	slot DisputeSlot, logger *journal.Logger, now string) ([]SenseOutcome, error) {
+	return AskSenseDisputesContext(context.Background(), 0, lit, key, questions, cfg, slot, logger, now)
+}
+
+// AskSenseDisputesContext — AskSenseDisputes с контекстом прогона и дедлайном
+// одного вызова слота (T-25-06, D-041).
+func AskSenseDisputesContext(ctx context.Context, timeout time.Duration, lit *db.Handle, key Key,
+	questions []SenseQuestion, cfg DisputeConfig, slot DisputeSlot, logger *journal.Logger, now string) ([]SenseOutcome, error) {
+	cached := make(map[string]SenseOutcome, len(questions))
 	if lit != nil && key.Valid() {
 		recorded, found, err := findSenseDisputes(lit, key)
 		if err != nil {
 			return nil, err
 		}
 		if found {
-			return recorded, nil
+			for _, out := range recorded {
+				cached[out.Question.Key] = out
+			}
 		}
 	}
 
-	out, err := resolveSenseQuestions(questions, cfg, slot, logger)
+	pending := make([]SenseQuestion, 0, len(questions))
+	for _, q := range questions {
+		if _, ok := cached[q.Key]; !ok {
+			pending = append(pending, q)
+		}
+	}
+	asked, err := resolveSenseQuestions(ctx, timeout, pending, cfg, slot, logger)
 	if err != nil {
 		return nil, err
 	}
-	if lit != nil && key.Valid() && senseAsked(out) {
+	askedByKey := make(map[string]SenseOutcome, len(asked))
+	for _, out := range asked {
+		askedByKey[out.Question.Key] = out
+	}
+
+	out := make([]SenseOutcome, 0, len(questions))
+	for _, q := range questions {
+		if cachedOut, ok := cached[q.Key]; ok {
+			out = append(out, cachedOut)
+			continue
+		}
+		if askedOut, ok := askedByKey[q.Key]; ok {
+			out = append(out, askedOut)
+		}
+	}
+	if lit != nil && key.Valid() && senseAsked(asked) {
 		if err := writeSenseDisputes(lit, key, out, now); err != nil {
 			return nil, err
 		}
@@ -354,8 +385,8 @@ func RemainingDisputeConfig(cfg DisputeConfig, senseQuestions int) DisputeConfig
 
 // resolveSenseQuestions задаёт слоту топ бюджета вопросов батчами: споры сверх
 // бюджета остаются uncertain, без слота запросов нет.
-func resolveSenseQuestions(questions []SenseQuestion, cfg DisputeConfig,
-	slot DisputeSlot, logger *journal.Logger) ([]SenseOutcome, error) {
+func resolveSenseQuestions(ctx context.Context, timeout time.Duration, questions []SenseQuestion,
+	cfg DisputeConfig, slot DisputeSlot, logger *journal.Logger) ([]SenseOutcome, error) {
 	if cfg.isZero() {
 		table := cfg.Prompts
 		cfg = DefaultDisputeConfig()
@@ -385,7 +416,7 @@ func resolveSenseQuestions(questions []SenseQuestion, cfg DisputeConfig,
 		if end > limit {
 			end = limit
 		}
-		copy(out[start:end], askSenseBatch(queue[start:end], start/cfg.Batch+1, slot, logger, cfg.Prompts))
+		copy(out[start:end], askSenseBatch(ctx, timeout, queue[start:end], start/cfg.Batch+1, slot, logger, cfg.Prompts))
 	}
 	return out, nil
 }
@@ -393,7 +424,7 @@ func resolveSenseQuestions(questions []SenseQuestion, cfg DisputeConfig,
 // askSenseBatch задаёт один батч смысловых вопросов: вызов слота, проверка
 // ответа, повтор при провале не более disputeRetries раз. Каждый вызов
 // помечается событием deepread.slot; исчерпанные повторы помечают батч failed.
-func askSenseBatch(batch []SenseQuestion, num int, slot DisputeSlot, logger *journal.Logger, table prompts.Table) []SenseOutcome {
+func askSenseBatch(ctx context.Context, timeout time.Duration, batch []SenseQuestion, num int, slot DisputeSlot, logger *journal.Logger, table prompts.Table) []SenseOutcome {
 	prompt := senseDisputePrompt(batch, table)
 	attempts := 0
 	var lastErr error
@@ -405,7 +436,9 @@ func askSenseBatch(batch []SenseQuestion, num int, slot DisputeSlot, logger *jou
 				journal.Field{Key: "questions", Value: strconv.Itoa(len(batch))},
 				journal.Field{Key: "kind", Value: string(DisputeSense)})
 		}
-		raw, err := slot.Generate(context.Background(), DisputeSlotRole, prompt)
+		callCtx, cancel := callContext(ctx, timeout)
+		raw, err := slot.Generate(callCtx, DisputeSlotRole, prompt)
+		cancel()
 		if err == nil {
 			out, parseErr := parseSenseAnswers(batch, raw)
 			if parseErr == nil {
@@ -592,8 +625,16 @@ func SenseDictionaries(dicts map[string]*Dictionary, outcomes []SenseOutcome) ma
 	return out
 }
 
+// senseCacheable — ответ, который переживает прогон (T-25-06, D-044): пустой,
+// неопределённый и проваленный ответ кэшу не подлежат, провал переспрашивается.
+func senseCacheable(out SenseOutcome) bool {
+	return out.State == DisputeAnswered || out.State == DisputeLowConfidence
+}
+
 // findSenseDisputes ищет в журнале ковки ответы по спорным смыслам для ключа
 // пересчёта (шаг 4): последняя подходящая строка kind='deepread_sense'.
+// Возвращаются только кэшируемые ответы (T-25-06, D-044); строка без них
+// считается отсутствующей.
 func findSenseDisputes(lit *db.Handle, key Key) ([]SenseOutcome, bool, error) {
 	rows, err := lit.Query(
 		`SELECT task FROM forge_log WHERE kind = ? AND status = ? ORDER BY id DESC`,
@@ -612,9 +653,19 @@ func findSenseDisputes(lit *db.Handle, key Key) ([]SenseOutcome, bool, error) {
 		if err := json.Unmarshal([]byte(task), &rec); err != nil {
 			continue
 		}
-		if rec.Key.Equal(key) {
-			return rec.Results, true, nil
+		if !rec.Key.Equal(key) {
+			continue
 		}
+		out := make([]SenseOutcome, 0, len(rec.Results))
+		for _, result := range rec.Results {
+			if senseCacheable(result) {
+				out = append(out, result)
+			}
+		}
+		if len(out) == 0 {
+			continue
+		}
+		return out, true, nil
 	}
 	if err := rows.Err(); err != nil {
 		return nil, false, fmt.Errorf("deepread: журнал спорных смыслов: %w", err)
@@ -623,9 +674,19 @@ func findSenseDisputes(lit *db.Handle, key Key) ([]SenseOutcome, bool, error) {
 }
 
 // writeSenseDisputes пишет строку forge_log kind='deepread_sense' с итогом
-// смысловых вопросов прогона (шаг 3).
+// смысловых вопросов прогона (шаг 3). Кэшируются только answered и
+// low_confidence (T-25-06, D-044); провал и пустой ответ остаются на повтор.
 func writeSenseDisputes(lit *db.Handle, key Key, outcomes []SenseOutcome, now string) error {
-	task, err := json.Marshal(SenseDisputeRecord{Key: key, Results: outcomes})
+	cached := make([]SenseOutcome, 0, len(outcomes))
+	for _, out := range outcomes {
+		if senseCacheable(out) {
+			cached = append(cached, out)
+		}
+	}
+	if len(cached) == 0 {
+		return nil
+	}
+	task, err := json.Marshal(SenseDisputeRecord{Key: key, Results: cached})
 	if err != nil {
 		return fmt.Errorf("deepread: запись спорных смыслов: %w", err)
 	}

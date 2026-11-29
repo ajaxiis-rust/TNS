@@ -1,12 +1,9 @@
 package deepread
 
 import (
-	"bufio"
 	"fmt"
 	"math"
-	"os"
 	"sort"
-	"strconv"
 	"strings"
 	"unicode"
 
@@ -55,85 +52,11 @@ func DefaultSalienceConfig() SalienceConfig {
 
 // LoadSalienceConfig читает пороги полос из файла конфигурации.
 func LoadSalienceConfig(path string) (SalienceConfig, error) {
-	data, err := os.ReadFile(path)
+	cfg, err := LoadDeepreadConfig(path)
 	if err != nil {
 		return SalienceConfig{}, err
 	}
-	return parseSalienceSection(string(data))
-}
-
-// parseSalienceSection разбирает вложенный блок deepread.thresholds с полями
-// confident и reject; прочие ключи секции не читаются.
-func parseSalienceSection(data string) (SalienceConfig, error) {
-	cfg := DefaultSalienceConfig()
-
-	inDeepread, inThresholds := false, false
-	sc := bufio.NewScanner(strings.NewReader(data))
-	for sc.Scan() {
-		raw := sc.Text()
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-
-		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
-		if indent == 0 {
-			inDeepread = trimmed == "deepread:"
-			inThresholds = false
-			continue
-		}
-		if !inDeepread {
-			continue
-		}
-		if indent <= 2 {
-			inThresholds = trimmed == "thresholds:"
-			key, value, ok := strings.Cut(trimmed, ":")
-			if ok {
-				value = strings.TrimSpace(strings.SplitN(value, "#", 2)[0])
-				switch strings.TrimSpace(key) {
-				case "senses_margin":
-					f, err := strconv.ParseFloat(value, 64)
-					if err != nil {
-						return SalienceConfig{}, fmt.Errorf("deepread: senses_margin %q: %v", value, err)
-					}
-					cfg.SensesMargin = f
-				case "senses_embed_weight":
-					f, err := strconv.ParseFloat(value, 64)
-					if err != nil {
-						return SalienceConfig{}, fmt.Errorf("deepread: senses_embed_weight %q: %v", value, err)
-					}
-					cfg.SensesEmbedWeight = f
-				}
-			}
-			continue
-		}
-		if !inThresholds {
-			continue
-		}
-
-		key, value, ok := strings.Cut(trimmed, ":")
-		if !ok {
-			continue
-		}
-		value = strings.TrimSpace(strings.SplitN(value, "#", 2)[0])
-		f, err := strconv.ParseFloat(value, 64)
-		if err != nil {
-			continue
-		}
-		switch strings.TrimSpace(key) {
-		case "confident":
-			cfg.Confident = f
-		case "reject":
-			cfg.Reject = f
-		}
-	}
-	if err := sc.Err(); err != nil {
-		return SalienceConfig{}, err
-	}
-	if err := validateSalienceConfig(cfg); err != nil {
-		return SalienceConfig{}, err
-	}
-	return cfg, nil
+	return cfg.Salience, nil
 }
 
 // validateSalienceConfig проверяет порядок порогов: 0 ≤ reject < confident ≤ 1,

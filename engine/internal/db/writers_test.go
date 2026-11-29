@@ -23,7 +23,7 @@ func TestWriterMap(t *testing.T) {
 
 	baseH := openMigrated(t, filepath.Join(dir, "base.db"), DBBase, []string{"base", "shared"}, WriterCore, logger)
 	defer baseH.Close()
-	litH := openMigrated(t, filepath.Join(dir, "literary.db"), DBLiterary, []string{"literary"}, WriterCore, logger)
+	litH := openMigrated(t, filepath.Join(dir, "literary.db"), DBLiterary, []string{"literary", "shared"}, WriterCore, logger)
 	defer litH.Close()
 	worldCore := openMigrated(t, filepath.Join(dir, "world-core.db"), DBWorld, []string{"world", "shared"}, WriterCore, logger)
 	defer worldCore.Close()
@@ -132,7 +132,7 @@ func TestWriterMapCoverage(t *testing.T) {
 	}
 	specs := []dbSpec{
 		{DBBase, filepath.Join(dir, "base.db"), []string{"base", "shared"}, "schema/base/tables.txt"},
-		{DBLiterary, filepath.Join(dir, "literary.db"), []string{"literary"}, "schema/literary/tables.txt"},
+		{DBLiterary, filepath.Join(dir, "literary.db"), []string{"literary", "shared"}, "schema/literary/tables.txt"},
 		{DBWorld, filepath.Join(dir, "world(a).db"), []string{"world", "shared"}, "schema/world/tables.txt"},
 	}
 

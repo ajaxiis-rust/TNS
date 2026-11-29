@@ -234,8 +234,8 @@ func TestCharacterCentroids(t *testing.T) {
 				row.mentions, row.first, row.last)
 		}
 		var profile map[string]float64
-		if err := json.Unmarshal([]byte(row.appearance), &profile); err != nil {
-			t.Fatalf("профиль в appearance %q: %v", row.appearance, err)
+		if err := json.Unmarshal([]byte(row.emotion), &profile); err != nil {
+			t.Fatalf("профиль в emotion_profile %q: %v", row.emotion, err)
 		}
 		if value, ok := profile[mood.Mood]; !ok || math.Abs(value-2.0/7.0) > 1e-6 {
 			t.Errorf("профиль в базе = %v, want %s ≈ %g", profile, mood.Mood, 2.0/7.0)
@@ -244,6 +244,9 @@ func TestCharacterCentroids(t *testing.T) {
 			t.Errorf("доля эмоции в базе %g вне 0..1", value)
 		}
 
+		if got := readCharacterRow(t, lit, merged.ID); got.appearance != "" {
+			t.Errorf("профиль эмоций попал в appearance: %q", got.appearance)
+		}
 		if got := readCharacterRow(t, lit, toponym.ID); got.appearance != "Каменный замок" {
 			t.Errorf("внешность топонима затёрта: %q", got.appearance)
 		}
@@ -262,8 +265,47 @@ func TestCharacterCentroids(t *testing.T) {
 			t.Errorf("после повтора векторов %d, want 2", n)
 		}
 		again := readCharacterRow(t, lit, merged.ID)
-		if again.aliases != row.aliases || again.appearance != row.appearance {
+		if again.aliases != row.aliases || again.emotion != row.emotion {
 			t.Errorf("повтор изменил строку: %+v → %+v", row, again)
+		}
+	})
+
+	t.Run("одна транзакция", func(t *testing.T) {
+		lit, bookID := newTestLiterary(t)
+		world := newTestWorld(t)
+		fix := newCharacterFixture(t, lit, world, bookID)
+		centroid := testVector(map[int]float32{0: 1})
+		groups := []deepread.CharacterGroup{{
+			ID:       fix.character["Снейп"],
+			Name:     "Снейп",
+			Centroid: centroid,
+			Emotion:  deepread.EmotionProfile{mood.Mood: 1},
+		}}
+
+		if err := deepread.WriteCharacterLayers(lit, groups, "2026-11-14T00:00:00Z"); err != nil {
+			t.Fatalf("WriteCharacterLayers: %v", err)
+		}
+		if n := countCharacterVectors(t, lit); n != 1 {
+			t.Errorf("векторов после одной транзакции %d, want 1", n)
+		}
+		if got := readCharacterRow(t, lit, groups[0].ID); got.emotion == "" {
+			t.Error("профиль эмоций не записан вместе с центроидом")
+		}
+
+		// Профиль отсутствующего персонажа валит всю транзакцию: центроид
+		// первого не остаётся в базе (D-045).
+		fresh, freshBook := newTestLiterary(t)
+		freshWorld := newTestWorld(t)
+		freshFix := newCharacterFixture(t, fresh, freshWorld, freshBook)
+		broken := []deepread.CharacterGroup{
+			{ID: freshFix.character["Снейп"], Centroid: centroid},
+			{ID: 999999, Centroid: centroid},
+		}
+		if err := deepread.WriteCharacterLayers(fresh, broken, "2026-11-14T00:00:00Z"); err == nil {
+			t.Fatal("WriteCharacterLayers с отсутствующим персонажем не вернул ошибку")
+		}
+		if n := countCharacterVectors(t, fresh); n != 0 {
+			t.Errorf("после отката векторов %d, want 0", n)
 		}
 	})
 
@@ -337,6 +379,9 @@ func TestCharacterCentroids(t *testing.T) {
 		}
 		if err := deepread.WriteCharacterProfiles(nil, nil); !errors.Is(err, deepread.ErrNoStore) {
 			t.Errorf("WriteCharacterProfiles(nil) = %v, want ErrNoStore", err)
+		}
+		if err := deepread.WriteCharacterLayers(nil, nil, ""); !errors.Is(err, deepread.ErrNoStore) {
+			t.Errorf("WriteCharacterLayers(nil) = %v, want ErrNoStore", err)
 		}
 		if _, err := deepread.LoadCharacterCandidates(nil, 1); !errors.Is(err, deepread.ErrNoStore) {
 			t.Errorf("LoadCharacterCandidates(nil) = %v, want ErrNoStore", err)
@@ -516,6 +561,7 @@ func newTestWorld(t *testing.T) *db.Handle {
 type characterRow struct {
 	aliases    string
 	appearance string
+	emotion    string
 	mentions   int64
 	first      int64
 	last       int64
@@ -526,8 +572,8 @@ func readCharacterRow(t *testing.T, lit *db.Handle, characterID int64) character
 	t.Helper()
 	var row characterRow
 	if err := lit.QueryRow(
-		`SELECT aliases, appearance, mentions, first_chunk, last_chunk FROM book_character WHERE id = ?`,
-		characterID).Scan(&row.aliases, &row.appearance, &row.mentions, &row.first, &row.last); err != nil {
+		`SELECT aliases, appearance, emotion_profile, mentions, first_chunk, last_chunk FROM book_character WHERE id = ?`,
+		characterID).Scan(&row.aliases, &row.appearance, &row.emotion, &row.mentions, &row.first, &row.last); err != nil {
 		t.Fatalf("SELECT book_character %d: %v", characterID, err)
 	}
 	return row

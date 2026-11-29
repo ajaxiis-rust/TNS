@@ -19,7 +19,7 @@ func TestPoolNamesSchema(t *testing.T) {
 		t.Fatalf("Migrate(literary): %v", err)
 	}
 
-	if got, want := userVersionOf(t, w), 10; got != want {
+	if got, want := userVersionOf(t, w), 11; got != want {
 		t.Errorf("user_version = %d, want %d", got, want)
 	}
 

@@ -1,10 +1,8 @@
 package deepread
 
 import (
-	"bufio"
 	"fmt"
 	"math"
-	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -58,54 +56,11 @@ func DefaultStagingConfig() StagingConfig {
 
 // LoadStagingConfig читает порог кандидатов из файла конфигурации.
 func LoadStagingConfig(path string) (StagingConfig, error) {
-	data, err := os.ReadFile(path)
+	cfg, err := LoadDeepreadConfig(path)
 	if err != nil {
 		return StagingConfig{}, err
 	}
-	return parseStagingSection(string(data))
-}
-
-// parseStagingSection разбирает ключ staging_cosine секции deepread; прочие
-// ключи секции не читаются, отсутствие ключа оставляет дефолт.
-func parseStagingSection(data string) (StagingConfig, error) {
-	cfg := DefaultStagingConfig()
-
-	inDeepread := false
-	sc := bufio.NewScanner(strings.NewReader(data))
-	for sc.Scan() {
-		raw := sc.Text()
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-
-		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
-		if indent == 0 {
-			inDeepread = trimmed == "deepread:"
-			continue
-		}
-		if !inDeepread || indent > 2 {
-			continue
-		}
-
-		key, value, ok := strings.Cut(trimmed, ":")
-		if !ok || strings.TrimSpace(key) != "staging_cosine" {
-			continue
-		}
-		value = strings.TrimSpace(strings.SplitN(value, "#", 2)[0])
-		f, err := strconv.ParseFloat(value, 64)
-		if err != nil {
-			return StagingConfig{}, fmt.Errorf("deepread: staging_cosine: %w", err)
-		}
-		cfg.Cosine = f
-	}
-	if err := sc.Err(); err != nil {
-		return StagingConfig{}, err
-	}
-	if err := validateStagingConfig(cfg); err != nil {
-		return StagingConfig{}, err
-	}
-	return cfg, nil
+	return cfg.Staging, nil
 }
 
 // validateStagingConfig проверяет порог: 0 ≤ staging_cosine ≤ 1.

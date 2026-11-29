@@ -79,6 +79,7 @@ var writerMap = map[writerKey]Writer{
 	{DBLiterary, "pool_names"}:             WriterForge,
 	{DBLiterary, "forge_log"}:              WriterForge,
 	{DBLiterary, "artifact"}:               WriterForge,
+	{DBLiterary, "vectors"}:                WriterForge,
 	{DBLiterary, "sediment_scene"}:         WriterSediment,
 
 	// world db: places, paths, world_meta — forge; остальное — core (D-09.7).

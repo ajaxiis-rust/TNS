@@ -1,6 +1,7 @@
 package deepread_test
 
 import (
+	"context"
 	"encoding/json"
 	"math"
 	"os"
@@ -725,5 +726,48 @@ func TestDisputePromptTable(t *testing.T) {
 		if !strings.HasPrefix(prompt, "PACK\n") || strings.Contains(prompt, "PROCESS") {
 			t.Fatalf("промпт спора не из снимка прогона: %q", prompt)
 		}
+	}
+}
+
+// ctxSlot запоминает контекст вызова: проверка проброса дедлайна (T-25-06,
+// D-041).
+type ctxSlot struct {
+	calls int
+	err   error
+}
+
+func (s *ctxSlot) Generate(ctx context.Context, _, _ string) (string, error) {
+	s.calls++
+	s.err = ctx.Err()
+	return "", ctx.Err()
+}
+
+// TestDisputeContext — контекст прогона доходит до слота: отменённый контекст
+// прекращает попытки, а не уходит в context.Background (D-041).
+func TestDisputeContext(t *testing.T) {
+	slot := &ctxSlot{}
+	queue := []deepread.DisputeQuestion{{
+		Key:     "category:1:architecture",
+		Kind:    deepread.DisputeCategory,
+		ChunkID: 1,
+		Window:  "Замок у реки",
+		Options: []string{deepread.KeyArchitecture, deepread.KeyNature},
+	}}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	outcomes, err := deepread.ResolveDisputesContext(ctx, 0, queue,
+		deepread.DisputeConfig{Budget: 1, Batch: 1}, slot, nil)
+	if err != nil {
+		t.Fatalf("ResolveDisputesContext: %v", err)
+	}
+	if len(outcomes) != 1 || outcomes[0].State != deepread.DisputeFailed {
+		t.Fatalf("исход = %+v, want failed", outcomes)
+	}
+	if slot.calls != 3 {
+		t.Errorf("вызовов слота %d, want 3 повтора", slot.calls)
+	}
+	if slot.err != context.Canceled {
+		t.Errorf("слот получил контекст с ошибкой %v, want context.Canceled", slot.err)
 	}
 }

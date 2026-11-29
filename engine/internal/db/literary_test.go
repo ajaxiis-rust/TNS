@@ -18,8 +18,8 @@ func TestLiterarySchema(t *testing.T) {
 	}
 	defer w.Close()
 
-	if err := Migrate(w, "literary"); err != nil {
-		t.Fatalf("Migrate(literary): %v", err)
+	if err := Migrate(w, "literary", "shared"); err != nil {
+		t.Fatalf("Migrate(literary, shared): %v", err)
 	}
 
 	// 2. Список таблиц равен schema/literary/tables.txt.
@@ -66,17 +66,18 @@ func TestLiterarySchema(t *testing.T) {
 		}
 	}
 
-	// 3. Учёт миграций: user_version == 10 и schema_migrations ==
-	// [{1, "0001_init"}, {2, "0002_sediment_idempotency"}, {3, "0003_composition"},
-	// {4, "0004_book"}, {5, "0005_cast"}, {6, "0006_book_deepread"},
-	// {7, "0007_gefest_rename"}, {8, "0008_bank_tags"}, {9, "0009_pool_names"},
-	// {10, "0010_character_forms"}].
+	// 3. Учёт миграций: user_version == 11 и schema_migrations ==
+	// [{1, "0001_init"}, {2, "0002_sediment_idempotency"}, {2, "0002_vectors"},
+	// {3, "0003_composition"}, {4, "0004_book"}, {5, "0005_cast"},
+	// {6, "0006_book_deepread"}, {7, "0007_gefest_rename"}, {8, "0008_bank_tags"},
+	// {9, "0009_pool_names"}, {10, "0010_character_forms"},
+	// {11, "0011_character_emotion"}].
 	var uv int
 	if err := w.QueryRow(`PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("PRAGMA user_version: %v", err)
 	}
-	if uv != 10 {
-		t.Errorf("user_version = %d, want 10", uv)
+	if uv != 11 {
+		t.Errorf("user_version = %d, want 11", uv)
 	}
 
 	type migration struct {
@@ -97,7 +98,7 @@ func TestLiterarySchema(t *testing.T) {
 	}
 	mrows.Close()
 
-	wantMigs := []migration{{1, "0001_init"}, {2, "0002_sediment_idempotency"}, {3, "0003_composition"}, {4, "0004_book"}, {5, "0005_cast"}, {6, "0006_book_deepread"}, {7, "0007_gefest_rename"}, {8, "0008_bank_tags"}, {9, "0009_pool_names"}, {10, "0010_character_forms"}}
+	wantMigs := []migration{{1, "0001_init"}, {2, "0002_sediment_idempotency"}, {2, "0002_vectors"}, {3, "0003_composition"}, {4, "0004_book"}, {5, "0005_cast"}, {6, "0006_book_deepread"}, {7, "0007_gefest_rename"}, {8, "0008_bank_tags"}, {9, "0009_pool_names"}, {10, "0010_character_forms"}, {11, "0011_character_emotion"}}
 	if !slices.Equal(gotMigs, wantMigs) {
 		t.Errorf("schema_migrations = %v, want %v", gotMigs, wantMigs)
 	}
@@ -229,7 +230,7 @@ func TestLiterarySchema(t *testing.T) {
 		"book_character": {
 			"id", "book_id", "name", "aliases", "appearance", "description",
 			"traits", "confidence", "first_chunk", "last_chunk", "mentions",
-			"status", "created_at", "forms",
+			"status", "created_at", "forms", "emotion_profile",
 		},
 		"book_character_mention": {
 			"character_id", "chunk_id", "count",
@@ -272,6 +273,18 @@ func TestLiterarySchema(t *testing.T) {
 	}
 	if defaultForms != "[]" {
 		t.Errorf("дефолт forms строки карты = %q, want %q", defaultForms, "[]")
+	}
+	// 6d. Профиль эмоций (T-25-06, D-040): новая колонка emotion_profile пуста
+	// по умолчанию, appearance остаётся внешностью.
+	var defaultEmotion, defaultAppearance string
+	if err := w.QueryRow(`SELECT emotion_profile, appearance FROM book_character WHERE id = ?`, charID).Scan(&defaultEmotion, &defaultAppearance); err != nil {
+		t.Fatalf("SELECT emotion_profile строки карты: %v", err)
+	}
+	if defaultEmotion != "" {
+		t.Errorf("дефолт emotion_profile = %q, want пусто", defaultEmotion)
+	}
+	if defaultAppearance != "" {
+		t.Errorf("дефолт appearance = %q, want пусто", defaultAppearance)
 	}
 	if _, err := w.Exec(`INSERT INTO book_character_mention (character_id, chunk_id, count) VALUES (?, ?, 3)`, charID, chunkID); err != nil {
 		t.Fatalf("INSERT book_character_mention: %v", err)

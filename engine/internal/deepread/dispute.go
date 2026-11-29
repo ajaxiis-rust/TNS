@@ -1,17 +1,16 @@
 package deepread
 
 import (
-	"bufio"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
-	"os"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"tns65/internal/cast"
 	"tns65/internal/db"
@@ -110,64 +109,11 @@ func DefaultDisputeConfig() DisputeConfig {
 
 // LoadDisputeConfig читает бюджет и батч из файла конфигурации.
 func LoadDisputeConfig(path string) (DisputeConfig, error) {
-	data, err := os.ReadFile(path)
+	cfg, err := LoadDeepreadConfig(path)
 	if err != nil {
 		return DisputeConfig{}, err
 	}
-	return parseDisputeSection(string(data))
-}
-
-// parseDisputeSection разбирает плоские ключи секции deepread
-// (slot_budget, slot_batch, slot_min_confidence); вложенные блоки (thresholds)
-// не читаются.
-func parseDisputeSection(data string) (DisputeConfig, error) {
-	cfg := DefaultDisputeConfig()
-
-	inDeepread := false
-	sc := bufio.NewScanner(strings.NewReader(data))
-	for sc.Scan() {
-		raw := sc.Text()
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-
-		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
-		if indent == 0 {
-			inDeepread = trimmed == "deepread:"
-			continue
-		}
-		if !inDeepread || indent != 2 {
-			continue
-		}
-
-		key, value, ok := strings.Cut(trimmed, ":")
-		if !ok {
-			continue
-		}
-		value = strings.TrimSpace(strings.SplitN(value, "#", 2)[0])
-		switch strings.TrimSpace(key) {
-		case "slot_budget":
-			if n, err := strconv.Atoi(value); err == nil {
-				cfg.Budget = n
-			}
-		case "slot_batch":
-			if n, err := strconv.Atoi(value); err == nil {
-				cfg.Batch = n
-			}
-		case "slot_min_confidence":
-			if f, err := strconv.ParseFloat(value, 64); err == nil {
-				cfg.MinConfidence = f
-			}
-		}
-	}
-	if err := sc.Err(); err != nil {
-		return DisputeConfig{}, err
-	}
-	if err := validateDisputeConfig(cfg); err != nil {
-		return DisputeConfig{}, err
-	}
-	return cfg, nil
+	return cfg.Dispute, nil
 }
 
 // normalizeDisputeConfig — незаполненные поля получают значения по умолчанию
@@ -399,6 +345,13 @@ func disputeKindRank(kind DisputeKind) int {
 // возвращает итог по каждому вопросу в порядке ранжирования. Споры сверх бюджета
 // остаются uncertain; без слота разбор завершается без запросов (приёмка W-24).
 func ResolveDisputes(questions []DisputeQuestion, cfg DisputeConfig, slot DisputeSlot, logger *journal.Logger) ([]DisputeOutcome, error) {
+	return ResolveDisputesContext(context.Background(), 0, questions, cfg, slot, logger)
+}
+
+// ResolveDisputesContext — ResolveDisputes с контекстом прогона и дедлайном
+// одного вызова слота (T-25-06, D-041).
+func ResolveDisputesContext(ctx context.Context, timeout time.Duration, questions []DisputeQuestion,
+	cfg DisputeConfig, slot DisputeSlot, logger *journal.Logger) ([]DisputeOutcome, error) {
 	cfg = normalizeDisputeConfig(cfg)
 	if err := validateDisputeConfig(cfg); err != nil {
 		return nil, err
@@ -424,7 +377,7 @@ func ResolveDisputes(questions []DisputeQuestion, cfg DisputeConfig, slot Disput
 		if end > limit {
 			end = limit
 		}
-		copy(out[start:end], askBatch(queue[start:end], start/cfg.Batch+1, slot, logger, cfg.Prompts))
+		copy(out[start:end], askBatch(ctx, timeout, queue[start:end], start/cfg.Batch+1, slot, logger, cfg.Prompts))
 	}
 	gateMergeConfidence(out, cfg.MinConfidence)
 	logDisputes(out, cfg.MinConfidence, logger)
@@ -494,7 +447,7 @@ func truncateRunes(s string, n int) string {
 // askBatch задаёт один батч вопросов: вызов слота, проверка ответа, повтор при
 // провале не более disputeRetries раз. Каждый вызов помечается событием
 // deepread.slot (W-24.5); исчерпанные повторы помечают батч failed.
-func askBatch(batch []DisputeQuestion, num int, slot DisputeSlot, logger *journal.Logger, table prompts.Table) []DisputeOutcome {
+func askBatch(ctx context.Context, timeout time.Duration, batch []DisputeQuestion, num int, slot DisputeSlot, logger *journal.Logger, table prompts.Table) []DisputeOutcome {
 	prompt := disputePrompt(batch, table)
 	attempts := 0
 	var lastErr error
@@ -505,7 +458,9 @@ func askBatch(batch []DisputeQuestion, num int, slot DisputeSlot, logger *journa
 				journal.Field{Key: "batch", Value: strconv.Itoa(num)},
 				journal.Field{Key: "questions", Value: strconv.Itoa(len(batch))})
 		}
-		raw, err := slot.Generate(context.Background(), DisputeSlotRole, prompt)
+		callCtx, cancel := callContext(ctx, timeout)
+		raw, err := slot.Generate(callCtx, DisputeSlotRole, prompt)
+		cancel()
 		if err == nil {
 			out, parseErr := parseDisputeAnswers(batch, raw)
 			if parseErr == nil {

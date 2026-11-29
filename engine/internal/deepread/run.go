@@ -6,7 +6,6 @@ package deepread
 // своих строк; итог прогона пишется сводкой в forge_log kind='deepread'.
 
 import (
-	"bufio"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -16,12 +15,12 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
 	"tns65/internal/db"
 	"tns65/internal/journal"
+	"tns65/internal/llmparams"
 	"tns65/internal/models"
 	"tns65/internal/prompts"
 	"tns65/internal/version"
@@ -65,6 +64,12 @@ type RunInput struct {
 	Slot       DisputeSlot
 	Logger     *journal.Logger
 	Now        string
+	// Context — родительский контекст прогона (T-25-06, D-041): отмена
+	// прекращает вызовы слота и эмбеддера; nil — context.Background().
+	Context context.Context
+	// CallTimeout — дедлайн одного вызова слота или эмбеддера из
+	// llm.gen_timeout (T-25-06, D-041); 0 — без дедлайна.
+	CallTimeout time.Duration
 	// Stage — что сейчас делает разбор («сцены», «спорные места»): задача роя
 	// отдаёт фазу в карточку MCP, чтобы по одному проценту не гадать о причине
 	// долгой паузы. nil — фазы не репортятся.
@@ -121,59 +126,11 @@ func DefaultRatingConfig() RatingConfig {
 
 // LoadRatingConfig читает пороги рейтинга из файла конфигурации.
 func LoadRatingConfig(path string) (RatingConfig, error) {
-	data, err := os.ReadFile(path)
+	cfg, err := LoadDeepreadConfig(path)
 	if err != nil {
 		return RatingConfig{}, err
 	}
-	return parseRatingSection(string(data))
-}
-
-// parseRatingSection разбирает ключи rating_16 и rating_18 секции deepread;
-// прочие ключи секции не читаются.
-func parseRatingSection(data string) (RatingConfig, error) {
-	cfg := DefaultRatingConfig()
-
-	inDeepread := false
-	sc := bufio.NewScanner(strings.NewReader(data))
-	for sc.Scan() {
-		raw := sc.Text()
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-
-		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
-		if indent == 0 {
-			inDeepread = trimmed == "deepread:"
-			continue
-		}
-		if !inDeepread || indent != 2 {
-			continue
-		}
-
-		key, value, ok := strings.Cut(trimmed, ":")
-		if !ok {
-			continue
-		}
-		value = strings.TrimSpace(strings.SplitN(value, "#", 2)[0])
-		f, err := strconv.ParseFloat(value, 64)
-		if err != nil {
-			continue
-		}
-		switch strings.TrimSpace(key) {
-		case "rating_16":
-			cfg.Rating16 = f
-		case "rating_18":
-			cfg.Rating18 = f
-		}
-	}
-	if err := sc.Err(); err != nil {
-		return RatingConfig{}, err
-	}
-	if err := validateRatingConfig(cfg); err != nil {
-		return RatingConfig{}, err
-	}
-	return cfg, nil
+	return cfg.Rating, nil
 }
 
 // validateRatingConfig проверяет порядок порогов: 0 ≤ rating_16 ≤ rating_18 ≤ 1.
@@ -194,6 +151,18 @@ func (in RunInput) stage(name string) {
 	}
 }
 
+// callContext ограничивает один вызов слота или эмбеддера дедлайном прогона:
+// без дедлайна возвращает родительский контекст и пустую отмену.
+func callContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if timeout <= 0 {
+		return ctx, func() {}
+	}
+	return context.WithTimeout(ctx, timeout)
+}
+
 // RunPipeline прогоняет разбор книги по ключу пересчёта (D-20.3): слои идут в
 // порядке лемма → salience → персонажи → сцены → стиль → staging → спорные
 // слоту; неизменный ключ прогон пропускает, завершённый — пишет сводку в
@@ -212,6 +181,14 @@ func RunPipeline(lit, world *db.Handle, in RunInput) (RunReport, error) {
 	packDir, configPath, err := resolveRunPaths(in.PackDir, in.ConfigPath)
 	if err != nil {
 		return RunReport{}, err
+	}
+	// Вызовы слота и эмбеддера получают дедлайн llm.gen_timeout (T-25-06,
+	// D-041); отмена родительского контекста прекращает прогон.
+	if in.Context == nil {
+		in.Context = context.Background()
+	}
+	if in.CallTimeout <= 0 {
+		in.CallTimeout = llmparams.LoadSettings(configPath).Timeout
 	}
 	// Промпты пака читаются снимком в прогон (T-24-05): общая таблица процесса
 	// не переписывается, параллельный прогон другого пака видит свои шаблоны;
@@ -279,28 +256,17 @@ func runLayers(lit, world *db.Handle, in RunInput, chunks []runChunk, packDir, c
 	if err != nil {
 		return Summary{}, err
 	}
-	salCfg, err := LoadSalienceConfig(configPath)
+	cfg, err := LoadDeepreadConfig(configPath)
 	if err != nil {
 		return Summary{}, err
 	}
-	charCfg, err := LoadCharacterConfig(configPath)
-	if err != nil {
-		return Summary{}, err
-	}
-	stagingCfg, err := LoadStagingConfig(configPath)
-	if err != nil {
-		return Summary{}, err
-	}
-	disputeCfg, err := LoadDisputeConfig(configPath)
-	if err != nil {
-		return Summary{}, err
-	}
+	salCfg := cfg.Salience
+	charCfg := cfg.Character
+	stagingCfg := cfg.Staging
+	disputeCfg := cfg.Dispute
 	// Шаблоны вопросов слота — из снимка прогона, а не из общей таблицы.
 	disputeCfg.Prompts = in.Prompts
-	ratingCfg, err := LoadRatingConfig(configPath)
-	if err != nil {
-		return Summary{}, err
-	}
+	ratingCfg := cfg.Rating
 	senseLayer, err := LoadSenseLayer(packDir, salCfg, in.Embedder)
 	if err != nil {
 		return Summary{}, err
@@ -350,7 +316,8 @@ func runLayers(lit, world *db.Handle, in RunInput, chunks []runChunk, packDir, c
 	if err != nil {
 		return Summary{}, err
 	}
-	senseOutcomes, err := AskSenseDisputes(lit, key, senseQuestions, disputeCfg, slot, in.Logger, now)
+	senseOutcomes, err := AskSenseDisputesContext(in.Context, in.CallTimeout, lit, key, senseQuestions,
+		disputeCfg, slot, in.Logger, now)
 	if err != nil {
 		return Summary{}, err
 	}
@@ -371,11 +338,13 @@ func runLayers(lit, world *db.Handle, in RunInput, chunks []runChunk, packDir, c
 
 	in.stage("персонажи")
 	groups, disputedAliases, err := BuildCharacters(lit, world, CharacterInput{
-		BookID:   in.BookID,
-		Chunks:   salChunks,
-		Emotion:  mood,
-		Config:   charCfg,
-		Embedder: in.Embedder,
+		BookID:      in.BookID,
+		Chunks:      salChunks,
+		Emotion:     mood,
+		Config:      charCfg,
+		Embedder:    in.Embedder,
+		Context:     in.Context,
+		CallTimeout: in.CallTimeout,
 	})
 	if err != nil {
 		return Summary{}, err
@@ -384,11 +353,12 @@ func runLayers(lit, world *db.Handle, in RunInput, chunks []runChunk, packDir, c
 	if err != nil {
 		return Summary{}, err
 	}
-	if !charsDone {
-		if err := WriteCharacterCentroids(lit, groups, now); err != nil {
-			return Summary{}, err
-		}
-		if err := WriteCharacterProfiles(lit, groups); err != nil {
+	profilesDone, err := characterProfilesComplete(lit, groups)
+	if err != nil {
+		return Summary{}, err
+	}
+	if !charsDone || !profilesDone {
+		if err := WriteCharacterLayers(lit, groups, now); err != nil {
 			return Summary{}, err
 		}
 	}
@@ -469,7 +439,8 @@ func runLayers(lit, world *db.Handle, in RunInput, chunks []runChunk, packDir, c
 		return Summary{}, err
 	}
 
-	outcomes, err := ResolveDisputes(questions, RemainingDisputeConfig(disputeCfg, len(senseQuestions)), slot, in.Logger)
+	outcomes, err := ResolveDisputesContext(in.Context, in.CallTimeout, questions,
+		RemainingDisputeConfig(disputeCfg, len(senseQuestions)), slot, in.Logger)
 	if err != nil {
 		return Summary{}, err
 	}
@@ -644,6 +615,29 @@ func characterCentroidsComplete(lit *db.Handle, groups []CharacterGroup) (bool, 
 			return false, err
 		}
 		if n == 0 {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// characterProfilesComplete — профиль эмоций записан у каждой группы, для
+// которой он строится (T-25-06, D-045): готовность профилей проверяется
+// отдельно от центроидов, иначе обрыв между записями оставляет старые профили.
+func characterProfilesComplete(lit *db.Handle, groups []CharacterGroup) (bool, error) {
+	for _, group := range groups {
+		if len(group.Emotion) == 0 {
+			continue
+		}
+		var profile string
+		err := lit.QueryRow(`SELECT emotion_profile FROM book_character WHERE id = ?`, group.ID).Scan(&profile)
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if profile == "" {
 			return false, nil
 		}
 	}

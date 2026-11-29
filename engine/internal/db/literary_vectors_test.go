@@ -172,8 +172,8 @@ func TestLiteraryVectors(t *testing.T) {
 		}
 		// Поверх легаси-мира встают 0006_book_deepread (T-14-03), 0007_gefest_rename,
 		// 0008_bank_tags, 0009_pool_names и 0010_character_forms.
-		if uv := userVersionOf(t, lw); uv != 10 {
-			t.Errorf("user_version = %d, want 10", uv)
+		if uv := userVersionOf(t, lw); uv != 11 {
+			t.Errorf("user_version = %d, want 11", uv)
 		}
 	})
 }

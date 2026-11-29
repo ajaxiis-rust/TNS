@@ -46,9 +46,9 @@ func TestLiteraryDeepreadSchema(t *testing.T) {
 		}
 	}
 
-	// 2. Учёт миграции: версия 10 (с 0010_character_forms) и строка schema_migrations.
-	if uv := userVersionOf(t, w); uv != 10 {
-		t.Errorf("user_version = %d, want 10", uv)
+	// 2. Учёт миграции: версия 11 (с 0011_character_emotion) и строка schema_migrations.
+	if uv := userVersionOf(t, w); uv != 11 {
+		t.Errorf("user_version = %d, want 11", uv)
 	}
 	var accounted int
 	if err := w.QueryRow(`SELECT COUNT(*) FROM schema_migrations WHERE version = 6 AND name = '0006_book_deepread'`).Scan(&accounted); err != nil {
@@ -241,8 +241,8 @@ func TestLiteraryDeepreadSchema(t *testing.T) {
 				t.Errorf("строк учёта %s = %d, want 1", name, rows)
 			}
 		}
-		if uv := userVersionOf(t, lw); uv != 10 {
-			t.Errorf("user_version после 0006 на мире P11 = %d, want 10", uv)
+		if uv := userVersionOf(t, lw); uv != 11 {
+			t.Errorf("user_version после 0006 на мире P11 = %d, want 11", uv)
 		}
 	})
 }

@@ -1,7 +1,6 @@
 package deepread
 
 import (
-	"bufio"
 	"context"
 	"database/sql"
 	"encoding/binary"
@@ -84,90 +83,11 @@ func DefaultCharacterConfig() CharacterConfig {
 
 // LoadCharacterConfig читает настройки персонажей из файла конфигурации.
 func LoadCharacterConfig(path string) (CharacterConfig, error) {
-	data, err := os.ReadFile(path)
+	cfg, err := LoadDeepreadConfig(path)
 	if err != nil {
 		return CharacterConfig{}, err
 	}
-	return parseCharacterSection(string(data))
-}
-
-// parseCharacterSection разбирает ключи alias_auto_merge, alias_cosine,
-// alias_min_mentions, window_chars и window_paragraphs секции deepread; прочие
-// ключи секции не читаются, отсутствие ключа оставляет дефолт. Сначала секция
-// проходит реестр ключей (configkeys.go): опечатка — ошибка, а не дефолт.
-func parseCharacterSection(data string) (CharacterConfig, error) {
-	cfg := DefaultCharacterConfig()
-	if err := checkSectionKeys(data); err != nil {
-		return CharacterConfig{}, err
-	}
-
-	inDeepread := false
-	sc := bufio.NewScanner(strings.NewReader(data))
-	for sc.Scan() {
-		raw := sc.Text()
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-
-		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
-		if indent == 0 {
-			inDeepread = trimmed == "deepread:"
-			continue
-		}
-		if !inDeepread || indent > 2 {
-			continue
-		}
-
-		key, value, ok := strings.Cut(trimmed, ":")
-		if !ok {
-			continue
-		}
-		value = strings.TrimSpace(strings.SplitN(value, "#", 2)[0])
-		switch strings.TrimSpace(key) {
-		case "alias_auto_merge":
-			b, err := strconv.ParseBool(value)
-			if err != nil {
-				return CharacterConfig{}, fmt.Errorf("deepread: alias_auto_merge: %w", err)
-			}
-			if b {
-				cfg.AliasMerge = AliasMergeByCosine
-			} else {
-				cfg.AliasMerge = AliasMergeBySlot
-			}
-		case "alias_cosine":
-			f, err := strconv.ParseFloat(value, 64)
-			if err != nil {
-				return CharacterConfig{}, fmt.Errorf("deepread: alias_cosine: %w", err)
-			}
-			cfg.AliasCosine = f
-		case "alias_min_mentions":
-			n, err := strconv.Atoi(value)
-			if err != nil {
-				return CharacterConfig{}, fmt.Errorf("deepread: alias_min_mentions: %w", err)
-			}
-			cfg.MinMentions = n
-		case "window_chars":
-			n, err := strconv.Atoi(value)
-			if err != nil {
-				return CharacterConfig{}, fmt.Errorf("deepread: window_chars: %w", err)
-			}
-			cfg.WindowChars = n
-		case "window_paragraphs":
-			n, err := strconv.Atoi(value)
-			if err != nil {
-				return CharacterConfig{}, fmt.Errorf("deepread: window_paragraphs: %w", err)
-			}
-			cfg.WindowParagraphs = n
-		}
-	}
-	if err := sc.Err(); err != nil {
-		return CharacterConfig{}, err
-	}
-	if err := validateCharacterConfig(cfg); err != nil {
-		return CharacterConfig{}, err
-	}
-	return cfg, nil
+	return cfg.Character, nil
 }
 
 // validateCharacterConfig проверяет порог слияния (0 ≤ alias_cosine ≤ 1),
@@ -737,10 +657,18 @@ func parseForms(characterID int64, raw string) ([]string, error) {
 // остаётся с вектором чанка (T-14-15).
 func AttachWindowVectors(lit, world *db.Handle, bookID int64, cands []CharacterCandidate,
 	chunks []SalienceChunk, cfg CharacterConfig, emb models.Embedder) error {
+	return attachWindowVectors(context.Background(), 0, lit, world, bookID, cands, chunks, cfg, emb)
+}
+
+// attachWindowVectors — AttachWindowVectors с контекстом прогона: эмбеддер
+// получает дедлайн одного вызова (T-25-06, D-041).
+func attachWindowVectors(ctx context.Context, timeout time.Duration, lit, world *db.Handle,
+	bookID int64, cands []CharacterCandidate, chunks []SalienceChunk,
+	cfg CharacterConfig, emb models.Embedder) error {
 	if err := attachChunkWindowVectors(lit, world, bookID, cands); err != nil {
 		return err
 	}
-	embedWindowVectors(cands, chunks, cfg, emb)
+	embedWindowVectors(ctx, timeout, cands, chunks, cfg, emb)
 	return nil
 }
 
@@ -785,8 +713,12 @@ func attachChunkWindowVectors(lit, world *db.Handle, bookID int64, cands []Chara
 }
 
 // embedWindowVectors эмбеддит тексты окон (шаг 2); отказ слота не валит прогон
-// — окно остаётся с вектором чанка.
-func embedWindowVectors(cands []CharacterCandidate, chunks []SalienceChunk, cfg CharacterConfig, emb models.Embedder) {
+// — окно остаётся с вектором чанка. Каждый вызов эмбеддера ограничен дедлайном
+// прогона (T-25-06, D-041), отмена прекращает обход окон.
+func embedWindowVectors(ctx context.Context, timeout time.Duration, cands []CharacterCandidate, chunks []SalienceChunk, cfg CharacterConfig, emb models.Embedder) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	texts := make(map[int64]SalienceChunk, len(chunks))
 	for _, chunk := range chunks {
 		texts[chunk.ID] = chunk
@@ -795,6 +727,9 @@ func embedWindowVectors(cands []CharacterCandidate, chunks []SalienceChunk, cfg 
 		// Гард упоминаний: кандидат ниже порога остаётся с векторами чанков.
 		guarded := belowMentionGuard(cands[ci].Mentions, cfg.MinMentions)
 		for wi := range cands[ci].Windows {
+			if ctx.Err() != nil {
+				return
+			}
 			window := &cands[ci].Windows[wi]
 			if emb == nil || guarded {
 				continue
@@ -807,7 +742,9 @@ func embedWindowVectors(cands []CharacterCandidate, chunks []SalienceChunk, cfg 
 			if text == "" {
 				continue
 			}
-			vec, err := emb.Embed(context.Background(), text)
+			callCtx, cancel := callContext(ctx, timeout)
+			vec, err := emb.Embed(callCtx, text)
+			cancel()
 			if err != nil || len(vec) != models.EmbedDim {
 				continue
 			}
@@ -951,13 +888,16 @@ func AttachWindowLemmas(cands []CharacterCandidate, chunks []SalienceChunk) {
 
 // CharacterInput — вход разбора персонажей: книга, чанки прогона с леммами,
 // словарь эмоций, настройки слияния и эмбеддер окон (nil — окно живёт вектором
-// чанка).
+// чанка). Context и CallTimeout ограничивают вызовы эмбеддера (T-25-06, D-041);
+// nil-контекст — context.Background(), нулевой дедлайн — без ограничения.
 type CharacterInput struct {
-	BookID   int64
-	Chunks   []SalienceChunk
-	Emotion  *EmotionDictionary
-	Config   CharacterConfig
-	Embedder models.Embedder
+	BookID      int64
+	Chunks      []SalienceChunk
+	Emotion     *EmotionDictionary
+	Config      CharacterConfig
+	Embedder    models.Embedder
+	Context     context.Context
+	CallTimeout time.Duration
 }
 
 // BuildCharacters проходит шаги 1–5 без записи в базу: карта P11 → векторы
@@ -975,7 +915,7 @@ func BuildCharacters(lit, world *db.Handle, in CharacterInput) ([]CharacterGroup
 		cfg = DefaultCharacterConfig()
 	}
 	if cfg.AliasMerge == AliasMergeByCosine {
-		err = AttachWindowVectors(lit, world, in.BookID, cands, in.Chunks, cfg, in.Embedder)
+		err = attachWindowVectors(in.Context, in.CallTimeout, lit, world, in.BookID, cands, in.Chunks, cfg, in.Embedder)
 	} else {
 		err = attachChunkWindowVectors(lit, world, in.BookID, cands)
 	}
@@ -986,6 +926,12 @@ func BuildCharacters(lit, world *db.Handle, in CharacterInput) ([]CharacterGroup
 	return MergeCharacters(cands, in.Emotion, cfg)
 }
 
+// literaryTableWriter — запись строки литературной таблицы хэндлом или
+// транзакцией: обе проверяют писателя по карте.
+type literaryTableWriter interface {
+	Exec(table, query string, args ...any) (sql.Result, error)
+}
+
 // WriteCharacterCentroids пишет центроиды групп в vectors литературной базы
 // (шаг 3): owner_table='book_character', owner_id — id старшей строки карты.
 // Прежний вектор персонажа заменяется, повторный прогон строк не плодит; вектор
@@ -994,6 +940,11 @@ func WriteCharacterCentroids(lit *db.Handle, groups []CharacterGroup, now string
 	if lit == nil {
 		return ErrNoStore
 	}
+	return writeCharacterCentroids(lit, groups, now)
+}
+
+// writeCharacterCentroids — запись центроидов в хэндл или транзакцию.
+func writeCharacterCentroids(w literaryTableWriter, groups []CharacterGroup, now string) error {
 	if now == "" {
 		now = time.Now().UTC().Format(time.RFC3339)
 	}
@@ -1009,12 +960,12 @@ func WriteCharacterCentroids(lit *db.Handle, groups []CharacterGroup, now string
 				group.ID, len(group.Centroid), models.EmbedDim)
 		}
 
-		if err := execLiteraryVectors(lit,
+		if err := execLiteraryVectors(w,
 			`DELETE FROM vectors WHERE owner_table = ? AND owner_id = ?`,
 			CharacterVectorTable, group.ID); err != nil {
 			return fmt.Errorf("deepread: вектор персонажа %d: %w", group.ID, err)
 		}
-		if err := execLiteraryVectors(lit,
+		if err := execLiteraryVectors(w,
 			`INSERT INTO vectors (owner_table, owner_id, model, dim, lang, source_text, vec, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 			CharacterVectorTable, group.ID, characterVectorModel, models.EmbedDim,
 			characterVectorLang, centroidSource(group), vectorBlob(group.Centroid), now); err != nil {
@@ -1024,17 +975,12 @@ func WriteCharacterCentroids(lit *db.Handle, groups []CharacterGroup, now string
 	return nil
 }
 
-// execLiteraryVectors пишет строку vectors литературной базы. Карта писателей
-// (T-01-07) не знает эту таблицу: она пришла общей миграцией shared/0002
-// (T-14-02), а карта строится по tables.txt литературной базы, где vectors нет;
-// Handle.Exec отклонил бы запись как чужую. Расширение карты — вне файлов
-// задачи T-14-07, поэтому запись идёт запросом хэндла.
-func execLiteraryVectors(lit *db.Handle, query string, args ...any) error {
-	rows, err := lit.Query(query, args...)
-	if err != nil {
-		return err
-	}
-	return rows.Close()
+// execLiteraryVectors пишет строку vectors литературной базы через карту
+// писателей (T-25-06, D-043): vectors внесена в tables.txt литературной базы и
+// принадлежит forge, поэтому запись идёт Exec/Tx, а не сырым запросом.
+func execLiteraryVectors(w literaryTableWriter, query string, args ...any) error {
+	_, err := w.Exec("vectors", query, args...)
+	return err
 }
 
 // centroidSource описывает окна центроида по id чанков (W-25.1: вектор имени
@@ -1058,11 +1004,17 @@ func centroidSource(group CharacterGroup) string {
 // WriteCharacterProfiles обновляет строки карты P11 по группам (шаг 5): алиасы
 // слияния, диапазон чанков, число упоминаний и профиль эмоций. Существующие
 // данные строки сохраняются: описание, внешность и прочие колонки не
-// затираются, профиль пишется в пустое appearance, занятая внешность остаётся.
+// затираются; профиль эмоций пишется в отдельную колонку emotion_profile
+// (T-25-06, D-040), appearance остаётся внешностью.
 func WriteCharacterProfiles(lit *db.Handle, groups []CharacterGroup) error {
 	if lit == nil {
 		return ErrNoStore
 	}
+	return writeCharacterProfiles(lit, groups)
+}
+
+// writeCharacterProfiles — запись профилей в хэндл или транзакцию.
+func writeCharacterProfiles(w literaryTableWriter, groups []CharacterGroup) error {
 	for _, group := range groups {
 		if group.ID <= 0 {
 			return fmt.Errorf("deepread: профиль: персонаж без id карты")
@@ -1077,29 +1029,43 @@ func WriteCharacterProfiles(lit *db.Handle, groups []CharacterGroup) error {
 			aliases = raw
 		}
 
-		var appearance string
-		err := lit.QueryRow(`SELECT appearance FROM book_character WHERE id = ?`, group.ID).Scan(&appearance)
-		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("deepread: профиль: персонаж %d не найден в карте", group.ID)
-		}
-		if err != nil {
-			return err
-		}
-
-		next := appearance
-		if strings.TrimSpace(appearance) == "" && len(group.Emotion) > 0 {
+		emotion := ""
+		if len(group.Emotion) > 0 {
 			raw, err := json.Marshal(group.Emotion)
 			if err != nil {
 				return fmt.Errorf("deepread: профиль эмоций персонажа %d: %w", group.ID, err)
 			}
-			next = string(raw)
+			emotion = string(raw)
 		}
 
-		if _, err := lit.Exec("book_character",
-			`UPDATE book_character SET aliases = ?, first_chunk = ?, last_chunk = ?, mentions = ?, appearance = ? WHERE id = ?`,
-			string(aliases), group.FirstChunk, group.LastChunk, group.Mentions, next, group.ID); err != nil {
+		res, err := w.Exec("book_character",
+			`UPDATE book_character SET aliases = ?, first_chunk = ?, last_chunk = ?, mentions = ?, emotion_profile = ? WHERE id = ?`,
+			string(aliases), group.FirstChunk, group.LastChunk, group.Mentions, emotion, group.ID)
+		if err != nil {
 			return fmt.Errorf("deepread: профиль персонажа %d: %w", group.ID, err)
+		}
+		affected, err := res.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("deepread: профиль персонажа %d: %w", group.ID, err)
+		}
+		if affected == 0 {
+			return fmt.Errorf("deepread: профиль: персонаж %d не найден в карте", group.ID)
 		}
 	}
 	return nil
+}
+
+// WriteCharacterLayers пишет центроиды и профили групп одной транзакцией
+// (T-25-06, D-045): обрыв между двумя записями больше не оставляет центроиды
+// новыми, а профили старыми.
+func WriteCharacterLayers(lit *db.Handle, groups []CharacterGroup, now string) error {
+	if lit == nil {
+		return ErrNoStore
+	}
+	return lit.Tx(db.WriterForge, func(tx *db.Tx) error {
+		if err := writeCharacterCentroids(tx, groups, now); err != nil {
+			return err
+		}
+		return writeCharacterProfiles(tx, groups)
+	})
 }
