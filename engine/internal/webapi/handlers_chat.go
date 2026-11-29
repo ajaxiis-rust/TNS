@@ -262,7 +262,7 @@ func handleChatTurn(w http.ResponseWriter, r *http.Request) {
 		Lemmatizer: chatLemmatizer,
 		Embedder:   chatEmbedder,
 		Draw:       chatDriftDraw,
-	}).Run(r.Context(), turn.TurnInput{
+	}).Run(context.WithoutCancel(r.Context()), turn.TurnInput{
 		SessionID:  sessionID,
 		PlayerText: text,
 		At:         time.Now(),
@@ -279,7 +279,7 @@ func handleChatTurn(w http.ResponseWriter, r *http.Request) {
 	// T-21-08: ранние векторы набора сверяются с гороскопом сцены (W-13.7);
 	// совпавшая bank_ref-ветка отдаётся готовой записью банка, промах ставит
 	// ветку кандидатом в оседание (W-13.6). Сбой сверки ход не валит.
-	if branch, err := sceneHoroscopeReply(r.Context(), h, lit, turnID, sessionID, text); err != nil {
+	if branch, err := sceneHoroscopeReply(context.WithoutCancel(r.Context()), h, lit, turnID, sessionID, text); err != nil {
 		if chatLogger != nil {
 			_ = chatLogger.Event("workshop", "workshop.horoscope_match",
 				journal.Field{Key: "error", Value: err.Error()})

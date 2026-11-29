@@ -190,47 +190,24 @@ func unquoteScalar(s string) string {
 // него нет (F-04.3). Токен и chat_id — исходящие параметры (F-04.4).
 func parseTunnel(data string) (TunnelConfig, error) {
 	cfg := DefaultTunnelConfig()
-
-	inTunnel := false
-	sc := bufio.NewScanner(strings.NewReader(data))
-	for sc.Scan() {
-		raw := sc.Text()
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-
-		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
-		if indent == 0 {
-			inTunnel = trimmed == "tunnel:"
-			continue
-		}
-		if !inTunnel {
-			continue
-		}
-
-		key, val, ok := strings.Cut(trimmed, ":")
-		if !ok {
-			continue
-		}
-		key = strings.TrimSpace(key)
-		val = unquoteScalar(strings.TrimSpace(strings.SplitN(strings.TrimSpace(val), "#", 2)[0]))
-
-		switch key {
-		case "edge":
-			cfg.Edge = val
-		case "local":
-			cfg.Local = val
-		case "telegram_token":
-			cfg.TelegramToken = val
-		case "telegram_chat_id":
-			cfg.TelegramChatID = val
-		case "bind":
-			return TunnelConfig{}, ErrExternalBind
-		}
-	}
-	if err := sc.Err(); err != nil {
+	fields, err := parseConfigSection(data, "tunnel")
+	if err != nil {
 		return TunnelConfig{}, err
+	}
+	if _, ok := fields["bind"]; ok {
+		return TunnelConfig{}, ErrExternalBind
+	}
+	if val, ok := fields["edge"]; ok {
+		cfg.Edge = unquoteScalar(val)
+	}
+	if val, ok := fields["local"]; ok {
+		cfg.Local = unquoteScalar(val)
+	}
+	if val, ok := fields["telegram_token"]; ok {
+		cfg.TelegramToken = unquoteScalar(val)
+	}
+	if val, ok := fields["telegram_chat_id"]; ok {
+		cfg.TelegramChatID = unquoteScalar(val)
 	}
 	return cfg, nil
 }

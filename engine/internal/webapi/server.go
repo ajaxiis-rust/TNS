@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
-	"strings"
+	"time"
 
 	"tns65/internal/journal"
 	"tns65/internal/textlimit"
@@ -81,9 +81,15 @@ func New(cfg Config) *Server {
 	router := newRouter(hub)
 	bindMonitorJournal(cfg.Logger)
 	return &Server{
-		cfg:     cfg,
-		hub:     hub,
-		httpSrv: &http.Server{Handler: accessLog(router, cfg.Logger)},
+		cfg: cfg,
+		hub: hub,
+		// D-062: медленный клиент не держит соединение; WriteTimeout не ставим —
+		// долгие генерации и WS живут дольше любого разумного потолка.
+		httpSrv: &http.Server{
+			Handler:           accessLog(router, cfg.Logger),
+			ReadHeaderTimeout: 10 * time.Second,
+			IdleTimeout:       90 * time.Second,
+		},
 	}
 }
 
@@ -217,45 +223,17 @@ func LoadConfig(path string) (Config, error) {
 
 // parseWeb разбирает топ-ключ `web:` с полями host и port.
 func parseWeb(data string) (Config, error) {
-	cfg := Config{}
-	inWeb := false
-	sc := bufio.NewScanner(strings.NewReader(data))
-	for sc.Scan() {
-		raw := sc.Text()
-		line := strings.TrimSpace(raw)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
-		if indent == 0 {
-			inWeb = line == "web:"
-			continue
-		}
-		if !inWeb {
-			continue
-		}
-		key, val, ok := strings.Cut(line, ":")
-		if !ok {
-			continue
-		}
-		key = strings.TrimSpace(key)
-		val = strings.TrimSpace(val)
-		if i := strings.IndexByte(val, '#'); i >= 0 {
-			val = strings.TrimSpace(val[:i])
-		}
-		switch key {
-		case "host":
-			cfg.Host = val
-		case "port":
-			n, err := strconv.Atoi(val)
-			if err != nil {
-				return Config{}, fmt.Errorf("webapi: bad web.port %q", val)
-			}
-			cfg.Port = n
-		}
-	}
-	if err := sc.Err(); err != nil {
+	fields, err := parseConfigSection(data, "web")
+	if err != nil {
 		return Config{}, err
+	}
+	cfg := Config{Host: fields["host"]}
+	if val, ok := fields["port"]; ok {
+		n, err := strconv.Atoi(val)
+		if err != nil {
+			return Config{}, fmt.Errorf("webapi: bad web.port %q", val)
+		}
+		cfg.Port = n
 	}
 	return cfg, nil
 }

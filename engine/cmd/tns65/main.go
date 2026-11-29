@@ -1134,6 +1134,9 @@ func runForgeBookTask(payloadJSON string) int {
 	_, err = workshop.RunForgeBook(context.Background(), world, lit, payload.InputPath, workshop.ForgeBookOptions{
 		Families: fams,
 		Deepread: true,
+		// D-063: фаза ковки пишется в карточку книги на каждом шаге, иначе
+		// дашборд не показывает, на каком этапе стоит книга.
+		Stage: func(phase string) { _ = webapi.SetForgeStage(slug, name, phase) },
 		Progress: func(done, total int) {
 			p := 0.0
 			if total > 0 {

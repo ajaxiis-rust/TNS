@@ -1,7 +1,6 @@
 package webapi
 
 import (
-	"bufio"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -1016,28 +1015,13 @@ func defaultLLMSettings() llmSettings {
 
 // parseLLMSection разбирает топ-ключ `llm:` в config.yaml.
 func parseLLMSection(data string, cfg *llmSettings) {
-	inLLM := false
-	sc := bufio.NewScanner(strings.NewReader(data))
-	for sc.Scan() {
-		raw := sc.Text()
-		line := strings.TrimSpace(raw)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
-		if indent == 0 {
-			inLLM = line == "llm:"
-			continue
-		}
-		if !inLLM {
-			continue
-		}
-		key, value, ok := strings.Cut(line, ":")
-		if !ok {
-			continue
-		}
-		value = unquoteScalar(strings.TrimSpace(strings.SplitN(value, "#", 2)[0]))
-		switch strings.TrimSpace(key) {
+	fields, err := parseConfigSection(data, "llm")
+	if err != nil {
+		return
+	}
+	for key, raw := range fields {
+		value := unquoteScalar(raw)
+		switch key {
 		case "gen_addr":
 			cfg.Gen.Addr = value
 		case "gen_model":

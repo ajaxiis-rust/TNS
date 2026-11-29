@@ -112,6 +112,53 @@ func TestHealth(t *testing.T) {
 	}
 }
 
+// TestParseWeb — секция web разбирается общим разбором секций (D-064):
+// комментарии срезаются, отсутствующая секция не ошибка, битый порт — ошибка.
+func TestParseWeb(t *testing.T) {
+	cfg, err := parseWeb("web:\n  host: localhost # комментарий\n  port: 9000\n")
+	if err != nil {
+		t.Fatalf("parseWeb: %v", err)
+	}
+	if cfg.Host != "localhost" || cfg.Port != 9000 {
+		t.Fatalf("parseWeb = %q:%d, want localhost:9000", cfg.Host, cfg.Port)
+	}
+
+	cfg, err = parseWeb("tunnel:\n  edge: region1.v2.argotunnel.com\n")
+	if err != nil {
+		t.Fatalf("parseWeb without web section: %v", err)
+	}
+	if cfg.Host != "" || cfg.Port != 0 {
+		t.Fatalf("parseWeb without web section = %q:%d, want empty", cfg.Host, cfg.Port)
+	}
+
+	if _, err := parseWeb("web:\n  port: nope\n"); err == nil {
+		t.Fatal("parseWeb with bad port: err = nil, want error")
+	}
+}
+
+// TestParseConfigSection — общий разбор видит только поля своей секции, не
+// путает её со следующей и срезает инлайн-комментарии.
+func TestParseConfigSection(t *testing.T) {
+	fields, err := parseConfigSection("# top\nweb:\n  host: 127.0.0.1\n  port: 8720 # comment\nother:\n  host: ignored\n", "web")
+	if err != nil {
+		t.Fatalf("parseConfigSection: %v", err)
+	}
+	if fields["host"] != "127.0.0.1" || fields["port"] != "8720" {
+		t.Fatalf("parseConfigSection = %v, want host/port of web", fields)
+	}
+	if _, ok := fields["ignored"]; ok {
+		t.Fatalf("parseConfigSection leaked field from other section: %v", fields)
+	}
+
+	fields, err = parseConfigSection("tunnel:\n  edge: x\n", "web")
+	if err != nil {
+		t.Fatalf("parseConfigSection without section: %v", err)
+	}
+	if len(fields) != 0 {
+		t.Fatalf("parseConfigSection without section = %v, want empty", fields)
+	}
+}
+
 func TestLoopbackOnly(t *testing.T) {
 	if _, err := Listen("0.0.0.0", 0); err == nil {
 		t.Fatal("Listen(0.0.0.0) accepted, want rejection")
