@@ -240,3 +240,5 @@ ledger и реестр долга и гонит полный `gates.sh` один
 - **Проверка:** `cd engine && go test ./internal/lemmarpc/ ./internal/censor/ ./internal/core/ -count=1 && bash scripts/build.sh && bash scripts/docs-check.sh` → exit 0.
 - **Документы:** `engine/ARCHITECTURE.md` (строка про легаси-пекаря `cmd/tns65-bake`), `engine/scripts/build.sh` (цель сборки).
 - **Исполнитель:** код.
+
+> ✅ закрыт 2026-11-29 — коммит c48e034 (запись без мьютекса, кэш, GOMAXPROCS, пекарь удалён; ревью 1/3).
