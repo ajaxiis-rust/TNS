@@ -14,6 +14,7 @@ import (
 	"tns65/internal/journal"
 	"tns65/internal/models"
 	"tns65/internal/prompts"
+	"tns65/internal/psychotype"
 	"tns65/internal/selector"
 	"tns65/internal/structural"
 	"tns65/internal/workshop"
@@ -114,6 +115,10 @@ type TurnState struct {
 	// Feedback — план хода по сигналам игрока о последних сценах (W-04.3/4):
 	// дизлайк подряд даёт регенерацию или откат к сырому ходу игрока.
 	Feedback FeedbackPlan
+	// Psychotype — весовая матрица хода из world_meta.psychotype_matrix (T-22-02):
+	// имя метрики → вес [0,1]. Читает конвейер на входе; стадии, выбирающие вес и
+	// приоритет, её пока не потребляют — поведение хода не меняется.
+	Psychotype psychotype.Matrix
 	// HeroTools — инструменты героя (T-19-09): стартовый набор из hero_birth и
 	// события мира; стадия tools заполняет их до сборки рамки сцены.
 	HeroTools HeroTools
@@ -129,8 +134,8 @@ const reaskReply = "Я не уверен, что верно понял тебя.
 
 // stages — упорядоченный реестр стадий (шаг 2): возврат → резка → предварительный
 // путь → подтверждение → выбор пути → исполнение → время 1:1 → страховка →
-// сводка/вести → коммит. Каждая задача P2 добавляет свою стадию отдельным файлом
-// и одной строкой реестра.
+// сводка/вести → коммит → подстройка психотипа (T-22-15). Каждая задача P2
+// добавляет свою стадию отдельным файлом и одной строкой реестра.
 func (p *Pipeline) stages() []Stage {
 	// Челнок (T-03-07): банк рутины над литературной базой мира. Банк выбирает
 	// запись кодом и слот генерации не вызывает; без LitDB банк не подключён —
@@ -158,6 +163,7 @@ func (p *Pipeline) stages() []Stage {
 		&deathStage{db: p.DB},
 		&finaleStage{db: p.DB},
 		&commitStage{db: p.DB},
+		&psychotypeDriftStage{db: p.DB, forge: p.ForgeDB, draw: p.Draw},
 		&auditStage{logger: p.Logger},
 	}
 }

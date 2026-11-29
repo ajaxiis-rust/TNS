@@ -13,6 +13,7 @@ import (
 	"tns65/internal/journal"
 	"tns65/internal/models"
 	"tns65/internal/namepool"
+	"tns65/internal/psychotype"
 )
 
 // TurnInput — вход хода (T-03-01, шаг 1): реплика игрока с идентификатором сессии
@@ -66,6 +67,13 @@ type Pipeline struct {
 	// реплику, сегменты и ранние слова, подтверждение — векторный голос. nil —
 	// резка без векторов.
 	Embedder models.Embedder
+	// ForgeDB — хэндл forge оперативной базы мира: подстройка психотипа пишет
+	// матрицу в world_meta после коммита хода (T-22-15). nil — матрица не
+	// пишется, профиль обновляется без неё.
+	ForgeDB *db.Handle
+	// Draw — бросок ГПСЧ стадии подстройки психотипа (T-22-15); nil — math/rand.
+	// Тесты подставляют детерминированное значение.
+	Draw func() float64
 }
 
 // Run прогоняет реплику по реестру стадий и возвращает результат. Каждая стадия
@@ -79,16 +87,7 @@ func (p *Pipeline) Run(ctx context.Context, in TurnInput) (TurnOutput, error) {
 		started = time.Now()
 	}
 
-	st := &TurnState{Input: in, StartedAt: started}
-	st.Lemmatizer = p.Lemmatizer
-	st.Embedder = p.Embedder
-	if cmd, ok := parseCommand(in.PlayerText); ok {
-		st.Command = &cmd
-	}
-	// Пул имён (TUN-5, МК-5): труппа подключается при полной проводке базы языка
-	// или при литературной базе мира — иначе труппа рождается без имени
-	// (деградация без отказа).
-	st.Troupe = p.troupeFor()
+	st := p.newTurnState(in, started)
 
 	for _, stage := range p.stages() {
 		p.logStage(stage.Name(), st)
@@ -103,6 +102,32 @@ func (p *Pipeline) Run(ctx context.Context, in TurnInput) (TurnOutput, error) {
 		Degraded:  st.Degraded,
 		LatencyMS: st.LatencyMS,
 	}, nil
+}
+
+// newTurnState собирает состояние хода на входе: команда, труппа и весовая
+// матрица психотипа из world_meta (T-22-02). Пул имён (TUN-5, МК-5): труппа
+// подключается при полной проводке базы языка или при литературной базе мира —
+// иначе труппа рождается без имени (деградация без отказа). Матрицу стадии,
+// выбирающие вес и приоритет, пока не потребляют — живой ход идёт прежним путём.
+func (p *Pipeline) newTurnState(in TurnInput, started time.Time) *TurnState {
+	st := &TurnState{Input: in, StartedAt: started}
+	st.Lemmatizer = p.Lemmatizer
+	st.Embedder = p.Embedder
+	if cmd, ok := parseCommand(in.PlayerText); ok {
+		st.Command = &cmd
+	}
+	st.Troupe = p.troupeFor()
+	st.Psychotype = psychotype.Read(p.worldHandle())
+	return st
+}
+
+// worldHandle — хэндл оперативной базы мира для чтения весовой матрицы: DB,
+// затем DriftDB; nil — матрицы нет (веса по умолчанию).
+func (p *Pipeline) worldHandle() *db.Handle {
+	if p.DB != nil {
+		return p.DB
+	}
+	return p.DriftDB
 }
 
 // logStage — событие turn.stage в журнал станка до прогона стадии (шаг 3).
