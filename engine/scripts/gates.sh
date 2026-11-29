@@ -24,8 +24,11 @@ if ! go vet ./...; then
     fail=1
 fi
 
-# 3. go test ./... -race -count=1 must be green.
-if ! go test ./... -race -count=1; then
+# 3. go test ./... -race -count=1 must be green. Пакет birth под race
+#    идёт ~10 минут (полные прогоны Birth), дефолтный потолок пакета
+#    600с срезает его под параллельной нагрузкой — потолок 20m ловит
+#    зависания, не режет медленную суиту.
+if ! go test ./... -race -count=1 -timeout=20m; then
     echo "FAIL: go test ./... -race -count=1"
     fail=1
 fi
