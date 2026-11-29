@@ -183,6 +183,7 @@
     "e2e/int12_workshop_test.go",
     "internal/paganel/prefilter_test.go",
     "internal/turn/feedback_test.go",
+    "internal/turn/stream_test.go",
     "internal/workshop/epoch_test.go",
     "internal/workshop/forge_pipeline_test.go",
     "internal/workshop/sediment_run_test.go",

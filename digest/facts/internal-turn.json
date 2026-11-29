@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/turn",
   "is_main": false,
   "loc": {
-    "code": 6800,
-    "test": 5804
+    "code": 6756,
+    "test": 6018
   },
   "files": [
     {
@@ -53,13 +53,18 @@
       "test": 1
     },
     {
+      "file": "internal/turn/config_sections.go",
+      "loc": 48,
+      "test": 0
+    },
+    {
       "file": "internal/turn/confirm.go",
-      "loc": 206,
+      "loc": 183,
       "test": 0
     },
     {
       "file": "internal/turn/confirm_test.go",
-      "loc": 136,
+      "loc": 194,
       "test": 1
     },
     {
@@ -144,12 +149,12 @@
     },
     {
       "file": "internal/turn/position.go",
-      "loc": 203,
+      "loc": 105,
       "test": 0
     },
     {
       "file": "internal/turn/position_test.go",
-      "loc": 209,
+      "loc": 180,
       "test": 1
     },
     {
@@ -234,7 +239,7 @@
     },
     {
       "file": "internal/turn/stages.go",
-      "loc": 944,
+      "loc": 970,
       "test": 0
     },
     {
@@ -244,22 +249,22 @@
     },
     {
       "file": "internal/turn/stopcrane_test.go",
-      "loc": 286,
+      "loc": 321,
       "test": 1
     },
     {
       "file": "internal/turn/stream.go",
-      "loc": 165,
+      "loc": 168,
       "test": 0
     },
     {
       "file": "internal/turn/stream_test.go",
-      "loc": 254,
+      "loc": 368,
       "test": 1
     },
     {
       "file": "internal/turn/timejump.go",
-      "loc": 365,
+      "loc": 338,
       "test": 0
     },
     {
@@ -279,7 +284,7 @@
     },
     {
       "file": "internal/turn/troupe.go",
-      "loc": 487,
+      "loc": 514,
       "test": 0
     },
     {
@@ -289,7 +294,7 @@
     },
     {
       "file": "internal/turn/troupe_test.go",
-      "loc": 260,
+      "loc": 296,
       "test": 1
     },
     {
@@ -381,8 +386,12 @@
   ],
   "markers": [],
   "git": {
-    "commits": 53,
+    "commits": 57,
     "recent_subjects": [
+      "T-24-04 Каст: узкий запрос справки, словоформы, общий разбор тегов имени",
+      "T-24-09 Мастерская: один разбор конфигурации, теги переплавки",
+      "T-24-07 Ход: один разбор секций конфигурации",
+      "T-24-06 Ход: удалить nearEdge, писать матрицу психотипа, записи в транзакции",
       "T-23-03 Кнопка стопа ковки и reasoning_effort",
       "T-22-15 turn/psychotype_drift: пассивная подстройка психотипа",
       "T-22-07 Проводка пула: ковка заполняет, труппа выбирает",
@@ -393,11 +402,7 @@
       "fix(llm): gen_timeout в HTTP-клиентах слота + новые ключи llm:",
       "fix(turn): теги сцены из смыслов фразы для выбора банка",
       "fix(turn): словарное подтверждение согласно с выбором намерения",
-      "fix(turn): имя места героя закрывает [PLACE] в промпте Ткача",
-      "T-19-14 8 статов тела: добавить к состоянию",
-      "T-19-10 Открытый финал: меню смерти",
-      "T-19-09 Инструменты героя",
-      "T-19-08 Идиолект NPC"
+      "fix(turn): имя места героя закрывает [PLACE] в промпте Ткача"
     ]
   }
 }

@@ -3,20 +3,10 @@
   "import_path": "tns65/internal/webapi",
   "is_main": false,
   "loc": {
-    "code": 11754,
-    "test": 10662
+    "code": 11781,
+    "test": 10910
   },
   "files": [
-    {
-      "file": "internal/webapi/auth_none.go",
-      "loc": 17,
-      "test": 0
-    },
-    {
-      "file": "internal/webapi/auth_none_test.go",
-      "loc": 28,
-      "test": 1
-    },
     {
       "file": "internal/webapi/book.go",
       "loc": 105,
@@ -74,12 +64,12 @@
     },
     {
       "file": "internal/webapi/handlers_atlas.go",
-      "loc": 514,
+      "loc": 506,
       "test": 0
     },
     {
       "file": "internal/webapi/handlers_atlas_test.go",
-      "loc": 592,
+      "loc": 597,
       "test": 1
     },
     {
@@ -99,12 +89,12 @@
     },
     {
       "file": "internal/webapi/handlers_chat.go",
-      "loc": 824,
+      "loc": 873,
       "test": 0
     },
     {
       "file": "internal/webapi/handlers_chat_test.go",
-      "loc": 1213,
+      "loc": 1272,
       "test": 1
     },
     {
@@ -159,12 +149,12 @@
     },
     {
       "file": "internal/webapi/handlers_mcp.go",
-      "loc": 1339,
+      "loc": 1332,
       "test": 0
     },
     {
       "file": "internal/webapi/handlers_mcp_test.go",
-      "loc": 1210,
+      "loc": 1213,
       "test": 1
     },
     {
@@ -179,12 +169,12 @@
     },
     {
       "file": "internal/webapi/handlers_monitor.go",
-      "loc": 310,
+      "loc": 314,
       "test": 0
     },
     {
       "file": "internal/webapi/handlers_monitor_test.go",
-      "loc": 211,
+      "loc": 217,
       "test": 1
     },
     {
@@ -199,12 +189,12 @@
     },
     {
       "file": "internal/webapi/handlers_providers.go",
-      "loc": 121,
+      "loc": 115,
       "test": 0
     },
     {
       "file": "internal/webapi/handlers_providers_test.go",
-      "loc": 197,
+      "loc": 188,
       "test": 1
     },
     {
@@ -243,9 +233,24 @@
       "test": 1
     },
     {
+      "file": "internal/webapi/resolve.go",
+      "loc": 27,
+      "test": 0
+    },
+    {
+      "file": "internal/webapi/resolve_test.go",
+      "loc": 102,
+      "test": 1
+    },
+    {
       "file": "internal/webapi/routes.go",
       "loc": 192,
       "test": 0
+    },
+    {
+      "file": "internal/webapi/routes_noauth_test.go",
+      "loc": 17,
+      "test": 1
     },
     {
       "file": "internal/webapi/scout_wiring.go",
@@ -294,7 +299,7 @@
     },
     {
       "file": "internal/webapi/tunnel.go",
-      "loc": 1042,
+      "loc": 948,
       "test": 0
     },
     {
@@ -329,8 +334,18 @@
     },
     {
       "file": "internal/webapi/ws.go",
-      "loc": 309,
+      "loc": 207,
       "test": 0
+    },
+    {
+      "file": "internal/webapi/wsframe.go",
+      "loc": 181,
+      "test": 0
+    },
+    {
+      "file": "internal/webapi/wsframe_test.go",
+      "loc": 93,
+      "test": 1
     }
   ],
   "exported_functions": [
@@ -428,8 +443,11 @@
   "importers_test": [],
   "markers": [],
   "git": {
-    "commits": 98,
+    "commits": 101,
     "recent_subjects": [
+      "T-24-09 Мастерская: один разбор конфигурации, теги переплавки",
+      "T-24-08 WebAPI: общий слой кадров WS, один resolve мира, честные заглушки",
+      "T-24-06 Ход: удалить nearEdge, писать матрицу психотипа, записи в транзакции",
       "T-23-08 МК-3: повторная обработка готовой книги",
       "T-23-06 Пролог в чате и «Челнок» при молчании",
       "T-23-03 Кнопка стопа ковки и reasoning_effort",
@@ -441,10 +459,7 @@
       "T-21-08 Сверка гороскопа на сцене + промах в кандидаты оседания",
       "T-21-07 Гороскоп по смене темы: постановка заказа Пифии",
       "T-21-05 Пауза набегает от последней активности, а не от старта ядра",
-      "T-20-04 Воркер мастерской и оседание",
-      "T-20-02 Чат (turn): векторы реплики и векторный голос",
-      "T-20-01 Конфиг и клиент эмбеддера",
-      "fix(llm): gen_timeout в HTTP-клиентах слота + новые ключи llm:"
+      "T-20-04 Воркер мастерской и оседание"
     ]
   }
 }

@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/paganel",
   "is_main": false,
   "loc": {
-    "code": 3108,
-    "test": 2868
+    "code": 3081,
+    "test": 2890
   },
   "files": [
     {
@@ -29,12 +29,12 @@
     },
     {
       "file": "internal/paganel/corridor.go",
-      "loc": 319,
+      "loc": 320,
       "test": 0
     },
     {
       "file": "internal/paganel/corridor_test.go",
-      "loc": 197,
+      "loc": 188,
       "test": 1
     },
     {
@@ -54,7 +54,7 @@
     },
     {
       "file": "internal/paganel/deep_scout_test.go",
-      "loc": 262,
+      "loc": 263,
       "test": 1
     },
     {
@@ -64,12 +64,12 @@
     },
     {
       "file": "internal/paganel/forge_ring.go",
-      "loc": 434,
+      "loc": 410,
       "test": 0
     },
     {
       "file": "internal/paganel/forge_ring_test.go",
-      "loc": 292,
+      "loc": 339,
       "test": 1
     },
     {
@@ -89,7 +89,7 @@
     },
     {
       "file": "internal/paganel/localmode_test.go",
-      "loc": 131,
+      "loc": 127,
       "test": 1
     },
     {
@@ -99,7 +99,7 @@
     },
     {
       "file": "internal/paganel/player_map_test.go",
-      "loc": 164,
+      "loc": 155,
       "test": 1
     },
     {
@@ -144,7 +144,7 @@
     },
     {
       "file": "internal/paganel/scout.go",
-      "loc": 148,
+      "loc": 144,
       "test": 0
     },
     {
@@ -154,12 +154,12 @@
     },
     {
       "file": "internal/paganel/scout_route_test.go",
-      "loc": 283,
+      "loc": 285,
       "test": 1
     },
     {
       "file": "internal/paganel/scout_test.go",
-      "loc": 187,
+      "loc": 181,
       "test": 1
     },
     {
@@ -192,7 +192,6 @@
     "FictionDistance",
     "FinishRing",
     "ForgePrompt",
-    "ForgeRing",
     "HeroNearEdge",
     "LoadDeepScout",
     "LoadGeomodel",
@@ -204,11 +203,11 @@
     "NewBudget",
     "NewDaysCalc",
     "NewDeepScout",
+    "NewForgeRing",
     "NewLocalMode",
     "NewPrefilter",
     "NewScout",
     "PlaceBeyondEdge",
-    "PromoteDrafts",
     "ReadBuildBudget",
     "ReadDayNorm",
     "ReadHeroPosition",
@@ -218,9 +217,7 @@
     "RealDays",
     "RecordCorridor",
     "ScoutTask",
-    "SetCensor",
     "SetHeroPlace",
-    "SetSlot",
     "ShiftHeroPosition",
     "ShiftMixedCanvas",
     "StartRing",
@@ -243,7 +240,6 @@
     "FictionDistance": 0,
     "FinishRing": 0,
     "ForgePrompt": 0,
-    "ForgeRing": 0,
     "HeroNearEdge": 0,
     "LoadDeepScout": 2,
     "LoadGeomodel": 0,
@@ -255,11 +251,11 @@
     "NewBudget": 0,
     "NewDaysCalc": 0,
     "NewDeepScout": 0,
+    "NewForgeRing": 0,
     "NewLocalMode": 0,
     "NewPrefilter": 0,
     "NewScout": 0,
     "PlaceBeyondEdge": 0,
-    "PromoteDrafts": 0,
     "ReadBuildBudget": 0,
     "ReadDayNorm": 0,
     "ReadHeroPosition": 0,
@@ -269,9 +265,7 @@
     "RealDays": 0,
     "RecordCorridor": 0,
     "ScoutTask": 0,
-    "SetCensor": 0,
     "SetHeroPlace": 0,
-    "SetSlot": 0,
     "ShiftHeroPosition": 0,
     "ShiftMixedCanvas": 0,
     "StartRing": 0,
@@ -306,8 +300,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 19,
+    "commits": 20,
     "recent_subjects": [
+      "T-24-01 Паганель: индекс имён мест, журнал вне исходников, слот в конструкторе",
       "feat(pack): внешний файл промптов packs/ru/prompts.json",
       "Э5 Паганель в игре — разведка по режиму походов через маршрут",
       "DEC-4 Глубокая разведка Паганеля при рождении — живой прогон + обязательное логирование",
@@ -321,8 +316,7 @@
       "T-06-08 Ковка кольца: draft-записи Паганеля и промоушен",
       "T-06-07 Журнал колец для вкладки MCP",
       "T-06-06 Порог кольца: триггер «ближе двух дней до края»",
-      "T-06-05 Кольца: очередь, текущая работа, прогресс",
-      "T-06-04 Положение игрока и сдвиг событием"
+      "T-06-05 Кольца: очередь, текущая работа, прогресс"
     ]
   }
 }

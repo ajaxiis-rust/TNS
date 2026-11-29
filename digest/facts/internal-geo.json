@@ -36,7 +36,7 @@
     "CeilDays": 1,
     "CheckDayNorm": 0,
     "CheckPrompt": 0,
-    "Distance": 4,
+    "Distance": 6,
     "NewGeo": 1,
     "ReadDayNorm": 1,
     "TravelPrompt": 0
@@ -46,6 +46,7 @@
     "tns65/internal/prompts"
   ],
   "importers": [
+    "internal/birth/geo_seed.go",
     "internal/paganel/atlas_view.go",
     "internal/paganel/calibrate.go",
     "internal/paganel/days.go",
@@ -53,6 +54,7 @@
     "internal/webapi/handlers_settings.go"
   ],
   "importers_test": [
+    "internal/birth/geo_seed_test.go",
     "internal/paganel/atlas_view_test.go",
     "internal/paganel/calibrate_test.go",
     "internal/paganel/days_test.go",

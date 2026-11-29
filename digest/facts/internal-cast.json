@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/cast",
   "is_main": false,
   "loc": {
-    "code": 2683,
-    "test": 2421
+    "code": 2685,
+    "test": 2493
   },
   "files": [
     {
@@ -49,12 +49,12 @@
     },
     {
       "file": "internal/cast/promote.go",
-      "loc": 94,
+      "loc": 107,
       "test": 0
     },
     {
       "file": "internal/cast/promote_test.go",
-      "loc": 115,
+      "loc": 187,
       "test": 1
     },
     {
@@ -69,7 +69,7 @@
     },
     {
       "file": "internal/cast/scan.go",
-      "loc": 899,
+      "loc": 888,
       "test": 0
     },
     {
@@ -143,6 +143,7 @@
     "ValidRole": 0
   },
   "internal_imports": [
+    "tns65/internal/censor",
     "tns65/internal/db",
     "tns65/internal/journal",
     "tns65/internal/lemmarpc",
@@ -162,8 +163,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 10,
+    "commits": 11,
     "recent_subjects": [
+      "T-24-04 Каст: узкий запрос справки, словоформы, общий разбор тегов имени",
       "T-22-11 cast/build: оркестратор карты книги",
       "T-22-10 Волна cast/scan: словоформы, семьи имён, полные имена",
       "fix: P0-волна линта — 31 находка: 22 правки + 9 осознанных nolint (bodyclose/nilerr/errcheck/errorlint/rowserrcheck/ineffassign/staticcheck/gocritic/govet); build/vet/test зелёные",

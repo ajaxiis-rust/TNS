@@ -44,7 +44,7 @@
 
 Точки подмены и проводка: `internal/webapi/chatclock.go`,
 `internal/webapi/scout_wiring.go`, `internal/webapi/chat_lemmatizer.go`,
-`internal/webapi/auth_none.go`, файлы `e2e_*.go`.
+файлы `e2e_*.go`.
 
 ## Инварианты (что проверяет ревью)
 

@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/workshop",
   "is_main": false,
   "loc": {
-    "code": 7773,
-    "test": 7647
+    "code": 7788,
+    "test": 7804
   },
   "files": [
     {
@@ -73,6 +73,16 @@
       "test": 1
     },
     {
+      "file": "internal/workshop/config_sections.go",
+      "loc": 74,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/config_sections_test.go",
+      "loc": 127,
+      "test": 1
+    },
+    {
       "file": "internal/workshop/deferred.go",
       "loc": 133,
       "test": 0
@@ -89,12 +99,12 @@
     },
     {
       "file": "internal/workshop/editcensor.go",
-      "loc": 592,
+      "loc": 582,
       "test": 0
     },
     {
       "file": "internal/workshop/editcensor_test.go",
-      "loc": 165,
+      "loc": 190,
       "test": 1
     },
     {
@@ -189,7 +199,7 @@
     },
     {
       "file": "internal/workshop/horoscope_match.go",
-      "loc": 261,
+      "loc": 235,
       "test": 0
     },
     {
@@ -314,17 +324,17 @@
     },
     {
       "file": "internal/workshop/sediment_run.go",
-      "loc": 258,
+      "loc": 260,
       "test": 0
     },
     {
       "file": "internal/workshop/sediment_run_test.go",
-      "loc": 310,
+      "loc": 315,
       "test": 1
     },
     {
       "file": "internal/workshop/style.go",
-      "loc": 317,
+      "loc": 292,
       "test": 0
     },
     {
@@ -608,8 +618,10 @@
   ],
   "markers": [],
   "git": {
-    "commits": 67,
+    "commits": 69,
     "recent_subjects": [
+      "T-24-04 Каст: узкий запрос справки, словоформы, общий разбор тегов имени",
+      "T-24-09 Мастерская: один разбор конфигурации, теги переплавки",
       "T-23-09 Закрытый список pattern_secondary",
       "T-22-14 workshop/birth_orders: исполнитель заказов рождения",
       "T-22-12 Проводка карты в RunForgeBook + фазы прогресса",
@@ -622,9 +634,7 @@
       "T-21-09 Переплавка осевшего в форму со слотами после оседания",
       "T-21-08 Сверка гороскопа на сцене + промах в кандидаты оседания",
       "T-21-07 Гороскоп по смене темы: постановка заказа Пифии",
-      "T-21-06 Ночной прогон RunPythia из воркера",
-      "T-21-05 Пауза набегает от последней активности, а не от старта ядра",
-      "T-21-04 Диспетчер видов: исполнитель по Kind вместо общего slot.Generate"
+      "T-21-06 Ночной прогон RunPythia из воркера"
     ]
   }
 }

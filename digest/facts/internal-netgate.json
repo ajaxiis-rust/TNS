@@ -35,7 +35,7 @@
     "Client": 8,
     "ClientTimeout": 2,
     "Load": 1,
-    "Local": 12,
+    "Local": 11,
     "LocalTimeout": 2,
     "SetLogger": 2
   },
@@ -44,7 +44,6 @@
   ],
   "importers": [
     "cmd/tns65/main.go",
-    "internal/bake/bake.go",
     "internal/models/embed.go",
     "internal/models/fetch.go",
     "internal/models/openai.go",

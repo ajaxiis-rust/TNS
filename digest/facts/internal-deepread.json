@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/deepread",
   "is_main": false,
   "loc": {
-    "code": 7561,
-    "test": 6387
+    "code": 7584,
+    "test": 6578
   },
   "files": [
     {
@@ -44,12 +44,12 @@
     },
     {
       "file": "internal/deepread/dispute.go",
-      "loc": 922,
+      "loc": 933,
       "test": 0
     },
     {
       "file": "internal/deepread/dispute_test.go",
-      "loc": 695,
+      "loc": 729,
       "test": 1
     },
     {
@@ -79,12 +79,12 @@
     },
     {
       "file": "internal/deepread/run.go",
-      "loc": 828,
+      "loc": 838,
       "test": 0
     },
     {
       "file": "internal/deepread/run_test.go",
-      "loc": 375,
+      "loc": 493,
       "test": 1
     },
     {
@@ -114,12 +114,12 @@
     },
     {
       "file": "internal/deepread/senses_dispute.go",
-      "loc": 639,
+      "loc": 641,
       "test": 0
     },
     {
       "file": "internal/deepread/senses_dispute_test.go",
-      "loc": 349,
+      "loc": 388,
       "test": 1
     },
     {
@@ -329,8 +329,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 21,
+    "commits": 22,
     "recent_subjects": [
+      "T-24-05 Deepread: таблица промптов без переписывания глобальной",
       "T-22-09 Врезка окон в RunPipeline с сохранением смыслового слоя",
       "T-22-08 `deepread/window` + `configkeys` + Forms + политика алиасов D-22-6",
       "T-20-03 Варка и разбор книг",
@@ -344,8 +345,7 @@
       "T-14-13 Связка с варкой и сводка прогона",
       "T-14-12 Staging кандидатов словарей",
       "T-14-11 Идемпотентность разбора: ключ пересчёта",
-      "T-14-10 Спорные вопросы слоту: топ-K, батчи, цитаты",
-      "T-14-09 Стиль, драма и автор"
+      "T-14-10 Спорные вопросы слоту: топ-K, батчи, цитаты"
     ]
   }
 }

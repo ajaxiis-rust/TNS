@@ -3,18 +3,18 @@
   "import_path": "tns65/internal/book",
   "is_main": false,
   "loc": {
-    "code": 3341,
-    "test": 2760
+    "code": 3350,
+    "test": 2797
   },
   "files": [
     {
       "file": "internal/book/chapter.go",
-      "loc": 558,
+      "loc": 565,
       "test": 0
     },
     {
       "file": "internal/book/chapter_test.go",
-      "loc": 506,
+      "loc": 516,
       "test": 1
     },
     {
@@ -104,12 +104,12 @@
     },
     {
       "file": "internal/book/toc.go",
-      "loc": 75,
+      "loc": 77,
       "test": 0
     },
     {
       "file": "internal/book/toc_test.go",
-      "loc": 147,
+      "loc": 174,
       "test": 1
     },
     {
@@ -152,6 +152,7 @@
     "CanPublish",
     "ClaimDrift",
     "CloseIntentOf",
+    "CloseIntents",
     "CountDigestSentences",
     "CurrentClaim",
     "DeepRead",
@@ -204,6 +205,7 @@
     "CanPublish": 0,
     "ClaimDrift": 0,
     "CloseIntentOf": 0,
+    "CloseIntents": 0,
     "CountDigestSentences": 0,
     "CurrentClaim": 0,
     "DeepRead": 0,
@@ -274,8 +276,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 19,
+    "commits": 20,
     "recent_subjects": [
+      "T-24-03 Книга: эпилог в конце содержания, неизменяемые намерения закрытия",
       "feat(pack): внешний файл промптов packs/ru/prompts.json",
       "IMP-6 Экспорт опубликованных глав в Markdown, папка ready/",
       "DEC-2 Автозакрытие главы + запись решений владельца DEC-1…4",
@@ -289,8 +292,7 @@
       "T-07-08 Навигация по содержанию",
       "T-07-07 Появление глав только после обработки",
       "T-07-06 Дайджест главы",
-      "T-07-05 Правки игрока и Цензор правок",
-      "T-07-04 Хранение публикации: журнал и издательская версия"
+      "T-07-05 Правки игрока и Цензор правок"
     ]
   }
 }

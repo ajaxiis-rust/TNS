@@ -87,19 +87,45 @@ path_like() {
 
 # gen_index — индекс модулей из go list ./... в stdout (детерминирован).
 gen_index() {
-  local pkgs flat id i page status
+  local pkgs flat id i page status pkg max n
   pkgs="$(cd "$ENGINE" && go list ./... 2>/dev/null | sed 's|^tns65/||' | LC_ALL=C sort)"
   [ -n "$pkgs" ] || { echo "digest-check: go list пуст" >&2; return 2; }
+  # ID стабильны: соответствие ID↔пакет наследуется из текущего INDEX,
+  # новые пакеты получают следующие свободные номера, номера удалённых
+  # пакетов выбывают и не переиспользуются (страницы и реестр ссылаются на ID).
+  declare -A id_of=()
+  max=0
+  local seen_ids=""
+  if [ -f "$DIGEST/modules/INDEX.md" ]; then
+    while IFS= read -r line; do
+      case "$line" in
+        '| M-'*'|'*) ;;
+        *) continue ;;
+      esac
+      id="$(printf '%s' "$line" | cut -d'|' -f2 | tr -d ' ')"
+      pkg="$(printf '%s' "$line" | cut -d'|' -f3 | tr -d ' ')"
+      case "$id" in
+        M-[0-9][0-9]) id_of["$pkg"]="$id"; seen_ids="$seen_ids $id" ;;
+      esac
+    done < "$DIGEST/modules/INDEX.md"
+    for id in $seen_ids; do
+      n="${id#M-}"
+      case "$n" in 0*) n="${n#0}" ;; esac
+      [ "$n" -gt "$max" ] 2>/dev/null && max="$n"
+    done
+  fi
   echo "# INDEX модулей — генерируется скриптом, руками не править"
   echo "<!-- источник: go list ./... (engine); перегенерация: bash scripts/digest-check.sh --regen-index -->"
   echo ""
   echo "| ID | Пакет | Страница | Статус |"
   echo "|---|---|---|---|"
-  i=0
   while IFS= read -r pkg; do
     [ -z "$pkg" ] && continue
-    i=$((i + 1))
-    id="$(printf 'M-%02d' "$i")"
+    id="${id_of[$pkg]-}"
+    if [ -z "$id" ]; then
+      max=$((max + 1))
+      id="$(printf 'M-%02d' "$max")"
+    fi
     flat="$(printf '%s' "$pkg" | tr '/' '-')"
     page="modules/${id}-${flat}.md"
     status="⏳ не дистиллирован"
@@ -114,14 +140,21 @@ gen_index() {
 
 # check_pages — пути в обратных кавычках и бюджет слов.
 check_pages() {
-  local f t
+  local f t tokens
   while IFS= read -r f; do
+    if [ "$f" = "$DIGEST/90-DEBT.md" ]; then
+      # закрытая секция — история: пути-свидетельства могут указывать
+      # на код, удалённый самим закрытием (D-069, D-083, D-089)
+      tokens="$(awk '/^## Закрытые записи/{exit} {print}' "$f" | grep -ohE '`[^`]+`' 2>/dev/null)"
+    else
+      tokens="$(grep -ohE '`[^`]+`' "$f" 2>/dev/null)"
+    fi
     while IFS= read -r t; do
       [ -z "$t" ] && continue
       t="${t#\`}"; t="${t%\`}"
       path_like "$t" || continue
       path_exists "$t" || drift "${f#"$DIGEST"/}: путь не найден: $t"
-    done < <(grep -ohE '`[^`]+`' "$f" 2>/dev/null)
+    done <<<"$tokens"
     if [[ "$f" == "$DIGEST/modules/M-"*".md" ]]; then
       local words
       words="$(wc -w <"$f")"
@@ -151,7 +184,9 @@ check_rosetta() {
 check_debt() {
   local debt="$DIGEST/90-DEBT.md" ids id block evidence t
   [ -f "$debt" ] || { drift "нет $debt"; return; }
-  ids="$(grep -oE '^### D-[0-9]{3}' "$debt" | sort)"
+  # Закрытые записи (после «## Закрытые записи») — история: их свидетельства
+  # могут указывать на код, удалённый самим закрытием (D-069, D-089).
+  ids="$(awk '/^## Закрытые записи/{exit} /^### D-[0-9]{3}/{print}' "$debt" | sort)"
   [ -n "$ids" ] || { drift "90-DEBT: нет записей D-NNN"; return; }
   if [ "$(printf '%s\n' "$ids" | wc -l)" != "$(printf '%s\n' "$ids" | sort -u | wc -l)" ]; then
     drift "90-DEBT: ID записей повторяются"
@@ -216,7 +251,11 @@ run_checks() {
 
 if [ "$REGEN" -eq 1 ]; then
   mkdir -p "$DIGEST/modules"
-  gen_index >"$DIGEST/modules/INDEX.md"
+  # во временный файл и mv: прямой редирект усекал бы INDEX до чтения
+  # старого соответствия ID (gen_index читает его для стабильной нумерации)
+  idx_new="$(mktemp)"
+  gen_index >"$idx_new"
+  mv "$idx_new" "$DIGEST/modules/INDEX.md"
   echo "digest-check: INDEX.md перегенерирован"
   exit 0
 fi
@@ -233,8 +272,8 @@ if [ "$MODE" = "self-test" ]; then
   printf '\nПуть: `engine/internal/no-such-file.go`.\n' >>"$DIGEST/00-SYSTEM.md"
   # 3. Пропавший термин Росетки.
   sed -i '/^| Якорь |/d' "$DIGEST/01-ROSETTA.md"
-  # 4. Запись долга без свидетельства.
-  sed -i '/^- Свидетельство: `internal\/paganel\/state\/usage.jsonl`/,+1d' "$DIGEST/90-DEBT.md"
+  # 4. Запись долга без свидетельства (открытая запись D-001).
+  sed -i '/^- Свидетельство: `internal\/paganel\/forge_ring.go:47`/d' "$DIGEST/90-DEBT.md"
   # 5. Превышение бюджета слов.
   printf '\n%s\n' "$(printf 'слово %.0s' $(seq 1 800))" >>"$DIGEST/modules/M-24-internal-paganel.md"
 

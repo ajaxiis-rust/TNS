@@ -58,8 +58,8 @@ internal/webapi/scout_wiring.go), `ReadTravelMode`, `LoadPaganelConfig`,
 
 Таблицы базы мира: places, paths, rings, corridors, character_state,
 player_map, world_meta (норма дня, режим походов), deferred_events
-(остановки коридоров). Журнал вызовов разведки лежит внутри пакета:
-internal/paganel/state/usage.jsonl (долг D-006).
+(остановки коридоров). Журнал вызовов разведки пишется по пути, задаваемому
+вызывающим, вне исходников пакета (долг D-006 закрыт T-24-01).
 
 ## Зависимости и потребители
 

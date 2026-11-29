@@ -3,24 +3,25 @@
   "import_path": "tns65/internal/prompts",
   "is_main": false,
   "loc": {
-    "code": 211,
-    "test": 175
+    "code": 264,
+    "test": 244
   },
   "files": [
     {
       "file": "internal/prompts/prompts.go",
-      "loc": 211,
+      "loc": 264,
       "test": 0
     },
     {
       "file": "internal/prompts/prompts_test.go",
-      "loc": 175,
+      "loc": 244,
       "test": 1
     }
   ],
   "exported_functions": [
     "ForRole",
     "Load",
+    "LoadTable",
     "Render",
     "Set",
     "Substitute",
@@ -28,8 +29,9 @@
   ],
   "wiring_external_callers": {
     "ForRole": 2,
-    "Load": 3,
-    "Render": 24,
+    "Load": 2,
+    "LoadTable": 1,
+    "Render": 22,
     "Set": 0,
     "Substitute": 0,
     "Text": 3
@@ -66,11 +68,16 @@
     "internal/workshop/pythia.go",
     "internal/workshop/style.go"
   ],
-  "importers_test": [],
+  "importers_test": [
+    "internal/deepread/dispute_test.go",
+    "internal/deepread/run_test.go",
+    "internal/deepread/senses_dispute_test.go"
+  ],
   "markers": [],
   "git": {
-    "commits": 1,
+    "commits": 2,
     "recent_subjects": [
+      "T-24-05 Deepread: таблица промптов без переписывания глобальной",
       "feat(pack): внешний файл промптов packs/ru/prompts.json"
     ]
   }

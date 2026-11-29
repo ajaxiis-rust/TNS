@@ -99,13 +99,15 @@
   "importers_test": [
     "internal/book/wake_test.go",
     "internal/turn/composition_test.go",
+    "internal/turn/stopcrane_test.go",
     "internal/webapi/handlers_mcp_test.go",
     "internal/workshop/compose_test.go"
   ],
   "markers": [],
   "git": {
-    "commits": 6,
+    "commits": 7,
     "recent_subjects": [
+      "fix(structural): user_version 15 после миграции 0015 (пропуск T-24-01)",
       "T-22-13 birth/analysis + миграция world 0014_book_claim_kind",
       "T-17-04 Профиль игрока: психотип и привычки",
       "T-10-13 Разведение близких пар и фиксация набора 14",

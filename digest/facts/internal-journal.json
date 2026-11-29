@@ -3,7 +3,7 @@
   "import_path": "tns65/internal/journal",
   "is_main": false,
   "loc": {
-    "code": 333,
+    "code": 336,
     "test": 351
   },
   "files": [
@@ -19,7 +19,7 @@
     },
     {
       "file": "internal/journal/events.go",
-      "loc": 75,
+      "loc": 78,
       "test": 0
     },
     {
@@ -82,6 +82,7 @@
     "internal/turn/feedback.go",
     "internal/turn/pipeline.go",
     "internal/turn/stages.go",
+    "internal/turn/troupe.go",
     "internal/webapi/chat_lemmatizer_e2e.go",
     "internal/webapi/chat_lemmatizer_pack.go",
     "internal/webapi/handlers_atlas.go",
@@ -96,6 +97,7 @@
     "internal/webapi/server.go",
     "internal/webapi/static.go",
     "internal/webapi/tunnel.go",
+    "internal/workshop/config_sections.go",
     "internal/workshop/editor.go",
     "internal/workshop/forge_input.go",
     "internal/workshop/logger.go",
@@ -136,6 +138,7 @@
     "internal/turn/pipeline_test.go",
     "internal/turn/position_test.go",
     "internal/turn/tools_test.go",
+    "internal/turn/troupe_test.go",
     "internal/webapi/handlers_atlas_test.go",
     "internal/webapi/handlers_coeffs_test.go",
     "internal/webapi/handlers_mcp_test.go",
@@ -144,6 +147,7 @@
     "internal/webapi/static_test.go",
     "internal/webapi/telegram_runtime_test.go",
     "internal/webapi/tunnel_test.go",
+    "internal/workshop/config_sections_test.go",
     "internal/workshop/editor_test.go",
     "internal/workshop/forge_input_test.go",
     "internal/workshop/scheduler_test.go",
@@ -151,8 +155,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 21,
+    "commits": 22,
     "recent_subjects": [
+      "T-24-04 Каст: узкий запрос справки, словоформы, общий разбор тегов имени",
       "T-23-03 Кнопка стопа ковки и reasoning_effort",
       "T-22-11 cast/build: оркестратор карты книги",
       "IMP-12 Веб-статика: гибрид «диск прежде embed»",
@@ -166,8 +171,7 @@
       "T-03-18 Интеграция внешнего провайдера Gemini в слот Ткача",
       "T-10-11 Стадия композиции в конвейере хода",
       "T-10-04 Контрольная сумма базы языка при рождении (TUN-9)",
-      "T-08-11 Мониторинг: только чтение",
-      "T-07-03 Глубокий разбор первой реплики"
+      "T-08-11 Мониторинг: только чтение"
     ]
   }
 }

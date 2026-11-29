@@ -38,7 +38,8 @@
   "importers_test": [
     "internal/birth/analysis_test.go",
     "internal/turn/psychotype_drift_test.go",
-    "internal/turn/psychotype_matrix_test.go"
+    "internal/turn/psychotype_matrix_test.go",
+    "internal/webapi/handlers_chat_test.go"
   ],
   "markers": [],
   "git": {

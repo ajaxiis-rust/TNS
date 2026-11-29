@@ -4,10 +4,8 @@
 | ID | Пакет | Страница | Статус |
 |---|---|---|---|
 | M-01 | cmd/tns65 | modules/M-01-cmd-tns65.md | ⏳ не дистиллирован |
-| M-02 | cmd/tns65-bake | modules/M-02-cmd-tns65-bake.md | в сборной M-00 |
 | M-03 | cmd/tns65-lemmaru | modules/M-03-cmd-tns65-lemmaru.md | в сборной M-00 |
 | M-04 | e2e | modules/M-04-e2e.md | в сборной M-00 |
-| M-05 | internal/bake | modules/M-05-internal-bake.md | в сборной M-00 |
 | M-06 | internal/bank | modules/M-06-internal-bank.md | ⏳ не дистиллирован |
 | M-07 | internal/birth | modules/M-07-internal-birth.md | дистиллирован |
 | M-08 | internal/book | modules/M-08-internal-book.md | дистиллирован |

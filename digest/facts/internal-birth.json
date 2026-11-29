@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/birth",
   "is_main": false,
   "loc": {
-    "code": 3164,
-    "test": 4382
+    "code": 3170,
+    "test": 4484
   },
   "files": [
     {
@@ -44,12 +44,12 @@
     },
     {
       "file": "internal/birth/ancketa.go",
-      "loc": 229,
+      "loc": 239,
       "test": 0
     },
     {
       "file": "internal/birth/ancketa_test.go",
-      "loc": 338,
+      "loc": 354,
       "test": 1
     },
     {
@@ -119,12 +119,12 @@
     },
     {
       "file": "internal/birth/geo_seed.go",
-      "loc": 184,
+      "loc": 177,
       "test": 0
     },
     {
       "file": "internal/birth/geo_seed_test.go",
-      "loc": 262,
+      "loc": 312,
       "test": 1
     },
     {
@@ -199,12 +199,12 @@
     },
     {
       "file": "internal/birth/worlds.go",
-      "loc": 94,
+      "loc": 97,
       "test": 0
     },
     {
       "file": "internal/birth/worlds_test.go",
-      "loc": 68,
+      "loc": 104,
       "test": 1
     }
   ],
@@ -240,7 +240,7 @@
     "Birth": 3,
     "CheckConsumers": 0,
     "DefaultMemoryParams": 1,
-    "List": 5,
+    "List": 4,
     "LoadAppearances": 0,
     "LoadArchetypes": 0,
     "LoadConsumers": 0,
@@ -262,6 +262,7 @@
   },
   "internal_imports": [
     "tns65/internal/db",
+    "tns65/internal/geo",
     "tns65/internal/journal",
     "tns65/internal/langpack",
     "tns65/internal/lemmarpc",
@@ -285,8 +286,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 47,
+    "commits": 48,
     "recent_subjects": [
+      "T-24-02 Рождение: общий geo, проверка потребителей анкеты, устойчивый список миров",
       "T-23-07 Лемматизация синопсиса для выбора нарратива",
       "T-23-04 Анкета: синопсис 350, поля по 2000, модальные редакторы",
       "T-22-14 workshop/birth_orders: исполнитель заказов рождения",
@@ -300,8 +302,7 @@
       "T-17-03 Бенч подбора якоря",
       "IMP-13 Ковка книги: свап deepread, цензор без фатала, рейтинг 21+, миграции на открытии",
       "IMP-7 Ограничение 2000 токенов: сообщение игрока и описание мира + счётчик в UI",
-      "T-14-02 Векторы литературной базы",
-      "DEC-4 Глубокая разведка Паганеля при рождении — живой прогон + обязательное логирование"
+      "T-14-02 Векторы литературной базы"
     ]
   }
 }

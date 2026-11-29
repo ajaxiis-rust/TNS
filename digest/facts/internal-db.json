@@ -4,7 +4,7 @@
   "is_main": false,
   "loc": {
     "code": 497,
-    "test": 2189
+    "test": 2338
   },
   "files": [
     {
@@ -74,7 +74,7 @@
     },
     {
       "file": "internal/db/world_test.go",
-      "loc": 433,
+      "loc": 582,
       "test": 1
     },
     {
@@ -101,10 +101,10 @@
     "OpenWriterAs"
   ],
   "wiring_external_callers": {
-    "Migrate": 2,
+    "Migrate": 1,
     "OpenReader": 15,
     "OpenReaderAs": 12,
-    "OpenWriter": 2,
+    "OpenWriter": 1,
     "OpenWriterAs": 39
   },
   "internal_imports": [
@@ -113,7 +113,6 @@
   "importers": [
     "cmd/tns65/hooks_e2e.go",
     "cmd/tns65/main.go",
-    "internal/bake/bake.go",
     "internal/bank/bank.go",
     "internal/birth/analysis.go",
     "internal/birth/anchor.go",
@@ -238,7 +237,6 @@
     "e2e/int8_export_test.go",
     "e2e/int9_morning_test.go",
     "e2e/verne_test.go",
-    "internal/bake/bake_test.go",
     "internal/bank/bank_test.go",
     "internal/bank/pattern_test.go",
     "internal/birth/analysis_test.go",
@@ -298,6 +296,7 @@
     "internal/turn/position_test.go",
     "internal/turn/psychotype_drift_test.go",
     "internal/turn/psychotype_matrix_test.go",
+    "internal/turn/stream_test.go",
     "internal/turn/tools_test.go",
     "internal/turn/troupe_pool_test.go",
     "internal/turn/troupe_test.go",
@@ -347,8 +346,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 32,
+    "commits": 33,
     "recent_subjects": [
+      "T-24-01 Паганель: индекс имён мест, журнал вне исходников, слот в конструкторе",
       "T-22-13 birth/analysis + миграция world 0014_book_claim_kind",
       "T-22-08 `deepread/window` + `configkeys` + Forms + политика алиасов D-22-6",
       "T-22-05 Миграция literary 0009: pool_names + писатель",
@@ -362,8 +362,7 @@
       "T-12-10 Реестр книг",
       "T-10-14 Легаси tns65-bake и сообщения base.<lang>.db",
       "T-10-10 Миграция world 0012: счётчики дрейфа family_usage",
-      "T-10-08 Миграция literary 0003: колонки композиции bank_pool",
-      "T-10-02 Каталог поставки engine/base/: путь базы языка по умолчанию (D-01, D-03)"
+      "T-10-08 Миграция literary 0003: колонки композиции bank_pool"
     ]
   }
 }
