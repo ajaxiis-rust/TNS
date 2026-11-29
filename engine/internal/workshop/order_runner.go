@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"tns65/internal/db"
+	"tns65/internal/journal"
 	"tns65/internal/models"
 )
 
@@ -71,12 +72,32 @@ func orderPayload(o *Order, dst any) error {
 	return nil
 }
 
+// worldMetaReadEvent — событие журнала станка о сбое чтения world_meta при
+// постановке фонового спроса (D-100).
+const worldMetaReadEvent = "workshop.world_meta_read"
+
+// logWorldMetaReadError пишет сбой чтения world_meta в журнал станка; журнал не
+// задан — событие теряется. Ошибка чтения спрос не ставит, но тик не валит.
+func logWorldMetaReadError(kind string, err error) {
+	logger := loggerOf()
+	if logger == nil {
+		return
+	}
+	_ = logger.Event("workshop", worldMetaReadEvent,
+		journal.Field{Key: "kind", Value: kind},
+		journal.Field{Key: "error", Value: err.Error()})
+}
+
 // EnsureEpochDemand — спрос на справочник эпохи (D-071): эпоха выводится из
 // описания мира, заказ epoch ставится один раз на мир. Пустое описание — спроса
-// нет. Повтор тика дублей не создаёт.
+// нет, сбой чтения — событие журнала и спроса нет. Повтор тика дублей не создаёт.
 func EnsureEpochDemand(h *db.Handle) (bool, error) {
 	desc, err := readWorldMetaString(h, metaKeyDescription)
-	if err != nil || strings.TrimSpace(DeriveEpoch(desc)) == "" {
+	if err != nil {
+		logWorldMetaReadError(metaKeyDescription, err)
+		return false, nil
+	}
+	if strings.TrimSpace(DeriveEpoch(desc)) == "" {
 		return false, nil
 	}
 	return ensureOrderOnce(h, KindEpoch, keyEpoch, map[string]string{"kind": string(KindEpoch)})
@@ -84,13 +105,22 @@ func EnsureEpochDemand(h *db.Handle) (bool, error) {
 
 // EnsureStyleDemand — спрос на фоновую стилизацию (D-071): черновик берётся из
 // пролога мира, запасной — описание. Заказ style ставится один раз на мир;
-// пустой черновик — спроса нет. Повтор тика дублей не создаёт.
+// пустой черновик — спроса нет, сбой чтения — событие журнала. Повтор тика
+// дублей не создаёт.
 func EnsureStyleDemand(h *db.Handle) (bool, error) {
 	draft, err := readWorldMetaString(h, metaKeyPrologue)
-	if err != nil || strings.TrimSpace(draft) == "" {
-		draft, err = readWorldMetaString(h, metaKeyDescription)
+	if err != nil {
+		logWorldMetaReadError(metaKeyPrologue, err)
+		draft = ""
 	}
-	if err != nil || strings.TrimSpace(draft) == "" {
+	if strings.TrimSpace(draft) == "" {
+		draft, err = readWorldMetaString(h, metaKeyDescription)
+		if err != nil {
+			logWorldMetaReadError(metaKeyDescription, err)
+			return false, nil
+		}
+	}
+	if strings.TrimSpace(draft) == "" {
 		return false, nil
 	}
 	return ensureOrderOnce(h, KindStyle, keyStyle, StyleOrderPayload{Draft: draft})

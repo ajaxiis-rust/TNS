@@ -44,10 +44,10 @@ type ResearchSource interface {
 	Fetch(ctx context.Context, topic string) (string, error)
 }
 
-// ResearchSourceFunc — функция-источник: внешняя разведка Паганеля подключается
-// сюда без импорта пакета paganel (T-06-10, шаг 5). Разведка идёт только через
-// сетевой гейт и с разрешения переключателя «походы наружу» — ответственность
-// внешней реализации (paganel.Scout), а не ковки справочника.
+// ResearchSourceFunc — функция-источник: внешний источник подключается
+// вызывающим через ResearchSourceFunc (T-06-10, шаг 5). Сетевой гейт и
+// разрешение переключателя «походы наружу» — ответственность вызывающего, а не
+// ковки справочника.
 type ResearchSourceFunc func(ctx context.Context, topic string) (string, error)
 
 // Fetch вызывает функцию-источник.

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +13,7 @@ import (
 
 	"tns65/internal/birth"
 	"tns65/internal/db"
+	"tns65/internal/journal"
 	"tns65/internal/testkit"
 	"tns65/internal/workshop"
 )
@@ -116,6 +118,83 @@ func TestEnsureEpochStyleDemand(t *testing.T) {
 	}
 	if n := countKind(workshop.KindEpoch); n != 2 {
 		t.Fatalf("после done заказов epoch = %d, want 2", n)
+	}
+}
+
+// TestEnsureDemandWorldMetaReadError — сбой чтения world_meta не глотается
+// (D-100): повреждённое значение даёт событие журнала, заказ не ставится, но
+// ошибка наружу не возвращается.
+func TestEnsureDemandWorldMetaReadError(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "world(b).db")
+	newDB(t, path, "world", "shared")
+
+	journalPath := filepath.Join(t.TempDir(), "engine.log")
+	logger, err := journal.New(journalPath)
+	if err != nil {
+		t.Fatalf("journal.New: %v", err)
+	}
+	workshop.SetLogger(logger)
+	defer workshop.SetLogger(nil)
+
+	world, err := db.OpenWriterAs(path, db.DBWorld, db.WriterForge, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(world): %v", err)
+	}
+	defer world.Close()
+
+	// Значение не JSON-строка: разбор world_meta не удаётся.
+	for _, key := range []string{"description", "prologue"} {
+		if _, err := world.Exec("world_meta",
+			`INSERT INTO world_meta ("key", value) VALUES (?, ?)`, key, "не json"); err != nil {
+			t.Fatalf("INSERT world_meta.%s: %v", key, err)
+		}
+	}
+
+	if placed, err := workshop.EnsureEpochDemand(world); err != nil || placed {
+		t.Fatalf("EnsureEpochDemand при сбое чтения = (%v, %v), want (false, nil)", placed, err)
+	}
+	if placed, err := workshop.EnsureStyleDemand(world); err != nil || placed {
+		t.Fatalf("EnsureStyleDemand при сбое чтения = (%v, %v), want (false, nil)", placed, err)
+	}
+
+	var n int
+	if err := world.QueryRow(`SELECT COUNT(*) FROM workshop_queue`).Scan(&n); err != nil {
+		t.Fatalf("COUNT(workshop_queue): %v", err)
+	}
+	if n != 0 {
+		t.Fatalf("заказов после сбоя чтения = %d, want 0", n)
+	}
+
+	data, err := os.ReadFile(journalPath)
+	if err != nil {
+		t.Fatalf("read journal: %v", err)
+	}
+	type record struct {
+		Event  string          `json:"event"`
+		Fields []journal.Field `json:"fields"`
+	}
+	seen := map[string]bool{}
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		var rec record
+		if err := json.Unmarshal([]byte(line), &rec); err != nil {
+			t.Fatalf("строка журнала не JSON: %v\n%s", err, line)
+		}
+		if rec.Event != "workshop.world_meta_read" {
+			continue
+		}
+		for _, f := range rec.Fields {
+			if f.Key == "kind" {
+				seen[f.Value] = true
+			}
+		}
+	}
+	for _, kind := range []string{"description", "prologue"} {
+		if !seen[kind] {
+			t.Errorf("в журнале нет события сбоя чтения world_meta.%s", kind)
+		}
 	}
 }
 
