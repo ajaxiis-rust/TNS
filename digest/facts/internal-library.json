@@ -1,0 +1,56 @@
+{
+  "package": "internal/library",
+  "import_path": "tns65/internal/library",
+  "is_main": false,
+  "loc": {
+    "code": 219,
+    "test": 125
+  },
+  "files": [
+    {
+      "file": "internal/library/library.go",
+      "loc": 219,
+      "test": 0
+    },
+    {
+      "file": "internal/library/library_test.go",
+      "loc": 125,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "Delete",
+    "Import",
+    "Load",
+    "ManifestPath",
+    "Save"
+  ],
+  "wiring_external_callers": {
+    "Delete": 1,
+    "Import": 1,
+    "Load": 6,
+    "ManifestPath": 0,
+    "Save": 1
+  },
+  "internal_imports": [],
+  "importers": [
+    "internal/birth/birth.go",
+    "internal/webapi/handlers_forge.go",
+    "internal/webapi/handlers_library.go"
+  ],
+  "importers_test": [
+    "cmd/tns65/shared_literary_test.go",
+    "internal/birth/birth_test.go",
+    "internal/birth/shared_literary_test.go",
+    "internal/webapi/handlers_atlas_test.go",
+    "internal/webapi/handlers_forge_test.go",
+    "internal/webapi/shared_literary_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 1,
+    "recent_subjects": [
+      "T-12-09 Полка"
+    ]
+  }
+}

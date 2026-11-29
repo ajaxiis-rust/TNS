@@ -1,0 +1,50 @@
+{
+  "package": "internal/psychotype",
+  "import_path": "tns65/internal/psychotype",
+  "is_main": false,
+  "loc": {
+    "code": 61,
+    "test": 139
+  },
+  "files": [
+    {
+      "file": "internal/psychotype/psychotype.go",
+      "loc": 61,
+      "test": 0
+    },
+    {
+      "file": "internal/psychotype/psychotype_test.go",
+      "loc": 139,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "MatrixOf",
+    "Read"
+  ],
+  "wiring_external_callers": {
+    "MatrixOf": 2,
+    "Read": 1
+  },
+  "internal_imports": [
+    "tns65/internal/db"
+  ],
+  "importers": [
+    "internal/birth/analysis.go",
+    "internal/turn/pipeline.go",
+    "internal/turn/psychotype_drift.go",
+    "internal/turn/stages.go"
+  ],
+  "importers_test": [
+    "internal/birth/analysis_test.go",
+    "internal/turn/psychotype_drift_test.go",
+    "internal/turn/psychotype_matrix_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 1,
+    "recent_subjects": [
+      "T-22-02 Пакет internal/psychotype: весовая матрица хода"
+    ]
+  }
+}

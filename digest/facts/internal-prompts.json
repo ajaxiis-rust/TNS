@@ -1,0 +1,77 @@
+{
+  "package": "internal/prompts",
+  "import_path": "tns65/internal/prompts",
+  "is_main": false,
+  "loc": {
+    "code": 211,
+    "test": 175
+  },
+  "files": [
+    {
+      "file": "internal/prompts/prompts.go",
+      "loc": 211,
+      "test": 0
+    },
+    {
+      "file": "internal/prompts/prompts_test.go",
+      "loc": 175,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "ForRole",
+    "Load",
+    "Render",
+    "Set",
+    "Substitute",
+    "Text"
+  ],
+  "wiring_external_callers": {
+    "ForRole": 2,
+    "Load": 3,
+    "Render": 24,
+    "Set": 0,
+    "Substitute": 0,
+    "Text": 3
+  },
+  "internal_imports": [
+    "tns65/internal/llmparams"
+  ],
+  "importers": [
+    "cmd/tns65/main.go",
+    "internal/book/chapter.go",
+    "internal/book/claim.go",
+    "internal/book/deepread.go",
+    "internal/book/digest.go",
+    "internal/book/wake.go",
+    "internal/deepread/bookmap.go",
+    "internal/deepread/dispute.go",
+    "internal/deepread/run.go",
+    "internal/deepread/senses_dispute.go",
+    "internal/geo/days.go",
+    "internal/paganel/atlas_view.go",
+    "internal/paganel/deep_scout.go",
+    "internal/paganel/forge_ring.go",
+    "internal/sediment/autocritic.go",
+    "internal/turn/news_scene.go",
+    "internal/turn/prepath.go",
+    "internal/turn/stages.go",
+    "internal/turn/troupe.go",
+    "internal/workshop/complement.go",
+    "internal/workshop/compose.go",
+    "internal/workshop/editor.go",
+    "internal/workshop/epoch.go",
+    "internal/workshop/generate.go",
+    "internal/workshop/horoscope.go",
+    "internal/workshop/pythia.go",
+    "internal/workshop/style.go"
+  ],
+  "importers_test": [],
+  "markers": [],
+  "git": {
+    "commits": 1,
+    "recent_subjects": [
+      "feat(pack): внешний файл промптов packs/ru/prompts.json"
+    ]
+  }
+}

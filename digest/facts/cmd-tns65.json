@@ -1,0 +1,83 @@
+{
+  "package": "cmd/tns65",
+  "import_path": "tns65/cmd/tns65",
+  "is_main": true,
+  "loc": {
+    "code": 1378,
+    "test": 100
+  },
+  "files": [
+    {
+      "file": "cmd/tns65/hooks_e2e.go",
+      "loc": 116,
+      "test": 0
+    },
+    {
+      "file": "cmd/tns65/hooks_release.go",
+      "loc": 13,
+      "test": 0
+    },
+    {
+      "file": "cmd/tns65/main.go",
+      "loc": 1249,
+      "test": 0
+    },
+    {
+      "file": "cmd/tns65/shared_literary_test.go",
+      "loc": 100,
+      "test": 1
+    }
+  ],
+  "exported_functions": [],
+  "wiring_external_callers": {},
+  "internal_imports": [
+    "tns65/internal/birth",
+    "tns65/internal/book",
+    "tns65/internal/censor",
+    "tns65/internal/db",
+    "tns65/internal/deepread",
+    "tns65/internal/journal",
+    "tns65/internal/langpack",
+    "tns65/internal/llmparams",
+    "tns65/internal/models",
+    "tns65/internal/namepool",
+    "tns65/internal/netgate",
+    "tns65/internal/paganel",
+    "tns65/internal/portgate",
+    "tns65/internal/prompts",
+    "tns65/internal/providercfg",
+    "tns65/internal/providerroute",
+    "tns65/internal/sediment",
+    "tns65/internal/structural",
+    "tns65/internal/supervisor",
+    "tns65/internal/swarm",
+    "tns65/internal/version",
+    "tns65/internal/webapi",
+    "tns65/internal/workshop"
+  ],
+  "importers": [],
+  "importers_test": [
+    "internal/supervisor/lock_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 51,
+    "recent_subjects": [
+      "T-23-07 Лемматизация синопсиса для выбора нарратива",
+      "T-22-14 workshop/birth_orders: исполнитель заказов рождения",
+      "T-22-07 Проводка пула: ковка заполняет, труппа выбирает",
+      "T-22-04 workshop/recorder: телеметрия слота и карточка MCP",
+      "T-22-01 version.String(): строка сборки в бинарнике",
+      "T-22-00 МК-6: код к канону — world_db/literary.db",
+      "T-21-12 План ковки по релевантности пути (W-02)",
+      "T-21-10 Доковка персонажей пачки на тяжёлой ступени",
+      "T-21-06 Ночной прогон RunPythia из воркера",
+      "T-21-05 Пауза набегает от последней активности, а не от старта ядра",
+      "T-21-04 Диспетчер видов: исполнитель по Kind вместо общего slot.Generate",
+      "T-20-04 Воркер мастерской и оседание",
+      "T-20-03 Варка и разбор книг",
+      "T-20-02 Чат (turn): векторы реплики и векторный голос",
+      "T-20-01 Конфиг и клиент эмбеддера"
+    ]
+  }
+}

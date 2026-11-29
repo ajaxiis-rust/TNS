@@ -1,0 +1,54 @@
+{
+  "package": "internal/version",
+  "import_path": "tns65/internal/version",
+  "is_main": false,
+  "loc": {
+    "code": 20,
+    "test": 45
+  },
+  "files": [
+    {
+      "file": "internal/version/version.go",
+      "loc": 20,
+      "test": 0
+    },
+    {
+      "file": "internal/version/version_test.go",
+      "loc": 45,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "String"
+  ],
+  "wiring_external_callers": {
+    "String": 1
+  },
+  "internal_imports": [],
+  "importers": [
+    "cmd/tns65/main.go",
+    "internal/cast/build.go",
+    "internal/deepread/bookmap.go",
+    "internal/deepread/key.go",
+    "internal/deepread/run.go",
+    "internal/deepread/senses_dispute.go",
+    "internal/webapi/handlers_mcp.go",
+    "internal/workshop/complement.go",
+    "internal/workshop/compose.go",
+    "internal/workshop/forge_pipeline.go",
+    "internal/workshop/generate.go",
+    "internal/workshop/horoscope.go",
+    "internal/workshop/pythia.go"
+  ],
+  "importers_test": [
+    "internal/core/arch_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 2,
+    "recent_subjects": [
+      "T-22-01 version.String(): строка сборки в бинарнике",
+      "T-01-01: engine module, static binaries, quality gates (F-11.1, F-11.2, F-11.4)"
+    ]
+  }
+}

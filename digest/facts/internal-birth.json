@@ -1,0 +1,307 @@
+{
+  "package": "internal/birth",
+  "import_path": "tns65/internal/birth",
+  "is_main": false,
+  "loc": {
+    "code": 3164,
+    "test": 4382
+  },
+  "files": [
+    {
+      "file": "internal/birth/analysis.go",
+      "loc": 338,
+      "test": 0
+    },
+    {
+      "file": "internal/birth/analysis_test.go",
+      "loc": 345,
+      "test": 1
+    },
+    {
+      "file": "internal/birth/anchor.go",
+      "loc": 350,
+      "test": 0
+    },
+    {
+      "file": "internal/birth/anchor_test.go",
+      "loc": 525,
+      "test": 1
+    },
+    {
+      "file": "internal/birth/anchorbench_test.go",
+      "loc": 318,
+      "test": 1
+    },
+    {
+      "file": "internal/birth/anchormat.go",
+      "loc": 164,
+      "test": 0
+    },
+    {
+      "file": "internal/birth/anchormat_test.go",
+      "loc": 201,
+      "test": 1
+    },
+    {
+      "file": "internal/birth/ancketa.go",
+      "loc": 229,
+      "test": 0
+    },
+    {
+      "file": "internal/birth/ancketa_test.go",
+      "loc": 338,
+      "test": 1
+    },
+    {
+      "file": "internal/birth/basesmoke_test.go",
+      "loc": 94,
+      "test": 1
+    },
+    {
+      "file": "internal/birth/birth.go",
+      "loc": 593,
+      "test": 0
+    },
+    {
+      "file": "internal/birth/birth_local_test.go",
+      "loc": 99,
+      "test": 1
+    },
+    {
+      "file": "internal/birth/birth_test.go",
+      "loc": 412,
+      "test": 1
+    },
+    {
+      "file": "internal/birth/body_stats_test.go",
+      "loc": 68,
+      "test": 1
+    },
+    {
+      "file": "internal/birth/checksum.go",
+      "loc": 47,
+      "test": 0
+    },
+    {
+      "file": "internal/birth/checksum_test.go",
+      "loc": 113,
+      "test": 1
+    },
+    {
+      "file": "internal/birth/consumers.go",
+      "loc": 94,
+      "test": 0
+    },
+    {
+      "file": "internal/birth/consumers_test.go",
+      "loc": 54,
+      "test": 1
+    },
+    {
+      "file": "internal/birth/deep_scout.go",
+      "loc": 120,
+      "test": 0
+    },
+    {
+      "file": "internal/birth/deep_scout_test.go",
+      "loc": 210,
+      "test": 1
+    },
+    {
+      "file": "internal/birth/doc.go",
+      "loc": 2,
+      "test": 0
+    },
+    {
+      "file": "internal/birth/favorite_books_test.go",
+      "loc": 97,
+      "test": 1
+    },
+    {
+      "file": "internal/birth/geo_seed.go",
+      "loc": 184,
+      "test": 0
+    },
+    {
+      "file": "internal/birth/geo_seed_test.go",
+      "loc": 262,
+      "test": 1
+    },
+    {
+      "file": "internal/birth/idiolect_test.go",
+      "loc": 72,
+      "test": 1
+    },
+    {
+      "file": "internal/birth/isekai.go",
+      "loc": 118,
+      "test": 0
+    },
+    {
+      "file": "internal/birth/isekai_test.go",
+      "loc": 104,
+      "test": 1
+    },
+    {
+      "file": "internal/birth/langbase.go",
+      "loc": 114,
+      "test": 0
+    },
+    {
+      "file": "internal/birth/langbase_test.go",
+      "loc": 115,
+      "test": 1
+    },
+    {
+      "file": "internal/birth/npc_layers.go",
+      "loc": 187,
+      "test": 0
+    },
+    {
+      "file": "internal/birth/npc_layers_test.go",
+      "loc": 156,
+      "test": 1
+    },
+    {
+      "file": "internal/birth/pack.go",
+      "loc": 189,
+      "test": 0
+    },
+    {
+      "file": "internal/birth/pack_test.go",
+      "loc": 216,
+      "test": 1
+    },
+    {
+      "file": "internal/birth/psychotype.go",
+      "loc": 147,
+      "test": 0
+    },
+    {
+      "file": "internal/birth/psychotype_test.go",
+      "loc": 111,
+      "test": 1
+    },
+    {
+      "file": "internal/birth/seed.go",
+      "loc": 194,
+      "test": 0
+    },
+    {
+      "file": "internal/birth/seed_test.go",
+      "loc": 173,
+      "test": 1
+    },
+    {
+      "file": "internal/birth/shared_literary_test.go",
+      "loc": 231,
+      "test": 1
+    },
+    {
+      "file": "internal/birth/worlds.go",
+      "loc": 94,
+      "test": 0
+    },
+    {
+      "file": "internal/birth/worlds_test.go",
+      "loc": 68,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "AllCodes",
+    "AvailableLangs",
+    "Birth",
+    "CheckConsumers",
+    "DefaultMemoryParams",
+    "List",
+    "LoadAppearances",
+    "LoadArchetypes",
+    "LoadConsumers",
+    "LoadData",
+    "LoadEstates",
+    "LoadIdiolects",
+    "LoadMetrics",
+    "LoadVoices",
+    "NewLayers",
+    "Pack",
+    "ParseAnalysis",
+    "ParseCode",
+    "ProfileFromCode",
+    "ReadProfile",
+    "StoreAnalysis",
+    "Validate",
+    "ValidateLang",
+    "VerifyBaseChecksum"
+  ],
+  "wiring_external_callers": {
+    "AllCodes": 1,
+    "AvailableLangs": 0,
+    "Birth": 3,
+    "CheckConsumers": 0,
+    "DefaultMemoryParams": 1,
+    "List": 5,
+    "LoadAppearances": 0,
+    "LoadArchetypes": 0,
+    "LoadConsumers": 0,
+    "LoadData": 1,
+    "LoadEstates": 1,
+    "LoadIdiolects": 0,
+    "LoadMetrics": 0,
+    "LoadVoices": 0,
+    "NewLayers": 1,
+    "Pack": 0,
+    "ParseAnalysis": 0,
+    "ParseCode": 0,
+    "ProfileFromCode": 0,
+    "ReadProfile": 0,
+    "StoreAnalysis": 0,
+    "Validate": 0,
+    "ValidateLang": 0,
+    "VerifyBaseChecksum": 0
+  },
+  "internal_imports": [
+    "tns65/internal/db",
+    "tns65/internal/journal",
+    "tns65/internal/langpack",
+    "tns65/internal/lemmarpc",
+    "tns65/internal/library",
+    "tns65/internal/models",
+    "tns65/internal/psychotype",
+    "tns65/internal/structural",
+    "tns65/internal/textlimit",
+    "tns65/internal/workshop"
+  ],
+  "importers": [
+    "cmd/tns65/hooks_e2e.go",
+    "cmd/tns65/main.go",
+    "internal/webapi/handlers_atlas.go",
+    "internal/webapi/scout_wiring.go"
+  ],
+  "importers_test": [
+    "internal/webapi/handlers_atlas_test.go",
+    "internal/webapi/handlers_forge_test.go",
+    "internal/workshop/queue_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 47,
+    "recent_subjects": [
+      "T-23-07 Лемматизация синопсиса для выбора нарратива",
+      "T-23-04 Анкета: синопсис 350, поля по 2000, модальные редакторы",
+      "T-22-14 workshop/birth_orders: исполнитель заказов рождения",
+      "T-22-13 birth/analysis + миграция world 0014_book_claim_kind",
+      "T-22-00 МК-6: код к канону — world_db/literary.db",
+      "T-19-14 8 статов тела: добавить к состоянию",
+      "T-19-08 Идиолект NPC",
+      "T-19-06 Психотип по книгам",
+      "T-19-05 PRNG: снапшоты и реплей событий",
+      "birth: порог якоря 0.5 → 0.65 по живой калибровке BGE-M3 (остаток T-17-03)",
+      "T-17-03 Бенч подбора якоря",
+      "IMP-13 Ковка книги: свап deepread, цензор без фатала, рейтинг 21+, миграции на открытии",
+      "IMP-7 Ограничение 2000 токенов: сообщение игрока и описание мира + счётчик в UI",
+      "T-14-02 Векторы литературной базы",
+      "DEC-4 Глубокая разведка Паганеля при рождении — живой прогон + обязательное логирование"
+    ]
+  }
+}

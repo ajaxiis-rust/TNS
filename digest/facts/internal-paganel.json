@@ -1,6 +1,7 @@
 {
   "package": "internal/paganel",
   "import_path": "tns65/internal/paganel",
+  "is_main": false,
   "loc": {
     "code": 3108,
     "test": 2868

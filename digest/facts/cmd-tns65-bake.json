@@ -1,0 +1,33 @@
+{
+  "package": "cmd/tns65-bake",
+  "import_path": "tns65/cmd/tns65-bake",
+  "is_main": true,
+  "loc": {
+    "code": 42,
+    "test": 0
+  },
+  "files": [
+    {
+      "file": "cmd/tns65-bake/main.go",
+      "loc": 42,
+      "test": 0
+    }
+  ],
+  "exported_functions": [],
+  "wiring_external_callers": {},
+  "internal_imports": [
+    "tns65/internal/bake"
+  ],
+  "importers": [],
+  "importers_test": [
+    "internal/bake/bake_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 2,
+    "recent_subjects": [
+      "T-10-14 Легаси tns65-bake и сообщения base.<lang>.db",
+      "T-01-16 Запекание сида: base.db и заморозка"
+    ]
+  }
+}

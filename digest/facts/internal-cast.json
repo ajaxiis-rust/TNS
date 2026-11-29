@@ -1,0 +1,179 @@
+{
+  "package": "internal/cast",
+  "import_path": "tns65/internal/cast",
+  "is_main": false,
+  "loc": {
+    "code": 2683,
+    "test": 2421
+  },
+  "files": [
+    {
+      "file": "internal/cast/acceptance_test.go",
+      "loc": 123,
+      "test": 1
+    },
+    {
+      "file": "internal/cast/build.go",
+      "loc": 549,
+      "test": 0
+    },
+    {
+      "file": "internal/cast/build_test.go",
+      "loc": 380,
+      "test": 1
+    },
+    {
+      "file": "internal/cast/ceiling_test.go",
+      "loc": 84,
+      "test": 1
+    },
+    {
+      "file": "internal/cast/describe.go",
+      "loc": 315,
+      "test": 0
+    },
+    {
+      "file": "internal/cast/describe_test.go",
+      "loc": 192,
+      "test": 1
+    },
+    {
+      "file": "internal/cast/lang.go",
+      "loc": 247,
+      "test": 0
+    },
+    {
+      "file": "internal/cast/local_test.go",
+      "loc": 146,
+      "test": 1
+    },
+    {
+      "file": "internal/cast/promote.go",
+      "loc": 94,
+      "test": 0
+    },
+    {
+      "file": "internal/cast/promote_test.go",
+      "loc": 115,
+      "test": 1
+    },
+    {
+      "file": "internal/cast/roles.go",
+      "loc": 387,
+      "test": 0
+    },
+    {
+      "file": "internal/cast/roles_test.go",
+      "loc": 183,
+      "test": 1
+    },
+    {
+      "file": "internal/cast/scan.go",
+      "loc": 899,
+      "test": 0
+    },
+    {
+      "file": "internal/cast/scan_test.go",
+      "loc": 1052,
+      "test": 1
+    },
+    {
+      "file": "internal/cast/store.go",
+      "loc": 192,
+      "test": 0
+    },
+    {
+      "file": "internal/cast/store_test.go",
+      "loc": 146,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "Build",
+    "CharacterByID",
+    "ChunkByOrd",
+    "ChunkRoles",
+    "DefaultRoleDict",
+    "Describe",
+    "DescriptionByName",
+    "FoldNameFamilies",
+    "FoldNameForms",
+    "InsertCharacter",
+    "InsertChunk",
+    "InsertMention",
+    "InsertRole",
+    "LoadDescriptions",
+    "LoadNameFamilies",
+    "LoadNames",
+    "MergeRoles",
+    "NameStem",
+    "NameStemShort",
+    "Profile",
+    "PromoteTopConfirmed",
+    "RoleAt",
+    "RoleList",
+    "Scan",
+    "ValidRole"
+  ],
+  "wiring_external_callers": {
+    "Build": 1,
+    "CharacterByID": 0,
+    "ChunkByOrd": 0,
+    "ChunkRoles": 0,
+    "DefaultRoleDict": 0,
+    "Describe": 0,
+    "DescriptionByName": 1,
+    "FoldNameFamilies": 0,
+    "FoldNameForms": 0,
+    "InsertCharacter": 0,
+    "InsertChunk": 0,
+    "InsertMention": 0,
+    "InsertRole": 0,
+    "LoadDescriptions": 0,
+    "LoadNameFamilies": 0,
+    "LoadNames": 0,
+    "MergeRoles": 0,
+    "NameStem": 0,
+    "NameStemShort": 0,
+    "Profile": 0,
+    "PromoteTopConfirmed": 1,
+    "RoleAt": 0,
+    "RoleList": 1,
+    "Scan": 0,
+    "ValidRole": 0
+  },
+  "internal_imports": [
+    "tns65/internal/db",
+    "tns65/internal/journal",
+    "tns65/internal/lemmarpc",
+    "tns65/internal/version"
+  ],
+  "importers": [
+    "internal/deepread/dispute.go",
+    "internal/turn/troupe.go",
+    "internal/webapi/handlers_atlas.go",
+    "internal/workshop/forge_book.go"
+  ],
+  "importers_test": [
+    "cmd/tns65/shared_literary_test.go",
+    "internal/turn/troupe_test.go",
+    "internal/webapi/handlers_forge_test.go",
+    "internal/webapi/shared_literary_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 10,
+    "recent_subjects": [
+      "T-22-11 cast/build: оркестратор карты книги",
+      "T-22-10 Волна cast/scan: словоформы, семьи имён, полные имена",
+      "fix: P0-волна линта — 31 находка: 22 правки + 9 осознанных nolint (bodyclose/nilerr/errcheck/errorlint/rowserrcheck/ineffassign/staticcheck/gocritic/govet); build/vet/test зелёные",
+      "T-12-28 Локальная модель в тестах",
+      "T-12-27 Короткие фикстуры и потолки",
+      "T-12-25 Промоушен и пустые карточки",
+      "T-12-24 Роли по отрезкам",
+      "T-12-23 Словарь описаний и извлечение по окну",
+      "T-12-22 Кандидаты и упоминания (quick)",
+      "T-12-21 Миграция 0005: карта книги"
+    ]
+  }
+}

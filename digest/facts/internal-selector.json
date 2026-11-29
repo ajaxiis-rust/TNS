@@ -1,0 +1,81 @@
+{
+  "package": "internal/selector",
+  "import_path": "tns65/internal/selector",
+  "is_main": false,
+  "loc": {
+    "code": 495,
+    "test": 452
+  },
+  "files": [
+    {
+      "file": "internal/selector/saw.go",
+      "loc": 256,
+      "test": 0
+    },
+    {
+      "file": "internal/selector/saw_test.go",
+      "loc": 211,
+      "test": 1
+    },
+    {
+      "file": "internal/selector/sceneboundary.go",
+      "loc": 118,
+      "test": 0
+    },
+    {
+      "file": "internal/selector/sceneboundary_test.go",
+      "loc": 98,
+      "test": 1
+    },
+    {
+      "file": "internal/selector/selector.go",
+      "loc": 121,
+      "test": 0
+    },
+    {
+      "file": "internal/selector/selector_test.go",
+      "loc": 143,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "DefaultSawConfig",
+    "K",
+    "LoadSawConfig",
+    "NewBoundaryDetector",
+    "NewSaw",
+    "NewSceneArc",
+    "RecommendationCode",
+    "Select"
+  ],
+  "wiring_external_callers": {
+    "DefaultSawConfig": 0,
+    "K": 0,
+    "LoadSawConfig": 0,
+    "NewBoundaryDetector": 0,
+    "NewSaw": 0,
+    "NewSceneArc": 0,
+    "RecommendationCode": 1,
+    "Select": 1
+  },
+  "internal_imports": [
+    "tns65/internal/db",
+    "tns65/internal/journal"
+  ],
+  "importers": [
+    "internal/turn/stages.go"
+  ],
+  "importers_test": [
+    "internal/book/claim_test.go",
+    "internal/turn/audit_test.go",
+    "internal/turn/stopcrane_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 2,
+    "recent_subjects": [
+      "T-03-09 Селектор — единственный судья",
+      "T-03-06 Пила"
+    ]
+  }
+}

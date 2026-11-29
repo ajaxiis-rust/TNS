@@ -1,0 +1,48 @@
+{
+  "package": "internal/embedserver",
+  "import_path": "tns65/internal/embedserver",
+  "is_main": false,
+  "loc": {
+    "code": 200,
+    "test": 147
+  },
+  "files": [
+    {
+      "file": "internal/embedserver/embedserver.go",
+      "loc": 200,
+      "test": 0
+    },
+    {
+      "file": "internal/embedserver/embedserver_test.go",
+      "loc": 147,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "Check",
+    "StatusOf"
+  ],
+  "wiring_external_callers": {
+    "Check": 1,
+    "StatusOf": 1
+  },
+  "internal_imports": [
+    "tns65/internal/journal",
+    "tns65/internal/models",
+    "tns65/internal/supervisor"
+  ],
+  "importers": [
+    "internal/webapi/handlers_settings.go"
+  ],
+  "importers_test": [
+    "internal/birth/anchorbench_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 2,
+    "recent_subjects": [
+      "embedserver, compose: чинить ковку книг для реальных моделей",
+      "T-12-17 Запуск `:5002`"
+    ]
+  }
+}

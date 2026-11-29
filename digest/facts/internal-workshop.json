@@ -1,0 +1,630 @@
+{
+  "package": "internal/workshop",
+  "import_path": "tns65/internal/workshop",
+  "is_main": false,
+  "loc": {
+    "code": 7773,
+    "test": 7647
+  },
+  "files": [
+    {
+      "file": "internal/workshop/bank_tags.go",
+      "loc": 163,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/bank_tags_test.go",
+      "loc": 157,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/birth_orders.go",
+      "loc": 150,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/birth_orders_test.go",
+      "loc": 286,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/book.go",
+      "loc": 82,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/book_test.go",
+      "loc": 86,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/bookmap_route_test.go",
+      "loc": 253,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/censor_profile.go",
+      "loc": 179,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/censor_profile_test.go",
+      "loc": 231,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/complement.go",
+      "loc": 411,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/complement_test.go",
+      "loc": 369,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/compose.go",
+      "loc": 239,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/compose_test.go",
+      "loc": 240,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/deferred.go",
+      "loc": 133,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/deferred_test.go",
+      "loc": 133,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/doc.go",
+      "loc": 2,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/editcensor.go",
+      "loc": 592,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/editcensor_test.go",
+      "loc": 165,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/editor.go",
+      "loc": 342,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/editor_queue.go",
+      "loc": 103,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/editor_queue_test.go",
+      "loc": 121,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/editor_test.go",
+      "loc": 319,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/epoch.go",
+      "loc": 293,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/epoch_test.go",
+      "loc": 185,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/forge.go",
+      "loc": 36,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/forge_book.go",
+      "loc": 304,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/forge_book_test.go",
+      "loc": 384,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/forge_input.go",
+      "loc": 751,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/forge_input_test.go",
+      "loc": 399,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/forge_pipeline.go",
+      "loc": 252,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/forge_pipeline_test.go",
+      "loc": 245,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/forge_plan.go",
+      "loc": 262,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/forge_plan_test.go",
+      "loc": 228,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/generate.go",
+      "loc": 235,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/generate_test.go",
+      "loc": 311,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/horoscope.go",
+      "loc": 352,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/horoscope_match.go",
+      "loc": 261,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/horoscope_match_test.go",
+      "loc": 276,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/horoscope_test.go",
+      "loc": 227,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/local_test.go",
+      "loc": 183,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/logger.go",
+      "loc": 29,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/luck.go",
+      "loc": 249,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/luck_test.go",
+      "loc": 126,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/manipulation_test.go",
+      "loc": 204,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/order_runner.go",
+      "loc": 167,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/pause.go",
+      "loc": 152,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/pause_test.go",
+      "loc": 189,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/prompt_json.go",
+      "loc": 112,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/prompt_json_test.go",
+      "loc": 223,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/pythia.go",
+      "loc": 495,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/pythia_test.go",
+      "loc": 251,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/queue.go",
+      "loc": 356,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/queue_test.go",
+      "loc": 208,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/recorder.go",
+      "loc": 95,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/recorder_test.go",
+      "loc": 116,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/replay_test.go",
+      "loc": 98,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/routed_slot.go",
+      "loc": 107,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/routed_slot_editor_test.go",
+      "loc": 222,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/routed_slot_test.go",
+      "loc": 304,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/scheduler.go",
+      "loc": 294,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/scheduler_test.go",
+      "loc": 424,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/sediment_run.go",
+      "loc": 258,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/sediment_run_test.go",
+      "loc": 310,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/style.go",
+      "loc": 317,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/style_test.go",
+      "loc": 174,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "ActiveRating",
+    "ApplyForgePlan",
+    "BookByID",
+    "CanRun",
+    "Cancel",
+    "ClassifyFamily",
+    "CollectSamples",
+    "Compose",
+    "CurrentSceneTopic",
+    "DefaultHoroscopeMatchConfig",
+    "DefaultManipulationConfig",
+    "DefaultStyleConfig",
+    "Delexify",
+    "DequeueEditorTask",
+    "DeriveEpoch",
+    "DetectManipulation",
+    "EditChapter",
+    "EditorRoles",
+    "Enqueue",
+    "EnqueueBirthOrders",
+    "EnqueueEditorTask",
+    "EnsureBook",
+    "EnsureComplementDemand",
+    "EnsureComplementOrder",
+    "EnsureHoroscopeOrder",
+    "EnsurePlayerBook",
+    "EpochFromWorld",
+    "EpochPrompt",
+    "ExecuteBirthOrders",
+    "FactCheck",
+    "ForgeBankRecord",
+    "ForgeBookSpec",
+    "ForgeCardPrompt",
+    "ForgeComposition",
+    "ForgeEpoch",
+    "GenSlot",
+    "GenerateWithRetry",
+    "GenerationSlot",
+    "HasHoroscope",
+    "HasMoralBlock",
+    "HoroscopePrompt",
+    "InsertBook",
+    "JSONContract",
+    "KindHasProse",
+    "KindPriority",
+    "LiveHoroscopeTopic",
+    "LoadArcs",
+    "LoadHoroscopeMatchConfig",
+    "LoadRollEvents",
+    "LoadStyleConfig",
+    "MatchHoroscope",
+    "MetaKeyFor",
+    "NewDeferredTimer",
+    "NewLocalSource",
+    "NewLuck",
+    "NewOrderRunners",
+    "NewPauseTimer",
+    "NewRoutedWorkshopSlot",
+    "NewScheduler",
+    "NewSedimentRunner",
+    "NewSlotRecorder",
+    "NormalizeBookFile",
+    "ParseBookInput",
+    "ParseJSONOutput",
+    "PauseStepFor",
+    "PlanForge",
+    "Presets",
+    "ProviderForRating",
+    "ProviderForWorld",
+    "ReadEpochReference",
+    "ReconcileComplement",
+    "RecordRoll",
+    "RemeltScene",
+    "ReplayRolls",
+    "ResolveCastRole",
+    "RunComplementOrder",
+    "RunEditorOrder",
+    "RunEditorTask",
+    "RunEpochOrder",
+    "RunForgeBook",
+    "RunForgeCard",
+    "RunHoroscopeForge",
+    "RunHoroscopeOrder",
+    "RunNightPythia",
+    "RunPythia",
+    "RunPythiaOrder",
+    "RunSedimentOrder",
+    "RunStyleOrder",
+    "SetCensor",
+    "SetEmbedder",
+    "SetLemmatizer",
+    "SetLogger",
+    "SetRating",
+    "SetScheduler",
+    "SetSlot",
+    "StepAllowed",
+    "StyleBlock",
+    "StylePrompt",
+    "StylizeClassic",
+    "SyncBankTags",
+    "Validate",
+    "Weight",
+    "WorldRating",
+    "WriteComplementCard"
+  ],
+  "wiring_external_callers": {
+    "ActiveRating": 0,
+    "ApplyForgePlan": 1,
+    "BookByID": 1,
+    "CanRun": 0,
+    "Cancel": 0,
+    "ClassifyFamily": 0,
+    "CollectSamples": 0,
+    "Compose": 0,
+    "CurrentSceneTopic": 1,
+    "DefaultHoroscopeMatchConfig": 1,
+    "DefaultManipulationConfig": 0,
+    "DefaultStyleConfig": 0,
+    "Delexify": 0,
+    "DequeueEditorTask": 0,
+    "DeriveEpoch": 0,
+    "DetectManipulation": 0,
+    "EditChapter": 0,
+    "EditorRoles": 1,
+    "Enqueue": 3,
+    "EnqueueBirthOrders": 1,
+    "EnqueueEditorTask": 2,
+    "EnsureBook": 1,
+    "EnsureComplementDemand": 1,
+    "EnsureComplementOrder": 0,
+    "EnsureHoroscopeOrder": 1,
+    "EnsurePlayerBook": 0,
+    "EpochFromWorld": 0,
+    "EpochPrompt": 0,
+    "ExecuteBirthOrders": 0,
+    "FactCheck": 0,
+    "ForgeBankRecord": 0,
+    "ForgeBookSpec": 1,
+    "ForgeCardPrompt": 0,
+    "ForgeComposition": 0,
+    "ForgeEpoch": 0,
+    "GenSlot": 0,
+    "GenerateWithRetry": 0,
+    "GenerationSlot": 1,
+    "HasHoroscope": 1,
+    "HasMoralBlock": 0,
+    "HoroscopePrompt": 0,
+    "InsertBook": 1,
+    "JSONContract": 0,
+    "KindHasProse": 0,
+    "KindPriority": 1,
+    "LiveHoroscopeTopic": 1,
+    "LoadArcs": 1,
+    "LoadHoroscopeMatchConfig": 0,
+    "LoadRollEvents": 0,
+    "LoadStyleConfig": 0,
+    "MatchHoroscope": 1,
+    "MetaKeyFor": 0,
+    "NewDeferredTimer": 1,
+    "NewLocalSource": 0,
+    "NewLuck": 0,
+    "NewOrderRunners": 1,
+    "NewPauseTimer": 0,
+    "NewRoutedWorkshopSlot": 3,
+    "NewScheduler": 1,
+    "NewSedimentRunner": 1,
+    "NewSlotRecorder": 1,
+    "NormalizeBookFile": 1,
+    "ParseBookInput": 4,
+    "ParseJSONOutput": 1,
+    "PauseStepFor": 0,
+    "PlanForge": 0,
+    "Presets": 0,
+    "ProviderForRating": 0,
+    "ProviderForWorld": 0,
+    "ReadEpochReference": 0,
+    "ReconcileComplement": 0,
+    "RecordRoll": 0,
+    "RemeltScene": 0,
+    "ReplayRolls": 0,
+    "ResolveCastRole": 0,
+    "RunComplementOrder": 0,
+    "RunEditorOrder": 0,
+    "RunEditorTask": 0,
+    "RunEpochOrder": 0,
+    "RunForgeBook": 2,
+    "RunForgeCard": 1,
+    "RunHoroscopeForge": 0,
+    "RunHoroscopeOrder": 0,
+    "RunNightPythia": 1,
+    "RunPythia": 0,
+    "RunPythiaOrder": 0,
+    "RunSedimentOrder": 0,
+    "RunStyleOrder": 0,
+    "SetCensor": 0,
+    "SetEmbedder": 1,
+    "SetLemmatizer": 0,
+    "SetLogger": 0,
+    "SetRating": 1,
+    "SetScheduler": 0,
+    "SetSlot": 1,
+    "StepAllowed": 0,
+    "StyleBlock": 0,
+    "StylePrompt": 0,
+    "StylizeClassic": 0,
+    "SyncBankTags": 0,
+    "Validate": 2,
+    "Weight": 0,
+    "WorldRating": 0,
+    "WriteComplementCard": 0
+  },
+  "internal_imports": [
+    "tns65/internal/cast",
+    "tns65/internal/censor",
+    "tns65/internal/core",
+    "tns65/internal/db",
+    "tns65/internal/deepread",
+    "tns65/internal/journal",
+    "tns65/internal/lemmarpc",
+    "tns65/internal/llmparams",
+    "tns65/internal/models",
+    "tns65/internal/namepool",
+    "tns65/internal/prompts",
+    "tns65/internal/sediment",
+    "tns65/internal/structural",
+    "tns65/internal/swarm",
+    "tns65/internal/version"
+  ],
+  "importers": [
+    "cmd/tns65/main.go",
+    "internal/birth/analysis.go",
+    "internal/birth/birth.go",
+    "internal/book/chapter.go",
+    "internal/book/digest.go",
+    "internal/book/edits.go",
+    "internal/book/wake.go",
+    "internal/paganel/localmode.go",
+    "internal/turn/news_scene.go",
+    "internal/turn/stages.go",
+    "internal/turn/stream.go",
+    "internal/turn/timejump.go",
+    "internal/webapi/e2e_clock.go",
+    "internal/webapi/handlers_atlas.go",
+    "internal/webapi/handlers_chat.go",
+    "internal/webapi/handlers_forge.go",
+    "internal/webapi/handlers_mcp.go",
+    "internal/webapi/telegram_commands.go"
+  ],
+  "importers_test": [
+    "cmd/tns65/shared_literary_test.go",
+    "e2e/int12_workshop_test.go",
+    "e2e/int6_cut_test.go",
+    "e2e/int7_digest_test.go",
+    "internal/birth/birth_local_test.go",
+    "internal/book/chapter_test.go",
+    "internal/book/digest_test.go",
+    "internal/book/edits_test.go",
+    "internal/cast/local_test.go",
+    "internal/core/sched_test.go",
+    "internal/deepread/style_test.go",
+    "internal/paganel/localmode_test.go",
+    "internal/turn/absence_test.go",
+    "internal/turn/digest_test.go",
+    "internal/turn/news_scene_test.go",
+    "internal/turn/stream_test.go",
+    "internal/turn/timejump_test.go",
+    "internal/webapi/handlers_atlas_test.go",
+    "internal/webapi/handlers_chat_test.go",
+    "internal/webapi/handlers_forge_test.go",
+    "internal/webapi/handlers_mcp_test.go",
+    "internal/webapi/shared_literary_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 67,
+    "recent_subjects": [
+      "T-23-09 Закрытый список pattern_secondary",
+      "T-22-14 workshop/birth_orders: исполнитель заказов рождения",
+      "T-22-12 Проводка карты в RunForgeBook + фазы прогресса",
+      "T-22-07 Проводка пула: ковка заполняет, труппа выбирает",
+      "T-22-04 workshop/recorder: телеметрия слота и карточка MCP",
+      "T-22-03 workshop/prompt_json: строгий JSON-контракт промптов",
+      "embedserver, compose: чинить ковку книг для реальных моделей",
+      "T-21-12 План ковки по релевантности пути (W-02)",
+      "T-21-10 Доковка персонажей пачки на тяжёлой ступени",
+      "T-21-09 Переплавка осевшего в форму со слотами после оседания",
+      "T-21-08 Сверка гороскопа на сцене + промах в кандидаты оседания",
+      "T-21-07 Гороскоп по смене темы: постановка заказа Пифии",
+      "T-21-06 Ночной прогон RunPythia из воркера",
+      "T-21-05 Пауза набегает от последней активности, а не от старта ядра",
+      "T-21-04 Диспетчер видов: исполнитель по Kind вместо общего slot.Generate"
+    ]
+  }
+}

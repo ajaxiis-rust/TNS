@@ -1,0 +1,296 @@
+{
+  "package": "internal/book",
+  "import_path": "tns65/internal/book",
+  "is_main": false,
+  "loc": {
+    "code": 3341,
+    "test": 2760
+  },
+  "files": [
+    {
+      "file": "internal/book/chapter.go",
+      "loc": 558,
+      "test": 0
+    },
+    {
+      "file": "internal/book/chapter_test.go",
+      "loc": 506,
+      "test": 1
+    },
+    {
+      "file": "internal/book/claim.go",
+      "loc": 409,
+      "test": 0
+    },
+    {
+      "file": "internal/book/claim_test.go",
+      "loc": 232,
+      "test": 1
+    },
+    {
+      "file": "internal/book/deepread.go",
+      "loc": 322,
+      "test": 0
+    },
+    {
+      "file": "internal/book/deepread_test.go",
+      "loc": 144,
+      "test": 1
+    },
+    {
+      "file": "internal/book/digest.go",
+      "loc": 147,
+      "test": 0
+    },
+    {
+      "file": "internal/book/digest_test.go",
+      "loc": 115,
+      "test": 1
+    },
+    {
+      "file": "internal/book/doc.go",
+      "loc": 2,
+      "test": 0
+    },
+    {
+      "file": "internal/book/edits.go",
+      "loc": 280,
+      "test": 0
+    },
+    {
+      "file": "internal/book/edits_test.go",
+      "loc": 215,
+      "test": 1
+    },
+    {
+      "file": "internal/book/epilogue.go",
+      "loc": 179,
+      "test": 0
+    },
+    {
+      "file": "internal/book/epilogue_test.go",
+      "loc": 188,
+      "test": 1
+    },
+    {
+      "file": "internal/book/export.go",
+      "loc": 406,
+      "test": 0
+    },
+    {
+      "file": "internal/book/export_test.go",
+      "loc": 381,
+      "test": 1
+    },
+    {
+      "file": "internal/book/publish.go",
+      "loc": 130,
+      "test": 0
+    },
+    {
+      "file": "internal/book/publish_gate.go",
+      "loc": 215,
+      "test": 0
+    },
+    {
+      "file": "internal/book/publish_gate_test.go",
+      "loc": 290,
+      "test": 1
+    },
+    {
+      "file": "internal/book/publish_test.go",
+      "loc": 126,
+      "test": 1
+    },
+    {
+      "file": "internal/book/toc.go",
+      "loc": 75,
+      "test": 0
+    },
+    {
+      "file": "internal/book/toc_test.go",
+      "loc": 147,
+      "test": 1
+    },
+    {
+      "file": "internal/book/trigger.go",
+      "loc": 25,
+      "test": 0
+    },
+    {
+      "file": "internal/book/trigger_test.go",
+      "loc": 57,
+      "test": 1
+    },
+    {
+      "file": "internal/book/wake.go",
+      "loc": 382,
+      "test": 0
+    },
+    {
+      "file": "internal/book/wake_test.go",
+      "loc": 258,
+      "test": 1
+    },
+    {
+      "file": "internal/book/window.go",
+      "loc": 211,
+      "test": 0
+    },
+    {
+      "file": "internal/book/window_test.go",
+      "loc": 101,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "ApplyPlayerEdits",
+    "ApproveClaim",
+    "AssembleChapter",
+    "AutoClose",
+    "BuildDigest",
+    "CanPublish",
+    "ClaimDrift",
+    "CloseIntentOf",
+    "CountDigestSentences",
+    "CurrentClaim",
+    "DeepRead",
+    "DefaultDeepReadConfig",
+    "DefaultWakeConfig",
+    "DeliverWakeup",
+    "DetectClose",
+    "DetectSleep",
+    "EnqueueWakeForge",
+    "EnsureSession",
+    "ExportBook",
+    "ExportChapter",
+    "ExportReadyAll",
+    "ExportReadyChapter",
+    "ForgeWakeup",
+    "HasHooks",
+    "IsSleep",
+    "List",
+    "LoadDeepReadConfig",
+    "LoadLexicon",
+    "LoadPublished",
+    "LoadWakeConfig",
+    "LoadWakeup",
+    "MarkPeak",
+    "NightForgePriority",
+    "OpenChapter",
+    "OpenChapterText",
+    "OpenWindow",
+    "Process",
+    "PrologueText",
+    "ProposeClaim",
+    "Publish",
+    "ReadyDir",
+    "SaveClaim",
+    "SaveEpilogue",
+    "ScenePeaks",
+    "SedimentPriority",
+    "SplitDigestSentences",
+    "ValidateClaim",
+    "ValidateDigest",
+    "WindowTabs",
+    "WriteDigest"
+  ],
+  "wiring_external_callers": {
+    "ApplyPlayerEdits": 0,
+    "ApproveClaim": 0,
+    "AssembleChapter": 0,
+    "AutoClose": 2,
+    "BuildDigest": 0,
+    "CanPublish": 0,
+    "ClaimDrift": 0,
+    "CloseIntentOf": 0,
+    "CountDigestSentences": 0,
+    "CurrentClaim": 0,
+    "DeepRead": 0,
+    "DefaultDeepReadConfig": 0,
+    "DefaultWakeConfig": 1,
+    "DeliverWakeup": 3,
+    "DetectClose": 0,
+    "DetectSleep": 0,
+    "EnqueueWakeForge": 0,
+    "EnsureSession": 2,
+    "ExportBook": 1,
+    "ExportChapter": 1,
+    "ExportReadyAll": 1,
+    "ExportReadyChapter": 0,
+    "ForgeWakeup": 0,
+    "HasHooks": 0,
+    "IsSleep": 0,
+    "List": 0,
+    "LoadDeepReadConfig": 0,
+    "LoadLexicon": 0,
+    "LoadPublished": 0,
+    "LoadWakeConfig": 0,
+    "LoadWakeup": 0,
+    "MarkPeak": 1,
+    "NightForgePriority": 0,
+    "OpenChapter": 1,
+    "OpenChapterText": 0,
+    "OpenWindow": 3,
+    "Process": 0,
+    "PrologueText": 1,
+    "ProposeClaim": 0,
+    "Publish": 0,
+    "ReadyDir": 0,
+    "SaveClaim": 0,
+    "SaveEpilogue": 1,
+    "ScenePeaks": 0,
+    "SedimentPriority": 0,
+    "SplitDigestSentences": 0,
+    "ValidateClaim": 0,
+    "ValidateDigest": 0,
+    "WindowTabs": 0,
+    "WriteDigest": 0
+  },
+  "internal_imports": [
+    "tns65/internal/db",
+    "tns65/internal/journal",
+    "tns65/internal/lemmarpc",
+    "tns65/internal/models",
+    "tns65/internal/prompts",
+    "tns65/internal/structural",
+    "tns65/internal/workshop"
+  ],
+  "importers": [
+    "cmd/tns65/main.go",
+    "internal/turn/stages.go",
+    "internal/webapi/book.go",
+    "internal/webapi/handlers_book.go",
+    "internal/webapi/handlers_chat.go"
+  ],
+  "importers_test": [
+    "e2e/int12_workshop_test.go",
+    "e2e/int6_cut_test.go",
+    "e2e/int7_digest_test.go",
+    "e2e/int8_export_test.go",
+    "e2e/int9_morning_test.go",
+    "internal/webapi/handlers_chat_test.go",
+    "internal/workshop/routed_slot_editor_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 19,
+    "recent_subjects": [
+      "feat(pack): внешний файл промптов packs/ru/prompts.json",
+      "IMP-6 Экспорт опубликованных глав в Markdown, папка ready/",
+      "DEC-2 Автозакрытие главы + запись решений владельца DEC-1…4",
+      "fix: P0-волна линта — 31 находка: 22 правки + 9 осознанных nolint (bodyclose/nilerr/errcheck/errorlint/rowserrcheck/ineffassign/staticcheck/gocritic/govet); build/vet/test зелёные",
+      "T-10-10 Миграция world 0012: счётчики дрейфа family_usage",
+      "T-07-13 Эпилог и метки пиков",
+      "T-07-12 Экспорт Markdown",
+      "T-07-11 Триггер работы с книгой",
+      "T-07-10 Окно «Моя книга»",
+      "T-07-09 Заявка книги",
+      "T-07-08 Навигация по содержанию",
+      "T-07-07 Появление глав только после обработки",
+      "T-07-06 Дайджест главы",
+      "T-07-05 Правки игрока и Цензор правок",
+      "T-07-04 Хранение публикации: журнал и издательская версия"
+    ]
+  }
+}

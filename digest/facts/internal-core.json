@@ -1,0 +1,50 @@
+{
+  "package": "internal/core",
+  "import_path": "tns65/internal/core",
+  "is_main": false,
+  "loc": {
+    "code": 99,
+    "test": 272
+  },
+  "files": [
+    {
+      "file": "internal/core/arch_test.go",
+      "loc": 46,
+      "test": 1
+    },
+    {
+      "file": "internal/core/doc.go",
+      "loc": 2,
+      "test": 0
+    },
+    {
+      "file": "internal/core/sched.go",
+      "loc": 97,
+      "test": 0
+    },
+    {
+      "file": "internal/core/sched_test.go",
+      "loc": 226,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "NewScheduler"
+  ],
+  "wiring_external_callers": {
+    "NewScheduler": 0
+  },
+  "internal_imports": [],
+  "importers": [
+    "internal/workshop/queue.go"
+  ],
+  "importers_test": [],
+  "markers": [],
+  "git": {
+    "commits": 2,
+    "recent_subjects": [
+      "T-03-17 Бюджет четырёх ядер с приоритетом хода",
+      "T-01-02: package layout, import direction, ARCHITECTURE.md contracts (F-12.1, F-12.6)"
+    ]
+  }
+}

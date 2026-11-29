@@ -50,6 +50,11 @@ cd "$ENGINE"
 importpath="$(go list -f '{{.ImportPath}}' "./$PKG" 2>/dev/null)"
 [ -n "$importpath" ] || { echo "digest-ffacts: go list не собрал пакет: $PKG" >&2; exit 2; }
 
+# is_main: main-пакеты (cmd/*, e2e) — wiring-факт к ним неприменим (вызовы
+# pkg.Func квалифицированными не бывают), страницы помечают это явно.
+is_main=0
+[ "$(go list -f '{{.Name}}' "./$PKG" 2>/dev/null)" = "main" ] && is_main=1
+
 name="$(printf '%s' "$PKG" | tr '/' '-')"
 pkgname="$(basename "$PKG")"
 
@@ -102,6 +107,7 @@ mkdir -p "$OUT"
 jq -n \
   --arg pkg "$PKG" \
   --arg ip "$importpath" \
+  --argjson is_main "$is_main" \
   --argjson files "$files_json" \
   --argjson funcs "$funcs_json" \
   --argjson wiring "$wiring_json" \
@@ -114,6 +120,7 @@ jq -n \
   '{
     package: $pkg,
     import_path: $ip,
+    is_main: $is_main == 1,
     loc: {
       code: ([$files[] | select(.test == 0) | .loc] | add // 0),
       test: ([$files[] | select(.test == 1) | .loc] | add // 0)

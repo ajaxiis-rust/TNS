@@ -1,0 +1,60 @@
+{
+  "package": "internal/senses",
+  "import_path": "tns65/internal/senses",
+  "is_main": false,
+  "loc": {
+    "code": 648,
+    "test": 608
+  },
+  "files": [
+    {
+      "file": "internal/senses/senses.go",
+      "loc": 290,
+      "test": 0
+    },
+    {
+      "file": "internal/senses/senses_test.go",
+      "loc": 438,
+      "test": 1
+    },
+    {
+      "file": "internal/senses/vectors.go",
+      "loc": 358,
+      "test": 0
+    },
+    {
+      "file": "internal/senses/vectors_test.go",
+      "loc": 170,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "Load",
+    "LoadContexts",
+    "NewVectorLayer",
+    "WindowText"
+  ],
+  "wiring_external_callers": {
+    "Load": 1,
+    "LoadContexts": 1,
+    "NewVectorLayer": 1,
+    "WindowText": 0
+  },
+  "internal_imports": [
+    "tns65/internal/models"
+  ],
+  "importers": [
+    "internal/deepread/salience.go",
+    "internal/deepread/senses.go",
+    "internal/deepread/senses_dispute.go"
+  ],
+  "importers_test": [],
+  "markers": [],
+  "git": {
+    "commits": 2,
+    "recent_subjects": [
+      "T-15-03 Центроиды смыслов: слой эмбеддингов",
+      "T-15-01 senses.json и триггерный матчер"
+    ]
+  }
+}

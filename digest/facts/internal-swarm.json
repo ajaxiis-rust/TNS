@@ -1,0 +1,60 @@
+{
+  "package": "internal/swarm",
+  "import_path": "tns65/internal/swarm",
+  "is_main": false,
+  "loc": {
+    "code": 182,
+    "test": 212
+  },
+  "files": [
+    {
+      "file": "internal/swarm/doc.go",
+      "loc": 2,
+      "test": 0
+    },
+    {
+      "file": "internal/swarm/launch.go",
+      "loc": 164,
+      "test": 0
+    },
+    {
+      "file": "internal/swarm/swarm_test.go",
+      "loc": 212,
+      "test": 1
+    },
+    {
+      "file": "internal/swarm/task.go",
+      "loc": 16,
+      "test": 0
+    }
+  ],
+  "exported_functions": [
+    "Launch",
+    "LaunchContext"
+  ],
+  "wiring_external_callers": {
+    "Launch": 3,
+    "LaunchContext": 2
+  },
+  "internal_imports": [
+    "tns65/internal/journal"
+  ],
+  "importers": [
+    "cmd/tns65/main.go",
+    "internal/webapi/handlers_mcp.go",
+    "internal/workshop/forge.go"
+  ],
+  "importers_test": [
+    "internal/webapi/handlers_mcp_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 4,
+    "recent_subjects": [
+      "T-23-03 Кнопка стопа ковки и reasoning_effort",
+      "fix: P0-волна линта — 31 находка: 22 правки + 9 осознанных nolint (bodyclose/nilerr/errcheck/errorlint/rowserrcheck/ineffassign/staticcheck/gocritic/govet); build/vet/test зелёные",
+      "T-01-15 Версии пакета ядра и роя",
+      "T-01-02: package layout, import direction, ARCHITECTURE.md contracts (F-12.1, F-12.6)"
+    ]
+  }
+}

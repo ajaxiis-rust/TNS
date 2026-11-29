@@ -1,0 +1,97 @@
+{
+  "package": "internal/providerroute",
+  "import_path": "tns65/internal/providerroute",
+  "is_main": false,
+  "loc": {
+    "code": 691,
+    "test": 942
+  },
+  "files": [
+    {
+      "file": "internal/providerroute/chat_weaver.go",
+      "loc": 68,
+      "test": 0
+    },
+    {
+      "file": "internal/providerroute/chat_weaver_e2e.go",
+      "loc": 15,
+      "test": 0
+    },
+    {
+      "file": "internal/providerroute/route.go",
+      "loc": 224,
+      "test": 0
+    },
+    {
+      "file": "internal/providerroute/route_test.go",
+      "loc": 140,
+      "test": 1
+    },
+    {
+      "file": "internal/providerroute/router.go",
+      "loc": 280,
+      "test": 0
+    },
+    {
+      "file": "internal/providerroute/router_test.go",
+      "loc": 566,
+      "test": 1
+    },
+    {
+      "file": "internal/providerroute/slot.go",
+      "loc": 104,
+      "test": 0
+    },
+    {
+      "file": "internal/providerroute/slot_test.go",
+      "loc": 236,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "ChatWeaver",
+    "DefaultChatWeaver",
+    "LoadSettings",
+    "NewRouter",
+    "ParseRoute",
+    "Tasks"
+  ],
+  "wiring_external_callers": {
+    "ChatWeaver": 0,
+    "DefaultChatWeaver": 1,
+    "LoadSettings": 6,
+    "NewRouter": 4,
+    "ParseRoute": 0,
+    "Tasks": 3
+  },
+  "internal_imports": [
+    "tns65/internal/journal",
+    "tns65/internal/llmparams",
+    "tns65/internal/models",
+    "tns65/internal/netgate",
+    "tns65/internal/providercfg",
+    "tns65/internal/turn"
+  ],
+  "importers": [
+    "cmd/tns65/main.go",
+    "internal/paganel/scout_route.go",
+    "internal/webapi/handlers_settings.go"
+  ],
+  "importers_test": [
+    "internal/webapi/handlers_routes_test.go",
+    "internal/workshop/bookmap_route_test.go",
+    "internal/workshop/routed_slot_editor_test.go",
+    "internal/workshop/routed_slot_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 5,
+    "recent_subjects": [
+      "T-23-01 402 выводит провайдера из маршрута",
+      "fix(llm): gen_timeout в HTTP-клиентах слота + новые ключи llm:",
+      "fix(llm): параметры запроса генерации — temperature/reasoning/max_tokens/top_p/top_k",
+      "DOC-6 Чистка PROVIDER-ROUTING-PLAN после Э1–Э6 и P13",
+      "Э1 Роутер провайдеров + чат (RoutedProseSlot, DefaultChatWeaver)"
+    ]
+  }
+}

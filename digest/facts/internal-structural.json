@@ -1,0 +1,117 @@
+{
+  "package": "internal/structural",
+  "import_path": "tns65/internal/structural",
+  "is_main": false,
+  "loc": {
+    "code": 587,
+    "test": 458
+  },
+  "files": [
+    {
+      "file": "internal/structural/adjacent_test.go",
+      "loc": 100,
+      "test": 1
+    },
+    {
+      "file": "internal/structural/composition.go",
+      "loc": 82,
+      "test": 0
+    },
+    {
+      "file": "internal/structural/doc.go",
+      "loc": 2,
+      "test": 0
+    },
+    {
+      "file": "internal/structural/drift.go",
+      "loc": 95,
+      "test": 0
+    },
+    {
+      "file": "internal/structural/drift_test.go",
+      "loc": 125,
+      "test": 1
+    },
+    {
+      "file": "internal/structural/family.go",
+      "loc": 79,
+      "test": 0
+    },
+    {
+      "file": "internal/structural/family_test.go",
+      "loc": 98,
+      "test": 1
+    },
+    {
+      "file": "internal/structural/score.go",
+      "loc": 329,
+      "test": 0
+    },
+    {
+      "file": "internal/structural/score_test.go",
+      "loc": 135,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "BumpUsage",
+    "DefaultConfig",
+    "FamiliesPath",
+    "IsAdjacentPair",
+    "LoadCompositionConfig",
+    "LoadFamilies",
+    "RegistrySHA256",
+    "ResetScope",
+    "Score",
+    "Usage",
+    "ValidMoralStance",
+    "ValidTechnique"
+  ],
+  "wiring_external_callers": {
+    "BumpUsage": 0,
+    "DefaultConfig": 0,
+    "FamiliesPath": 2,
+    "IsAdjacentPair": 0,
+    "LoadCompositionConfig": 0,
+    "LoadFamilies": 4,
+    "RegistrySHA256": 2,
+    "ResetScope": 1,
+    "Score": 2,
+    "Usage": 1,
+    "ValidMoralStance": 1,
+    "ValidTechnique": 1
+  },
+  "internal_imports": [
+    "tns65/internal/db"
+  ],
+  "importers": [
+    "cmd/tns65/main.go",
+    "internal/birth/birth.go",
+    "internal/book/wake.go",
+    "internal/turn/composition.go",
+    "internal/turn/stages.go",
+    "internal/webapi/handlers_forge.go",
+    "internal/workshop/compose.go",
+    "internal/workshop/forge_book.go",
+    "internal/workshop/forge_pipeline.go",
+    "internal/workshop/style.go"
+  ],
+  "importers_test": [
+    "internal/book/wake_test.go",
+    "internal/turn/composition_test.go",
+    "internal/webapi/handlers_mcp_test.go",
+    "internal/workshop/compose_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 6,
+    "recent_subjects": [
+      "T-22-13 birth/analysis + миграция world 0014_book_claim_kind",
+      "T-17-04 Профиль игрока: психотип и привычки",
+      "T-10-13 Разведение близких пар и фиксация набора 14",
+      "T-10-10 Миграция world 0012: счётчики дрейфа family_usage",
+      "T-10-09 Скоринг композиции: формула, жёсткие правила, конфиг",
+      "T-10-01 Реестр 14 семей: пакет structural, загрузчик archetypes.json"
+    ]
+  }
+}

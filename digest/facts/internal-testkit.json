@@ -1,0 +1,136 @@
+{
+  "package": "internal/testkit",
+  "import_path": "tns65/internal/testkit",
+  "is_main": false,
+  "loc": {
+    "code": 317,
+    "test": 195
+  },
+  "files": [
+    {
+      "file": "internal/testkit/clock.go",
+      "loc": 77,
+      "test": 0
+    },
+    {
+      "file": "internal/testkit/fakeembed.go",
+      "loc": 72,
+      "test": 0
+    },
+    {
+      "file": "internal/testkit/fakeslot.go",
+      "loc": 110,
+      "test": 0
+    },
+    {
+      "file": "internal/testkit/slotspy.go",
+      "loc": 58,
+      "test": 0
+    },
+    {
+      "file": "internal/testkit/testkit_test.go",
+      "loc": 195,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "NewClock",
+    "NewFakeEmbed",
+    "NewFakeSlot",
+    "NewSlotSpy"
+  ],
+  "wiring_external_callers": {
+    "NewClock": 1,
+    "NewFakeEmbed": 1,
+    "NewFakeSlot": 0,
+    "NewSlotSpy": 0
+  },
+  "internal_imports": [],
+  "importers": [
+    "cmd/tns65/hooks_e2e.go",
+    "internal/webapi/e2e_clock.go"
+  ],
+  "importers_test": [
+    "e2e/int12_workshop_test.go",
+    "e2e/int4_dimension_test.go",
+    "e2e/int9_morning_test.go",
+    "internal/bank/bank_test.go",
+    "internal/birth/anchor_test.go",
+    "internal/birth/anchorbench_test.go",
+    "internal/birth/anchormat_test.go",
+    "internal/birth/basesmoke_test.go",
+    "internal/birth/birth_local_test.go",
+    "internal/birth/birth_test.go",
+    "internal/birth/deep_scout_test.go",
+    "internal/birth/favorite_books_test.go",
+    "internal/birth/geo_seed_test.go",
+    "internal/birth/isekai_test.go",
+    "internal/birth/pack_test.go",
+    "internal/birth/seed_test.go",
+    "internal/birth/shared_literary_test.go",
+    "internal/birth/worlds_test.go",
+    "internal/book/claim_test.go",
+    "internal/book/deepread_test.go",
+    "internal/book/digest_test.go",
+    "internal/book/export_test.go",
+    "internal/book/publish_gate_test.go",
+    "internal/book/toc_test.go",
+    "internal/book/wake_test.go",
+    "internal/core/sched_test.go",
+    "internal/deepread/dispute_test.go",
+    "internal/deepread/run_test.go",
+    "internal/deepread/senses_dispute_test.go",
+    "internal/deepread/senses_test.go",
+    "internal/deepread/window_test.go",
+    "internal/paganel/corridor_test.go",
+    "internal/paganel/forge_ring_test.go",
+    "internal/paganel/localmode_test.go",
+    "internal/paganel/player_map_test.go",
+    "internal/paganel/prefilter_test.go",
+    "internal/sediment/dedup_test.go",
+    "internal/sediment/idempotency_test.go",
+    "internal/sediment/pipeline_test.go",
+    "internal/sediment/prefilter_test.go",
+    "internal/sediment/write_test.go",
+    "internal/senses/vectors_test.go",
+    "internal/turn/absence_test.go",
+    "internal/turn/composition_test.go",
+    "internal/turn/cut_test.go",
+    "internal/turn/digest_test.go",
+    "internal/turn/idiolect_test.go",
+    "internal/turn/news_scene_test.go",
+    "internal/turn/prepath_test.go",
+    "internal/turn/safety_test.go",
+    "internal/turn/stream_test.go",
+    "internal/turn/timejump_test.go",
+    "internal/webapi/handlers_atlas_test.go",
+    "internal/webapi/handlers_forge_test.go",
+    "internal/webapi/handlers_mcp_test.go",
+    "internal/workshop/bank_tags_test.go",
+    "internal/workshop/birth_orders_test.go",
+    "internal/workshop/censor_profile_test.go",
+    "internal/workshop/compose_test.go",
+    "internal/workshop/deferred_test.go",
+    "internal/workshop/editor_queue_test.go",
+    "internal/workshop/editor_test.go",
+    "internal/workshop/forge_book_test.go",
+    "internal/workshop/horoscope_match_test.go",
+    "internal/workshop/horoscope_test.go",
+    "internal/workshop/luck_test.go",
+    "internal/workshop/manipulation_test.go",
+    "internal/workshop/pause_test.go",
+    "internal/workshop/queue_test.go",
+    "internal/workshop/scheduler_test.go",
+    "internal/workshop/sediment_run_test.go",
+    "internal/workshop/style_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 3,
+    "recent_subjects": [
+      "T-12-27 Короткие фикстуры и потолки",
+      "T-03-17 Бюджет четырёх ядер с приоритетом хода",
+      "T-02-15 Тестовый набор testkit: часы, фейковый слот, фейковый эмбеддер"
+    ]
+  }
+}

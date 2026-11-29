@@ -1,0 +1,122 @@
+{
+  "package": "internal/supervisor",
+  "import_path": "tns65/internal/supervisor",
+  "is_main": false,
+  "loc": {
+    "code": 945,
+    "test": 715
+  },
+  "files": [
+    {
+      "file": "internal/supervisor/child.go",
+      "loc": 351,
+      "test": 0
+    },
+    {
+      "file": "internal/supervisor/doc.go",
+      "loc": 2,
+      "test": 0
+    },
+    {
+      "file": "internal/supervisor/health.go",
+      "loc": 42,
+      "test": 0
+    },
+    {
+      "file": "internal/supervisor/lock.go",
+      "loc": 48,
+      "test": 0
+    },
+    {
+      "file": "internal/supervisor/lock_test.go",
+      "loc": 114,
+      "test": 1
+    },
+    {
+      "file": "internal/supervisor/lock_unix.go",
+      "loc": 18,
+      "test": 0
+    },
+    {
+      "file": "internal/supervisor/lock_windows.go",
+      "loc": 25,
+      "test": 0
+    },
+    {
+      "file": "internal/supervisor/port.go",
+      "loc": 22,
+      "test": 0
+    },
+    {
+      "file": "internal/supervisor/port_test.go",
+      "loc": 29,
+      "test": 1
+    },
+    {
+      "file": "internal/supervisor/status.go",
+      "loc": 137,
+      "test": 0
+    },
+    {
+      "file": "internal/supervisor/supervisor.go",
+      "loc": 300,
+      "test": 0
+    },
+    {
+      "file": "internal/supervisor/supervisor_test.go",
+      "loc": 572,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "Acquire",
+    "CheckHealth",
+    "CheckPortFree",
+    "Load",
+    "New",
+    "WithClock",
+    "WithPortCheck",
+    "WithReady",
+    "WithRunner"
+  ],
+  "wiring_external_callers": {
+    "Acquire": 1,
+    "CheckHealth": 1,
+    "CheckPortFree": 2,
+    "Load": 1,
+    "New": 3,
+    "WithClock": 0,
+    "WithPortCheck": 0,
+    "WithReady": 0,
+    "WithRunner": 0
+  },
+  "internal_imports": [
+    "tns65/internal/journal",
+    "tns65/internal/netgate"
+  ],
+  "importers": [
+    "cmd/tns65/main.go",
+    "internal/embedserver/embedserver.go",
+    "internal/webapi/handlers_settings.go"
+  ],
+  "importers_test": [
+    "internal/cast/local_test.go",
+    "internal/webapi/handlers_settings_test.go",
+    "internal/workshop/local_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 9,
+    "recent_subjects": [
+      "supervisor: убрать гонку terminate/run при SwitchModel",
+      "T-21-01 TestNoShortReadyBudget: тест не зависит от занятого порта 5001",
+      "fix: P0-волна линта — 31 находка: 22 правки + 9 осознанных nolint (bodyclose/nilerr/errcheck/errorlint/rowserrcheck/ineffassign/staticcheck/gocritic/govet); build/vet/test зелёные",
+      "T-13-03 хвост: StopChild в надзирателе + проводка остановки ребёнка роли при удалении",
+      "T-12-19 Супервизор",
+      "T-12-17 Запуск `:5002`",
+      "T-01-14 Один экземпляр ядра",
+      "T-01-13 Ядро-надзиратель: запуск, лечение, остановка резидентов",
+      "T-01-02: package layout, import direction, ARCHITECTURE.md contracts (F-12.1, F-12.6)"
+    ]
+  }
+}

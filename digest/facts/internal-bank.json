@@ -1,0 +1,59 @@
+{
+  "package": "internal/bank",
+  "import_path": "tns65/internal/bank",
+  "is_main": false,
+  "loc": {
+    "code": 437,
+    "test": 401
+  },
+  "files": [
+    {
+      "file": "internal/bank/bank.go",
+      "loc": 437,
+      "test": 0
+    },
+    {
+      "file": "internal/bank/bank_test.go",
+      "loc": 221,
+      "test": 1
+    },
+    {
+      "file": "internal/bank/pattern_test.go",
+      "loc": 180,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "DefaultPatternCache",
+    "New",
+    "NewPatternCache",
+    "WithPatternCache"
+  ],
+  "wiring_external_callers": {
+    "DefaultPatternCache": 0,
+    "New": 2,
+    "NewPatternCache": 0,
+    "WithPatternCache": 0
+  },
+  "internal_imports": [
+    "tns65/internal/db"
+  ],
+  "importers": [
+    "internal/turn/stages.go",
+    "internal/webapi/handlers_chat.go"
+  ],
+  "importers_test": [
+    "internal/turn/scenetags_test.go",
+    "internal/turn/stopcrane_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 4,
+    "recent_subjects": [
+      "fix(bank): дефолтная рутина вместо fallback при непустом банке",
+      "fix(bank): теги записей банка из разбора книги + миграция 0008",
+      "T-19-12 Кэш сцен-узоров",
+      "T-03-07 Банк рутины (Челнок)"
+    ]
+  }
+}

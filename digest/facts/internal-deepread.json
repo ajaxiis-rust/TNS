@@ -1,0 +1,351 @@
+{
+  "package": "internal/deepread",
+  "import_path": "tns65/internal/deepread",
+  "is_main": false,
+  "loc": {
+    "code": 7561,
+    "test": 6387
+  },
+  "files": [
+    {
+      "file": "internal/deepread/bookmap.go",
+      "loc": 425,
+      "test": 0
+    },
+    {
+      "file": "internal/deepread/bookmap_test.go",
+      "loc": 300,
+      "test": 1
+    },
+    {
+      "file": "internal/deepread/characters.go",
+      "loc": 1105,
+      "test": 0
+    },
+    {
+      "file": "internal/deepread/characters_test.go",
+      "loc": 551,
+      "test": 1
+    },
+    {
+      "file": "internal/deepread/configkeys.go",
+      "loc": 94,
+      "test": 0
+    },
+    {
+      "file": "internal/deepread/dicts.go",
+      "loc": 336,
+      "test": 0
+    },
+    {
+      "file": "internal/deepread/dicts_test.go",
+      "loc": 194,
+      "test": 1
+    },
+    {
+      "file": "internal/deepread/dispute.go",
+      "loc": 922,
+      "test": 0
+    },
+    {
+      "file": "internal/deepread/dispute_test.go",
+      "loc": 695,
+      "test": 1
+    },
+    {
+      "file": "internal/deepread/golden_test.go",
+      "loc": 481,
+      "test": 1
+    },
+    {
+      "file": "internal/deepread/key.go",
+      "loc": 246,
+      "test": 0
+    },
+    {
+      "file": "internal/deepread/key_test.go",
+      "loc": 331,
+      "test": 1
+    },
+    {
+      "file": "internal/deepread/lemmas.go",
+      "loc": 173,
+      "test": 0
+    },
+    {
+      "file": "internal/deepread/lemmas_test.go",
+      "loc": 144,
+      "test": 1
+    },
+    {
+      "file": "internal/deepread/run.go",
+      "loc": 828,
+      "test": 0
+    },
+    {
+      "file": "internal/deepread/run_test.go",
+      "loc": 375,
+      "test": 1
+    },
+    {
+      "file": "internal/deepread/salience.go",
+      "loc": 510,
+      "test": 0
+    },
+    {
+      "file": "internal/deepread/salience_test.go",
+      "loc": 509,
+      "test": 1
+    },
+    {
+      "file": "internal/deepread/scenes.go",
+      "loc": 850,
+      "test": 0
+    },
+    {
+      "file": "internal/deepread/scenes_test.go",
+      "loc": 653,
+      "test": 1
+    },
+    {
+      "file": "internal/deepread/senses.go",
+      "loc": 183,
+      "test": 0
+    },
+    {
+      "file": "internal/deepread/senses_dispute.go",
+      "loc": 639,
+      "test": 0
+    },
+    {
+      "file": "internal/deepread/senses_dispute_test.go",
+      "loc": 349,
+      "test": 1
+    },
+    {
+      "file": "internal/deepread/senses_test.go",
+      "loc": 283,
+      "test": 1
+    },
+    {
+      "file": "internal/deepread/severity_test.go",
+      "loc": 133,
+      "test": 1
+    },
+    {
+      "file": "internal/deepread/staging.go",
+      "loc": 520,
+      "test": 0
+    },
+    {
+      "file": "internal/deepread/staging_test.go",
+      "loc": 390,
+      "test": 1
+    },
+    {
+      "file": "internal/deepread/store.go",
+      "loc": 81,
+      "test": 0
+    },
+    {
+      "file": "internal/deepread/style.go",
+      "loc": 525,
+      "test": 0
+    },
+    {
+      "file": "internal/deepread/style_test.go",
+      "loc": 327,
+      "test": 1
+    },
+    {
+      "file": "internal/deepread/window.go",
+      "loc": 124,
+      "test": 0
+    },
+    {
+      "file": "internal/deepread/window_test.go",
+      "loc": 672,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "ApplyBoundaries",
+    "ApplyDecision",
+    "AskSenseDisputes",
+    "AttachWindowLemmas",
+    "AttachWindowVectors",
+    "BuildBookMap",
+    "BuildBookStyle",
+    "BuildCharacters",
+    "BuildDictAnchors",
+    "BuildDisputes",
+    "BuildScenes",
+    "BuildSenseDisputes",
+    "BuildStagingCandidates",
+    "CategoryID",
+    "Centroid",
+    "Cosine",
+    "DefaultCharacterConfig",
+    "DefaultDisputeConfig",
+    "DefaultRatingConfig",
+    "DefaultSalienceConfig",
+    "DefaultStagingConfig",
+    "DictVersion",
+    "DramaScore",
+    "FindRun",
+    "IDF",
+    "LoadBookMap",
+    "LoadCharacterCandidates",
+    "LoadCharacterConfig",
+    "LoadDictionaries",
+    "LoadDictionary",
+    "LoadDisputeConfig",
+    "LoadEmbedModel",
+    "LoadEmotionDictionary",
+    "LoadMapSource",
+    "LoadRatingConfig",
+    "LoadSalienceConfig",
+    "LoadSenseCatalog",
+    "LoadSenseLayer",
+    "LoadSenses",
+    "LoadStagingConfig",
+    "LoadStyles",
+    "LoadTimeLexicon",
+    "MapRole",
+    "MergeCharacters",
+    "NewKey",
+    "OpenRun",
+    "RankDisputes",
+    "RankSenseDisputes",
+    "RemainingDisputeConfig",
+    "ResolveDisputes",
+    "RunOnce",
+    "RunPipeline",
+    "SenseDictionaries",
+    "SeverityWeight",
+    "StageDictionaries",
+    "TagChunks",
+    "TagChunksWithSenses",
+    "TextHash",
+    "ValidPOS",
+    "WriteBookStyle",
+    "WriteCharacterCentroids",
+    "WriteCharacterProfiles",
+    "WriteChunkTags",
+    "WriteDictAnchors",
+    "WriteRunLog",
+    "WriteScenes",
+    "WriteStagingCandidates"
+  ],
+  "wiring_external_callers": {
+    "ApplyBoundaries": 0,
+    "ApplyDecision": 0,
+    "AskSenseDisputes": 0,
+    "AttachWindowLemmas": 0,
+    "AttachWindowVectors": 0,
+    "BuildBookMap": 1,
+    "BuildBookStyle": 0,
+    "BuildCharacters": 0,
+    "BuildDictAnchors": 0,
+    "BuildDisputes": 0,
+    "BuildScenes": 0,
+    "BuildSenseDisputes": 0,
+    "BuildStagingCandidates": 0,
+    "CategoryID": 0,
+    "Centroid": 0,
+    "Cosine": 0,
+    "DefaultCharacterConfig": 0,
+    "DefaultDisputeConfig": 0,
+    "DefaultRatingConfig": 0,
+    "DefaultSalienceConfig": 2,
+    "DefaultStagingConfig": 0,
+    "DictVersion": 1,
+    "DramaScore": 0,
+    "FindRun": 0,
+    "IDF": 0,
+    "LoadBookMap": 0,
+    "LoadCharacterCandidates": 0,
+    "LoadCharacterConfig": 0,
+    "LoadDictionaries": 1,
+    "LoadDictionary": 0,
+    "LoadDisputeConfig": 0,
+    "LoadEmbedModel": 0,
+    "LoadEmotionDictionary": 0,
+    "LoadMapSource": 0,
+    "LoadRatingConfig": 0,
+    "LoadSalienceConfig": 0,
+    "LoadSenseCatalog": 0,
+    "LoadSenseLayer": 1,
+    "LoadSenses": 0,
+    "LoadStagingConfig": 0,
+    "LoadStyles": 0,
+    "LoadTimeLexicon": 0,
+    "MapRole": 0,
+    "MergeCharacters": 0,
+    "NewKey": 0,
+    "OpenRun": 2,
+    "RankDisputes": 0,
+    "RankSenseDisputes": 0,
+    "RemainingDisputeConfig": 0,
+    "ResolveDisputes": 0,
+    "RunOnce": 0,
+    "RunPipeline": 2,
+    "SenseDictionaries": 0,
+    "SeverityWeight": 0,
+    "StageDictionaries": 0,
+    "TagChunks": 0,
+    "TagChunksWithSenses": 1,
+    "TextHash": 1,
+    "ValidPOS": 0,
+    "WriteBookStyle": 0,
+    "WriteCharacterCentroids": 0,
+    "WriteCharacterProfiles": 0,
+    "WriteChunkTags": 0,
+    "WriteDictAnchors": 0,
+    "WriteRunLog": 0,
+    "WriteScenes": 0,
+    "WriteStagingCandidates": 0
+  },
+  "internal_imports": [
+    "tns65/internal/cast",
+    "tns65/internal/db",
+    "tns65/internal/journal",
+    "tns65/internal/lemmarpc",
+    "tns65/internal/models",
+    "tns65/internal/prompts",
+    "tns65/internal/senses",
+    "tns65/internal/version"
+  ],
+  "importers": [
+    "cmd/tns65/main.go",
+    "internal/turn/scenetags.go",
+    "internal/webapi/handlers_mcp.go",
+    "internal/workshop/bank_tags.go",
+    "internal/workshop/forge_book.go"
+  ],
+  "importers_test": [
+    "internal/webapi/handlers_mcp_test.go",
+    "internal/workshop/bookmap_route_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 21,
+    "recent_subjects": [
+      "T-22-09 Врезка окон в RunPipeline с сохранением смыслового слоя",
+      "T-22-08 `deepread/window` + `configkeys` + Forms + политика алиасов D-22-6",
+      "T-20-03 Варка и разбор книг",
+      "feat(pack): внешний файл промптов packs/ru/prompts.json",
+      "T-15-04 Спорные смыслы — слоту",
+      "T-15-02 Смысл в salience: золотые чанки омонимов и порог",
+      "T-18-03 Объединение erotic.json с детектором флирта/эротики",
+      "IMP-10 Мультиразбор лемма-слоя: словарные ключи с частью речи",
+      "IMP-9 Словари разбора: покрытие золотых якорей, синоним-группа violence, словарь частей тела",
+      "Э6 Карта книги-источника — проход картографа под sources_map",
+      "T-14-13 Связка с варкой и сводка прогона",
+      "T-14-12 Staging кандидатов словарей",
+      "T-14-11 Идемпотентность разбора: ключ пересчёта",
+      "T-14-10 Спорные вопросы слоту: топ-K, батчи, цитаты",
+      "T-14-09 Стиль, драма и автор"
+    ]
+  }
+}

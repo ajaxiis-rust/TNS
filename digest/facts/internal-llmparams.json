@@ -1,0 +1,74 @@
+{
+  "package": "internal/llmparams",
+  "import_path": "tns65/internal/llmparams",
+  "is_main": false,
+  "loc": {
+    "code": 249,
+    "test": 202
+  },
+  "files": [
+    {
+      "file": "internal/llmparams/llmparams.go",
+      "loc": 249,
+      "test": 0
+    },
+    {
+      "file": "internal/llmparams/llmparams_test.go",
+      "loc": 202,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "EmbedClient",
+    "LoadRoleConfigs",
+    "LoadSettings",
+    "Params",
+    "ParseRoleConfig",
+    "ParseSettings",
+    "Prompts",
+    "ReadRoleConfigs",
+    "Resolve",
+    "RoleConfigKey",
+    "SetConfig",
+    "SetRoleConfigs"
+  ],
+  "wiring_external_callers": {
+    "EmbedClient": 4,
+    "LoadRoleConfigs": 2,
+    "LoadSettings": 5,
+    "Params": 1,
+    "ParseRoleConfig": 1,
+    "ParseSettings": 0,
+    "Prompts": 1,
+    "ReadRoleConfigs": 0,
+    "Resolve": 0,
+    "RoleConfigKey": 1,
+    "SetConfig": 1,
+    "SetRoleConfigs": 2
+  },
+  "internal_imports": [
+    "tns65/internal/db",
+    "tns65/internal/journal",
+    "tns65/internal/models"
+  ],
+  "importers": [
+    "cmd/tns65/main.go",
+    "internal/prompts/prompts.go",
+    "internal/providerroute/route.go",
+    "internal/webapi/handlers_settings.go",
+    "internal/workshop/generate.go"
+  ],
+  "importers_test": [
+    "internal/prompts/prompts_test.go",
+    "internal/workshop/generate_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 3,
+    "recent_subjects": [
+      "T-20-01 Конфиг и клиент эмбеддера",
+      "feat(pack): внешний файл промптов packs/ru/prompts.json",
+      "fix(llm): gen_timeout в HTTP-клиентах слота + новые ключи llm:"
+    ]
+  }
+}

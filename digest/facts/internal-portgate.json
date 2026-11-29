@@ -1,0 +1,65 @@
+{
+  "package": "internal/portgate",
+  "import_path": "tns65/internal/portgate",
+  "is_main": false,
+  "loc": {
+    "code": 494,
+    "test": 145
+  },
+  "files": [
+    {
+      "file": "internal/portgate/doc.go",
+      "loc": 2,
+      "test": 0
+    },
+    {
+      "file": "internal/portgate/portgate.go",
+      "loc": 168,
+      "test": 0
+    },
+    {
+      "file": "internal/portgate/portgate_linux.go",
+      "loc": 227,
+      "test": 0
+    },
+    {
+      "file": "internal/portgate/portgate_test.go",
+      "loc": 145,
+      "test": 1
+    },
+    {
+      "file": "internal/portgate/portgate_windows.go",
+      "loc": 97,
+      "test": 0
+    }
+  ],
+  "exported_functions": [
+    "Evaluate",
+    "LoadWhitelist",
+    "ParseWhitelist",
+    "Run"
+  ],
+  "wiring_external_callers": {
+    "Evaluate": 0,
+    "LoadWhitelist": 1,
+    "ParseWhitelist": 0,
+    "Run": 1
+  },
+  "internal_imports": [
+    "tns65/internal/journal"
+  ],
+  "importers": [
+    "cmd/tns65/main.go"
+  ],
+  "importers_test": [
+    "internal/core/arch_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 2,
+    "recent_subjects": [
+      "T-01-12 Порт-гейт при старте",
+      "T-01-02: package layout, import direction, ARCHITECTURE.md contracts (F-12.1, F-12.6)"
+    ]
+  }
+}

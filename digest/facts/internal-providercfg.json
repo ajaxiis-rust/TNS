@@ -1,0 +1,59 @@
+{
+  "package": "internal/providercfg",
+  "import_path": "tns65/internal/providercfg",
+  "is_main": false,
+  "loc": {
+    "code": 349,
+    "test": 215
+  },
+  "files": [
+    {
+      "file": "internal/providercfg/providercfg.go",
+      "loc": 349,
+      "test": 0
+    },
+    {
+      "file": "internal/providercfg/providercfg_test.go",
+      "loc": 215,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "Load",
+    "Parse"
+  ],
+  "wiring_external_callers": {
+    "Load": 7,
+    "Parse": 0
+  },
+  "internal_imports": [],
+  "importers": [
+    "cmd/tns65/main.go",
+    "internal/paganel/deep_scout.go",
+    "internal/paganel/scout_route.go",
+    "internal/providerroute/chat_weaver.go",
+    "internal/providerroute/router.go",
+    "internal/turn/slots.go",
+    "internal/webapi/handlers_monitor.go",
+    "internal/webapi/handlers_provider_models.go",
+    "internal/webapi/handlers_providers.go",
+    "internal/webapi/handlers_settings.go",
+    "internal/webapi/providers_catalog.go"
+  ],
+  "importers_test": [
+    "internal/providerroute/router_test.go",
+    "internal/turn/slots_test.go",
+    "internal/workshop/bookmap_route_test.go",
+    "internal/workshop/routed_slot_editor_test.go",
+    "internal/workshop/routed_slot_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 3,
+    "recent_subjects": [
+      "T-23-03 Кнопка стопа ковки и reasoning_effort",
+      "feat(providers): Xiaomi MiMo и Alibaba Qwen в реестре",
+      "feat(providers): OpenAI-совместимые провайдеры — реестр в providers.toml, клиент /chat/completions"
+    ]
+  }
+}

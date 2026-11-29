@@ -1,0 +1,83 @@
+{
+  "package": "internal/netgate",
+  "import_path": "tns65/internal/netgate",
+  "is_main": false,
+  "loc": {
+    "code": 268,
+    "test": 212
+  },
+  "files": [
+    {
+      "file": "internal/netgate/doc.go",
+      "loc": 2,
+      "test": 0
+    },
+    {
+      "file": "internal/netgate/gate.go",
+      "loc": 266,
+      "test": 0
+    },
+    {
+      "file": "internal/netgate/gate_test.go",
+      "loc": 212,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "Client",
+    "ClientTimeout",
+    "Load",
+    "Local",
+    "LocalTimeout",
+    "SetLogger"
+  ],
+  "wiring_external_callers": {
+    "Client": 8,
+    "ClientTimeout": 2,
+    "Load": 1,
+    "Local": 12,
+    "LocalTimeout": 2,
+    "SetLogger": 2
+  },
+  "internal_imports": [
+    "tns65/internal/journal"
+  ],
+  "importers": [
+    "cmd/tns65/main.go",
+    "internal/bake/bake.go",
+    "internal/models/embed.go",
+    "internal/models/fetch.go",
+    "internal/models/openai.go",
+    "internal/models/provider.go",
+    "internal/models/weaver.go",
+    "internal/providerroute/router.go",
+    "internal/supervisor/health.go",
+    "internal/webapi/handlers_provider_models.go",
+    "internal/webapi/model_files.go",
+    "internal/webapi/tunnel.go"
+  ],
+  "importers_test": [
+    "e2e/harness_test.go",
+    "e2e/verne_test.go",
+    "internal/birth/deep_scout_test.go",
+    "internal/core/arch_test.go",
+    "internal/models/provider_test.go",
+    "internal/paganel/deep_scout_test.go",
+    "internal/paganel/localmode_test.go",
+    "internal/paganel/scout_route_test.go",
+    "internal/paganel/scout_test.go",
+    "internal/providerroute/slot_test.go",
+    "internal/webapi/server_test.go",
+    "internal/workshop/routed_slot_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 4,
+    "recent_subjects": [
+      "fix(llm): gen_timeout в HTTP-клиентах слота + новые ключи llm:",
+      "netgate: поддомены, кавычки и загрузка гейта при старте",
+      "T-01-11 Единый сетевой гейт",
+      "T-01-02: package layout, import direction, ARCHITECTURE.md contracts (F-12.1, F-12.6)"
+    ]
+  }
+}

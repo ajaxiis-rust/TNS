@@ -1,0 +1,210 @@
+{
+  "package": "internal/sediment",
+  "import_path": "tns65/internal/sediment",
+  "is_main": false,
+  "loc": {
+    "code": 969,
+    "test": 1427
+  },
+  "files": [
+    {
+      "file": "internal/sediment/autocritic.go",
+      "loc": 213,
+      "test": 0
+    },
+    {
+      "file": "internal/sediment/autocritic_test.go",
+      "loc": 169,
+      "test": 1
+    },
+    {
+      "file": "internal/sediment/clean.go",
+      "loc": 127,
+      "test": 0
+    },
+    {
+      "file": "internal/sediment/clean_test.go",
+      "loc": 105,
+      "test": 1
+    },
+    {
+      "file": "internal/sediment/dedup.go",
+      "loc": 102,
+      "test": 0
+    },
+    {
+      "file": "internal/sediment/dedup_test.go",
+      "loc": 173,
+      "test": 1
+    },
+    {
+      "file": "internal/sediment/doc.go",
+      "loc": 2,
+      "test": 0
+    },
+    {
+      "file": "internal/sediment/golden_clean_test.go",
+      "loc": 147,
+      "test": 1
+    },
+    {
+      "file": "internal/sediment/idempotency_test.go",
+      "loc": 65,
+      "test": 1
+    },
+    {
+      "file": "internal/sediment/journal.go",
+      "loc": 17,
+      "test": 0
+    },
+    {
+      "file": "internal/sediment/pipeline.go",
+      "loc": 165,
+      "test": 0
+    },
+    {
+      "file": "internal/sediment/pipeline_test.go",
+      "loc": 278,
+      "test": 1
+    },
+    {
+      "file": "internal/sediment/prefilter.go",
+      "loc": 20,
+      "test": 0
+    },
+    {
+      "file": "internal/sediment/prefilter_test.go",
+      "loc": 112,
+      "test": 1
+    },
+    {
+      "file": "internal/sediment/record.go",
+      "loc": 12,
+      "test": 0
+    },
+    {
+      "file": "internal/sediment/record_test.go",
+      "loc": 84,
+      "test": 1
+    },
+    {
+      "file": "internal/sediment/signal.go",
+      "loc": 114,
+      "test": 0
+    },
+    {
+      "file": "internal/sediment/signal_escalation_test.go",
+      "loc": 54,
+      "test": 1
+    },
+    {
+      "file": "internal/sediment/signal_test.go",
+      "loc": 83,
+      "test": 1
+    },
+    {
+      "file": "internal/sediment/slots.go",
+      "loc": 63,
+      "test": 0
+    },
+    {
+      "file": "internal/sediment/vector.go",
+      "loc": 51,
+      "test": 0
+    },
+    {
+      "file": "internal/sediment/write.go",
+      "loc": 83,
+      "test": 0
+    },
+    {
+      "file": "internal/sediment/write_test.go",
+      "loc": 157,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "Autocritic",
+    "BinderToken",
+    "Clean",
+    "DefaultDedupConfig",
+    "DislikeStreak",
+    "Escalation",
+    "IsDuplicate",
+    "LoadDedupConfig",
+    "MarkNeedsReview",
+    "NewPipeline",
+    "ParseToken",
+    "SceneSignals",
+    "SignalGate",
+    "SlotTokens",
+    "VectorBlob",
+    "VectorFromBlob",
+    "Vectorize",
+    "Write"
+  ],
+  "wiring_external_callers": {
+    "Autocritic": 1,
+    "BinderToken": 0,
+    "Clean": 1,
+    "DefaultDedupConfig": 0,
+    "DislikeStreak": 1,
+    "Escalation": 2,
+    "IsDuplicate": 0,
+    "LoadDedupConfig": 0,
+    "MarkNeedsReview": 0,
+    "NewPipeline": 1,
+    "ParseToken": 0,
+    "SceneSignals": 0,
+    "SignalGate": 0,
+    "SlotTokens": 0,
+    "VectorBlob": 0,
+    "VectorFromBlob": 0,
+    "Vectorize": 0,
+    "Write": 0
+  },
+  "internal_imports": [
+    "tns65/internal/db",
+    "tns65/internal/journal",
+    "tns65/internal/models",
+    "tns65/internal/prompts"
+  ],
+  "importers": [
+    "cmd/tns65/main.go",
+    "internal/paganel/prefilter.go",
+    "internal/turn/feedback.go",
+    "internal/webapi/handlers_chat.go",
+    "internal/workshop/epoch.go",
+    "internal/workshop/forge_pipeline.go",
+    "internal/workshop/sediment_run.go",
+    "internal/workshop/style.go"
+  ],
+  "importers_test": [
+    "e2e/int12_workshop_test.go",
+    "internal/paganel/prefilter_test.go",
+    "internal/turn/feedback_test.go",
+    "internal/workshop/epoch_test.go",
+    "internal/workshop/forge_pipeline_test.go",
+    "internal/workshop/sediment_run_test.go",
+    "internal/workshop/style_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 13,
+    "recent_subjects": [
+      "feat(pack): внешний файл промптов packs/ru/prompts.json",
+      "IMP-3 Регенерация при дизлайке подряд (W-04.3/4)",
+      "T-06-14 Префильтр Паганеля для оседания",
+      "T-04-10 Идемпотентность повторного оседания",
+      "T-04-09 Журнал оседания и сквозной golden-прогон",
+      "T-04-07 Префильтр Паганеля в конвейере оседания",
+      "T-04-05 Запись в литературную базу через Цензор",
+      "T-04-08 Golden-тест очистки и дедупа",
+      "T-04-06 Сигналы лайк/дизлайк и отбор сцены",
+      "T-04-04 Вектор смысла и дедуп по смыслу",
+      "T-04-03 Очистка моделью: авто-критик и вердикт доверия",
+      "T-04-02 Очистка сцены от фактов кодом",
+      "T-04-01 Пакет оседания и модель записи"
+    ]
+  }
+}

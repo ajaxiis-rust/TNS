@@ -1,0 +1,69 @@
+{
+  "package": "internal/geo",
+  "import_path": "tns65/internal/geo",
+  "is_main": false,
+  "loc": {
+    "code": 155,
+    "test": 189
+  },
+  "files": [
+    {
+      "file": "internal/geo/days.go",
+      "loc": 128,
+      "test": 0
+    },
+    {
+      "file": "internal/geo/distance.go",
+      "loc": 27,
+      "test": 0
+    },
+    {
+      "file": "internal/geo/geo_test.go",
+      "loc": 189,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "CeilDays",
+    "CheckDayNorm",
+    "CheckPrompt",
+    "Distance",
+    "NewGeo",
+    "ReadDayNorm",
+    "TravelPrompt"
+  ],
+  "wiring_external_callers": {
+    "CeilDays": 1,
+    "CheckDayNorm": 0,
+    "CheckPrompt": 0,
+    "Distance": 4,
+    "NewGeo": 1,
+    "ReadDayNorm": 1,
+    "TravelPrompt": 0
+  },
+  "internal_imports": [
+    "tns65/internal/db",
+    "tns65/internal/prompts"
+  ],
+  "importers": [
+    "internal/paganel/atlas_view.go",
+    "internal/paganel/calibrate.go",
+    "internal/paganel/days.go",
+    "internal/paganel/forge_ring.go",
+    "internal/webapi/handlers_settings.go"
+  ],
+  "importers_test": [
+    "internal/paganel/atlas_view_test.go",
+    "internal/paganel/calibrate_test.go",
+    "internal/paganel/days_test.go",
+    "internal/webapi/handlers_settings_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 2,
+    "recent_subjects": [
+      "feat(pack): внешний файл промптов packs/ru/prompts.json",
+      "T-05-13 Расчёт расстояний и дней кодом"
+    ]
+  }
+}

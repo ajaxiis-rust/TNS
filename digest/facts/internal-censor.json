@@ -1,0 +1,78 @@
+{
+  "package": "internal/censor",
+  "import_path": "tns65/internal/censor",
+  "is_main": false,
+  "loc": {
+    "code": 366,
+    "test": 509
+  },
+  "files": [
+    {
+      "file": "internal/censor/censor.go",
+      "loc": 266,
+      "test": 0
+    },
+    {
+      "file": "internal/censor/censor_test.go",
+      "loc": 416,
+      "test": 1
+    },
+    {
+      "file": "internal/censor/refusal.go",
+      "loc": 100,
+      "test": 0
+    },
+    {
+      "file": "internal/censor/refusal_test.go",
+      "loc": 93,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "Check",
+    "Close",
+    "IsRefusal",
+    "LoadRefusals",
+    "LoadStoplist",
+    "LoadStoplistProfile",
+    "New",
+    "NewDetector"
+  ],
+  "wiring_external_callers": {
+    "Check": 5,
+    "Close": 0,
+    "IsRefusal": 2,
+    "LoadRefusals": 0,
+    "LoadStoplist": 0,
+    "LoadStoplistProfile": 1,
+    "New": 1,
+    "NewDetector": 0
+  },
+  "internal_imports": [
+    "tns65/internal/lemmarpc"
+  ],
+  "importers": [
+    "cmd/tns65/main.go",
+    "internal/paganel/forge_ring.go",
+    "internal/turn/news_scene.go",
+    "internal/workshop/censor_profile.go",
+    "internal/workshop/generate.go",
+    "internal/workshop/horoscope.go"
+  ],
+  "importers_test": [
+    "internal/deepread/dicts_test.go",
+    "internal/turn/prepath_flirt_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 6,
+    "recent_subjects": [
+      "IMP-13 Ковка книги: свап deepread, цензор без фатала, рейтинг 21+, миграции на открытии",
+      "лемматизатор внутри языкового пакета: резолв без go.mod, спека D-11/D-13",
+      "T-12-06 Детектор отказов",
+      "T-12-05 Реальный словарь и профиль рейтинга",
+      "E-01 Цензор: кэш чекера по языку, причина отказа наружу, golden-тест словаря",
+      "T-04-11 Цензор: единый словарный фильтр пакета"
+    ]
+  }
+}

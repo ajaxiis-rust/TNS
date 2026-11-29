@@ -1,0 +1,75 @@
+{
+  "package": "internal/namepool",
+  "import_path": "tns65/internal/namepool",
+  "is_main": false,
+  "loc": {
+    "code": 308,
+    "test": 324
+  },
+  "files": [
+    {
+      "file": "internal/namepool/culture.go",
+      "loc": 161,
+      "test": 0
+    },
+    {
+      "file": "internal/namepool/culture_test.go",
+      "loc": 61,
+      "test": 1
+    },
+    {
+      "file": "internal/namepool/pick.go",
+      "loc": 51,
+      "test": 0
+    },
+    {
+      "file": "internal/namepool/pick_test.go",
+      "loc": 69,
+      "test": 1
+    },
+    {
+      "file": "internal/namepool/pool.go",
+      "loc": 96,
+      "test": 0
+    },
+    {
+      "file": "internal/namepool/pool_test.go",
+      "loc": 194,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "DescRating",
+    "Fill",
+    "NameCulture",
+    "Pick",
+    "WorldCulture"
+  ],
+  "wiring_external_callers": {
+    "DescRating": 0,
+    "Fill": 2,
+    "NameCulture": 0,
+    "Pick": 1,
+    "WorldCulture": 1
+  },
+  "internal_imports": [
+    "tns65/internal/db"
+  ],
+  "importers": [
+    "cmd/tns65/main.go",
+    "internal/turn/pipeline.go",
+    "internal/turn/troupe.go",
+    "internal/workshop/forge_book.go"
+  ],
+  "importers_test": [
+    "internal/turn/troupe_pool_test.go",
+    "internal/webapi/shared_literary_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 1,
+    "recent_subjects": [
+      "T-22-06 Пакет `internal/namepool`: сбор и выбор имён"
+    ]
+  }
+}

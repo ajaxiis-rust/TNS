@@ -1,0 +1,403 @@
+{
+  "package": "internal/turn",
+  "import_path": "tns65/internal/turn",
+  "is_main": false,
+  "loc": {
+    "code": 6800,
+    "test": 5804
+  },
+  "files": [
+    {
+      "file": "internal/turn/absence.go",
+      "loc": 147,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/absence_test.go",
+      "loc": 150,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/audit.go",
+      "loc": 46,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/audit_test.go",
+      "loc": 180,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/body_stats_test.go",
+      "loc": 58,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/clock.go",
+      "loc": 54,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/commands.go",
+      "loc": 44,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/composition.go",
+      "loc": 450,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/composition_test.go",
+      "loc": 550,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/confirm.go",
+      "loc": 206,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/confirm_test.go",
+      "loc": 136,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/cut.go",
+      "loc": 90,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/cut_test.go",
+      "loc": 145,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/death_test.go",
+      "loc": 155,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/digest.go",
+      "loc": 179,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/digest_test.go",
+      "loc": 170,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/fate.go",
+      "loc": 136,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/feedback.go",
+      "loc": 159,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/feedback_test.go",
+      "loc": 162,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/finale_test.go",
+      "loc": 212,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/idiolect_test.go",
+      "loc": 215,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/namepool.go",
+      "loc": 73,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/namepool_test.go",
+      "loc": 163,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/news_scene.go",
+      "loc": 145,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/news_scene_test.go",
+      "loc": 242,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/pipeline.go",
+      "loc": 182,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/pipeline_test.go",
+      "loc": 193,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/position.go",
+      "loc": 203,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/position_test.go",
+      "loc": 209,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/prepath.go",
+      "loc": 764,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/prepath_flirt_test.go",
+      "loc": 150,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/prepath_mood_test.go",
+      "loc": 154,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/prepath_test.go",
+      "loc": 181,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/psychotype_drift.go",
+      "loc": 255,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/psychotype_drift_test.go",
+      "loc": 303,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/psychotype_matrix_test.go",
+      "loc": 83,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/safety.go",
+      "loc": 21,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/safety_test.go",
+      "loc": 182,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/sarcasm.go",
+      "loc": 431,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/sarcasm_test.go",
+      "loc": 201,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/scenetags.go",
+      "loc": 145,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/scenetags_test.go",
+      "loc": 74,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/secrets.go",
+      "loc": 239,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/slots.go",
+      "loc": 256,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/slots_test.go",
+      "loc": 51,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/stages.go",
+      "loc": 944,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/stopcrane.go",
+      "loc": 201,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/stopcrane_test.go",
+      "loc": 286,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/stream.go",
+      "loc": 165,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/stream_test.go",
+      "loc": 254,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/timejump.go",
+      "loc": 365,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/timejump_test.go",
+      "loc": 170,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/tools.go",
+      "loc": 305,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/tools_test.go",
+      "loc": 164,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/troupe.go",
+      "loc": 487,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/troupe_pool_test.go",
+      "loc": 225,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/troupe_test.go",
+      "loc": 260,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/weaver_path.go",
+      "loc": 108,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/will_test.go",
+      "loc": 126,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "ChooseFinale",
+    "DefaultConfirmConfig",
+    "DefaultNewsSceneConfig",
+    "DefaultTimeConfig",
+    "EarlyVectors",
+    "LoadConfirmConfig",
+    "LoadLexicon",
+    "LoadTimeConfig",
+    "LoadTimeDetector",
+    "MatchSceneHoroscope",
+    "NewSecrets",
+    "NewSlotBinder",
+    "NewTroupe",
+    "NewWorldClock",
+    "PickPoolName",
+    "ProviderSlot",
+    "ProviderSlotTimeout",
+    "SecretFor",
+    "SpeechAllowed"
+  ],
+  "wiring_external_callers": {
+    "ChooseFinale": 0,
+    "DefaultConfirmConfig": 0,
+    "DefaultNewsSceneConfig": 0,
+    "DefaultTimeConfig": 0,
+    "EarlyVectors": 0,
+    "LoadConfirmConfig": 0,
+    "LoadLexicon": 0,
+    "LoadTimeConfig": 0,
+    "LoadTimeDetector": 0,
+    "MatchSceneHoroscope": 1,
+    "NewSecrets": 0,
+    "NewSlotBinder": 0,
+    "NewTroupe": 0,
+    "NewWorldClock": 0,
+    "PickPoolName": 0,
+    "ProviderSlot": 1,
+    "ProviderSlotTimeout": 1,
+    "SecretFor": 0,
+    "SpeechAllowed": 0
+  },
+  "internal_imports": [
+    "tns65/internal/bank",
+    "tns65/internal/book",
+    "tns65/internal/cast",
+    "tns65/internal/censor",
+    "tns65/internal/db",
+    "tns65/internal/deepread",
+    "tns65/internal/journal",
+    "tns65/internal/lemmarpc",
+    "tns65/internal/models",
+    "tns65/internal/namepool",
+    "tns65/internal/prompts",
+    "tns65/internal/providercfg",
+    "tns65/internal/psychotype",
+    "tns65/internal/sediment",
+    "tns65/internal/selector",
+    "tns65/internal/structural",
+    "tns65/internal/workshop"
+  ],
+  "importers": [
+    "internal/providerroute/chat_weaver.go",
+    "internal/providerroute/chat_weaver_e2e.go",
+    "internal/providerroute/router.go",
+    "internal/webapi/chat_lemmatizer.go",
+    "internal/webapi/chat_lemmatizer_e2e.go",
+    "internal/webapi/chat_lemmatizer_pack.go",
+    "internal/webapi/chatclock.go",
+    "internal/webapi/e2e_slot.go",
+    "internal/webapi/handlers_chat.go"
+  ],
+  "importers_test": [
+    "e2e/verne_test.go",
+    "internal/webapi/handlers_chat_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 53,
+    "recent_subjects": [
+      "T-23-03 Кнопка стопа ковки и reasoning_effort",
+      "T-22-15 turn/psychotype_drift: пассивная подстройка психотипа",
+      "T-22-07 Проводка пула: ковка заполняет, труппа выбирает",
+      "T-22-00 МК-6: код к канону — world_db/literary.db",
+      "T-21-08 Сверка гороскопа на сцене + промах в кандидаты оседания",
+      "T-20-02 Чат (turn): векторы реплики и векторный голос",
+      "feat(pack): внешний файл промптов packs/ru/prompts.json",
+      "fix(llm): gen_timeout в HTTP-клиентах слота + новые ключи llm:",
+      "fix(turn): теги сцены из смыслов фразы для выбора банка",
+      "fix(turn): словарное подтверждение согласно с выбором намерения",
+      "fix(turn): имя места героя закрывает [PLACE] в промпте Ткача",
+      "T-19-14 8 статов тела: добавить к состоянию",
+      "T-19-10 Открытый финал: меню смерти",
+      "T-19-09 Инструменты героя",
+      "T-19-08 Идиолект NPC"
+    ]
+  }
+}

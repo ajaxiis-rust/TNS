@@ -1,0 +1,79 @@
+{
+  "package": "internal/langpack",
+  "import_path": "tns65/internal/langpack",
+  "is_main": false,
+  "loc": {
+    "code": 429,
+    "test": 396
+  },
+  "files": [
+    {
+      "file": "internal/langpack/build.go",
+      "loc": 146,
+      "test": 0
+    },
+    {
+      "file": "internal/langpack/doc.go",
+      "loc": 2,
+      "test": 0
+    },
+    {
+      "file": "internal/langpack/langpack_test.go",
+      "loc": 396,
+      "test": 1
+    },
+    {
+      "file": "internal/langpack/load.go",
+      "loc": 79,
+      "test": 0
+    },
+    {
+      "file": "internal/langpack/manifest.go",
+      "loc": 82,
+      "test": 0
+    },
+    {
+      "file": "internal/langpack/versions.go",
+      "loc": 120,
+      "test": 0
+    }
+  ],
+  "exported_functions": [
+    "Build",
+    "List",
+    "LoadManifest",
+    "Open",
+    "Rollback"
+  ],
+  "wiring_external_callers": {
+    "Build": 0,
+    "List": 1,
+    "LoadManifest": 1,
+    "Open": 0,
+    "Rollback": 0
+  },
+  "internal_imports": [],
+  "importers": [
+    "cmd/tns65/main.go",
+    "internal/birth/seed.go"
+  ],
+  "importers_test": [
+    "internal/prompts/prompts_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 10,
+    "recent_subjects": [
+      "T-22-10 Волна cast/scan: словоформы, семьи имён, полные имена",
+      "feat(pack): внешний файл промптов packs/ru/prompts.json",
+      "T-19-07 Перевод: слот сборки языка",
+      "T-15-03 Центроиды смыслов: слой эмбеддингов",
+      "T-15-01 senses.json и триггерный матчер",
+      "T-18-02 Детектор сарказма",
+      "IMP-9 Словари разбора: покрытие золотых якорей, синоним-группа violence, словарь частей тела",
+      "T-14-01 Словари по ключам v1 и гейт лемм",
+      "T-01-08 Языковой пакет: манифест, версии, откат, сборка",
+      "T-01-02: package layout, import direction, ARCHITECTURE.md contracts (F-12.1, F-12.6)"
+    ]
+  }
+}

@@ -1,0 +1,107 @@
+{
+  "package": "e2e",
+  "import_path": "tns65/e2e",
+  "is_main": false,
+  "loc": {
+    "code": 0,
+    "test": 3726
+  },
+  "files": [
+    {
+      "file": "e2e/harness_test.go",
+      "loc": 257,
+      "test": 1
+    },
+    {
+      "file": "e2e/int10_models_test.go",
+      "loc": 246,
+      "test": 1
+    },
+    {
+      "file": "e2e/int11_telegram_test.go",
+      "loc": 405,
+      "test": 1
+    },
+    {
+      "file": "e2e/int12_workshop_test.go",
+      "loc": 493,
+      "test": 1
+    },
+    {
+      "file": "e2e/int1_birth_test.go",
+      "loc": 149,
+      "test": 1
+    },
+    {
+      "file": "e2e/int2_pause_test.go",
+      "loc": 181,
+      "test": 1
+    },
+    {
+      "file": "e2e/int3_slot_death_test.go",
+      "loc": 195,
+      "test": 1
+    },
+    {
+      "file": "e2e/int4_dimension_test.go",
+      "loc": 249,
+      "test": 1
+    },
+    {
+      "file": "e2e/int5_routine_test.go",
+      "loc": 121,
+      "test": 1
+    },
+    {
+      "file": "e2e/int6_cut_test.go",
+      "loc": 182,
+      "test": 1
+    },
+    {
+      "file": "e2e/int7_digest_test.go",
+      "loc": 244,
+      "test": 1
+    },
+    {
+      "file": "e2e/int8_export_test.go",
+      "loc": 154,
+      "test": 1
+    },
+    {
+      "file": "e2e/int9_morning_test.go",
+      "loc": 170,
+      "test": 1
+    },
+    {
+      "file": "e2e/verne_test.go",
+      "loc": 680,
+      "test": 1
+    }
+  ],
+  "exported_functions": [],
+  "wiring_external_callers": {},
+  "internal_imports": [],
+  "importers": [],
+  "importers_test": [],
+  "markers": [],
+  "git": {
+    "commits": 16,
+    "recent_subjects": [
+      "T-22-00 МК-6: код к канону — world_db/literary.db",
+      "T-21-02 TestVerne: ядро харнесса не упирается в фиксированный порт 8720",
+      "T-19-11 Тест Верна: симуляционный harness",
+      "T-17-05 int12: сквозной тест мастерской",
+      "T-17-01 Дайджест возврата: игроковый ключ i18n",
+      "fix: URL Telegram Bot API /bot<токен>/… без слэша — поллинг и отправка не работали с деплоя (живой 404); тест-фейки поправлены",
+      "fix: e2e-INT3 — лемматизатор по build-тегу (прод не тронут); сценарии int10 модели (страж T-13-11) и int11 Telegram-канал; 11/11 зелёные",
+      "T-09-09 INT-9. Утро главы",
+      "T-09-08 INT-8. Экспорт книги",
+      "T-09-07 INT-7. Дайджест главы",
+      "T-09-06 INT-6. Правка и Цензор",
+      "T-09-05 INT-5. Скорость рутины",
+      "T-09-04 INT-4. Размерность векторов 1024",
+      "T-09-03 INT-3. Смерть внешнего слота",
+      "T-09-02 INT-2. Пауза не морозит мир"
+    ]
+  }
+}

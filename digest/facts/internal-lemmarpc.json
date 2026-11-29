@@ -1,0 +1,101 @@
+{
+  "package": "internal/lemmarpc",
+  "import_path": "tns65/internal/lemmarpc",
+  "is_main": false,
+  "loc": {
+    "code": 400,
+    "test": 474
+  },
+  "files": [
+    {
+      "file": "internal/lemmarpc/client.go",
+      "loc": 214,
+      "test": 0
+    },
+    {
+      "file": "internal/lemmarpc/client_test.go",
+      "loc": 212,
+      "test": 1
+    },
+    {
+      "file": "internal/lemmarpc/doc.go",
+      "loc": 2,
+      "test": 0
+    },
+    {
+      "file": "internal/lemmarpc/golden_test.go",
+      "loc": 262,
+      "test": 1
+    },
+    {
+      "file": "internal/lemmarpc/protocol.go",
+      "loc": 107,
+      "test": 0
+    },
+    {
+      "file": "internal/lemmarpc/testdata/fake_lemmatizer/main.go",
+      "loc": 77,
+      "test": 0
+    }
+  ],
+  "exported_functions": [
+    "NewClient",
+    "ReadRequest",
+    "ReadResponse",
+    "WriteRequest",
+    "WriteResponse"
+  ],
+  "wiring_external_callers": {
+    "NewClient": 5,
+    "ReadRequest": 1,
+    "ReadResponse": 0,
+    "WriteRequest": 0,
+    "WriteResponse": 1
+  },
+  "internal_imports": [
+    "tns65/internal/journal"
+  ],
+  "importers": [
+    "cmd/tns65-lemmaru/main.go",
+    "internal/birth/birth.go",
+    "internal/book/chapter.go",
+    "internal/cast/describe.go",
+    "internal/cast/scan.go",
+    "internal/censor/censor.go",
+    "internal/deepread/lemmas.go",
+    "internal/turn/cut.go",
+    "internal/webapi/chat_lemmatizer_pack.go",
+    "internal/webapi/e2e_slot.go",
+    "internal/workshop/censor_profile.go",
+    "internal/workshop/editcensor.go",
+    "internal/workshop/forge_book.go"
+  ],
+  "importers_test": [
+    "e2e/int12_workshop_test.go",
+    "e2e/int6_cut_test.go",
+    "internal/birth/anchor_test.go",
+    "internal/book/chapter_test.go",
+    "internal/book/edits_test.go",
+    "internal/cast/scan_test.go",
+    "internal/censor/censor_test.go",
+    "internal/deepread/dicts_test.go",
+    "internal/deepread/salience_test.go",
+    "internal/turn/cut_test.go",
+    "internal/turn/scenetags_test.go",
+    "internal/turn/stopcrane_test.go",
+    "internal/workshop/editcensor_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 7,
+    "recent_subjects": [
+      "T-18-05 Золотой бенч лемматизатора: RAW-эталон и мягкий skip",
+      "IMP-10 Мультиразбор лемма-слоя: словарные ключи с частью речи",
+      "fix: Ткач подключён в релизной сборке (ProviderSlotFromConfig, тег-сплит по образцу лемматизатора, slot.wiring_fail); lemmarpc responseTimeout 2с (живой lemma.fail под нагрузкой)",
+      "fix: подключить лемматизатор к чату и сделать Telegram-опрос живучим",
+      "T-01-10 Русский лемматизатор: интеграция gomorphy",
+      "T-01-09 Протокол лемматизатора и клиент",
+      "T-01-02: package layout, import direction, ARCHITECTURE.md contracts (F-12.1, F-12.6)"
+    ]
+  }
+}

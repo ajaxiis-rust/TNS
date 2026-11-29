@@ -1,0 +1,59 @@
+{
+  "package": "internal/textlimit",
+  "import_path": "tns65/internal/textlimit",
+  "is_main": false,
+  "loc": {
+    "code": 146,
+    "test": 243
+  },
+  "files": [
+    {
+      "file": "internal/textlimit/js_parity_test.go",
+      "loc": 122,
+      "test": 1
+    },
+    {
+      "file": "internal/textlimit/textlimit.go",
+      "loc": 146,
+      "test": 0
+    },
+    {
+      "file": "internal/textlimit/textlimit_test.go",
+      "loc": 121,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "Check",
+    "DefaultLimits",
+    "Estimate",
+    "Hint",
+    "LoadConfig",
+    "RuneWeight"
+  ],
+  "wiring_external_callers": {
+    "Check": 2,
+    "DefaultLimits": 2,
+    "Estimate": 0,
+    "Hint": 0,
+    "LoadConfig": 1,
+    "RuneWeight": 0
+  },
+  "internal_imports": [],
+  "importers": [
+    "internal/birth/ancketa.go",
+    "internal/webapi/handlers_chat.go",
+    "internal/webapi/server.go",
+    "internal/webapi/tunnel.go"
+  ],
+  "importers_test": [
+    "internal/webapi/handlers_routes_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 1,
+    "recent_subjects": [
+      "IMP-7 Ограничение 2000 токенов: сообщение игрока и описание мира + счётчик в UI"
+    ]
+  }
+}
