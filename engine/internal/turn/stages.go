@@ -437,7 +437,7 @@ const (
 func (s *prepathStage) Run(_ context.Context, st *TurnState) error {
 	lex := s.lexicon
 	if lex == nil {
-		lex = loadDefaultLexicon()
+		lex = loadLexicon(st.PackDir)
 	}
 	// Явное закрытие главы (D-019) — до генерации пути: сон или обморок
 	// закрывают день, ответ даётся кодом.
@@ -570,11 +570,14 @@ func (s *prepathStage) assembleFrame(_ *TurnState) SceneFrame {
 	return f
 }
 
-// loadDefaultLexicon загружает лексикон языкового пакета по умолчанию из
-// packs/ru; при отсутствии пакета гипотеза намерения и настроение не считаются,
-// ход при этом не прерывается.
-func loadDefaultLexicon() *Lexicon {
-	lex, err := LoadLexicon("packs/ru")
+// loadLexicon загружает лексикон языкового пакета из packDir; пустой каталог —
+// пакет не подключён, ошибка загрузки — лексикона нет: гипотеза намерения и
+// настроение не считаются, ход при этом не прерывается.
+func loadLexicon(packDir string) *Lexicon {
+	if packDir == "" {
+		return nil
+	}
+	lex, err := LoadLexicon(packDir)
 	if err != nil {
 		return nil
 	}

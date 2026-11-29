@@ -49,6 +49,9 @@ func newTestPipeline(t *testing.T) (*Pipeline, string) {
 
 func TestPipelineDelivers(t *testing.T) {
 	p, logPath := newTestPipeline(t)
+	// Пакета в тестах нет: без лексикона ход коммитится без подтверждения
+	// (деградация T-03-04), как и до проводки PackDir.
+	p.PackDir = filepath.Join(t.TempDir(), "packs", "ru")
 
 	out, err := p.Run(context.Background(), TurnInput{
 		SessionID:  1,
@@ -153,6 +156,9 @@ func TestPipelineOnChunk(t *testing.T) {
 
 func TestSlashCommands(t *testing.T) {
 	p, logPath := newTestPipeline(t)
+	// Без пакета лексикон не загружен: прозаический ход коммитится без
+	// подтверждения (деградация T-03-04).
+	p.PackDir = filepath.Join(t.TempDir(), "packs", "ru")
 
 	commands := []string{"/статус", "/осмотр", "/квесты", "/помощь"}
 	for _, cmd := range commands {

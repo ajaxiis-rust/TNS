@@ -250,3 +250,43 @@ func TestWorldMinute(t *testing.T) {
 		t.Fatalf("минута без часов мира = %d, want %d", got, want)
 	}
 }
+
+// TestTimeDetectorFromPackDir — детектор времени берётся из st.PackDir: каталог
+// пакета из конфигурации распознаёт скачок, пустой каталог — скачка нет, ход
+// не прерван.
+func TestTimeDetectorFromPackDir(t *testing.T) {
+	t.Run("каталог из состояния распознаёт скачок", func(t *testing.T) {
+		dir := t.TempDir()
+		writeTimeDetector(t, dir)
+		st := &TurnState{
+			Input:   TurnInput{PlayerText: "через час"},
+			Reply:   "место, где ты остановился",
+			PackDir: dir,
+		}
+		if err := (&timejumpStage{}).Run(context.Background(), st); err != nil {
+			t.Fatalf("timejump: %v", err)
+		}
+		if st.TimeJump.Span.DurationMin != 60 {
+			t.Fatalf("DurationMin = %d, want 60", st.TimeJump.Span.DurationMin)
+		}
+		if !strings.Contains(st.Reply, jumpPathLine) {
+			t.Fatalf("Reply = %q, want строку пути скачка", st.Reply)
+		}
+	})
+
+	t.Run("пустой каталог — скачка нет, ход не прерван", func(t *testing.T) {
+		st := &TurnState{
+			Input: TurnInput{PlayerText: "через час"},
+			Reply: "место, где ты остановился",
+		}
+		if err := (&timejumpStage{}).Run(context.Background(), st); err != nil {
+			t.Fatalf("timejump: %v", err)
+		}
+		if st.TimeJump.Span.DurationMin != 0 {
+			t.Fatalf("DurationMin = %d, want 0", st.TimeJump.Span.DurationMin)
+		}
+		if st.Reply != "место, где ты остановился" {
+			t.Fatalf("Reply = %q, want без строки скачка", st.Reply)
+		}
+	})
+}

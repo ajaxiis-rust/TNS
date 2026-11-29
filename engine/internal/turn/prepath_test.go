@@ -318,3 +318,43 @@ func loadRealLexicon(t *testing.T) *Lexicon {
 	}
 	return lex
 }
+
+// TestPrepathLexiconFromPackDir — лексикон предпути берётся из st.PackDir:
+// каталог пакета из конфигурации даёт намерение, пустой каталог — деградация
+// без ошибки и без лексикона.
+func TestPrepathLexiconFromPackDir(t *testing.T) {
+	t.Run("каталог из состояния даёт намерение", func(t *testing.T) {
+		dir := t.TempDir()
+		writeLexicon(t, dir)
+		st := &TurnState{
+			Input:   TurnInput{PlayerText: "Иду в город."},
+			Cut:     Cut{Segments: []Segment{{Lemmas: []string{"идти", "город"}}}},
+			PackDir: dir,
+		}
+		if err := (&prepathStage{}).Run(context.Background(), st); err != nil {
+			t.Fatalf("prepath: %v", err)
+		}
+		if !st.Prepath.LexiconLoaded {
+			t.Fatal("LexiconLoaded = false, want лексикон из st.PackDir")
+		}
+		if st.Prepath.Intent.Name != "перемещение" {
+			t.Fatalf("намерение = %q, want перемещение", st.Prepath.Intent.Name)
+		}
+	})
+
+	t.Run("пустой каталог — деградация без ошибки", func(t *testing.T) {
+		st := &TurnState{
+			Input: TurnInput{PlayerText: "Иду в город."},
+			Cut:   Cut{Segments: []Segment{{Lemmas: []string{"идти", "город"}}}},
+		}
+		if err := (&prepathStage{}).Run(context.Background(), st); err != nil {
+			t.Fatalf("prepath: %v", err)
+		}
+		if st.Prepath.LexiconLoaded {
+			t.Fatal("LexiconLoaded = true, want деградацию без лексикона")
+		}
+		if st.Prepath.Intent.Name != "" {
+			t.Fatalf("намерение = %q, want пусто", st.Prepath.Intent.Name)
+		}
+	})
+}

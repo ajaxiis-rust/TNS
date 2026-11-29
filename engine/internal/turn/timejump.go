@@ -235,7 +235,7 @@ func (s *timejumpStage) Run(_ context.Context, st *TurnState) error {
 	}
 	det := s.detector
 	if det == nil {
-		det = loadDefaultTimeDetector()
+		det = loadTimeDetector(st.PackDir)
 	}
 	if det == nil {
 		return nil // пакета нет — декларацию не распознать, ход не прерван.
@@ -372,10 +372,13 @@ func (s *timejumpStage) orderRecompute(span TimeSpan) error {
 	})
 }
 
-// loadDefaultTimeDetector загружает детектор времени из packs/ru; при отсутствии
-// пакета детектора нет.
-func loadDefaultTimeDetector() *TimeDetector {
-	d, err := LoadTimeDetector("packs/ru")
+// loadTimeDetector загружает детектор времени из языкового пакета packDir;
+// пустой каталог — пакет не подключён, ошибка загрузки — детектора нет.
+func loadTimeDetector(packDir string) *TimeDetector {
+	if packDir == "" {
+		return nil
+	}
+	d, err := LoadTimeDetector(packDir)
 	if err != nil {
 		return nil
 	}
