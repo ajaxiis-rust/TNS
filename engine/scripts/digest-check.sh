@@ -104,6 +104,10 @@ gen_index() {
     page="modules/${id}-${flat}.md"
     status="⏳ не дистиллирован"
     [ -f "$DIGEST/$page" ] && status="дистиллирован"
+    if [ "$status" = "⏳ не дистиллирован" ] && [ -f "$DIGEST/modules/M-00-small-packages.md" ] \
+      && grep -qE "^\| ${id} \|" "$DIGEST/modules/M-00-small-packages.md"; then
+      status="в сборной M-00"
+    fi
     printf '| %s | %s | %s | %s |\n' "$id" "$pkg" "$page" "$status"
   done <<<"$pkgs"
 }
