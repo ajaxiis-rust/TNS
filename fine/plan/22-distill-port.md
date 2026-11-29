@@ -417,6 +417,8 @@
 - Файлы: `fine/plan/00-INDEX.md`, `DOCS/08-DEVELOPMENT-PLAN.md`.
 - Проверка: `cd engine && bash scripts/docs-check.sh` — без DRIFT.
 
+> ✅ закрыт 2026-11-29 — коммит 92baf2f (нормы BR-1…BR-6 в 00-INDEX и DOCS/08: одна линия main, закладки — теги backup/*; ревью 1/3).
+
 ### T-22-18. Финал волны: доки, гейт, переиндексация
 
 - Суть: DOCS/02-ARCHITECTURE (новые пакеты namepool/psychotype/recorder),
