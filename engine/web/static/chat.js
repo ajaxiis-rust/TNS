@@ -105,8 +105,12 @@
   }
 
   function signalButton(sceneID, kind, label) {
+    var dict = window.I18N || {};
     var btn = document.createElement("button");
     btn.type = "button";
+    btn.title = dict["chat." + kind + ".hint"] || label;
+    btn.setAttribute("data-tip", btn.title);
+    btn.setAttribute("aria-label", label);
     btn.innerHTML = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="' +
       (kind === "like" ? THUMB_UP : THUMB_DOWN) + '"/></svg>';
     btn.appendChild(document.createTextNode(label));
@@ -363,6 +367,8 @@
     }
     if (chatSend) {
       chatSend.setAttribute("aria-label", dict["chat.send"] || "Отправить");
+      chatSend.title = chatSend.getAttribute("aria-label");
+      chatSend.setAttribute("data-tip", chatSend.title);
     }
     if (chatCount) {
       chatCount.title = dict["chat.tokens_hint"] || ("Лимит реплики — " + tokenLimit() + " токенов");
