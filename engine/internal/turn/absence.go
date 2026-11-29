@@ -147,3 +147,10 @@ func fireDeferred(h *db.Handle, worldMin int64) (int, error) {
 	}
 	return fired, nil
 }
+
+// FireDeferred — единственный вход срабатывания отложенных событий по мировым
+// минутам (D-070): пауза и e2e-часы ядра идут этим путём. Возвращает число
+// сработавших событий.
+func FireDeferred(h *db.Handle, worldMin int64) (int, error) {
+	return fireDeferred(h, worldMin)
+}

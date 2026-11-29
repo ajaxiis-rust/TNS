@@ -9,9 +9,10 @@ import (
 	"path/filepath"
 	"time"
 
+	"tns65/internal/book"
 	"tns65/internal/db"
 	"tns65/internal/testkit"
-	"tns65/internal/workshop"
+	"tns65/internal/turn"
 )
 
 // e2eClock — фейковые часы ядра (T-09-02); nil — фейковые часы не подключены.
@@ -52,7 +53,9 @@ func handleE2EClock(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "deferred_fired": fired})
 }
 
-// fireDueWorlds срабатывает отложенные события всех миров по текущим часам.
+// fireDueWorlds срабатывает отложенные события всех миров по текущим часам:
+// мировая минута — turn.WorldMinute от штампа рождения world_meta, исполнение —
+// turn.FireDeferred, тот же путь, что у паузы (D-070).
 func fireDueWorlds() int {
 	entries, err := os.ReadDir(filepath.Join(db.WorldsRoot, "worlds"))
 	if err != nil {
@@ -67,10 +70,23 @@ func fireDueWorlds() int {
 		if err != nil {
 			continue
 		}
-		if n, err := workshop.NewDeferredTimer(h, e2eClock).FireDue(); err == nil {
+		worldMin := e2eWorldMinute(h)
+		if n, err := turn.FireDeferred(h, worldMin); err == nil {
 			total += n
 		}
 		_ = h.Close()
 	}
 	return total
+}
+
+// e2eWorldMinute — мировая минута мира по фейковым часам ядра. Штамп рождения
+// world_meta годен, пока часы не раньше рождения: тогда мировая минута — часы
+// мира от world_started_at. Фейковые часы testkit стоят на Unix-эпохе, то есть
+// до рождения мира, и часовая шкала выродилась бы в ноль: контракт due_day в
+// e2e — минуты Unix, их и отдаёт turn.WorldMinute без часов мира (INT-2).
+func e2eWorldMinute(h *db.Handle) int64 {
+	if startMin, born, ok := book.WorldStartedAt(h); ok && !born.After(chatClock.Now()) {
+		return turn.WorldMinute(turn.NewWorldClockAt(startMin, born, chatClock), chatClock)
+	}
+	return turn.WorldMinute(nil, chatClock)
 }

@@ -184,3 +184,34 @@ func TestAbsence(t *testing.T) {
 		}
 	})
 }
+
+// TestFireDeferred — экспортированный вход срабатывания (D-070): e2e-часы ядра
+// передают мировую минуту снаружи, дальше путь тот же, что у паузы.
+func TestFireDeferred(t *testing.T) {
+	p, _ := newTestPipeline(t)
+	if _, err := p.DB.Exec("deferred_events",
+		`INSERT INTO deferred_events (kind, payload_json, due_day, status, created_at) VALUES (?, ?, ?, ?, ?)`,
+		"corridor_stop", `{}`, 2000, deferredPending, "2026-01-01T00:00:00Z"); err != nil {
+		t.Fatalf("insert deferred: %v", err)
+	}
+
+	// До дедлайна событие не срабатывает.
+	if n, err := FireDeferred(p.DB, 1999); err != nil || n != 0 {
+		t.Fatalf("FireDeferred до дедлайна = (%d, %v), want (0, nil)", n, err)
+	}
+	// Дедлайн в прошлом: событие fired и запись deferred_fired в день мира.
+	if n, err := FireDeferred(p.DB, 2000); err != nil || n != 1 {
+		t.Fatalf("FireDeferred = (%d, %v), want (1, nil)", n, err)
+	}
+	var day int64
+	if err := p.DB.QueryRow(`SELECT day FROM events WHERE kind = ?`, deferredFireKind).Scan(&day); err != nil {
+		t.Fatalf("день события: %v", err)
+	}
+	if want := book.DayOfWorld(2000); day != want {
+		t.Fatalf("день события = %d, want %d", day, want)
+	}
+	// Повторный прогон уже fired событие не трогает.
+	if n, err := FireDeferred(p.DB, 2000); err != nil || n != 0 {
+		t.Fatalf("повторный FireDeferred = (%d, %v), want (0, nil)", n, err)
+	}
+}

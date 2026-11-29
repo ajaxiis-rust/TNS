@@ -32,8 +32,8 @@ const (
 	CorridorDone    = "done"
 )
 
-// corridorStopKind — вид отложенного события остановки коридора (W-17.3);
-// совпадает с workshop.DeferredKindCorridorStop.
+// corridorStopKind — вид отложенного события остановки коридора (W-17.3):
+// единственный писатель строк kind='corridor_stop'.
 const corridorStopKind = "corridor_stop"
 
 // corridorStopStatus — остановка записывается сразу отложенной (pending).
