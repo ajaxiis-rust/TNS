@@ -257,15 +257,16 @@ func (b *Budget) BuildSpent() int {
 }
 
 // BuildRing — шаг достройки кольца (шаг 3, W-11.1): вызов ковки ForgeRing, если
-// бюджет достройки не исчерпан. Лимит сессии разведки не делит и не тратит.
-func BuildRing(forge *db.Handle, b *Budget) (ForgeOutput, error) {
+// бюджет достройки не исчерпан; слот и цензор передаются явно (T-24-01, D-007).
+// Лимит сессии разведки не делит и не тратит.
+func BuildRing(forge *db.Handle, b *Budget, slot Slot, cen Censor) (ForgeOutput, error) {
 	if b == nil {
 		b = NewBudget(BudgetLimits{Build: BuildBudgetDefault})
 	}
 	if !b.BuildSpend() {
 		return ForgeOutput{}, ErrBuildBudgetExhausted
 	}
-	return ForgeRing(forge)
+	return NewForgeRing(forge, slot, cen).Forge()
 }
 
 // ReadBuildBudget читает paganel.build_budget из файла config.yaml; ключа нет —

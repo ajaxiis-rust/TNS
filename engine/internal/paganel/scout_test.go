@@ -39,8 +39,7 @@ func TestScout(t *testing.T) {
 		defer srv.Close()
 
 		scout := paganel.NewScout(paganel.ScoutConfig{Enabled: true, Budget: 3, Timeout: time.Second},
-			netgate.Local(strings.TrimPrefix(srv.URL, "http://")))
-		scout.SetURL(srv.URL)
+			netgate.Local(strings.TrimPrefix(srv.URL, "http://")), srv.URL, nil)
 
 		got, err := scout.Fetch(context.Background(), "город за холмом")
 		if err != nil {
@@ -63,8 +62,7 @@ func TestScout(t *testing.T) {
 		defer srv.Close()
 
 		scout := paganel.NewScout(paganel.ScoutConfig{Enabled: false, Budget: 3, Timeout: time.Second},
-			netgate.Local(strings.TrimPrefix(srv.URL, "http://")))
-		scout.SetURL(srv.URL)
+			netgate.Local(strings.TrimPrefix(srv.URL, "http://")), srv.URL, nil)
 
 		if _, err := scout.Fetch(context.Background(), "город за холмом"); !errors.Is(err, paganel.ErrScoutDisabled) {
 			t.Fatalf("Fetch(disabled) = %v, want ErrScoutDisabled", err)
@@ -87,9 +85,7 @@ func TestScout(t *testing.T) {
 
 		clock := &fireClock{fire: make(chan time.Time)}
 		scout := paganel.NewScout(paganel.ScoutConfig{Enabled: true, Budget: 3, Timeout: 30 * time.Second},
-			netgate.Local(strings.TrimPrefix(srv.URL, "http://")))
-		scout.SetURL(srv.URL)
-		scout.SetClock(clock)
+			netgate.Local(strings.TrimPrefix(srv.URL, "http://")), srv.URL, clock)
 
 		done := make(chan error, 1)
 		go func() {
@@ -119,8 +115,7 @@ func TestScout(t *testing.T) {
 		defer srv.Close()
 
 		scout := paganel.NewScout(paganel.ScoutConfig{Enabled: true, Budget: 3, Timeout: time.Second},
-			netgate.Local(strings.TrimPrefix(srv.URL, "http://")))
-		scout.SetURL(srv.URL)
+			netgate.Local(strings.TrimPrefix(srv.URL, "http://")), srv.URL, nil)
 
 		for i := 0; i < 3; i++ {
 			if _, err := scout.Fetch(context.Background(), "тема"); err != nil {
@@ -168,8 +163,7 @@ func TestScout(t *testing.T) {
 		defer netgate.SetLogger(nil)
 
 		scout := paganel.NewScout(paganel.ScoutConfig{Enabled: true, Budget: 1, Timeout: time.Second},
-			netgate.Client("outside.example"))
-		scout.SetURL("http://outside.example/research")
+			netgate.Client("outside.example"), "http://outside.example/research", nil)
 
 		if _, err := scout.Fetch(context.Background(), "город за холмом"); !errors.Is(err, netgate.ErrDeniedHost) {
 			t.Fatalf("Fetch вне списка = %v, want netgate.ErrDeniedHost", err)

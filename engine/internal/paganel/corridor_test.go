@@ -137,18 +137,13 @@ func TestCorridor(t *testing.T) {
 			},
 			nil,
 		))
-		paganel.SetSlot(slot)
-		defer paganel.SetSlot(nil)
-		paganel.SetCensor(fakeCensor{})
-		defer paganel.SetCensor(nil)
-
 		// Бюджет разведки исчерпан (лимит 0), достройка — в запасе.
 		budget := paganel.NewBudget(paganel.BudgetLimits{Scout: 0, Build: 10})
 		if budget.ScoutSpend() {
 			t.Fatal("ScoutSpend при лимите 0 = true, want false")
 		}
 
-		if _, err := paganel.BuildRing(forge, budget); err != nil {
+		if _, err := paganel.BuildRing(forge, budget, slot, fakeCensor{}); err != nil {
 			t.Fatalf("BuildRing при исчерпанной разведке: %v", err)
 		}
 		if slot.Calls() != 1 {
@@ -166,15 +161,11 @@ func TestCorridor(t *testing.T) {
 
 		slot := testkit.NewFakeSlot()
 		slot.SetResponse(paganel.ForgeRole, forgeOutputJSON(nil, nil))
-		paganel.SetSlot(slot)
-		defer paganel.SetSlot(nil)
-		paganel.SetCensor(fakeCensor{})
-		defer paganel.SetCensor(nil)
 
 		// Бюджет достройки исчерпан (лимит 0), разведка — в запасе.
 		budget := paganel.NewBudget(paganel.BudgetLimits{Scout: 5, Build: 0})
 
-		if _, err := paganel.BuildRing(forge, budget); !errors.Is(err, paganel.ErrBuildBudgetExhausted) {
+		if _, err := paganel.BuildRing(forge, budget, slot, fakeCensor{}); !errors.Is(err, paganel.ErrBuildBudgetExhausted) {
 			t.Fatalf("BuildRing при исчерпанной достройке = %v, want ErrBuildBudgetExhausted", err)
 		}
 		if slot.Calls() != 0 {

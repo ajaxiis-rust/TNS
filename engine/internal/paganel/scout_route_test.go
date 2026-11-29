@@ -211,12 +211,13 @@ func TestRoutedScoutTimeout(t *testing.T) {
 	configPath := filepath.Join(dir, "config.yaml")
 	providersPath := filepath.Join(dir, "providers.toml")
 	settingsPath := filepath.Join(dir, "settings.toml")
+	usagePath := filepath.Join(dir, "usage.jsonl")
 	writeScoutFile(t, configPath, "routes:\n  scout_real: scout-real\n\n"+
 		"paganel:\n  scout_enabled: true\n  scout_budget: 3\n  scout_timeout: 100ms\n  key_ref: scout-real\n")
 	writeScoutFile(t, providersPath, scoutProvidersTOML(srv.URL, srv.URL))
 	writeScoutFile(t, settingsPath, "scout-real = \"sk-real\"\n")
 
-	scout := paganel.LoadRoutedScout(configPath, providersPath, settingsPath, "", nil)
+	scout := paganel.LoadRoutedScout(configPath, providersPath, settingsPath, usagePath, nil)
 	if scout == nil {
 		t.Fatal("LoadRoutedScout вернул nil")
 	}
@@ -237,6 +238,7 @@ func TestRoutedScoutWithoutKeys(t *testing.T) {
 	configPath := filepath.Join(dir, "config.yaml")
 	providersPath := filepath.Join(dir, "providers.toml")
 	settingsPath := filepath.Join(dir, "settings.toml")
+	usagePath := filepath.Join(dir, "usage.jsonl")
 
 	writeScoutFile(t, providersPath, "[[providers]]\nname = \"scout-real\"\nprotocol = \"openai\"\nbase_url = \"https://api.example.com/v1\"\n")
 
@@ -244,7 +246,7 @@ func TestRoutedScoutWithoutKeys(t *testing.T) {
 	writeScoutFile(t, configPath, "routes:\n  scout_real: scout-real\n\n"+
 		"paganel:\n  scout_enabled: true\n  key_ref: scout-real\n")
 	writeScoutFile(t, settingsPath, "")
-	if scout := paganel.LoadRoutedScout(configPath, providersPath, settingsPath, "", nil); scout != nil {
+	if scout := paganel.LoadRoutedScout(configPath, providersPath, settingsPath, usagePath, nil); scout != nil {
 		t.Fatal("LoadRoutedScout без ключей вернул разведку")
 	}
 
@@ -254,7 +256,7 @@ func TestRoutedScoutWithoutKeys(t *testing.T) {
 	writeScoutFile(t, providersPath, "[[providers]]\nname = \"scout-real\"\nprotocol = \"openai\"\nbase_url = \"https://api.example.com/v1\"\n\n"+
 		"[[providers]]\nname = \"scout-fiction\"\nprotocol = \"openai\"\nbase_url = \"https://api.example.org/v1\"\n")
 	writeScoutFile(t, settingsPath, "scout-real = \"sk-real\"\n")
-	scout := paganel.LoadRoutedScout(configPath, providersPath, settingsPath, "", nil)
+	scout := paganel.LoadRoutedScout(configPath, providersPath, settingsPath, usagePath, nil)
 	if scout == nil {
 		t.Fatal("LoadRoutedScout с ключом одного режима вернул nil")
 	}
@@ -271,7 +273,7 @@ func TestRoutedScoutWithoutKeys(t *testing.T) {
 	// Переключатель «походы наружу» выключен — разведки нет.
 	writeScoutFile(t, configPath, "routes:\n  scout_real: scout-real\n\npaganel:\n  scout_enabled: false\n")
 	writeScoutFile(t, settingsPath, "scout-real = \"sk-real\"\n")
-	if scout := paganel.LoadRoutedScout(configPath, providersPath, settingsPath, "", nil); scout != nil {
+	if scout := paganel.LoadRoutedScout(configPath, providersPath, settingsPath, usagePath, nil); scout != nil {
 		t.Fatal("LoadRoutedScout при scout_enabled=false вернул разведку")
 	}
 

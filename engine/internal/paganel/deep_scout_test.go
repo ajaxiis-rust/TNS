@@ -218,6 +218,7 @@ func TestDeepScoutBudget(t *testing.T) {
 // B-4: key_ref — имя провайдера в providers.toml и ключ в settings.toml.
 func TestLoadDeepScout(t *testing.T) {
 	dir := t.TempDir()
+	usagePath := filepath.Join(t.TempDir(), "usage.jsonl")
 	configPath := filepath.Join(dir, "config.yaml")
 	providersPath := filepath.Join(dir, "providers.toml")
 	settingsPath := filepath.Join(dir, "settings.toml")
@@ -232,7 +233,7 @@ func TestLoadDeepScout(t *testing.T) {
 	writeFile(providersPath, "[[providers]]\nname = \"paganel\"\nprotocol = \"openai\"\nbase_url = \"https://api.example.com/v1\"\ndefault_model = \"m1\"\n")
 	writeFile(settingsPath, "paganel = \"sk-test\"\n")
 
-	scout := paganel.LoadDeepScout(configPath, providersPath, settingsPath, "", nil)
+	scout := paganel.LoadDeepScout(configPath, providersPath, settingsPath, usagePath, nil)
 	if scout == nil {
 		t.Fatal("LoadDeepScout с провайдером и ключом вернул nil")
 	}
@@ -242,21 +243,21 @@ func TestLoadDeepScout(t *testing.T) {
 
 	// Нет ключа — разведка выключена, а не падает: рождение не зависит от API.
 	writeFile(settingsPath, "")
-	if scout := paganel.LoadDeepScout(configPath, providersPath, settingsPath, "", nil); scout != nil {
+	if scout := paganel.LoadDeepScout(configPath, providersPath, settingsPath, usagePath, nil); scout != nil {
 		t.Fatal("LoadDeepScout без ключа вернул разведку")
 	}
 
 	// Переключатель выключен — разведки нет.
 	writeFile(settingsPath, "paganel = \"sk-test\"\n")
 	writeFile(configPath, "paganel:\n  scout_enabled: false\n  key_ref: paganel\n")
-	if scout := paganel.LoadDeepScout(configPath, providersPath, settingsPath, "", nil); scout != nil {
+	if scout := paganel.LoadDeepScout(configPath, providersPath, settingsPath, usagePath, nil); scout != nil {
 		t.Fatal("LoadDeepScout при scout_enabled=false вернул разведку")
 	}
 
 	// Провайдера key_ref нет в реестре — разведки нет.
 	writeFile(configPath, "paganel:\n  scout_enabled: true\n  key_ref: paganel\n")
 	writeFile(providersPath, "[[providers]]\nname = \"other\"\nprotocol = \"openai\"\nbase_url = \"https://api.example.com/v1\"\n")
-	if scout := paganel.LoadDeepScout(configPath, providersPath, settingsPath, "", nil); scout != nil {
+	if scout := paganel.LoadDeepScout(configPath, providersPath, settingsPath, usagePath, nil); scout != nil {
 		t.Fatal("LoadDeepScout без провайдера key_ref вернул разведку")
 	}
 }

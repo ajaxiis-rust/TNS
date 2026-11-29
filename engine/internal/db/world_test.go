@@ -70,14 +70,14 @@ func TestWorldSchema(t *testing.T) {
 	// игрока — пятой, Паганель — шестой, пробуждение — седьмой, глубокий разбор —
 	// восьмой, заявка книги — девятой, эпилог и метки пиков — десятой, лексикон
 	// мира — одиннадцатой, счётчики дрейфа — двенадцатой, пересборка профиля
-	// игрока — тринадцатой, категория банка заявки — четырнадцатой
-	// (user_version == 14).
+	// игрока — тринадцатой, категория банка заявки — четырнадцатой, UNIQUE имени
+	// места — пятнадцатой (user_version == 15).
 	var uv int
 	if err := w.QueryRow(`PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("PRAGMA user_version: %v", err)
 	}
-	if uv != 14 {
-		t.Errorf("user_version = %d, want 14", uv)
+	if uv != 15 {
+		t.Errorf("user_version = %d, want 15", uv)
 	}
 
 	type migration struct {
@@ -98,7 +98,7 @@ func TestWorldSchema(t *testing.T) {
 	}
 	mrows.Close()
 
-	wantMigs := []migration{{1, "0001_init"}, {2, "0002_vectors"}, {3, "0003_workshop_queue"}, {4, "0004_saw"}, {5, "0005_scene_signals"}, {6, "0006_paganel"}, {7, "0007_book_wakeup"}, {8, "0008_book_deepread"}, {9, "0009_book_claim"}, {10, "0010_book_epilogue"}, {11, "0011_world_lexicon"}, {12, "0012_structural_drift"}, {13, "0013_player_profile"}, {14, "0014_book_claim_kind"}}
+	wantMigs := []migration{{1, "0001_init"}, {2, "0002_vectors"}, {3, "0003_workshop_queue"}, {4, "0004_saw"}, {5, "0005_scene_signals"}, {6, "0006_paganel"}, {7, "0007_book_wakeup"}, {8, "0008_book_deepread"}, {9, "0009_book_claim"}, {10, "0010_book_epilogue"}, {11, "0011_world_lexicon"}, {12, "0012_structural_drift"}, {13, "0013_player_profile"}, {14, "0014_book_claim_kind"}, {15, "0015_places_name_unique"}}
 	if !slices.Equal(gotMigs, wantMigs) {
 		t.Errorf("schema_migrations = %v, want %v", gotMigs, wantMigs)
 	}
@@ -214,6 +214,15 @@ func TestWorldSchema(t *testing.T) {
 	}
 	if origin != "forge" || status != "baked" || pinned != 0 {
 		t.Errorf("places defaults = (%q, %q, %d), want (forge, baked, 0)", origin, status, pinned)
+	}
+
+	// UNIQUE-индекс имени места (T-24-01, D-005): повторное имя отвергается
+	// схемой, а не проверкой кода.
+	if !indexHasCols(t, w, "places_name_unique_idx", "name") {
+		t.Errorf("places_name_unique_idx on (name) missing")
+	}
+	if _, err := w.Exec(`INSERT INTO places (name, kind) VALUES ('дефолт', 'city')`); err == nil {
+		t.Errorf("INSERT places повторного имени должен упасть на UNIQUE")
 	}
 
 	// CHECK rings.status: queued/running/done проходят, прочее отвергается.
@@ -379,6 +388,146 @@ func TestWorldSchema(t *testing.T) {
 	}
 	if psychotype != "" || habits != "" {
 		t.Errorf("player_atlas defaults = (%q, %q), want пустые строки", psychotype, habits)
+	}
+}
+
+// TestWorldPlacesNameUniqueMigration — миграция 0015 (T-24-01, D-005): старые
+// дубли имён сводятся к строке с наименьшим id, ссылки переводятся на неё,
+// затем UNIQUE-индекс отвергает повторное имя.
+func TestWorldPlacesNameUniqueMigration(t *testing.T) {
+	w, err := OpenWriter(filepath.Join(t.TempDir(), "world(dupes).db"))
+	if err != nil {
+		t.Fatalf("OpenWriter: %v", err)
+	}
+	defer w.Close()
+
+	// Схема до 0015: 0001 уже содержит places, paths и все place_id-ссылки.
+	base, err := schemaFS.ReadFile("schema/world/0001_init.sql")
+	if err != nil {
+		t.Fatalf("ReadFile 0001_init: %v", err)
+	}
+	if _, err := w.Exec(string(base)); err != nil {
+		t.Fatalf("apply 0001_init: %v", err)
+	}
+
+	// Дубли: «Лес» (id 1, 2) и «Город» (id 3, 4); остаются id 1 и 3.
+	for _, name := range []string{"Лес", "Лес", "Город", "Город"} {
+		if _, err := w.Exec(`INSERT INTO places (name, kind) VALUES (?, 'место')`, name); err != nil {
+			t.Fatalf("INSERT place %q: %v", name, err)
+		}
+	}
+
+	// Ссылки на дубли во всех таблицах, где хранится place_id.
+	for _, q := range []string{
+		`INSERT INTO paths (from_place_id, to_place_id, type) VALUES (2, 3, 'trakt')`,
+		`INSERT INTO paths (from_place_id, to_place_id, type) VALUES (3, 4, 'trakt')`,
+		`INSERT INTO paths (from_place_id, to_place_id, type) VALUES (2, 1, 'trakt')`,
+		`INSERT INTO character_state (character_id, place_id, x, y) VALUES (5, 2, 0, 0)`,
+		`INSERT INTO scenes (session_id, day, place_id, status, prose) VALUES (1, 1, 2, 'live', 'текст')`,
+		`INSERT INTO collisions (place_id, day, kind, payload_json) VALUES (2, 1, 'kind', '{}')`,
+		`INSERT INTO corridors (ring_id, from_place_id, to_place_id, status) VALUES (1, 2, 3, 'queued')`,
+		`INSERT INTO player_map (place_id, known_at, drawn) VALUES (2, 'день 5', 1)`,
+		`INSERT INTO player_map (place_id, known_at, drawn) VALUES (3, 'день 7', 1)`,
+		`INSERT INTO player_map (place_id, known_at, drawn) VALUES (4, 'день 8', 1)`,
+	} {
+		if _, err := w.Exec(q); err != nil {
+			t.Fatalf("подготовка ссылки: %v\n%s", err, q)
+		}
+	}
+
+	mig, err := schemaFS.ReadFile("schema/world/0015_places_name_unique.sql")
+	if err != nil {
+		t.Fatalf("ReadFile 0015_places_name_unique: %v", err)
+	}
+	if _, err := w.Exec(string(mig)); err != nil {
+		t.Fatalf("apply 0015: %v", err)
+	}
+
+	// Осталось по одной строке на имя, id — наименьший.
+	var placeCount int
+	if err := w.QueryRow(`SELECT COUNT(*) FROM places`).Scan(&placeCount); err != nil {
+		t.Fatalf("COUNT places: %v", err)
+	}
+	if placeCount != 2 {
+		t.Errorf("places = %d, want 2 (дубли сведены)", placeCount)
+	}
+	for name, wantID := range map[string]int64{"Лес": 1, "Город": 3} {
+		var id int64
+		if err := w.QueryRow(`SELECT id FROM places WHERE name = ?`, name).Scan(&id); err != nil {
+			t.Fatalf("SELECT id %q: %v", name, err)
+		}
+		if id != wantID {
+			t.Errorf("id места %q = %d, want %d", name, id, wantID)
+		}
+	}
+
+	// Ссылки переведены на оставленные строки.
+	var charPlace, scenePlace, collisionPlace int64
+	if err := w.QueryRow(`SELECT place_id FROM character_state WHERE character_id = 5`).Scan(&charPlace); err != nil {
+		t.Fatalf("character_state: %v", err)
+	}
+	if err := w.QueryRow(`SELECT place_id FROM scenes WHERE session_id = 1`).Scan(&scenePlace); err != nil {
+		t.Fatalf("scenes: %v", err)
+	}
+	if err := w.QueryRow(`SELECT place_id FROM collisions`).Scan(&collisionPlace); err != nil {
+		t.Fatalf("collisions: %v", err)
+	}
+	if charPlace != 1 || scenePlace != 1 || collisionPlace != 1 {
+		t.Errorf("place_id ссылок = (%d, %d, %d), want (1, 1, 1)", charPlace, scenePlace, collisionPlace)
+	}
+
+	var fromID, toID int64
+	if err := w.QueryRow(`SELECT from_place_id, to_place_id FROM corridors`).Scan(&fromID, &toID); err != nil {
+		t.Fatalf("corridors: %v", err)
+	}
+	if fromID != 1 || toID != 3 {
+		t.Errorf("концы коридора = (%d, %d), want (1, 3)", fromID, toID)
+	}
+
+	// Путь 1→3 сохранился, пути-петли после сведения удалены.
+	var pathCount int
+	if err := w.QueryRow(`SELECT COUNT(*) FROM paths`).Scan(&pathCount); err != nil {
+		t.Fatalf("COUNT paths: %v", err)
+	}
+	if pathCount != 1 {
+		t.Errorf("paths = %d, want 1 (петли удалены)", pathCount)
+	}
+	if err := w.QueryRow(`SELECT from_place_id, to_place_id FROM paths`).Scan(&fromID, &toID); err != nil {
+		t.Fatalf("SELECT path: %v", err)
+	}
+	if fromID != 1 || toID != 3 {
+		t.Errorf("концы пути = (%d, %d), want (1, 3)", fromID, toID)
+	}
+
+	// player_map: известность дубля перенесена, известность оставленной строки
+	// не перезаписана.
+	var knownAt string
+	if err := w.QueryRow(`SELECT known_at FROM player_map WHERE place_id = 1`).Scan(&knownAt); err != nil {
+		t.Fatalf("player_map place_id=1: %v", err)
+	}
+	if knownAt != "день 5" {
+		t.Errorf("known_at места 1 = %q, want «день 5»", knownAt)
+	}
+	if err := w.QueryRow(`SELECT known_at FROM player_map WHERE place_id = 3`).Scan(&knownAt); err != nil {
+		t.Fatalf("player_map place_id=3: %v", err)
+	}
+	if knownAt != "день 7" {
+		t.Errorf("known_at места 3 = %q, want «день 7» (оставленная строка)", knownAt)
+	}
+	var mapCount int
+	if err := w.QueryRow(`SELECT COUNT(*) FROM player_map`).Scan(&mapCount); err != nil {
+		t.Fatalf("COUNT player_map: %v", err)
+	}
+	if mapCount != 2 {
+		t.Errorf("player_map = %d, want 2", mapCount)
+	}
+
+	// UNIQUE-индекс стоит и отвергает повторное имя.
+	if !indexHasCols(t, w, "places_name_unique_idx", "name") {
+		t.Errorf("places_name_unique_idx on (name) missing")
+	}
+	if _, err := w.Exec(`INSERT INTO places (name, kind) VALUES ('Лес', 'место')`); err == nil {
+		t.Errorf("INSERT повторного имени должен упасть на UNIQUE")
 	}
 }
 

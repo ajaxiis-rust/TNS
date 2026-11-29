@@ -84,11 +84,12 @@ func countNamedPlaces(t *testing.T, forge *db.Handle, name string) int {
 	return n
 }
 
-// TestForgeRing — ковка кольца (T-06-08, «Проверка»): после ковки в places
-// строка origin='paganel' со status='draft', координаты назначены кодом от
-// bearing/distance_days; после промоушена status='baked'; запись с запретным
-// словом отклонена в промоушене (reforge); повторная ковка не создаёт дубль;
-// обращений к literary.db нет.
+// TestForgeRing — ковка кольца (T-06-08, T-24-01, «Проверка»): после ковки в
+// places строка origin='paganel' со status='draft', координаты назначены кодом
+// от bearing/distance_days; после промоушена status='baked'; запись с запретным
+// словом отклонена в промоушене (reforge); повторная ковка не создаёт дубль,
+// конфликт имени разрешает UNIQUE-индекс; зависимости (слот, цензор) внедряются
+// конструктором NewForgeRing; обращений к literary.db нет.
 func TestForgeRing(t *testing.T) {
 	t.Run("ковка пишет draft-место с координатами от bearing/distance_days", func(t *testing.T) {
 		path := newRingWorld(t)
@@ -102,13 +103,10 @@ func TestForgeRing(t *testing.T) {
 			},
 			nil,
 		))
-		paganel.SetSlot(slot)
-		defer paganel.SetSlot(nil)
-		paganel.SetCensor(fakeCensor{})
-		defer paganel.SetCensor(nil)
+		fr := paganel.NewForgeRing(forge, slot, fakeCensor{})
 
-		if _, err := paganel.ForgeRing(forge); err != nil {
-			t.Fatalf("ForgeRing: %v", err)
+		if _, err := fr.Forge(); err != nil {
+			t.Fatalf("Forge: %v", err)
 		}
 		if slot.Calls() != 1 {
 			t.Fatalf("вызовов слота = %d, want 1", slot.Calls())
@@ -137,13 +135,10 @@ func TestForgeRing(t *testing.T) {
 			},
 			[]paganel.ForgedPath{{From: "Лес", To: "Город", Type: "trakt"}},
 		))
-		paganel.SetSlot(slot)
-		defer paganel.SetSlot(nil)
-		paganel.SetCensor(fakeCensor{})
-		defer paganel.SetCensor(nil)
+		fr := paganel.NewForgeRing(forge, slot, fakeCensor{})
 
-		if _, err := paganel.ForgeRing(forge); err != nil {
-			t.Fatalf("ForgeRing: %v", err)
+		if _, err := fr.Forge(); err != nil {
+			t.Fatalf("Forge: %v", err)
 		}
 
 		var pathType, origin, status string
@@ -178,17 +173,14 @@ func TestForgeRing(t *testing.T) {
 			},
 			nil,
 		))
-		paganel.SetSlot(slot)
-		defer paganel.SetSlot(nil)
-		paganel.SetCensor(fakeCensor{})
-		defer paganel.SetCensor(nil)
+		fr := paganel.NewForgeRing(forge, slot, fakeCensor{})
 
-		if _, err := paganel.ForgeRing(forge); err != nil {
-			t.Fatalf("ForgeRing: %v", err)
+		if _, err := fr.Forge(); err != nil {
+			t.Fatalf("Forge: %v", err)
 		}
-		res, err := paganel.PromoteDrafts(forge)
+		res, err := fr.Promote()
 		if err != nil {
-			t.Fatalf("PromoteDrafts: %v", err)
+			t.Fatalf("Promote: %v", err)
 		}
 		if res.Promoted < 1 || res.Reforged != 0 {
 			t.Fatalf("PromotionResult = %+v, want promoted≥1, reforged=0", res)
@@ -212,17 +204,14 @@ func TestForgeRing(t *testing.T) {
 			},
 			nil,
 		))
-		paganel.SetSlot(slot)
-		defer paganel.SetSlot(nil)
-		paganel.SetCensor(fakeCensor{forbidden: "дурак"})
-		defer paganel.SetCensor(nil)
+		fr := paganel.NewForgeRing(forge, slot, fakeCensor{forbidden: "дурак"})
 
-		if _, err := paganel.ForgeRing(forge); err != nil {
-			t.Fatalf("ForgeRing: %v", err)
+		if _, err := fr.Forge(); err != nil {
+			t.Fatalf("Forge: %v", err)
 		}
-		res, err := paganel.PromoteDrafts(forge)
+		res, err := fr.Promote()
 		if err != nil {
-			t.Fatalf("PromoteDrafts: %v", err)
+			t.Fatalf("Promote: %v", err)
 		}
 		if res.Reforged < 1 {
 			t.Fatalf("PromotionResult = %+v, want reforged≥1", res)
@@ -246,18 +235,79 @@ func TestForgeRing(t *testing.T) {
 			},
 			nil,
 		))
-		paganel.SetSlot(slot)
-		defer paganel.SetSlot(nil)
-		paganel.SetCensor(fakeCensor{})
-		defer paganel.SetCensor(nil)
+		fr := paganel.NewForgeRing(forge, slot, fakeCensor{})
 
 		for i := 0; i < 2; i++ {
-			if _, err := paganel.ForgeRing(forge); err != nil {
-				t.Fatalf("ForgeRing #%d: %v", i+1, err)
+			if _, err := fr.Forge(); err != nil {
+				t.Fatalf("Forge #%d: %v", i+1, err)
 			}
 		}
 		if n := countNamedPlaces(t, forge, "Лес"); n != 1 {
 			t.Fatalf("мест с именем «Лес» = %d, want 1 (без дубля)", n)
+		}
+	})
+
+	t.Run("существующее имя переиспользуется при конфликте UNIQUE", func(t *testing.T) {
+		path := newRingWorld(t)
+		seedHeroForge(t, path, 0, 0)
+
+		// Место уже есть в мире до ковки (повторная волна): ковка не должна
+		// создать вторую строку и обязана взять её id для концов пути.
+		raw, err := db.OpenWriter(path)
+		if err != nil {
+			t.Fatalf("OpenWriter: %v", err)
+		}
+		res, err := raw.Exec(
+			`INSERT INTO places (name, kind, x, y, origin, status) VALUES ('Лес', 'место', 0, 5, 'forge', 'baked')`)
+		if err != nil {
+			raw.Close()
+			t.Fatalf("INSERT существующего места: %v", err)
+		}
+		existingID, err := res.LastInsertId()
+		if err != nil {
+			raw.Close()
+			t.Fatalf("id существующего места: %v", err)
+		}
+		raw.Close()
+
+		forge := openRingForge(t, path)
+		slot := testkit.NewFakeSlot()
+		slot.SetResponse(paganel.ForgeRole, forgeOutputJSON(
+			[]paganel.ForgedPlace{
+				{Name: "Лес", Essence: "древний лес", Owner: "", Prominence: "известное", Bearing: "север", DistanceDays: 1},
+				{Name: "Город", Essence: "город", Owner: "", Prominence: "известное", Bearing: "восток", DistanceDays: 1},
+			},
+			[]paganel.ForgedPath{{From: "Лес", To: "Город", Type: "trakt"}},
+		))
+		fr := paganel.NewForgeRing(forge, slot, fakeCensor{})
+
+		if _, err := fr.Forge(); err != nil {
+			t.Fatalf("Forge при конфликте имени: %v", err)
+		}
+		if n := countNamedPlaces(t, forge, "Лес"); n != 1 {
+			t.Fatalf("мест с именем «Лес» = %d, want 1", n)
+		}
+		origin, status, _, _ := placeStatus(t, forge, "Лес")
+		if origin != "forge" || status != "baked" {
+			t.Fatalf("существующее место перезаписано: origin/status = %q/%q", origin, status)
+		}
+
+		var fromID int64
+		if err := forge.QueryRow(`SELECT from_place_id FROM paths WHERE type = 'trakt'`).Scan(&fromID); err != nil {
+			t.Fatalf("SELECT path: %v", err)
+		}
+		if fromID != existingID {
+			t.Fatalf("конец пути = %d, want существующее место %d", fromID, existingID)
+		}
+	})
+
+	t.Run("конструктор без слота отказывает", func(t *testing.T) {
+		path := newRingWorld(t)
+		forge := openRingForge(t, path)
+
+		fr := paganel.NewForgeRing(forge, nil, fakeCensor{})
+		if _, err := fr.Forge(); err == nil {
+			t.Fatal("Forge без слота = nil, want ошибку «слот не подключён»")
 		}
 	})
 
@@ -274,16 +324,13 @@ func TestForgeRing(t *testing.T) {
 			},
 			nil,
 		))
-		paganel.SetSlot(slot)
-		defer paganel.SetSlot(nil)
-		paganel.SetCensor(fakeCensor{})
-		defer paganel.SetCensor(nil)
+		fr := paganel.NewForgeRing(forge, slot, fakeCensor{})
 
-		if _, err := paganel.ForgeRing(forge); err != nil {
-			t.Fatalf("ForgeRing: %v", err)
+		if _, err := fr.Forge(); err != nil {
+			t.Fatalf("Forge: %v", err)
 		}
-		if _, err := paganel.PromoteDrafts(forge); err != nil {
-			t.Fatalf("PromoteDrafts: %v", err)
+		if _, err := fr.Promote(); err != nil {
+			t.Fatalf("Promote: %v", err)
 		}
 		if _, err := os.Stat(filepath.Join(dir, "literary.db")); !os.IsNotExist(err) {
 			t.Fatalf("literary.db создан/открыт ковкой: %v", err)

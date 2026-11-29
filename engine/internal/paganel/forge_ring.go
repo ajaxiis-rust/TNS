@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"math"
 	"strings"
-	"sync"
 
 	"tns65/internal/censor"
 	"tns65/internal/db"
@@ -41,14 +40,13 @@ const placeOriginPaganel = "paganel"
 const forgedPlaceKind = "место"
 
 // Slot — слот генерации ковки: по роли и промпту возвращает текст ответа.
-// В тестах подменяется testkit.FakeSlot через SetSlot; в производстве до
-// подключения генератора слот отсутствует.
+// Внедряется конструктором NewForgeRing; nil — слот не подключён.
 type Slot interface {
 	Generate(ctx context.Context, role, prompt string) (string, error)
 }
 
 // Censor — словарный фильтр ковки (T-04-11); в проде censor.Check, в тестах
-// подменяется через SetCensor.
+// подменяется параметром конструктора NewForgeRing.
 type Censor interface {
 	Check(text string) (bool, []string)
 }
@@ -60,42 +58,22 @@ func (censorAdapter) Check(text string) (bool, []string) {
 	return censor.Check(text, forgeLang)
 }
 
-var (
-	slotMu   sync.RWMutex
-	curSlot  Slot
-	censorMu sync.RWMutex
-	curCen   Censor
-)
-
-// SetSlot подменяет слот ковки кольца (тестовая точка входа); nil — заводской.
-func SetSlot(s Slot) {
-	slotMu.Lock()
-	defer slotMu.Unlock()
-	curSlot = s
+// ForgeRing — ковка кольца (T-06-08) с явными зависимостями (T-24-01, D-007):
+// слот модели и словарный цензор внедряются конструктором, глобальных тестовых
+// точек входа нет. Forge пишет draft-записи, Promote продвигает их в baked.
+type ForgeRing struct {
+	h    *db.Handle
+	slot Slot
+	cen  Censor
 }
 
-// slotForge возвращает слот ковки кольца; nil — слот не подключён.
-func slotForge() Slot {
-	slotMu.RLock()
-	defer slotMu.RUnlock()
-	return curSlot
-}
-
-// SetCensor подменяет Цензора ковки кольца (тестовая точка входа); nil — заводской.
-func SetCensor(c Censor) {
-	censorMu.Lock()
-	defer censorMu.Unlock()
-	curCen = c
-}
-
-// censorForge возвращает Цензора ковки; nil заменяется заводским.
-func censorForge() Censor {
-	censorMu.RLock()
-	defer censorMu.RUnlock()
-	if curCen != nil {
-		return curCen
+// NewForgeRing создаёт ковку кольца: h — хэндл мира (писатель forge), slot —
+// слот модели, cen — словарный фильтр; nil-цензор заменяется заводским.
+func NewForgeRing(h *db.Handle, slot Slot, cen Censor) *ForgeRing {
+	if cen == nil {
+		cen = censorAdapter{}
 	}
-	return censorAdapter{}
+	return &ForgeRing{h: h, slot: slot, cen: cen}
 }
 
 // ForgedPlace — место в строгом JSON ковки кольца (T-06-08, шаг 1): имя, строка
@@ -151,29 +129,28 @@ func ForgePrompt(hero HeroPosition, h *db.Handle) string {
 	return prompts.Render(ForgeRole, "forge_ring", defaultForgePrompt, map[string]any{"hero_place": heroPlace})
 }
 
-// ForgeRing — ковка кольца (T-06-08, шаги 1–2): модель (слот) возвращает
+// Forge — ковка кольца (T-06-08, шаги 1–2): модель (слот) возвращает
 // извлечённые места и пути строгим JSON, код назначает координаты от положения
 // героя и пишет draft-записи в places/paths хэндлом forge (origin='paganel',
 // status='draft'). Черновик сразу виден рантайму как состояние мира (W-05.9);
 // литературную базу ковка не трогает. Мусорный ответ модели — отказ до записи.
-func ForgeRing(forge *db.Handle) (ForgeOutput, error) {
-	if forge == nil {
+func (fr *ForgeRing) Forge() (ForgeOutput, error) {
+	if fr == nil || fr.h == nil {
 		return ForgeOutput{}, errors.New("paganel: хэндл ковки не задан")
 	}
-	slot := slotForge()
-	if slot == nil {
+	if fr.slot == nil {
 		return ForgeOutput{}, errors.New("paganel: слот ковки кольца не подключён")
 	}
-	hero, err := ReadHeroPosition(forge)
+	hero, err := ReadHeroPosition(fr.h)
 	if err != nil {
 		return ForgeOutput{}, err
 	}
-	norm, err := ReadDayNorm(forge)
+	norm, err := ReadDayNorm(fr.h)
 	if err != nil {
 		return ForgeOutput{}, err
 	}
 
-	raw, err := slot.Generate(context.Background(), ForgeRole, ForgePrompt(hero, forge))
+	raw, err := fr.slot.Generate(context.Background(), ForgeRole, ForgePrompt(hero, fr.h))
 	if err != nil {
 		return ForgeOutput{}, err
 	}
@@ -184,7 +161,7 @@ func ForgeRing(forge *db.Handle) (ForgeOutput, error) {
 	if err := validateForgeOutput(fo); err != nil {
 		return ForgeOutput{}, err
 	}
-	if err := writeDrafts(forge, fo, hero, norm); err != nil {
+	if err := writeDrafts(fr.h, fo, hero, norm); err != nil {
 		return ForgeOutput{}, err
 	}
 	return fo, nil
@@ -223,30 +200,39 @@ type placeRef struct {
 	y  float64
 }
 
-// writeDrafts пишет draft-места и draft-пути хэндлом forge (W-05.9). Место с
-// уже существующим именем не создаётся повторно — идемпотентность повторной
-// ковки (T-06-08, «Проверка»); путь без известных концов не пишется.
+// writeDrafts пишет draft-места и draft-пути хэндлом forge (W-05.9). Повторное
+// имя не создаёт вторую строку: конфликт разрешает UNIQUE-индекс places.name
+// (D-005), вставка берёт существующую строку — идемпотентность повторной ковки
+// (T-06-08, «Проверка»); путь без известных концов не пишется.
 func writeDrafts(forge *db.Handle, fo ForgeOutput, hero HeroPosition, norm float64) error {
 	refs := make(map[string]placeRef, len(fo.Places))
 	for _, p := range fo.Places {
-		if id, ok, err := placeIDByName(forge, p.Name); err != nil {
-			return err
-		} else if ok {
-			x, y, err := readPlaceCoords(forge, id)
+		bearingDeg, _ := parseBearing(p.Bearing) // уже проверена validateForgeOutput
+		x, y := placeCoords(hero.X, hero.Y, bearingDeg, p.DistanceDays, norm)
+		res, err := forge.Exec("places",
+			`INSERT INTO places (name, kind, x, y, origin, status) VALUES (?, ?, ?, ?, ?, ?)
+			 ON CONFLICT(name) DO NOTHING`,
+			p.Name, forgedPlaceKind, x, y, placeOriginPaganel, placeStatusDraft)
+		if err != nil {
+			return fmt.Errorf("paganel: записать место %q: %w", p.Name, err)
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("paganel: место %q: %w", p.Name, err)
+		}
+		if n == 0 {
+			id, ok, err := placeIDByName(forge, p.Name)
 			if err != nil {
+				return err
+			}
+			if !ok {
+				return fmt.Errorf("paganel: место %q не найдено после конфликта имени", p.Name)
+			}
+			if x, y, err = readPlaceCoords(forge, id); err != nil {
 				return err
 			}
 			refs[p.Name] = placeRef{id: id, x: x, y: y}
 			continue
-		}
-
-		bearingDeg, _ := parseBearing(p.Bearing) // уже проверена validateForgeOutput
-		x, y := placeCoords(hero.X, hero.Y, bearingDeg, p.DistanceDays, norm)
-		res, err := forge.Exec("places",
-			`INSERT INTO places (name, kind, x, y, origin, status) VALUES (?, ?, ?, ?, ?, ?)`,
-			p.Name, forgedPlaceKind, x, y, placeOriginPaganel, placeStatusDraft)
-		if err != nil {
-			return fmt.Errorf("paganel: записать место %q: %w", p.Name, err)
 		}
 		id, err := res.LastInsertId()
 		if err != nil {
@@ -272,29 +258,32 @@ func writeDrafts(forge *db.Handle, fo ForgeOutput, hero HeroPosition, norm float
 	return nil
 }
 
-// PromoteDrafts — промоушен draft → baked (T-06-08, шаг 3, W-05.10): кодом при
-// следующей ковке. Место проходит словарную цензуру (T-04-11), проверку
-// уникальности имени и проверку координат в пределах кольца; отклонённое
-// получает status='reforge' и уходит в перековку. Пути (тип проверен при записи)
-// продвигаются сразу. Хэндл — forge: пишет только places/paths, литературную
-// базу не трогает.
-func PromoteDrafts(forge *db.Handle) (PromotionResult, error) {
-	if forge == nil {
+// Promote — промоушен draft → baked (T-06-08, шаг 3, W-05.10): кодом при
+// следующей ковке. Место проходит словарную цензуру (T-04-11) и проверку
+// координат в пределах кольца; уникальность имени держит UNIQUE-индекс
+// places.name (D-005). Отклонённое получает status='reforge' и уходит в
+// перековку. Пути (тип проверен при записи) продвигаются сразу. Хэндл — forge:
+// пишет только places/paths, литературную базу не трогает.
+func (fr *ForgeRing) Promote() (PromotionResult, error) {
+	if fr == nil || fr.h == nil {
 		return PromotionResult{}, errors.New("paganel: хэндл ковки не задан")
 	}
-	hero, err := ReadHeroPosition(forge)
+	hero, err := ReadHeroPosition(fr.h)
 	if err != nil {
 		return PromotionResult{}, err
 	}
-	norm, err := ReadDayNorm(forge)
+	norm, err := ReadDayNorm(fr.h)
 	if err != nil {
 		return PromotionResult{}, err
 	}
-	cen := censorForge()
+	cen := fr.cen
+	if cen == nil {
+		cen = censorAdapter{}
+	}
 
 	var result PromotionResult
 
-	rows, err := forge.Query(`SELECT id, name, x, y FROM places WHERE status = ?`, placeStatusDraft)
+	rows, err := fr.h.Query(`SELECT id, name, x, y FROM places WHERE status = ?`, placeStatusDraft)
 	if err != nil {
 		return result, fmt.Errorf("paganel: черновики мест: %w", err)
 	}
@@ -325,12 +314,10 @@ func PromoteDrafts(forge *db.Handle) (PromotionResult, error) {
 		switch {
 		case !censorPass(cen, d.name):
 			status = placeStatusReforge
-		case nameDuplicate(forge, d.id, d.name):
-			status = placeStatusReforge
 		case daysToHero(hero, d.x, d.y, norm) > RingRadiusDays:
 			status = placeStatusReforge
 		}
-		if _, err := forge.Exec("places",
+		if _, err := fr.h.Exec("places",
 			`UPDATE places SET status = ? WHERE id = ?`, status, d.id); err != nil {
 			return result, fmt.Errorf("paganel: продвинуть место %d: %w", d.id, err)
 		}
@@ -341,7 +328,7 @@ func PromoteDrafts(forge *db.Handle) (PromotionResult, error) {
 		}
 	}
 
-	res, err := forge.Exec("paths",
+	res, err := fr.h.Exec("paths",
 		`UPDATE paths SET status = ? WHERE status = ?`, placeStatusBaked, placeStatusDraft)
 	if err != nil {
 		return result, fmt.Errorf("paganel: продвинуть пути: %w", err)
@@ -360,17 +347,6 @@ func censorPass(cen Censor, text string) bool {
 	}
 	ok, _ := cen.Check(text)
 	return ok
-}
-
-// nameDuplicate сообщает, есть ли другое место с тем же именем (уникальность
-// places.name, идемпотентность повторной ковки). Индекса UNIQUE в схеме нет,
-// поэтому проверка выполняется кодом.
-func nameDuplicate(h *db.Handle, id int64, name string) bool {
-	var n int
-	if err := h.QueryRow(`SELECT COUNT(*) FROM places WHERE name = ? AND id != ?`, name, id).Scan(&n); err != nil {
-		return false
-	}
-	return n > 0
 }
 
 // placeIDByName возвращает id места по имени; false — места нет.

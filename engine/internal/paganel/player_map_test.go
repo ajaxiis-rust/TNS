@@ -51,14 +51,11 @@ func TestPlayerMap(t *testing.T) {
 			},
 			nil,
 		))
-		paganel.SetSlot(slot)
-		defer paganel.SetSlot(nil)
-		paganel.SetCensor(fakeCensor{})
-		defer paganel.SetCensor(nil)
+		fr := paganel.NewForgeRing(forge, slot, fakeCensor{})
 
-		out, err := paganel.ForgeRing(forge)
+		out, err := fr.Forge()
 		if err != nil {
-			t.Fatalf("ForgeRing: %v", err)
+			t.Fatalf("Forge: %v", err)
 		}
 		if len(out.Places) != 2 {
 			t.Fatalf("мест в ковке = %d, want 2", len(out.Places))
@@ -93,13 +90,10 @@ func TestPlayerMap(t *testing.T) {
 			},
 			nil,
 		))
-		paganel.SetSlot(slot)
-		defer paganel.SetSlot(nil)
-		paganel.SetCensor(fakeCensor{})
-		defer paganel.SetCensor(nil)
+		fr := paganel.NewForgeRing(forge, slot, fakeCensor{})
 
-		if _, err := paganel.ForgeRing(forge); err != nil {
-			t.Fatalf("ForgeRing: %v", err)
+		if _, err := fr.Forge(); err != nil {
+			t.Fatalf("Forge: %v", err)
 		}
 
 		forestID := placeID(t, forge, "Лес")
@@ -131,13 +125,10 @@ func TestPlayerMap(t *testing.T) {
 			},
 			nil,
 		))
-		paganel.SetSlot(slot)
-		defer paganel.SetSlot(nil)
-		paganel.SetCensor(fakeCensor{})
-		defer paganel.SetCensor(nil)
+		fr := paganel.NewForgeRing(forge, slot, fakeCensor{})
 
-		if _, err := paganel.ForgeRing(forge); err != nil {
-			t.Fatalf("ForgeRing: %v", err)
+		if _, err := fr.Forge(); err != nil {
+			t.Fatalf("Forge: %v", err)
 		}
 		forestID := placeID(t, forge, "Лес")
 		if err := paganel.MarkPlaceKnown(core, forestID, 3, false); err != nil {

@@ -49,8 +49,7 @@ func TestLocalMode(t *testing.T) {
 		if cfg.Enabled {
 			t.Fatal("ScoutConfig(Enabled=true) при локальном пресете оставил Enabled=true")
 		}
-		scout := paganel.NewScout(cfg, netgate.Local(strings.TrimPrefix(srv.URL, "http://")))
-		scout.SetURL(srv.URL)
+		scout := paganel.NewScout(cfg, netgate.Local(strings.TrimPrefix(srv.URL, "http://")), srv.URL, nil)
 
 		if _, err := scout.Fetch(context.Background(), "город за холмом"); !errors.Is(err, paganel.ErrScoutDisabled) {
 			t.Fatalf("Fetch при локальном пресете = %v, want ErrScoutDisabled", err)
@@ -84,13 +83,10 @@ func TestLocalMode(t *testing.T) {
 			[]paganel.ForgedPlace{{Name: "Лес", Essence: "лес", Owner: "", Prominence: "известное", Bearing: "север", DistanceDays: 1}},
 			nil,
 		))
-		paganel.SetSlot(slot)
-		defer paganel.SetSlot(nil)
-		paganel.SetCensor(fakeCensor{})
-		defer paganel.SetCensor(nil)
+		fr := paganel.NewForgeRing(forge, slot, fakeCensor{})
 
-		if _, err := paganel.ForgeRing(forge); err != nil {
-			t.Fatalf("ForgeRing на локальной модели: %v", err)
+		if _, err := fr.Forge(); err != nil {
+			t.Fatalf("Forge на локальной модели: %v", err)
 		}
 		if slot.Calls() != 1 {
 			t.Fatalf("вызовов локальной модели ковки = %d, want 1", slot.Calls())

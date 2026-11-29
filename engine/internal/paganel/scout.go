@@ -18,14 +18,18 @@ type Scout struct {
 	client *http.Client
 	cfg    ScoutConfig
 	budget *Budget
-	clock  scoutClock
+	clock  ScoutClock
 	url    string
 }
 
-// scoutClock — источник таймера разведки. В проде — системные часы, в тестах —
+// defaultScoutURL — адрес целевого вызова по умолчанию: хост внешней модели
+// Паганеля из белого списка netgate; рабочий адрес передаётся конструктором.
+const defaultScoutURL = "http://paganel.example/research"
+
+// ScoutClock — источник таймера разведки. В проде — системные часы, в тестах —
 // подставные (testkit.Clock), чтобы тайм-аут не ждал по-настоящему (T-06-10,
-// шаг 3).
-type scoutClock interface {
+// шаг 3). Внедряется конструктором NewScout (T-24-01, D-007).
+type ScoutClock interface {
 	After(d time.Duration) <-chan time.Time
 }
 
@@ -46,33 +50,25 @@ var ErrScoutBudgetExhausted = errors.New("paganel: бюджет разведки
 // блокирует ход.
 var ErrScoutTimeout = errors.New("paganel: тайм-аут разведки")
 
-// NewScout создаёт разведку с настройками cfg и клиентом наружу. Бюджет
-// создаётся из cfg.Budget; клиент наружу строится сетевым гейтом — loopback в
-// тестах через netgate.Local, наружный хост — через netgate.Client (T-06-10,
-// шаг 5).
-func NewScout(cfg ScoutConfig, client *http.Client) *Scout {
+// NewScout создаёт разведку с настройками cfg, клиентом наружу, адресом вызова
+// url и часами clock. Зависимости внедряются явно (T-24-01, D-007): url пустой —
+// адрес по умолчанию, clock nil — системные часы. Бюджет создаётся из cfg.Budget;
+// клиент наружу строится сетевым гейтом — loopback в тестах через netgate.Local,
+// наружный хост — через netgate.Client (T-06-10, шаг 5).
+func NewScout(cfg ScoutConfig, client *http.Client, url string, clock ScoutClock) *Scout {
+	if url == "" {
+		url = defaultScoutURL
+	}
+	if clock == nil {
+		clock = realScoutClock{}
+	}
 	return &Scout{
 		client: client,
 		cfg:    cfg,
 		budget: NewBudget(BudgetLimits{Scout: cfg.Budget}),
-		clock:  realScoutClock{},
-		url:    "http://paganel.example/research",
+		clock:  clock,
+		url:    url,
 	}
-}
-
-// SetURL задаёт адрес целевого вызова (тестовая точка входа: httptest-сервер или
-// хост вне белого списка). В контуре P5 адрес собирается из хоста внешней модели
-// Паганеля в белом списке netgate; key_ref — ссылка на ключ в settings.toml.
-func (s *Scout) SetURL(url string) {
-	s.url = url
-}
-
-// SetClock подменяет часы разведки (тестовая точка входа); nil — системные.
-func (s *Scout) SetClock(c scoutClock) {
-	if c == nil {
-		c = realScoutClock{}
-	}
-	s.clock = c
 }
 
 // SetBudget подменяет бюджет разведки (тестовая точка входа).
