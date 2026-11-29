@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"tns65/internal/deepread"
+	"tns65/internal/prompts"
 	"tns65/internal/testkit"
 )
 
@@ -346,4 +347,42 @@ func senseTags(t *testing.T, chunk deepread.SalienceChunk, dicts map[string]*dee
 		t.Fatalf("TagChunksWithSenses: %v", err)
 	}
 	return tags[0]
+}
+
+// TestSensePromptTable — T-24-05: шаблон смыслового вопроса берётся из снимка
+// прогона, а не из общей таблицы процесса.
+func TestSensePromptTable(t *testing.T) {
+	prompts.Set(map[string]string{"sense_dispute": "PROCESS\n{questions}"})
+	t.Cleanup(func() { prompts.Set(nil) })
+
+	slot := &promptRecorder{}
+	questions := []deepread.SenseQuestion{{
+		Key:     "sense:1:0",
+		ChunkID: 1,
+		Lemma:   "замок",
+		POS:     "NOUN",
+		Quote:   "Замок",
+		Senses: []deepread.SenseOption{{
+			Sense:    "строение",
+			Triggers: []string{"стена"},
+		}},
+		Window: "Замок у реки",
+	}}
+	cfg := deepread.DisputeConfig{
+		Budget:  1,
+		Batch:   1,
+		Prompts: prompts.Table{"sense_dispute": "PACK\n{questions}"},
+	}
+	if _, err := deepread.AskSenseDisputes(nil, deepread.Key{}, questions, cfg, slot, nil, ""); err != nil {
+		t.Fatalf("AskSenseDisputes: %v", err)
+	}
+	got := slot.snapshot()
+	if len(got) == 0 {
+		t.Fatal("смысловой спор не задал вопрос слоту")
+	}
+	for _, prompt := range got {
+		if !strings.HasPrefix(prompt, "PACK\n") || strings.Contains(prompt, "PROCESS") {
+			t.Fatalf("промпт смыслового спора не из снимка прогона: %q", prompt)
+		}
+	}
 }

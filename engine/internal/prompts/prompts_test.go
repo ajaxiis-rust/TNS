@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"tns65/internal/langpack"
@@ -70,6 +71,74 @@ func TestBrokenFile(t *testing.T) {
 	}
 	if err := Load(dir); err == nil {
 		t.Fatal("битый prompts.json принят как валидный")
+	}
+}
+
+// TestLoadTableKeepsGlobal — снимок пака (T-24-05) не переписывает общую
+// таблицу: прогон читает свои шаблоны, процесс сохраняет прежние.
+func TestLoadTableKeepsGlobal(t *testing.T) {
+	reset(t)
+	Set(map[string]string{"dispute": "общий"})
+
+	dir := t.TempDir()
+	body := `{"dispute":"пакетный {questions}","sense_dispute":"смысл"}`
+	if err := os.WriteFile(filepath.Join(dir, FileName), []byte(body), 0o644); err != nil {
+		t.Fatalf("запись prompts.json: %v", err)
+	}
+	table, err := LoadTable(dir)
+	if err != nil {
+		t.Fatalf("LoadTable: %v", err)
+	}
+	if got := table.Render("", "dispute", "", map[string]any{"questions": "вопрос"}); got != "пакетный вопрос" {
+		t.Fatalf("снимок: Render = %q, want шаблон файла", got)
+	}
+	if got := Text("dispute", ""); got != "общий" {
+		t.Fatalf("общая таблица после LoadTable = %q, want прежний шаблон", got)
+	}
+
+	// Файла нет — снимок пуст и не подхватывает общую таблицу процесса.
+	empty, err := LoadTable(t.TempDir())
+	if err != nil {
+		t.Fatalf("LoadTable без файла: %v", err)
+	}
+	if got := empty.Text("dispute", "дефолт"); got != "дефолт" {
+		t.Fatalf("пустой снимок = %q, want дефолт Go", got)
+	}
+	// Нулевой снимок — общая таблица процесса.
+	var zero Table
+	if got := zero.Text("dispute", "дефолт"); got != "общий" {
+		t.Fatalf("нулевой снимок = %q, want общую таблицу", got)
+	}
+}
+
+// TestTablesIsolated — снимки независимы и не видят чужих шаблонов: несколько
+// горутин рендерят промпты разных паков, общая таблица не участвует.
+func TestTablesIsolated(t *testing.T) {
+	reset(t)
+	Set(map[string]string{"dispute": "процесс {questions}"})
+
+	a := Table{"dispute": "пак-а {questions}"}
+	b := Table{"dispute": "пак-б {questions}"}
+
+	var wg sync.WaitGroup
+	errs := make(chan string, 2)
+	for name, table := range map[string]Table{"а": a, "б": b} {
+		wg.Add(1)
+		go func(name string, table Table) {
+			defer wg.Done()
+			want := "пак-" + name + " вопрос"
+			for i := 0; i < 100; i++ {
+				if got := table.Render("", "dispute", "", map[string]any{"questions": "вопрос"}); got != want {
+					errs <- "снимок " + name + ": " + got
+					return
+				}
+			}
+		}(name, table)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
 	}
 }
 

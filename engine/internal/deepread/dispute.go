@@ -98,6 +98,9 @@ type DisputeConfig struct {
 	Budget        int     // вопросов на книгу; 0 — слот не спрашивают
 	Batch         int     // вопросов в одном вызове слота
 	MinConfidence float64 // порог слияния; 0 — defaultSlotMinConfidence
+	// Prompts — снимок шаблонов прогона (T-24-05); нулевой — общая таблица
+	// процесса.
+	Prompts prompts.Table
 }
 
 // DefaultDisputeConfig возвращает значения, совпадающие с config.yaml.
@@ -170,13 +173,21 @@ func parseDisputeSection(data string) (DisputeConfig, error) {
 // normalizeDisputeConfig — незаполненные поля получают значения по умолчанию
 // (T-14-22): структура с одним бюджетом не отключает гард уверенности.
 func normalizeDisputeConfig(cfg DisputeConfig) DisputeConfig {
-	if cfg == (DisputeConfig{}) {
-		return DefaultDisputeConfig()
+	if cfg.isZero() {
+		table := cfg.Prompts
+		cfg = DefaultDisputeConfig()
+		cfg.Prompts = table
+		return cfg
 	}
 	if cfg.MinConfidence == 0 {
 		cfg.MinConfidence = defaultSlotMinConfidence
 	}
 	return cfg
+}
+
+// isZero — поля конфигурации пусты; снимок шаблонов на значения не влияет.
+func (cfg DisputeConfig) isZero() bool {
+	return cfg.Budget == 0 && cfg.Batch == 0 && cfg.MinConfidence == 0
 }
 
 // validateDisputeConfig проверяет бюджет, батч и порог: budget ≥ 0, batch ≥ 1,
@@ -413,7 +424,7 @@ func ResolveDisputes(questions []DisputeQuestion, cfg DisputeConfig, slot Disput
 		if end > limit {
 			end = limit
 		}
-		copy(out[start:end], askBatch(queue[start:end], start/cfg.Batch+1, slot, logger))
+		copy(out[start:end], askBatch(queue[start:end], start/cfg.Batch+1, slot, logger, cfg.Prompts))
 	}
 	gateMergeConfidence(out, cfg.MinConfidence)
 	logDisputes(out, cfg.MinConfidence, logger)
@@ -483,8 +494,8 @@ func truncateRunes(s string, n int) string {
 // askBatch задаёт один батч вопросов: вызов слота, проверка ответа, повтор при
 // провале не более disputeRetries раз. Каждый вызов помечается событием
 // deepread.slot (W-24.5); исчерпанные повторы помечают батч failed.
-func askBatch(batch []DisputeQuestion, num int, slot DisputeSlot, logger *journal.Logger) []DisputeOutcome {
-	prompt := disputePrompt(batch)
+func askBatch(batch []DisputeQuestion, num int, slot DisputeSlot, logger *journal.Logger, table prompts.Table) []DisputeOutcome {
+	prompt := disputePrompt(batch, table)
 	attempts := 0
 	var lastErr error
 	for {
@@ -533,13 +544,13 @@ const defaultDisputePrompt = "Ты отвечаешь на спорные воп
 // disputePrompt строит вопрос слота (W-24.2): тип, каноничный список вариантов и
 // текст окна по каждому вопросу батча. Ответ — JSON-массив объектов
 // {"value", "quote", "confidence"} в том же порядке.
-func disputePrompt(batch []DisputeQuestion) string {
+func disputePrompt(batch []DisputeQuestion, table prompts.Table) string {
 	var b strings.Builder
 	for i, q := range batch {
 		options, _ := json.Marshal(q.Options)
 		fmt.Fprintf(&b, "\nВопрос %d (тип %s): варианты %s.\nОкно: %s\n", i+1, q.Kind, options, q.Window)
 	}
-	return prompts.Render(DisputeSlotRole, "dispute", defaultDisputePrompt, map[string]any{"questions": b.String()})
+	return table.Render(DisputeSlotRole, "dispute", defaultDisputePrompt, map[string]any{"questions": b.String()})
 }
 
 // disputeAnswer — объект ответа слота по одному вопросу (W-24.3).

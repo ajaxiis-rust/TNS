@@ -70,6 +70,10 @@ type RunInput struct {
 	// долгой паузы. nil — фазы не репортятся.
 	Stage    func(name string)
 	Embedder models.Embedder
+	// Prompts — снимок шаблонов промптов пака для прогона (T-24-05): общая
+	// таблица процесса не переписывается, параллельный прогон другого пака
+	// видит свои шаблоны. Нулевой — читается копией из PackDir.
+	Prompts prompts.Table
 }
 
 // Summary — сводка прогона разбора (шаг 4 T-14-13): число чанков, полосы тегов
@@ -209,10 +213,14 @@ func RunPipeline(lit, world *db.Handle, in RunInput) (RunReport, error) {
 	if err != nil {
 		return RunReport{}, err
 	}
-	// Промпты пакета: правка packs/<lang>/prompts.json доезжает до запросов
-	// разбора без пересборки; файла нет — работают дефолты Go.
-	if err := prompts.Load(packDir); err != nil {
-		return RunReport{}, err
+	// Промпты пака читаются снимком в прогон (T-24-05): общая таблица процесса
+	// не переписывается, параллельный прогон другого пака видит свои шаблоны;
+	// файла нет — работают дефолты Go.
+	if in.Prompts == nil {
+		in.Prompts, err = prompts.LoadTable(packDir)
+		if err != nil {
+			return RunReport{}, err
+		}
 	}
 	chunks, err := resolveChunks(lit, in.BookID, in.Chunks)
 	if err != nil {
@@ -287,6 +295,8 @@ func runLayers(lit, world *db.Handle, in RunInput, chunks []runChunk, packDir, c
 	if err != nil {
 		return Summary{}, err
 	}
+	// Шаблоны вопросов слота — из снимка прогона, а не из общей таблицы.
+	disputeCfg.Prompts = in.Prompts
 	ratingCfg, err := LoadRatingConfig(configPath)
 	if err != nil {
 		return Summary{}, err

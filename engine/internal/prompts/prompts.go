@@ -2,7 +2,8 @@
 // пакета packs/<lang>/prompts.json, правка роли из world_meta
 // role.<роль>.prompts и дефолт из Go. Файл читается при старте пакета, поэтому
 // правка промпта доезжает до запроса модели без пересборки движка; дефолт в Go
-// остаётся на случай отсутствия файла или ключа.
+// остаётся на случай отсутствия файла или ключа. Прогон со своим паком читает
+// снимок через LoadTable, не трогая общую таблицу процесса.
 package prompts
 
 import (
@@ -25,23 +26,43 @@ var (
 	texts = map[string]string{}
 )
 
-// Load читает prompts.json из каталога пакета dir. Отсутствие файла — не
-// ошибка: остаются дефолты Go; битый JSON — ошибка, видимая на старте.
-func Load(dir string) error {
+// Table — неизменяемый снимок таблицы промптов пака: ключ → шаблон. Нулевая
+// таблица читает общую таблицу процесса; снимок прогона живёт отдельно и её не
+// меняет (T-24-05). Карта снимка после LoadTable не меняется, поэтому прогоны
+// могут читать её параллельно.
+type Table map[string]string
+
+// LoadTable читает prompts.json каталога пакета dir в отдельный снимок, не
+// трогая общую таблицу: прогон получает свой набор шаблонов. Отсутствие файла —
+// пустая таблица (остаются дефолты Go), битый JSON — ошибка.
+func LoadTable(dir string) (Table, error) {
 	path := filepath.Join(dir, FileName)
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			Set(nil)
-			return nil
+			return Table{}, nil
 		}
-		return fmt.Errorf("prompts: %s: %w", path, err)
+		return nil, fmt.Errorf("prompts: %s: %w", path, err)
 	}
 	var m map[string]string
 	if err := json.Unmarshal(raw, &m); err != nil {
-		return fmt.Errorf("prompts: %s: %w", path, err)
+		return nil, fmt.Errorf("prompts: %s: %w", path, err)
 	}
-	Set(m)
+	if m == nil {
+		m = map[string]string{}
+	}
+	return Table(m), nil
+}
+
+// Load читает prompts.json из каталога пакета dir в общую таблицу процесса.
+// Отсутствие файла — не ошибка: остаются дефолты Go; битый JSON — ошибка,
+// видимая на старте. Прогоны читают свои шаблоны через LoadTable.
+func Load(dir string) error {
+	table, err := LoadTable(dir)
+	if err != nil {
+		return err
+	}
+	Set(table)
 	return nil
 }
 
@@ -60,8 +81,21 @@ func Set(m map[string]string) {
 // текст в файле считается отсутствующим ключом.
 func Text(key, def string) string {
 	mu.RLock()
-	t, ok := texts[key]
-	mu.RUnlock()
+	defer mu.RUnlock()
+	return tableText(texts, key, def)
+}
+
+// Text возвращает шаблон из снимка; нулевой снимок — общая таблица процесса.
+func (t Table) Text(key, def string) string {
+	if t == nil {
+		return Text(key, def)
+	}
+	return tableText(t, key, def)
+}
+
+// tableText — шаблон из карты: пустой текст считается отсутствующим ключом.
+func tableText(m map[string]string, key, def string) string {
+	t, ok := m[key]
 	if ok && strings.TrimSpace(t) != "" {
 		return t
 	}
@@ -71,7 +105,20 @@ func Text(key, def string) string {
 // ForRole возвращает текст промпта роли: правка world_meta
 // role.<роль>.prompts главнее файла пакета и дефолта Go.
 func ForRole(role, key, def string) string {
-	tmpl := Text(key, def)
+	mu.RLock()
+	tmpl := tableText(texts, key, def)
+	mu.RUnlock()
+	override := llmparams.Prompts(role)
+	if override == "" {
+		return tmpl
+	}
+	return applyOverride(tmpl, override)
+}
+
+// ForRole возвращает текст промпта роли из снимка; нулевой снимок — общая
+// таблица процесса.
+func (t Table) ForRole(role, key, def string) string {
+	tmpl := t.Text(key, def)
 	override := llmparams.Prompts(role)
 	if override == "" {
 		return tmpl
@@ -107,6 +154,12 @@ func applyOverride(tmpl, override string) string {
 // поэтому форма промпта (JSON-обёртка) сохраняется.
 func Render(role, key, def string, vars map[string]any) string {
 	return Substitute(ForRole(role, key, def), vars)
+}
+
+// Render подставляет значения {имя} в промпт роли из снимка; нулевой снимок —
+// общая таблица процесса.
+func (t Table) Render(role, key, def string, vars map[string]any) string {
+	return Substitute(t.ForRole(role, key, def), vars)
 }
 
 // Substitute подставляет значения {имя} в шаблон: JSON-объект — по значениям

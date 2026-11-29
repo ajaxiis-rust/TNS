@@ -8,10 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"tns65/internal/db"
 	"tns65/internal/deepread"
+	"tns65/internal/prompts"
 	"tns65/internal/testkit"
 )
 
@@ -275,6 +277,122 @@ func hasText(list []string, want string) bool {
 		}
 	}
 	return false
+}
+
+// promptRecorder — слот, запоминающий промпты: по ним видно, чью таблицу
+// шаблонов получил прогон.
+type promptRecorder struct {
+	mu      sync.Mutex
+	prompts []string
+}
+
+// Generate записывает промпт и отвечает пустой строкой: ответ разбору не нужен.
+func (s *promptRecorder) Generate(_ context.Context, _, prompt string) (string, error) {
+	s.mu.Lock()
+	s.prompts = append(s.prompts, prompt)
+	s.mu.Unlock()
+	return "", nil
+}
+
+// snapshot отдаёт копию записанных промптов.
+func (s *promptRecorder) snapshot() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.prompts...)
+}
+
+// TestRunPipelinePromptTables — T-24-05: прогон получает таблицу промптов
+// снимком, параллельные прогоны разных паков не видят чужих шаблонов, общая
+// таблица процесса остаётся прежней.
+func TestRunPipelinePromptTables(t *testing.T) {
+	root := findEngineRoot()
+	if root == "" {
+		t.Fatal("корень движка не найден")
+	}
+	packDir := filepath.Join(root, "packs", "ru")
+	if residentBinary(t, packDir) == "" {
+		t.Skip("бинарник резидента лемматизатора недоступен")
+	}
+
+	texts := []string{
+		"Золотой дворец стоял на холме. Иван молчал от страха.",
+		"Золотого дворца сияли окна. Иван ждал.",
+		"Иван вышел из дворца. Он шёл тихо и задумчиво.",
+		"Спустя день Тёмный лес шумел вокруг. Марья бежала.",
+		"Тёмный лес молчал. Марья стояла тихо.",
+		"Марья слушала лес. Она думала задумчиво.",
+		"Спустя два дня Золотой дворец опустел. Иван вернулся тихо.",
+		"Золотой дворец затих. Иван и Марья молчали задумчиво.",
+	}
+	markers := []string{"PACK-A", "PACK-B"}
+	slots := []*promptRecorder{{}, {}}
+	litDBs := make([]*db.Handle, len(markers))
+	worlds := make([]*db.Handle, len(markers))
+	inputs := make([]deepread.RunInput, len(markers))
+	for i := range markers {
+		lit, bookID := newTestLiterary(t)
+		world := newTestWorld(t)
+		chunkIDs := insertSceneChunks(t, lit, world, bookID, texts)
+		insertRunCharacter(t, lit, bookID, "Иван", map[int]int64{0: 2, 1: 3, 2: 1}, chunkIDs)
+		insertRunCharacter(t, lit, bookID, "Марья", map[int]int64{3: 2, 4: 3, 5: 1}, chunkIDs)
+		chunks := make([]deepread.RunChunk, len(texts))
+		for j, id := range chunkIDs {
+			chunks[j] = deepread.RunChunk{ID: id, Ord: j, Chapter: "1", Text: texts[j]}
+		}
+		litDBs[i], worlds[i] = lit, world
+		inputs[i] = deepread.RunInput{
+			BookID:     bookID,
+			Chunks:     chunks,
+			PackDir:    packDir,
+			ConfigPath: filepath.Join(root, "config.yaml"),
+			Slot:       slots[i],
+			Prompts: prompts.Table{
+				"dispute":       markers[i] + "\n{questions}",
+				"sense_dispute": markers[i] + "\n{questions}",
+			},
+			Now: "2026-11-29T00:00:00Z",
+		}
+	}
+
+	// Общая таблица процесса: прогоны её не должны переписывать.
+	prompts.Set(map[string]string{"dispute": "PROCESS\n{questions}", "sense_dispute": "PROCESS\n{questions}"})
+	t.Cleanup(func() { prompts.Set(nil) })
+
+	var wg sync.WaitGroup
+	errs := make(chan error, len(inputs))
+	for i := range inputs {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			if _, err := deepread.RunPipeline(litDBs[i], worlds[i], inputs[i]); err != nil {
+				errs <- err
+			}
+		}(i)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("RunPipeline: %v", err)
+	}
+
+	for i := range markers {
+		got := slots[i].snapshot()
+		if len(got) == 0 {
+			t.Fatalf("прогон %s не задал слоту ни одного вопроса", markers[i])
+		}
+		other := markers[1-i]
+		for _, prompt := range got {
+			if !strings.Contains(prompt, markers[i]) {
+				t.Fatalf("прогон %s не увидел свой шаблон: %q", markers[i], prompt)
+			}
+			if strings.Contains(prompt, other) || strings.Contains(prompt, "PROCESS") {
+				t.Fatalf("прогон %s увидел чужой шаблон: %q", markers[i], prompt)
+			}
+		}
+	}
+	if got := prompts.Text("dispute", ""); got != "PROCESS\n{questions}" {
+		t.Fatalf("общая таблица промптов изменилась прогоном: %q", got)
+	}
 }
 
 // insertRunCharacter пишет героя карты и его упоминания по чанкам.

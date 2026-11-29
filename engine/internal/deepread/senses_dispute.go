@@ -356,8 +356,10 @@ func RemainingDisputeConfig(cfg DisputeConfig, senseQuestions int) DisputeConfig
 // бюджета остаются uncertain, без слота запросов нет.
 func resolveSenseQuestions(questions []SenseQuestion, cfg DisputeConfig,
 	slot DisputeSlot, logger *journal.Logger) ([]SenseOutcome, error) {
-	if cfg == (DisputeConfig{}) {
+	if cfg.isZero() {
+		table := cfg.Prompts
 		cfg = DefaultDisputeConfig()
+		cfg.Prompts = table
 	}
 	if err := validateDisputeConfig(cfg); err != nil {
 		return nil, err
@@ -383,7 +385,7 @@ func resolveSenseQuestions(questions []SenseQuestion, cfg DisputeConfig,
 		if end > limit {
 			end = limit
 		}
-		copy(out[start:end], askSenseBatch(queue[start:end], start/cfg.Batch+1, slot, logger))
+		copy(out[start:end], askSenseBatch(queue[start:end], start/cfg.Batch+1, slot, logger, cfg.Prompts))
 	}
 	return out, nil
 }
@@ -391,8 +393,8 @@ func resolveSenseQuestions(questions []SenseQuestion, cfg DisputeConfig,
 // askSenseBatch задаёт один батч смысловых вопросов: вызов слота, проверка
 // ответа, повтор при провале не более disputeRetries раз. Каждый вызов
 // помечается событием deepread.slot; исчерпанные повторы помечают батч failed.
-func askSenseBatch(batch []SenseQuestion, num int, slot DisputeSlot, logger *journal.Logger) []SenseOutcome {
-	prompt := senseDisputePrompt(batch)
+func askSenseBatch(batch []SenseQuestion, num int, slot DisputeSlot, logger *journal.Logger, table prompts.Table) []SenseOutcome {
+	prompt := senseDisputePrompt(batch, table)
 	attempts := 0
 	var lastErr error
 	for {
@@ -442,7 +444,7 @@ const defaultSenseDisputePrompt = "Ты разбираешь смысл слов
 // senseDisputePrompt строит вопрос слота (шаг 2): лемма, часть речи, номер
 // токена, цитата чанка и смыслы с триггерами. Ответ — JSON-массив объектов
 // {"value", "quote", "confidence"} в том же порядке.
-func senseDisputePrompt(batch []SenseQuestion) string {
+func senseDisputePrompt(batch []SenseQuestion, table prompts.Table) string {
 	var b strings.Builder
 	for i, q := range batch {
 		fmt.Fprintf(&b, "\nВопрос %d (смысл): лемма %q, часть речи %s, токен %d.\n", i+1, q.Lemma, q.POS, q.Token)
@@ -459,7 +461,7 @@ func senseDisputePrompt(batch []SenseQuestion) string {
 		}
 		fmt.Fprintf(&b, "\nОкно: %s\n", q.Window)
 	}
-	return prompts.Render(DisputeSlotRole, "sense_dispute", defaultSenseDisputePrompt, map[string]any{"questions": b.String()})
+	return table.Render(DisputeSlotRole, "sense_dispute", defaultSenseDisputePrompt, map[string]any{"questions": b.String()})
 }
 
 // parseSenseAnswers проверяет ответ батча (шаг 3): число ответов, смысл из

@@ -12,6 +12,7 @@ import (
 	"tns65/internal/db"
 	"tns65/internal/deepread"
 	"tns65/internal/journal"
+	"tns65/internal/prompts"
 	"tns65/internal/testkit"
 )
 
@@ -692,4 +693,37 @@ func characterStatus(t *testing.T, lit *db.Handle, characterID int64) string {
 		t.Fatalf("SELECT status: %v", err)
 	}
 	return status
+}
+
+// TestDisputePromptTable — T-24-05: шаблон вопроса слота берётся из снимка
+// прогона, а не из общей таблицы процесса.
+func TestDisputePromptTable(t *testing.T) {
+	prompts.Set(map[string]string{"dispute": "PROCESS\n{questions}"})
+	t.Cleanup(func() { prompts.Set(nil) })
+
+	slot := &promptRecorder{}
+	queue := []deepread.DisputeQuestion{{
+		Key:     "category:1:architecture",
+		Kind:    deepread.DisputeCategory,
+		ChunkID: 1,
+		Window:  "Замок у реки",
+		Options: []string{deepread.KeyArchitecture, deepread.KeyNature},
+	}}
+	cfg := deepread.DisputeConfig{
+		Budget:  1,
+		Batch:   1,
+		Prompts: prompts.Table{"dispute": "PACK\n{questions}"},
+	}
+	if _, err := deepread.ResolveDisputes(queue, cfg, slot, nil); err != nil {
+		t.Fatalf("ResolveDisputes: %v", err)
+	}
+	got := slot.snapshot()
+	if len(got) == 0 {
+		t.Fatal("спор не задал вопрос слоту")
+	}
+	for _, prompt := range got {
+		if !strings.HasPrefix(prompt, "PACK\n") || strings.Contains(prompt, "PROCESS") {
+			t.Fatalf("промпт спора не из снимка прогона: %q", prompt)
+		}
+	}
 }
