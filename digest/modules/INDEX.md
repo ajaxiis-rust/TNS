@@ -11,6 +11,7 @@
 | M-08 | internal/book | modules/M-08-internal-book.md | дистиллирован |
 | M-09 | internal/cast | modules/M-09-internal-cast.md | дистиллирован |
 | M-10 | internal/censor | modules/M-10-internal-censor.md | в сборной M-00 |
+| M-43 | internal/configyaml | modules/M-43-internal-configyaml.md | в сборной M-00 |
 | M-11 | internal/core | modules/M-11-internal-core.md | в сборной M-00 |
 | M-12 | internal/db | modules/M-12-internal-db.md | ⏳ не дистиллирован |
 | M-13 | internal/deepread | modules/M-13-internal-deepread.md | дистиллирован |

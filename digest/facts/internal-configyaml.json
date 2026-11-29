@@ -1,0 +1,47 @@
+{
+  "package": "internal/configyaml",
+  "import_path": "tns65/internal/configyaml",
+  "is_main": false,
+  "loc": {
+    "code": 103,
+    "test": 115
+  },
+  "files": [
+    {
+      "file": "internal/configyaml/configyaml.go",
+      "loc": 103,
+      "test": 0
+    },
+    {
+      "file": "internal/configyaml/configyaml_test.go",
+      "loc": 115,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "Load",
+    "Parse",
+    "Scalar"
+  ],
+  "wiring_external_callers": {
+    "Load": 2,
+    "Parse": 1,
+    "Scalar": 0
+  },
+  "internal_imports": [],
+  "importers": [
+    "internal/llmparams/llmparams.go",
+    "internal/netgate/gate.go",
+    "internal/textlimit/textlimit.go"
+  ],
+  "importers_test": [
+    "internal/core/arch_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 1,
+    "recent_subjects": [
+      "T-25-11 Малые: общий загрузчик YAML-скаляров"
+    ]
+  }
+}

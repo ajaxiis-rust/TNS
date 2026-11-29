@@ -86,8 +86,8 @@
 Импорты: `db`, `journal`, `langpack`, `lemmarpc`, `library`, `models`,
 `psychotype`, `structural`, `textlimit`, `workshop` (разбор JSON, заказы,
 вставка книги). Потребители: `cmd/tns65`, `internal/webapi`; тестовые —
-`internal/workshop`, `internal/webapi`. Данные пакета
-`internal/birth/data/arcs.json` читает workshop по пути исходников (долг).
+`internal/workshop`, `internal/webapi`. Файл арок
+`internal/workshop/data/arcs.json` встроен в workshop через `go:embed`.
 
 ## Долг модуля
 

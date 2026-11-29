@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/cast",
   "is_main": false,
   "loc": {
-    "code": 2685,
-    "test": 2493
+    "code": 2812,
+    "test": 2671
   },
   "files": [
     {
@@ -13,28 +13,38 @@
       "test": 1
     },
     {
+      "file": "internal/cast/bookcast.go",
+      "loc": 78,
+      "test": 0
+    },
+    {
+      "file": "internal/cast/bookcast_test.go",
+      "loc": 61,
+      "test": 1
+    },
+    {
       "file": "internal/cast/build.go",
-      "loc": 549,
+      "loc": 580,
       "test": 0
     },
     {
       "file": "internal/cast/build_test.go",
-      "loc": 380,
+      "loc": 482,
       "test": 1
     },
     {
       "file": "internal/cast/ceiling_test.go",
-      "loc": 84,
+      "loc": 81,
       "test": 1
     },
     {
       "file": "internal/cast/describe.go",
-      "loc": 315,
+      "loc": 338,
       "test": 0
     },
     {
       "file": "internal/cast/describe_test.go",
-      "loc": 192,
+      "loc": 206,
       "test": 1
     },
     {
@@ -59,12 +69,12 @@
     },
     {
       "file": "internal/cast/roles.go",
-      "loc": 387,
+      "loc": 382,
       "test": 0
     },
     {
       "file": "internal/cast/roles_test.go",
-      "loc": 183,
+      "loc": 187,
       "test": 1
     },
     {
@@ -89,6 +99,7 @@
     }
   ],
   "exported_functions": [
+    "BookCast",
     "Build",
     "CharacterByID",
     "ChunkByOrd",
@@ -113,9 +124,11 @@
     "RoleAt",
     "RoleList",
     "Scan",
+    "TokenizeSentences",
     "ValidRole"
   ],
   "wiring_external_callers": {
+    "BookCast": 1,
     "Build": 1,
     "CharacterByID": 0,
     "ChunkByOrd": 0,
@@ -131,7 +144,7 @@
     "InsertRole": 0,
     "LoadDescriptions": 0,
     "LoadNameFamilies": 0,
-    "LoadNames": 0,
+    "LoadNames": 1,
     "MergeRoles": 0,
     "NameStem": 0,
     "NameStemShort": 0,
@@ -140,6 +153,7 @@
     "RoleAt": 0,
     "RoleList": 1,
     "Scan": 0,
+    "TokenizeSentences": 0,
     "ValidRole": 0
   },
   "internal_imports": [
@@ -153,6 +167,7 @@
     "internal/deepread/dispute.go",
     "internal/turn/troupe.go",
     "internal/webapi/handlers_atlas.go",
+    "internal/webapi/handlers_library.go",
     "internal/workshop/forge_book.go"
   ],
   "importers_test": [
@@ -163,8 +178,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 11,
+    "commits": 12,
     "recent_subjects": [
+      "T-25-05 Каст: резолвер ролей, API карты книги, один проход лемматизации, идемпотентный промоушен, список имён",
       "T-24-04 Каст: узкий запрос справки, словоформы, общий разбор тегов имени",
       "T-22-11 cast/build: оркестратор карты книги",
       "T-22-10 Волна cast/scan: словоформы, семьи имён, полные имена",

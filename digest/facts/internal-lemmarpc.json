@@ -76,6 +76,7 @@
     "internal/birth/anchor_test.go",
     "internal/book/chapter_test.go",
     "internal/book/edits_test.go",
+    "internal/cast/build_test.go",
     "internal/cast/scan_test.go",
     "internal/censor/censor_test.go",
     "internal/deepread/dicts_test.go",

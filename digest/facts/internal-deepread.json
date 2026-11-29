@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/deepread",
   "is_main": false,
   "loc": {
-    "code": 7584,
-    "test": 6578
+    "code": 7685,
+    "test": 6780
   },
   "files": [
     {
@@ -19,17 +19,27 @@
     },
     {
       "file": "internal/deepread/characters.go",
-      "loc": 1105,
+      "loc": 1071,
       "test": 0
     },
     {
       "file": "internal/deepread/characters_test.go",
-      "loc": 551,
+      "loc": 597,
+      "test": 1
+    },
+    {
+      "file": "internal/deepread/config.go",
+      "loc": 246,
+      "test": 0
+    },
+    {
+      "file": "internal/deepread/config_test.go",
+      "loc": 79,
       "test": 1
     },
     {
       "file": "internal/deepread/configkeys.go",
-      "loc": 94,
+      "loc": 95,
       "test": 0
     },
     {
@@ -44,12 +54,12 @@
     },
     {
       "file": "internal/deepread/dispute.go",
-      "loc": 933,
+      "loc": 888,
       "test": 0
     },
     {
       "file": "internal/deepread/dispute_test.go",
-      "loc": 729,
+      "loc": 773,
       "test": 1
     },
     {
@@ -79,7 +89,7 @@
     },
     {
       "file": "internal/deepread/run.go",
-      "loc": 838,
+      "loc": 832,
       "test": 0
     },
     {
@@ -89,7 +99,7 @@
     },
     {
       "file": "internal/deepread/salience.go",
-      "loc": 510,
+      "loc": 433,
       "test": 0
     },
     {
@@ -114,12 +124,12 @@
     },
     {
       "file": "internal/deepread/senses_dispute.go",
-      "loc": 641,
+      "loc": 702,
       "test": 0
     },
     {
       "file": "internal/deepread/senses_dispute_test.go",
-      "loc": 388,
+      "loc": 421,
       "test": 1
     },
     {
@@ -134,7 +144,7 @@
     },
     {
       "file": "internal/deepread/staging.go",
-      "loc": 520,
+      "loc": 475,
       "test": 0
     },
     {
@@ -172,6 +182,7 @@
     "ApplyBoundaries",
     "ApplyDecision",
     "AskSenseDisputes",
+    "AskSenseDisputesContext",
     "AttachWindowLemmas",
     "AttachWindowVectors",
     "BuildBookMap",
@@ -186,6 +197,7 @@
     "Centroid",
     "Cosine",
     "DefaultCharacterConfig",
+    "DefaultDeepreadConfig",
     "DefaultDisputeConfig",
     "DefaultRatingConfig",
     "DefaultSalienceConfig",
@@ -197,6 +209,7 @@
     "LoadBookMap",
     "LoadCharacterCandidates",
     "LoadCharacterConfig",
+    "LoadDeepreadConfig",
     "LoadDictionaries",
     "LoadDictionary",
     "LoadDisputeConfig",
@@ -215,10 +228,12 @@
     "MergeCharacters",
     "NewKey",
     "OpenRun",
+    "ParseDeepread",
     "RankDisputes",
     "RankSenseDisputes",
     "RemainingDisputeConfig",
     "ResolveDisputes",
+    "ResolveDisputesContext",
     "RunOnce",
     "RunPipeline",
     "SenseDictionaries",
@@ -230,6 +245,7 @@
     "ValidPOS",
     "WriteBookStyle",
     "WriteCharacterCentroids",
+    "WriteCharacterLayers",
     "WriteCharacterProfiles",
     "WriteChunkTags",
     "WriteDictAnchors",
@@ -241,6 +257,7 @@
     "ApplyBoundaries": 0,
     "ApplyDecision": 0,
     "AskSenseDisputes": 0,
+    "AskSenseDisputesContext": 0,
     "AttachWindowLemmas": 0,
     "AttachWindowVectors": 0,
     "BuildBookMap": 1,
@@ -255,6 +272,7 @@
     "Centroid": 0,
     "Cosine": 0,
     "DefaultCharacterConfig": 0,
+    "DefaultDeepreadConfig": 0,
     "DefaultDisputeConfig": 0,
     "DefaultRatingConfig": 0,
     "DefaultSalienceConfig": 2,
@@ -266,6 +284,7 @@
     "LoadBookMap": 0,
     "LoadCharacterCandidates": 0,
     "LoadCharacterConfig": 0,
+    "LoadDeepreadConfig": 0,
     "LoadDictionaries": 1,
     "LoadDictionary": 0,
     "LoadDisputeConfig": 0,
@@ -284,10 +303,12 @@
     "MergeCharacters": 0,
     "NewKey": 0,
     "OpenRun": 2,
+    "ParseDeepread": 0,
     "RankDisputes": 0,
     "RankSenseDisputes": 0,
     "RemainingDisputeConfig": 0,
     "ResolveDisputes": 0,
+    "ResolveDisputesContext": 0,
     "RunOnce": 0,
     "RunPipeline": 2,
     "SenseDictionaries": 0,
@@ -299,6 +320,7 @@
     "ValidPOS": 0,
     "WriteBookStyle": 0,
     "WriteCharacterCentroids": 0,
+    "WriteCharacterLayers": 0,
     "WriteCharacterProfiles": 0,
     "WriteChunkTags": 0,
     "WriteDictAnchors": 0,
@@ -311,6 +333,7 @@
     "tns65/internal/db",
     "tns65/internal/journal",
     "tns65/internal/lemmarpc",
+    "tns65/internal/llmparams",
     "tns65/internal/models",
     "tns65/internal/prompts",
     "tns65/internal/senses",
@@ -329,8 +352,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 22,
+    "commits": 23,
     "recent_subjects": [
+      "T-25-06 Deepread: профиль эмоций, дедлайны, единый разбор, векторы по карте, кэш провалов, готовность профилей",
       "T-24-05 Deepread: таблица промптов без переписывания глобальной",
       "T-22-09 Врезка окон в RunPipeline с сохранением смыслового слоя",
       "T-22-08 `deepread/window` + `configkeys` + Forms + политика алиасов D-22-6",
@@ -344,8 +368,7 @@
       "Э6 Карта книги-источника — проход картографа под sources_map",
       "T-14-13 Связка с варкой и сводка прогона",
       "T-14-12 Staging кандидатов словарей",
-      "T-14-11 Идемпотентность разбора: ключ пересчёта",
-      "T-14-10 Спорные вопросы слоту: топ-K, батчи, цитаты"
+      "T-14-11 Идемпотентность разбора: ключ пересчёта"
     ]
   }
 }

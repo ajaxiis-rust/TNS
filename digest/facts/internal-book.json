@@ -3,13 +3,13 @@
   "import_path": "tns65/internal/book",
   "is_main": false,
   "loc": {
-    "code": 3350,
-    "test": 2797
+    "code": 3555,
+    "test": 3016
   },
   "files": [
     {
       "file": "internal/book/chapter.go",
-      "loc": 565,
+      "loc": 646,
       "test": 0
     },
     {
@@ -19,7 +19,7 @@
     },
     {
       "file": "internal/book/claim.go",
-      "loc": 409,
+      "loc": 444,
       "test": 0
     },
     {
@@ -28,8 +28,18 @@
       "test": 1
     },
     {
+      "file": "internal/book/config_sections.go",
+      "loc": 104,
+      "test": 0
+    },
+    {
+      "file": "internal/book/debt_test.go",
+      "loc": 158,
+      "test": 1
+    },
+    {
       "file": "internal/book/deepread.go",
-      "loc": 322,
+      "loc": 309,
       "test": 0
     },
     {
@@ -39,7 +49,7 @@
     },
     {
       "file": "internal/book/digest.go",
-      "loc": 147,
+      "loc": 119,
       "test": 0
     },
     {
@@ -124,17 +134,17 @@
     },
     {
       "file": "internal/book/wake.go",
-      "loc": 382,
+      "loc": 372,
       "test": 0
     },
     {
       "file": "internal/book/wake_test.go",
-      "loc": 258,
+      "loc": 319,
       "test": 1
     },
     {
       "file": "internal/book/window.go",
-      "loc": 211,
+      "loc": 247,
       "test": 0
     },
     {
@@ -144,6 +154,8 @@
     }
   ],
   "exported_functions": [
+    "ActiveDeepReadConfig",
+    "ActiveWakeConfig",
     "ApplyPlayerEdits",
     "ApproveClaim",
     "AssembleChapter",
@@ -155,6 +167,7 @@
     "CloseIntents",
     "CountDigestSentences",
     "CurrentClaim",
+    "DayOfWorld",
     "DeepRead",
     "DefaultDeepReadConfig",
     "DefaultWakeConfig",
@@ -190,13 +203,19 @@
     "SaveEpilogue",
     "ScenePeaks",
     "SedimentPriority",
+    "SetDeepReadConfig",
+    "SetWakeConfig",
     "SplitDigestSentences",
     "ValidateClaim",
     "ValidateDigest",
     "WindowTabs",
+    "WorldDayAt",
+    "WorldStartedAt",
     "WriteDigest"
   ],
   "wiring_external_callers": {
+    "ActiveDeepReadConfig": 0,
+    "ActiveWakeConfig": 0,
     "ApplyPlayerEdits": 0,
     "ApproveClaim": 0,
     "AssembleChapter": 0,
@@ -208,11 +227,12 @@
     "CloseIntents": 0,
     "CountDigestSentences": 0,
     "CurrentClaim": 0,
-    "DeepRead": 0,
-    "DefaultDeepReadConfig": 0,
+    "DayOfWorld": 4,
+    "DeepRead": 2,
+    "DefaultDeepReadConfig": 1,
     "DefaultWakeConfig": 1,
     "DeliverWakeup": 3,
-    "DetectClose": 0,
+    "DetectClose": 1,
     "DetectSleep": 0,
     "EnqueueWakeForge": 0,
     "EnsureSession": 2,
@@ -224,10 +244,10 @@
     "HasHooks": 0,
     "IsSleep": 0,
     "List": 0,
-    "LoadDeepReadConfig": 0,
+    "LoadDeepReadConfig": 1,
     "LoadLexicon": 0,
     "LoadPublished": 0,
-    "LoadWakeConfig": 0,
+    "LoadWakeConfig": 1,
     "LoadWakeup": 0,
     "MarkPeak": 1,
     "NightForgePriority": 0,
@@ -236,23 +256,28 @@
     "OpenWindow": 3,
     "Process": 0,
     "PrologueText": 1,
-    "ProposeClaim": 0,
+    "ProposeClaim": 1,
     "Publish": 0,
     "ReadyDir": 0,
     "SaveClaim": 0,
     "SaveEpilogue": 1,
     "ScenePeaks": 0,
-    "SedimentPriority": 0,
+    "SedimentPriority": 2,
+    "SetDeepReadConfig": 1,
+    "SetWakeConfig": 1,
     "SplitDigestSentences": 0,
     "ValidateClaim": 0,
     "ValidateDigest": 0,
     "WindowTabs": 0,
+    "WorldDayAt": 0,
+    "WorldStartedAt": 1,
     "WriteDigest": 0
   },
   "internal_imports": [
     "tns65/internal/db",
     "tns65/internal/journal",
     "tns65/internal/lemmarpc",
+    "tns65/internal/llmparams",
     "tns65/internal/models",
     "tns65/internal/prompts",
     "tns65/internal/structural",
@@ -260,8 +285,13 @@
   ],
   "importers": [
     "cmd/tns65/main.go",
+    "internal/turn/absence.go",
+    "internal/turn/fate.go",
     "internal/turn/stages.go",
+    "internal/turn/stopcrane.go",
+    "internal/turn/timejump.go",
     "internal/webapi/book.go",
+    "internal/webapi/chatclock.go",
     "internal/webapi/handlers_book.go",
     "internal/webapi/handlers_chat.go"
   ],
@@ -271,13 +301,18 @@
     "e2e/int7_digest_test.go",
     "e2e/int8_export_test.go",
     "e2e/int9_morning_test.go",
+    "internal/turn/absence_test.go",
+    "internal/turn/pipeline_test.go",
+    "internal/turn/prepath_test.go",
     "internal/webapi/handlers_chat_test.go",
     "internal/workshop/routed_slot_editor_test.go"
   ],
   "markers": [],
   "git": {
-    "commits": 20,
+    "commits": 22,
     "recent_subjects": [
+      "T-25-08 Turn: одни мировые часы, день мира, пути пакета от конфигурации",
+      "T-25-04 Книга: заявка и дрейф, проверка дайджеста, один разбор секций, окно, тайм-ауты",
       "T-24-03 Книга: эпилог в конце содержания, неизменяемые намерения закрытия",
       "feat(pack): внешний файл промптов packs/ru/prompts.json",
       "IMP-6 Экспорт опубликованных глав в Markdown, папка ready/",
@@ -290,9 +325,7 @@
       "T-07-10 Окно «Моя книга»",
       "T-07-09 Заявка книги",
       "T-07-08 Навигация по содержанию",
-      "T-07-07 Появление глав только после обработки",
-      "T-07-06 Дайджест главы",
-      "T-07-05 Правки игрока и Цензор правок"
+      "T-07-07 Появление глав только после обработки"
     ]
   }
 }

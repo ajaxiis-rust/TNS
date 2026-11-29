@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/workshop",
   "is_main": false,
   "loc": {
-    "code": 7788,
-    "test": 7804
+    "code": 7989,
+    "test": 8127
   },
   "files": [
     {
@@ -44,7 +44,7 @@
     },
     {
       "file": "internal/workshop/censor_profile.go",
-      "loc": 179,
+      "loc": 165,
       "test": 0
     },
     {
@@ -54,7 +54,7 @@
     },
     {
       "file": "internal/workshop/complement.go",
-      "loc": 411,
+      "loc": 409,
       "test": 0
     },
     {
@@ -93,6 +93,16 @@
       "test": 1
     },
     {
+      "file": "internal/workshop/digest_validate.go",
+      "loc": 56,
+      "test": 0
+    },
+    {
+      "file": "internal/workshop/digest_validate_test.go",
+      "loc": 67,
+      "test": 1
+    },
+    {
       "file": "internal/workshop/doc.go",
       "loc": 2,
       "test": 0
@@ -109,7 +119,7 @@
     },
     {
       "file": "internal/workshop/editor.go",
-      "loc": 342,
+      "loc": 346,
       "test": 0
     },
     {
@@ -144,7 +154,7 @@
     },
     {
       "file": "internal/workshop/forge_book.go",
-      "loc": 304,
+      "loc": 315,
       "test": 0
     },
     {
@@ -194,7 +204,7 @@
     },
     {
       "file": "internal/workshop/horoscope.go",
-      "loc": 352,
+      "loc": 336,
       "test": 0
     },
     {
@@ -219,17 +229,17 @@
     },
     {
       "file": "internal/workshop/logger.go",
-      "loc": 29,
+      "loc": 18,
       "test": 0
     },
     {
       "file": "internal/workshop/luck.go",
-      "loc": 249,
+      "loc": 278,
       "test": 0
     },
     {
       "file": "internal/workshop/luck_test.go",
-      "loc": 126,
+      "loc": 179,
       "test": 1
     },
     {
@@ -239,7 +249,7 @@
     },
     {
       "file": "internal/workshop/order_runner.go",
-      "loc": 167,
+      "loc": 192,
       "test": 0
     },
     {
@@ -274,12 +284,12 @@
     },
     {
       "file": "internal/workshop/queue.go",
-      "loc": 356,
+      "loc": 388,
       "test": 0
     },
     {
       "file": "internal/workshop/queue_test.go",
-      "loc": 208,
+      "loc": 278,
       "test": 1
     },
     {
@@ -314,22 +324,22 @@
     },
     {
       "file": "internal/workshop/scheduler.go",
-      "loc": 294,
+      "loc": 298,
       "test": 0
     },
     {
       "file": "internal/workshop/scheduler_test.go",
-      "loc": 424,
+      "loc": 463,
       "test": 1
     },
     {
       "file": "internal/workshop/sediment_run.go",
-      "loc": 260,
+      "loc": 343,
       "test": 0
     },
     {
       "file": "internal/workshop/sediment_run_test.go",
-      "loc": 315,
+      "loc": 409,
       "test": 1
     },
     {
@@ -352,6 +362,7 @@
     "ClassifyFamily",
     "CollectSamples",
     "Compose",
+    "CountDigestSentences",
     "CurrentSceneTopic",
     "DefaultHoroscopeMatchConfig",
     "DefaultManipulationConfig",
@@ -368,8 +379,10 @@
     "EnsureBook",
     "EnsureComplementDemand",
     "EnsureComplementOrder",
+    "EnsureEpochDemand",
     "EnsureHoroscopeOrder",
     "EnsurePlayerBook",
+    "EnsureStyleDemand",
     "EpochFromWorld",
     "EpochPrompt",
     "ExecuteBirthOrders",
@@ -419,6 +432,7 @@
     "RemeltScene",
     "ReplayRolls",
     "ResolveCastRole",
+    "RollCheckpoint",
     "RunComplementOrder",
     "RunEditorOrder",
     "RunEditorTask",
@@ -433,18 +447,21 @@
     "RunSedimentOrder",
     "RunStyleOrder",
     "SetCensor",
+    "SetDeps",
     "SetEmbedder",
     "SetLemmatizer",
     "SetLogger",
     "SetRating",
     "SetScheduler",
     "SetSlot",
+    "SplitDigestSentences",
     "StepAllowed",
     "StyleBlock",
     "StylePrompt",
     "StylizeClassic",
     "SyncBankTags",
     "Validate",
+    "ValidateDigest",
     "Weight",
     "WorldRating",
     "WriteComplementCard"
@@ -458,6 +475,7 @@
     "ClassifyFamily": 0,
     "CollectSamples": 0,
     "Compose": 0,
+    "CountDigestSentences": 1,
     "CurrentSceneTopic": 1,
     "DefaultHoroscopeMatchConfig": 1,
     "DefaultManipulationConfig": 0,
@@ -474,8 +492,10 @@
     "EnsureBook": 1,
     "EnsureComplementDemand": 1,
     "EnsureComplementOrder": 0,
+    "EnsureEpochDemand": 1,
     "EnsureHoroscopeOrder": 1,
     "EnsurePlayerBook": 0,
+    "EnsureStyleDemand": 1,
     "EpochFromWorld": 0,
     "EpochPrompt": 0,
     "ExecuteBirthOrders": 0,
@@ -487,7 +507,7 @@
     "ForgeEpoch": 0,
     "GenSlot": 0,
     "GenerateWithRetry": 0,
-    "GenerationSlot": 1,
+    "GenerationSlot": 3,
     "HasHoroscope": 1,
     "HasMoralBlock": 0,
     "HoroscopePrompt": 0,
@@ -525,6 +545,7 @@
     "RemeltScene": 0,
     "ReplayRolls": 0,
     "ResolveCastRole": 0,
+    "RollCheckpoint": 0,
     "RunComplementOrder": 0,
     "RunEditorOrder": 0,
     "RunEditorTask": 0,
@@ -539,18 +560,21 @@
     "RunSedimentOrder": 0,
     "RunStyleOrder": 0,
     "SetCensor": 0,
+    "SetDeps": 0,
     "SetEmbedder": 1,
     "SetLemmatizer": 0,
     "SetLogger": 0,
     "SetRating": 1,
     "SetScheduler": 0,
     "SetSlot": 1,
+    "SplitDigestSentences": 1,
     "StepAllowed": 0,
     "StyleBlock": 0,
     "StylePrompt": 0,
     "StylizeClassic": 0,
     "SyncBankTags": 0,
     "Validate": 2,
+    "ValidateDigest": 1,
     "Weight": 0,
     "WorldRating": 0,
     "WriteComplementCard": 0
@@ -618,8 +642,12 @@
   ],
   "markers": [],
   "git": {
-    "commits": 69,
+    "commits": 73,
     "recent_subjects": [
+      "T-25-09 Мастерская: приоритет оседания, спрос эпохи/стиля, удача, исход заказа, DI глобалов",
+      "T-25-05 Каст: резолвер ролей, API карты книги, один проход лемматизации, идемпотентный промоушен, список имён",
+      "T-25-04 Книга: заявка и дрейф, проверка дайджеста, один разбор секций, окно, тайм-ауты",
+      "T-25-02 Рождение: отчёт разведки, метка состояния, arcs.json, пути, лемматизатор веба",
       "T-24-04 Каст: узкий запрос справки, словоформы, общий разбор тегов имени",
       "T-24-09 Мастерская: один разбор конфигурации, теги переплавки",
       "T-23-09 Закрытый список pattern_secondary",
@@ -630,11 +658,7 @@
       "T-22-03 workshop/prompt_json: строгий JSON-контракт промптов",
       "embedserver, compose: чинить ковку книг для реальных моделей",
       "T-21-12 План ковки по релевантности пути (W-02)",
-      "T-21-10 Доковка персонажей пачки на тяжёлой ступени",
-      "T-21-09 Переплавка осевшего в форму со слотами после оседания",
-      "T-21-08 Сверка гороскопа на сцене + промах в кандидаты оседания",
-      "T-21-07 Гороскоп по смене темы: постановка заказа Пифии",
-      "T-21-06 Ночной прогон RunPythia из воркера"
+      "T-21-10 Доковка персонажей пачки на тяжёлой ступени"
     ]
   }
 }

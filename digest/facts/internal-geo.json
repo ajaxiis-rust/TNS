@@ -35,10 +35,10 @@
   "wiring_external_callers": {
     "CeilDays": 1,
     "CheckDayNorm": 0,
-    "CheckPrompt": 0,
-    "Distance": 6,
+    "CheckPrompt": 1,
+    "Distance": 8,
     "NewGeo": 1,
-    "ReadDayNorm": 1,
+    "ReadDayNorm": 2,
     "TravelPrompt": 0
   },
   "internal_imports": [
@@ -51,6 +51,8 @@
     "internal/paganel/calibrate.go",
     "internal/paganel/days.go",
     "internal/paganel/forge_ring.go",
+    "internal/turn/stages.go",
+    "internal/turn/timejump.go",
     "internal/webapi/handlers_settings.go"
   ],
   "importers_test": [

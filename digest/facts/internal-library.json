@@ -3,18 +3,18 @@
   "import_path": "tns65/internal/library",
   "is_main": false,
   "loc": {
-    "code": 219,
-    "test": 125
+    "code": 263,
+    "test": 203
   },
   "files": [
     {
       "file": "internal/library/library.go",
-      "loc": 219,
+      "loc": 263,
       "test": 0
     },
     {
       "file": "internal/library/library_test.go",
-      "loc": 125,
+      "loc": 203,
       "test": 1
     }
   ],
@@ -23,14 +23,16 @@
     "Import",
     "Load",
     "ManifestPath",
-    "Save"
+    "Save",
+    "Update"
   ],
   "wiring_external_callers": {
     "Delete": 1,
     "Import": 1,
-    "Load": 6,
+    "Load": 5,
     "ManifestPath": 0,
-    "Save": 1
+    "Save": 0,
+    "Update": 2
   },
   "internal_imports": [],
   "importers": [
@@ -48,8 +50,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 1,
+    "commits": 2,
     "recent_subjects": [
+      "T-25-12 Малые: реестр и закрытие журнала, блокировка импорта полки",
       "T-12-09 Полка"
     ]
   }

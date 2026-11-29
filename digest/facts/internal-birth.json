@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/birth",
   "is_main": false,
   "loc": {
-    "code": 3170,
-    "test": 4484
+    "code": 3204,
+    "test": 4641
   },
   "files": [
     {
@@ -54,12 +54,12 @@
     },
     {
       "file": "internal/birth/basesmoke_test.go",
-      "loc": 94,
+      "loc": 113,
       "test": 1
     },
     {
       "file": "internal/birth/birth.go",
-      "loc": 593,
+      "loc": 627,
       "test": 0
     },
     {
@@ -69,7 +69,7 @@
     },
     {
       "file": "internal/birth/birth_test.go",
-      "loc": 412,
+      "loc": 508,
       "test": 1
     },
     {
@@ -124,7 +124,7 @@
     },
     {
       "file": "internal/birth/geo_seed_test.go",
-      "loc": 312,
+      "loc": 354,
       "test": 1
     },
     {
@@ -213,6 +213,7 @@
     "AvailableLangs",
     "Birth",
     "CheckConsumers",
+    "DefaultConfig",
     "DefaultMemoryParams",
     "List",
     "LoadAppearances",
@@ -239,6 +240,7 @@
     "AvailableLangs": 0,
     "Birth": 3,
     "CheckConsumers": 0,
+    "DefaultConfig": 2,
     "DefaultMemoryParams": 1,
     "List": 4,
     "LoadAppearances": 0,
@@ -286,8 +288,10 @@
   ],
   "markers": [],
   "git": {
-    "commits": 48,
+    "commits": 50,
     "recent_subjects": [
+      "T-25-08 Turn: одни мировые часы, день мира, пути пакета от конфигурации",
+      "T-25-02 Рождение: отчёт разведки, метка состояния, arcs.json, пути, лемматизатор веба",
       "T-24-02 Рождение: общий geo, проверка потребителей анкеты, устойчивый список миров",
       "T-23-07 Лемматизация синопсиса для выбора нарратива",
       "T-23-04 Анкета: синопсис 350, поля по 2000, модальные редакторы",
@@ -300,9 +304,7 @@
       "T-19-05 PRNG: снапшоты и реплей событий",
       "birth: порог якоря 0.5 → 0.65 по живой калибровке BGE-M3 (остаток T-17-03)",
       "T-17-03 Бенч подбора якоря",
-      "IMP-13 Ковка книги: свап deepread, цензор без фатала, рейтинг 21+, миграции на открытии",
-      "IMP-7 Ограничение 2000 токенов: сообщение игрока и описание мира + счётчик в UI",
-      "T-14-02 Векторы литературной базы"
+      "IMP-13 Ковка книги: свап deepread, цензор без фатала, рейтинг 21+, миграции на открытии"
     ]
   }
 }

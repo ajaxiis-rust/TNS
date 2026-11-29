@@ -89,7 +89,7 @@
 `book_chapters`, `vectors`, `sediment_scene`, `characters`, `places`,
 `world_meta`, `deferred_events`, `events`, `scenes`, `turns`, `book_chunk`,
 `book_chunk_tag`, `book_scene`. Файлы: реестр арок
-`internal/birth/data/arcs.json` (только чтение), словари и лемматизатор пака
+`internal/workshop/data/arcs.json` (`go:embed`), словари и лемматизатор пака
 `packs/ru`, вход книги txt/fb2 (перекодируется на месте).
 
 ## Зависимости и потребители

@@ -4,12 +4,12 @@
   "is_main": false,
   "loc": {
     "code": 98,
-    "test": 286
+    "test": 288
   },
   "files": [
     {
       "file": "internal/core/arch_test.go",
-      "loc": 46,
+      "loc": 48,
       "test": 1
     },
     {
@@ -41,8 +41,9 @@
   "importers_test": [],
   "markers": [],
   "git": {
-    "commits": 3,
+    "commits": 4,
     "recent_subjects": [
+      "T-25-11 Малые: общий загрузчик YAML-скаляров",
       "T-24-10 Малые пакеты: запись лемматизатора, кэш отказов, GOMAXPROCS, удалить пекаря",
       "T-03-17 Бюджет четырёх ядер с приоритетом хода",
       "T-01-02: package layout, import direction, ARCHITECTURE.md contracts (F-12.1, F-12.6)"

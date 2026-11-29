@@ -3,7 +3,7 @@
   "import_path": "tns65/internal/netgate",
   "is_main": false,
   "loc": {
-    "code": 268,
+    "code": 228,
     "test": 212
   },
   "files": [
@@ -14,7 +14,7 @@
     },
     {
       "file": "internal/netgate/gate.go",
-      "loc": 266,
+      "loc": 226,
       "test": 0
     },
     {
@@ -32,14 +32,15 @@
     "SetLogger"
   ],
   "wiring_external_callers": {
-    "Client": 8,
+    "Client": 7,
     "ClientTimeout": 2,
     "Load": 1,
-    "Local": 11,
+    "Local": 10,
     "LocalTimeout": 2,
     "SetLogger": 2
   },
   "internal_imports": [
+    "tns65/internal/configyaml",
     "tns65/internal/journal"
   ],
   "importers": [
@@ -62,17 +63,16 @@
     "internal/core/arch_test.go",
     "internal/models/provider_test.go",
     "internal/paganel/deep_scout_test.go",
-    "internal/paganel/localmode_test.go",
     "internal/paganel/scout_route_test.go",
-    "internal/paganel/scout_test.go",
     "internal/providerroute/slot_test.go",
     "internal/webapi/server_test.go",
     "internal/workshop/routed_slot_test.go"
   ],
   "markers": [],
   "git": {
-    "commits": 4,
+    "commits": 5,
     "recent_subjects": [
+      "T-25-11 Малые: общий загрузчик YAML-скаляров",
       "fix(llm): gen_timeout в HTTP-клиентах слота + новые ключи llm:",
       "netgate: поддомены, кавычки и загрузка гейта при старте",
       "T-01-11 Единый сетевой гейт",

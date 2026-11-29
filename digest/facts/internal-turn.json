@@ -3,18 +3,18 @@
   "import_path": "tns65/internal/turn",
   "is_main": false,
   "loc": {
-    "code": 6756,
-    "test": 6018
+    "code": 7253,
+    "test": 6639
   },
   "files": [
     {
       "file": "internal/turn/absence.go",
-      "loc": 147,
+      "loc": 149,
       "test": 0
     },
     {
       "file": "internal/turn/absence_test.go",
-      "loc": 150,
+      "loc": 186,
       "test": 1
     },
     {
@@ -34,7 +34,7 @@
     },
     {
       "file": "internal/turn/clock.go",
-      "loc": 54,
+      "loc": 88,
       "test": 0
     },
     {
@@ -44,12 +44,12 @@
     },
     {
       "file": "internal/turn/composition.go",
-      "loc": 450,
+      "loc": 504,
       "test": 0
     },
     {
       "file": "internal/turn/composition_test.go",
-      "loc": 550,
+      "loc": 583,
       "test": 1
     },
     {
@@ -79,22 +79,22 @@
     },
     {
       "file": "internal/turn/death_test.go",
-      "loc": 155,
+      "loc": 191,
       "test": 1
     },
     {
       "file": "internal/turn/digest.go",
-      "loc": 179,
+      "loc": 205,
       "test": 0
     },
     {
       "file": "internal/turn/digest_test.go",
-      "loc": 170,
+      "loc": 253,
       "test": 1
     },
     {
       "file": "internal/turn/fate.go",
-      "loc": 136,
+      "loc": 139,
       "test": 0
     },
     {
@@ -139,12 +139,12 @@
     },
     {
       "file": "internal/turn/pipeline.go",
-      "loc": 182,
+      "loc": 196,
       "test": 0
     },
     {
       "file": "internal/turn/pipeline_test.go",
-      "loc": 193,
+      "loc": 229,
       "test": 1
     },
     {
@@ -159,7 +159,7 @@
     },
     {
       "file": "internal/turn/prepath.go",
-      "loc": 764,
+      "loc": 770,
       "test": 0
     },
     {
@@ -174,7 +174,7 @@
     },
     {
       "file": "internal/turn/prepath_test.go",
-      "loc": 181,
+      "loc": 320,
       "test": 1
     },
     {
@@ -199,7 +199,7 @@
     },
     {
       "file": "internal/turn/safety_test.go",
-      "loc": 182,
+      "loc": 225,
       "test": 1
     },
     {
@@ -214,12 +214,12 @@
     },
     {
       "file": "internal/turn/scenetags.go",
-      "loc": 145,
+      "loc": 163,
       "test": 0
     },
     {
       "file": "internal/turn/scenetags_test.go",
-      "loc": 74,
+      "loc": 99,
       "test": 1
     },
     {
@@ -239,17 +239,17 @@
     },
     {
       "file": "internal/turn/stages.go",
-      "loc": 970,
+      "loc": 1226,
       "test": 0
     },
     {
       "file": "internal/turn/stopcrane.go",
-      "loc": 201,
+      "loc": 205,
       "test": 0
     },
     {
       "file": "internal/turn/stopcrane_test.go",
-      "loc": 321,
+      "loc": 360,
       "test": 1
     },
     {
@@ -264,12 +264,12 @@
     },
     {
       "file": "internal/turn/timejump.go",
-      "loc": 338,
+      "loc": 418,
       "test": 0
     },
     {
       "file": "internal/turn/timejump_test.go",
-      "loc": 170,
+      "loc": 252,
       "test": 1
     },
     {
@@ -294,7 +294,7 @@
     },
     {
       "file": "internal/turn/troupe_test.go",
-      "loc": 296,
+      "loc": 365,
       "test": 1
     },
     {
@@ -323,11 +323,13 @@
     "NewSlotBinder",
     "NewTroupe",
     "NewWorldClock",
+    "NewWorldClockAt",
     "PickPoolName",
     "ProviderSlot",
     "ProviderSlotTimeout",
     "SecretFor",
-    "SpeechAllowed"
+    "SpeechAllowed",
+    "WorldMinute"
   ],
   "wiring_external_callers": {
     "ChooseFinale": 0,
@@ -344,11 +346,13 @@
     "NewSlotBinder": 0,
     "NewTroupe": 0,
     "NewWorldClock": 0,
+    "NewWorldClockAt": 1,
     "PickPoolName": 0,
     "ProviderSlot": 1,
     "ProviderSlotTimeout": 1,
     "SecretFor": 0,
-    "SpeechAllowed": 0
+    "SpeechAllowed": 0,
+    "WorldMinute": 0
   },
   "internal_imports": [
     "tns65/internal/bank",
@@ -357,6 +361,7 @@
     "tns65/internal/censor",
     "tns65/internal/db",
     "tns65/internal/deepread",
+    "tns65/internal/geo",
     "tns65/internal/journal",
     "tns65/internal/lemmarpc",
     "tns65/internal/models",
@@ -386,8 +391,12 @@
   ],
   "markers": [],
   "git": {
-    "commits": 57,
+    "commits": 61,
     "recent_subjects": [
+      "T-25-09 Мастерская: приоритет оседания, спрос эпохи/стиля, удача, исход заказа, DI глобалов",
+      "T-25-08 Turn: одни мировые часы, день мира, пути пакета от конфигурации",
+      "T-25-07 Turn: сдвиг позиции, появление и ружья труппы, гейт промпта гео",
+      "T-25-03 Turn: закрытие главы сном, DeepRead первой реплики, вердикты, тайны",
       "T-24-04 Каст: узкий запрос справки, словоформы, общий разбор тегов имени",
       "T-24-09 Мастерская: один разбор конфигурации, теги переплавки",
       "T-24-07 Ход: один разбор секций конфигурации",
@@ -398,11 +407,7 @@
       "T-22-00 МК-6: код к канону — world_db/literary.db",
       "T-21-08 Сверка гороскопа на сцене + промах в кандидаты оседания",
       "T-20-02 Чат (turn): векторы реплики и векторный голос",
-      "feat(pack): внешний файл промптов packs/ru/prompts.json",
-      "fix(llm): gen_timeout в HTTP-клиентах слота + новые ключи llm:",
-      "fix(turn): теги сцены из смыслов фразы для выбора банка",
-      "fix(turn): словарное подтверждение согласно с выбором намерения",
-      "fix(turn): имя места героя закрывает [PLACE] в промпте Ткача"
+      "feat(pack): внешний файл промптов packs/ru/prompts.json"
     ]
   }
 }

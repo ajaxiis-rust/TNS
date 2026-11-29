@@ -68,6 +68,7 @@
   "importers_test": [
     "internal/book/claim_test.go",
     "internal/turn/audit_test.go",
+    "internal/turn/death_test.go",
     "internal/turn/stopcrane_test.go"
   ],
   "markers": [],

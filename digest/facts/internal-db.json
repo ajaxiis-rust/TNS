@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/db",
   "is_main": false,
   "loc": {
-    "code": 497,
-    "test": 2338
+    "code": 498,
+    "test": 2351
   },
   "files": [
     {
@@ -49,7 +49,7 @@
     },
     {
       "file": "internal/db/literary_test.go",
-      "loc": 344,
+      "loc": 357,
       "test": 1
     },
     {
@@ -84,7 +84,7 @@
     },
     {
       "file": "internal/db/writers.go",
-      "loc": 194,
+      "loc": 195,
       "test": 0
     },
     {
@@ -105,7 +105,7 @@
     "OpenReader": 15,
     "OpenReaderAs": 12,
     "OpenWriter": 1,
-    "OpenWriterAs": 39
+    "OpenWriterAs": 40
   },
   "internal_imports": [
     "tns65/internal/journal"
@@ -136,6 +136,7 @@
     "internal/book/toc.go",
     "internal/book/wake.go",
     "internal/book/window.go",
+    "internal/cast/bookcast.go",
     "internal/cast/build.go",
     "internal/cast/promote.go",
     "internal/cast/store.go",
@@ -190,6 +191,7 @@
     "internal/turn/tools.go",
     "internal/turn/troupe.go",
     "internal/webapi/book.go",
+    "internal/webapi/chatclock.go",
     "internal/webapi/e2e_clock.go",
     "internal/webapi/handlers_atlas.go",
     "internal/webapi/handlers_book.go",
@@ -275,6 +277,7 @@
     "internal/paganel/corridor_test.go",
     "internal/paganel/days_test.go",
     "internal/paganel/forge_ring_test.go",
+    "internal/paganel/forge_timeout_test.go",
     "internal/paganel/geomodel_test.go",
     "internal/paganel/player_map_test.go",
     "internal/paganel/position_test.go",
@@ -320,6 +323,7 @@
     "internal/workshop/complement_test.go",
     "internal/workshop/compose_test.go",
     "internal/workshop/deferred_test.go",
+    "internal/workshop/digest_validate_test.go",
     "internal/workshop/editcensor_test.go",
     "internal/workshop/editor_queue_test.go",
     "internal/workshop/editor_test.go",
@@ -346,8 +350,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 33,
+    "commits": 34,
     "recent_subjects": [
+      "T-25-06 Deepread: профиль эмоций, дедлайны, единый разбор, векторы по карте, кэш провалов, готовность профилей",
       "T-24-01 Паганель: индекс имён мест, журнал вне исходников, слот в конструкторе",
       "T-22-13 birth/analysis + миграция world 0014_book_claim_kind",
       "T-22-08 `deepread/window` + `configkeys` + Forms + политика алиасов D-22-6",
@@ -361,8 +366,7 @@
       "T-12-21 Миграция 0005: карта книги",
       "T-12-10 Реестр книг",
       "T-10-14 Легаси tns65-bake и сообщения base.<lang>.db",
-      "T-10-10 Миграция world 0012: счётчики дрейфа family_usage",
-      "T-10-08 Миграция literary 0003: колонки композиции bank_pool"
+      "T-10-10 Миграция world 0012: счётчики дрейфа family_usage"
     ]
   }
 }

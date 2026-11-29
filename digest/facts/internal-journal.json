@@ -3,13 +3,13 @@
   "import_path": "tns65/internal/journal",
   "is_main": false,
   "loc": {
-    "code": 336,
-    "test": 351
+    "code": 413,
+    "test": 448
   },
   "files": [
     {
       "file": "internal/journal/child.go",
-      "loc": 119,
+      "loc": 121,
       "test": 0
     },
     {
@@ -19,17 +19,17 @@
     },
     {
       "file": "internal/journal/events.go",
-      "loc": 78,
+      "loc": 79,
       "test": 0
     },
     {
       "file": "internal/journal/journal.go",
-      "loc": 137,
+      "loc": 211,
       "test": 0
     },
     {
       "file": "internal/journal/journal_test.go",
-      "loc": 351,
+      "loc": 448,
       "test": 1
     }
   ],
@@ -64,6 +64,7 @@
     "internal/models/fetch.go",
     "internal/models/provider.go",
     "internal/netgate/gate.go",
+    "internal/paganel/config_sections.go",
     "internal/paganel/deep_scout.go",
     "internal/paganel/scout_route.go",
     "internal/portgate/portgate.go",
@@ -101,6 +102,7 @@
     "internal/workshop/editor.go",
     "internal/workshop/forge_input.go",
     "internal/workshop/logger.go",
+    "internal/workshop/queue.go",
     "internal/workshop/scheduler.go",
     "internal/workshop/sediment_run.go"
   ],
@@ -122,7 +124,7 @@
     "internal/netgate/gate_test.go",
     "internal/paganel/deep_scout_test.go",
     "internal/paganel/scout_route_test.go",
-    "internal/paganel/scout_test.go",
+    "internal/paganel/settings_test.go",
     "internal/portgate/portgate_test.go",
     "internal/providerroute/router_test.go",
     "internal/providerroute/slot_test.go",
@@ -155,8 +157,10 @@
   ],
   "markers": [],
   "git": {
-    "commits": 22,
+    "commits": 24,
     "recent_subjects": [
+      "T-25-12 Малые: реестр и закрытие журнала, блокировка импорта полки",
+      "T-25-05 Каст: резолвер ролей, API карты книги, один проход лемматизации, идемпотентный промоушен, список имён",
       "T-24-04 Каст: узкий запрос справки, словоформы, общий разбор тегов имени",
       "T-23-03 Кнопка стопа ковки и reasoning_effort",
       "T-22-11 cast/build: оркестратор карты книги",
@@ -169,9 +173,7 @@
       "fix: Ткач подключён в релизной сборке (ProviderSlotFromConfig, тег-сплит по образцу лемматизатора, slot.wiring_fail); lemmarpc responseTimeout 2с (живой lemma.fail под нагрузкой)",
       "fix: P0-волна линта — 31 находка: 22 правки + 9 осознанных nolint (bodyclose/nilerr/errcheck/errorlint/rowserrcheck/ineffassign/staticcheck/gocritic/govet); build/vet/test зелёные",
       "T-03-18 Интеграция внешнего провайдера Gemini в слот Ткача",
-      "T-10-11 Стадия композиции в конвейере хода",
-      "T-10-04 Контрольная сумма базы языка при рождении (TUN-9)",
-      "T-08-11 Мониторинг: только чтение"
+      "T-10-11 Стадия композиции в конвейере хода"
     ]
   }
 }
