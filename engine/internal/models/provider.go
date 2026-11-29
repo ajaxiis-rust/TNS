@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -357,22 +358,14 @@ func (c *ProviderClient) StreamParams(ctx context.Context, prompt string, params
 	go func() {
 		defer close(ch)
 		defer resp.Body.Close()
-		sc := bufio.NewScanner(resp.Body)
-		for sc.Scan() {
-			line := strings.TrimSpace(sc.Text())
-			if line == "" {
-				continue
-			}
-			text, ok := geminiChunkText(line)
-			if !ok || text == "" {
-				continue
-			}
-			select {
-			case ch <- text:
-			case <-ctx.Done():
-				return
-			}
+		br := bufio.NewReader(resp.Body)
+		jsonStream := geminiStreamIsJSON(br)
+		src := &geminiDataReader{r: br}
+		if jsonStream {
+			emitGeminiJSON(ctx, src, ch)
+			return
 		}
+		emitRawLines(ctx, src, ch)
 	}()
 	return ch, nil
 }
@@ -387,24 +380,131 @@ func classifyDoErr(err error) error {
 	return fmt.Errorf("%w: %w", ErrNetwork, err)
 }
 
-// geminiChunkText извлекает текст из одной строки потока Gemini; не-JSON строка
-// передаётся как есть (терпимо к подставному провайдеру в тестах).
-func geminiChunkText(line string) (string, bool) {
-	line = strings.TrimSpace(line)
-	if line == "" {
-		return "", false
+// geminiDataReader убирает SSE-префикс "data:" в начале строк потока: декодер
+// видит чистый JSON.
+type geminiDataReader struct {
+	r       *bufio.Reader
+	pending []byte
+	err     error
+}
+
+func (g *geminiDataReader) Read(p []byte) (int, error) {
+	for len(g.pending) == 0 {
+		if g.err != nil {
+			return 0, g.err
+		}
+		line, err := g.r.ReadBytes('\n')
+		g.err = err
+		if t := bytes.TrimLeft(line, " \t"); bytes.HasPrefix(t, []byte("data:")) {
+			line = t[len("data:"):]
+		}
+		g.pending = line
 	}
-	if strings.HasPrefix(line, "data:") {
-		line = strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+	n := copy(p, g.pending)
+	g.pending = g.pending[n:]
+	return n, nil
+}
+
+// geminiStreamIsJSON определяет формат потока по первому значимому байту:
+// streamGenerateContent отдаёт JSON, подставной провайдер в тестах — текст.
+// Поток с префиксом "data:" тоже считается JSON.
+func geminiStreamIsJSON(br *bufio.Reader) bool {
+	for {
+		b, err := br.Peek(1)
+		if err != nil {
+			return false
+		}
+		switch b[0] {
+		case ' ', '\t', '\r', '\n':
+			_, _ = br.Discard(1)
+		case 'd':
+			if p, err := br.Peek(len("data:")); err == nil && string(p) == "data:" {
+				_, _ = br.Discard(len("data:"))
+				continue
+			}
+			return false
+		case '{', '[':
+			return true
+		default:
+			return false
+		}
+	}
+}
+
+// emitGeminiJSON разбирает поток Gemini до конца: каждый верхнеуровневый
+// JSON-массив/объект декодируется целиком (декодер сам съедает переносы
+// строк), текстовые части уходят в канал по порядку.
+func emitGeminiJSON(ctx context.Context, r io.Reader, ch chan<- string) {
+	dec := json.NewDecoder(r)
+	for {
+		var raw json.RawMessage
+		if err := dec.Decode(&raw); err != nil {
+			return
+		}
+		for _, text := range geminiStreamTexts(raw) {
+			select {
+			case ch <- text:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}
+}
+
+// emitRawLines отдаёт строки не-JSON потока в канал по одной.
+func emitRawLines(ctx context.Context, r io.Reader, ch chan<- string) {
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 0, 64*1024), 2*1024*1024)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" {
+			continue
+		}
+		select {
+		case ch <- line:
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+// geminiStreamTexts разбирает один верхнеуровневый фрагмент потока Gemini
+// (массив ответов или одиночный объект) и возвращает тексты в порядке
+// следования candidates[].content.parts[].text.
+func geminiStreamTexts(raw json.RawMessage) []string {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 {
+		return nil
+	}
+	if raw[0] == '[' {
+		var list []geminiGenerateResponse
+		if err := json.Unmarshal(raw, &list); err != nil {
+			return nil
+		}
+		var texts []string
+		for _, resp := range list {
+			texts = append(texts, resp.texts()...)
+		}
+		return texts
 	}
 	var resp geminiGenerateResponse
-	if err := json.Unmarshal([]byte(line), &resp); err != nil {
-		return line, true
+	if err := json.Unmarshal(raw, &resp); err != nil {
+		return nil
 	}
-	if len(resp.Candidates) == 0 || len(resp.Candidates[0].Content.Parts) == 0 {
-		return "", false
+	return resp.texts()
+}
+
+// texts — все текстовые части ответа Gemini в порядке следования.
+func (r geminiGenerateResponse) texts() []string {
+	var texts []string
+	for _, cand := range r.Candidates {
+		for _, part := range cand.Content.Parts {
+			if part.Text != "" {
+				texts = append(texts, part.Text)
+			}
+		}
 	}
-	return resp.Candidates[0].Content.Parts[0].Text, true
+	return texts
 }
 
 // DefaultWeaverURL — адрес локальной запаски :5001 (MD-07): при отказе внешнего
