@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
 	"tns65/internal/providerroute"
 	"tns65/internal/textlimit"
+	web "tns65/web"
 )
 
 // routesGet — чтение маршрутов через хэндл GET /api/providers/routes.
@@ -171,6 +173,53 @@ func TestRouteTablePaths(t *testing.T) {
 	}
 	if rows == 0 {
 		t.Fatal("ROUTES.md: не найдено ни одной строки таблицы маршрутов")
+	}
+}
+
+// TestAppJSRoutes — каждый путь /api/... из фронта (web/static/app.js) есть в
+// таблице маршрутов: статический литерал совпадает дословно, динамический
+// (литерал с концом «/» или query) — по префиксу известного пути-каталога.
+func TestAppJSRoutes(t *testing.T) {
+	data, err := web.FS.ReadFile("static/app.js")
+	if err != nil {
+		t.Fatalf("чтение app.js: %v", err)
+	}
+	known := make(map[string]bool)
+	var prefixes []string
+	for _, line := range routeLines(NewHub()) {
+		_, path, ok := strings.Cut(line, " ")
+		if !ok {
+			continue
+		}
+		known[path] = true
+		if strings.HasSuffix(path, "/") {
+			prefixes = append(prefixes, path)
+		}
+	}
+
+	seen := 0
+	for _, lit := range regexp.MustCompile(`"/api/[^"]*"`).FindAllString(string(data), -1) {
+		path := strings.SplitN(strings.Trim(lit, `"`), "?", 2)[0]
+		if path == "" {
+			continue
+		}
+		seen++
+		if known[path] {
+			continue
+		}
+		matched := false
+		for _, prefix := range prefixes {
+			if strings.HasPrefix(path, prefix) {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			t.Errorf("app.js: пути %s нет в таблице маршрутов", path)
+		}
+	}
+	if seen == 0 {
+		t.Fatal("app.js: не найдено ни одного пути /api/...")
 	}
 }
 
