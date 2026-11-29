@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/paganel",
   "is_main": false,
   "loc": {
-    "code": 3014,
-    "test": 2926
+    "code": 3117,
+    "test": 3106
   },
   "files": [
     {
@@ -114,7 +114,7 @@
     },
     {
       "file": "internal/paganel/position.go",
-      "loc": 199,
+      "loc": 205,
       "test": 0
     },
     {
@@ -144,12 +144,12 @@
     },
     {
       "file": "internal/paganel/rings.go",
-      "loc": 170,
+      "loc": 223,
       "test": 0
     },
     {
       "file": "internal/paganel/rings_test.go",
-      "loc": 156,
+      "loc": 238,
       "test": 1
     },
     {
@@ -179,12 +179,12 @@
     },
     {
       "file": "internal/paganel/threshold.go",
-      "loc": 95,
+      "loc": 139,
       "test": 0
     },
     {
       "file": "internal/paganel/threshold_test.go",
-      "loc": 117,
+      "loc": 215,
       "test": 1
     }
   ],
@@ -202,6 +202,7 @@
     "FictionDistance",
     "FinishRing",
     "ForgePrompt",
+    "HasPendingRing",
     "HeroNearEdge",
     "LoadDeepScout",
     "LoadGeomodel",
@@ -216,15 +217,19 @@
     "NewForgeRing",
     "NewLocalMode",
     "NewPrefilter",
+    "NextQueuedRing",
     "PlaceBeyondEdge",
+    "QueueRingTriggers",
     "ReadBuildBudget",
     "ReadDayNorm",
     "ReadHeroPosition",
+    "ReadPlaceCoords",
     "ReadPlayerMap",
     "ReadRing",
     "ReadTravelMode",
     "RealDays",
     "RecordCorridor",
+    "RequeueRing",
     "ScoutTask",
     "SetHeroPlace",
     "SetLogger",
@@ -248,12 +253,13 @@
     "EnsureRingForPlace": 0,
     "EnsureRingOnEdge": 0,
     "FictionDistance": 0,
-    "FinishRing": 0,
+    "FinishRing": 1,
     "ForgePrompt": 0,
+    "HasPendingRing": 0,
     "HeroNearEdge": 0,
     "LoadDeepScout": 2,
     "LoadGeomodel": 0,
-    "LoadPaganelConfig": 1,
+    "LoadPaganelConfig": 2,
     "LoadRoutedScout": 0,
     "MarkHeroPlaceKnown": 0,
     "MarkPlaceKnown": 0,
@@ -261,26 +267,30 @@
     "NewBudget": 0,
     "NewDaysCalc": 0,
     "NewDeepScout": 0,
-    "NewForgeRing": 0,
+    "NewForgeRing": 1,
     "NewLocalMode": 0,
     "NewPrefilter": 0,
+    "NextQueuedRing": 1,
     "PlaceBeyondEdge": 0,
+    "QueueRingTriggers": 1,
     "ReadBuildBudget": 0,
     "ReadDayNorm": 0,
     "ReadHeroPosition": 0,
+    "ReadPlaceCoords": 0,
     "ReadPlayerMap": 0,
     "ReadRing": 0,
     "ReadTravelMode": 1,
     "RealDays": 0,
     "RecordCorridor": 0,
+    "RequeueRing": 3,
     "ScoutTask": 0,
     "SetHeroPlace": 0,
     "SetLogger": 0,
     "ShiftHeroPosition": 0,
     "ShiftMixedCanvas": 0,
-    "StartRing": 0,
+    "StartRing": 1,
     "TypeFriction": 0,
-    "UpdateRingCounters": 0,
+    "UpdateRingCounters": 1,
     "ValidPathType": 0,
     "WorldDBPath": 0
   },
@@ -305,14 +315,17 @@
     "internal/webapi/scout_wiring.go"
   ],
   "importers_test": [
+    "cmd/tns65/ring_worker_test.go",
     "internal/birth/deep_scout_test.go",
     "internal/webapi/handlers_map_test.go",
     "internal/webapi/handlers_mcp_test.go"
   ],
   "markers": [],
   "git": {
-    "commits": 22,
+    "commits": 24,
     "recent_subjects": [
+      "T-26-06 Один путь отложенных событий",
+      "T-26-01 Паганель: кольца в живом контуре",
       "T-25-09 Мастерская: приоритет оседания, спрос эпохи/стиля, удача, исход заказа, DI глобалов",
       "T-25-01 Паганель: один разбор секции, удалить заглушку Scout, тайм-аут ковки",
       "T-24-01 Паганель: индекс имён мест, журнал вне исходников, слот в конструкторе",
@@ -325,9 +338,7 @@
       "T-06-12 Карта игрока-атлас: известные места",
       "T-06-11 Режим «только локально»",
       "T-06-10 Разведка наружу: выключатель, тайм-аут, бюджет",
-      "T-06-09 Коридор и достройка: отдельный бюджет",
-      "T-06-08 Ковка кольца: draft-записи Паганеля и промоушен",
-      "T-06-07 Журнал колец для вкладки MCP"
+      "T-06-09 Коридор и достройка: отдельный бюджет"
     ]
   }
 }

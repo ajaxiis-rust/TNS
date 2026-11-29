@@ -3,18 +3,18 @@
   "import_path": "tns65/internal/book",
   "is_main": false,
   "loc": {
-    "code": 3555,
-    "test": 3016
+    "code": 3698,
+    "test": 3263
   },
   "files": [
     {
       "file": "internal/book/chapter.go",
-      "loc": 646,
+      "loc": 656,
       "test": 0
     },
     {
       "file": "internal/book/chapter_test.go",
-      "loc": 516,
+      "loc": 566,
       "test": 1
     },
     {
@@ -63,8 +63,13 @@
       "test": 0
     },
     {
+      "file": "internal/book/editor_runner.go",
+      "loc": 57,
+      "test": 0
+    },
+    {
       "file": "internal/book/edits.go",
-      "loc": 280,
+      "loc": 293,
       "test": 0
     },
     {
@@ -104,7 +109,7 @@
     },
     {
       "file": "internal/book/publish_gate_test.go",
-      "loc": 290,
+      "loc": 393,
       "test": 1
     },
     {
@@ -134,12 +139,12 @@
     },
     {
       "file": "internal/book/wake.go",
-      "loc": 372,
+      "loc": 435,
       "test": 0
     },
     {
       "file": "internal/book/wake_test.go",
-      "loc": 319,
+      "loc": 413,
       "test": 1
     },
     {
@@ -199,6 +204,8 @@
     "ProposeClaim",
     "Publish",
     "ReadyDir",
+    "RunEditOrder",
+    "RunWakeupOrder",
     "SaveClaim",
     "SaveEpilogue",
     "ScenePeaks",
@@ -259,6 +266,8 @@
     "ProposeClaim": 1,
     "Publish": 0,
     "ReadyDir": 0,
+    "RunEditOrder": 2,
+    "RunWakeupOrder": 1,
     "SaveClaim": 0,
     "SaveEpilogue": 1,
     "ScenePeaks": 0,
@@ -270,7 +279,7 @@
     "ValidateDigest": 0,
     "WindowTabs": 0,
     "WorldDayAt": 0,
-    "WorldStartedAt": 1,
+    "WorldStartedAt": 2,
     "WriteDigest": 0
   },
   "internal_imports": [
@@ -292,6 +301,7 @@
     "internal/turn/timejump.go",
     "internal/webapi/book.go",
     "internal/webapi/chatclock.go",
+    "internal/webapi/e2e_clock.go",
     "internal/webapi/handlers_book.go",
     "internal/webapi/handlers_chat.go"
   ],
@@ -309,8 +319,10 @@
   ],
   "markers": [],
   "git": {
-    "commits": 22,
+    "commits": 24,
     "recent_subjects": [
+      "T-26-08 Публикация глав в продакшне",
+      "T-26-07 Пробуждение: глава и ковка в реплике",
       "T-25-08 Turn: одни мировые часы, день мира, пути пакета от конфигурации",
       "T-25-04 Книга: заявка и дрейф, проверка дайджеста, один разбор секций, окно, тайм-ауты",
       "T-24-03 Книга: эпилог в конце содержания, неизменяемые намерения закрытия",
@@ -323,9 +335,7 @@
       "T-07-12 Экспорт Markdown",
       "T-07-11 Триггер работы с книгой",
       "T-07-10 Окно «Моя книга»",
-      "T-07-09 Заявка книги",
-      "T-07-08 Навигация по содержанию",
-      "T-07-07 Появление глав только после обработки"
+      "T-07-09 Заявка книги"
     ]
   }
 }

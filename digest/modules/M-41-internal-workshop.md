@@ -43,7 +43,7 @@
 | `internal/workshop/sediment_run.go` | исполнение оседания из очереди |
 | `internal/workshop/generate.go`, `internal/workshop/prompt_json.go` | лестница повторов и JSON-контракт |
 | `internal/workshop/routed_slot.go`, `internal/workshop/recorder.go`, `internal/workshop/censor_profile.go` | слот поверх маршрутов, счётчики, цензура |
-| `internal/workshop/book.go`, `internal/workshop/deferred.go`, `internal/workshop/luck.go`, `internal/workshop/logger.go` | реестр книг, отложенные события, удача, журнал |
+| `internal/workshop/book.go`, `internal/workshop/luck.go`, `internal/workshop/logger.go` | реестр книг, удача, журнал |
 
 ## Инварианты
 
@@ -102,6 +102,9 @@
 
 ## Долг модуля
 
-Одиннадцать записей — D-070…D-080 в реестре
-`digest/90-DEBT.md`. Факты: `digest/facts/internal-workshop.json` — 7773 строки
+Отложенные события — единый боевой путь fireDeferred из файла
+internal/turn/absence.go (P23, D-070: файл deferred.go пакета удалён).
+Записи D-070…D-080 в реестре
+`digest/90-DEBT.md` закрыты волнами P22–P23. Факты:
+`digest/facts/internal-workshop.json` — 7773 строки
 кода, 7647 строк тестов, 67 коммитов (последние волны T-21…T-23).

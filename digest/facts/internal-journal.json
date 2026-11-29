@@ -3,13 +3,13 @@
   "import_path": "tns65/internal/journal",
   "is_main": false,
   "loc": {
-    "code": 413,
-    "test": 448
+    "code": 446,
+    "test": 552
   },
   "files": [
     {
       "file": "internal/journal/child.go",
-      "loc": 121,
+      "loc": 126,
       "test": 0
     },
     {
@@ -24,12 +24,12 @@
     },
     {
       "file": "internal/journal/journal.go",
-      "loc": 211,
+      "loc": 239,
       "test": 0
     },
     {
       "file": "internal/journal/journal_test.go",
-      "loc": 448,
+      "loc": 552,
       "test": 1
     }
   ],
@@ -98,6 +98,7 @@
     "internal/webapi/server.go",
     "internal/webapi/static.go",
     "internal/webapi/tunnel.go",
+    "internal/workshop/birth_orders.go",
     "internal/workshop/config_sections.go",
     "internal/workshop/editor.go",
     "internal/workshop/forge_input.go",
@@ -149,6 +150,7 @@
     "internal/webapi/static_test.go",
     "internal/webapi/telegram_runtime_test.go",
     "internal/webapi/tunnel_test.go",
+    "internal/workshop/birth_orders_test.go",
     "internal/workshop/config_sections_test.go",
     "internal/workshop/editor_test.go",
     "internal/workshop/forge_input_test.go",
@@ -157,8 +159,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 24,
+    "commits": 25,
     "recent_subjects": [
+      "T-26-04 Журнал: reopen после сбоя ротации",
       "T-25-12 Малые: реестр и закрытие журнала, блокировка импорта полки",
       "T-25-05 Каст: резолвер ролей, API карты книги, один проход лемматизации, идемпотентный промоушен, список имён",
       "T-24-04 Каст: узкий запрос справки, словоформы, общий разбор тегов имени",
@@ -172,8 +175,7 @@
       "FIX-6 Событие turn.composition c registry_changed=true не эмитится",
       "fix: Ткач подключён в релизной сборке (ProviderSlotFromConfig, тег-сплит по образцу лемматизатора, slot.wiring_fail); lemmarpc responseTimeout 2с (живой lemma.fail под нагрузкой)",
       "fix: P0-волна линта — 31 находка: 22 правки + 9 осознанных nolint (bodyclose/nilerr/errcheck/errorlint/rowserrcheck/ineffassign/staticcheck/gocritic/govet); build/vet/test зелёные",
-      "T-03-18 Интеграция внешнего провайдера Gemini в слот Ткача",
-      "T-10-11 Стадия композиции в конвейере хода"
+      "T-03-18 Интеграция внешнего провайдера Gemini в слот Ткача"
     ]
   }
 }

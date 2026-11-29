@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/workshop",
   "is_main": false,
   "loc": {
-    "code": 7989,
-    "test": 8127
+    "code": 7916,
+    "test": 8140
   },
   "files": [
     {
@@ -19,12 +19,12 @@
     },
     {
       "file": "internal/workshop/birth_orders.go",
-      "loc": 150,
+      "loc": 176,
       "test": 0
     },
     {
       "file": "internal/workshop/birth_orders_test.go",
-      "loc": 286,
+      "loc": 415,
       "test": 1
     },
     {
@@ -49,17 +49,17 @@
     },
     {
       "file": "internal/workshop/censor_profile_test.go",
-      "loc": 231,
+      "loc": 232,
       "test": 1
     },
     {
       "file": "internal/workshop/complement.go",
-      "loc": 409,
+      "loc": 443,
       "test": 0
     },
     {
       "file": "internal/workshop/complement_test.go",
-      "loc": 369,
+      "loc": 382,
       "test": 1
     },
     {
@@ -80,16 +80,6 @@
     {
       "file": "internal/workshop/config_sections_test.go",
       "loc": 127,
-      "test": 1
-    },
-    {
-      "file": "internal/workshop/deferred.go",
-      "loc": 133,
-      "test": 0
-    },
-    {
-      "file": "internal/workshop/deferred_test.go",
-      "loc": 133,
       "test": 1
     },
     {
@@ -194,7 +184,7 @@
     },
     {
       "file": "internal/workshop/generate.go",
-      "loc": 235,
+      "loc": 252,
       "test": 0
     },
     {
@@ -204,7 +194,7 @@
     },
     {
       "file": "internal/workshop/horoscope.go",
-      "loc": 336,
+      "loc": 340,
       "test": 0
     },
     {
@@ -219,7 +209,7 @@
     },
     {
       "file": "internal/workshop/horoscope_test.go",
-      "loc": 227,
+      "loc": 228,
       "test": 1
     },
     {
@@ -244,12 +234,12 @@
     },
     {
       "file": "internal/workshop/manipulation_test.go",
-      "loc": 204,
+      "loc": 205,
       "test": 1
     },
     {
       "file": "internal/workshop/order_runner.go",
-      "loc": 192,
+      "loc": 205,
       "test": 0
     },
     {
@@ -274,17 +264,17 @@
     },
     {
       "file": "internal/workshop/pythia.go",
-      "loc": 495,
+      "loc": 497,
       "test": 0
     },
     {
       "file": "internal/workshop/pythia_test.go",
-      "loc": 251,
+      "loc": 252,
       "test": 1
     },
     {
       "file": "internal/workshop/queue.go",
-      "loc": 388,
+      "loc": 352,
       "test": 0
     },
     {
@@ -409,7 +399,6 @@
     "LoadStyleConfig",
     "MatchHoroscope",
     "MetaKeyFor",
-    "NewDeferredTimer",
     "NewLocalSource",
     "NewLuck",
     "NewOrderRunners",
@@ -464,7 +453,8 @@
     "ValidateDigest",
     "Weight",
     "WorldRating",
-    "WriteComplementCard"
+    "WriteComplementCard",
+    "WriteComplementCardIfAbsent"
   ],
   "wiring_external_callers": {
     "ActiveRating": 0,
@@ -507,7 +497,7 @@
     "ForgeEpoch": 0,
     "GenSlot": 0,
     "GenerateWithRetry": 0,
-    "GenerationSlot": 3,
+    "GenerationSlot": 5,
     "HasHoroscope": 1,
     "HasMoralBlock": 0,
     "HoroscopePrompt": 0,
@@ -522,7 +512,6 @@
     "LoadStyleConfig": 0,
     "MatchHoroscope": 1,
     "MetaKeyFor": 0,
-    "NewDeferredTimer": 1,
     "NewLocalSource": 0,
     "NewLuck": 0,
     "NewOrderRunners": 1,
@@ -547,8 +536,8 @@
     "ResolveCastRole": 0,
     "RollCheckpoint": 0,
     "RunComplementOrder": 0,
-    "RunEditorOrder": 0,
-    "RunEditorTask": 0,
+    "RunEditorOrder": 2,
+    "RunEditorTask": 1,
     "RunEpochOrder": 0,
     "RunForgeBook": 2,
     "RunForgeCard": 1,
@@ -577,7 +566,8 @@
     "ValidateDigest": 1,
     "Weight": 0,
     "WorldRating": 0,
-    "WriteComplementCard": 0
+    "WriteComplementCard": 0,
+    "WriteComplementCardIfAbsent": 0
   },
   "internal_imports": [
     "tns65/internal/cast",
@@ -602,6 +592,7 @@
     "internal/birth/birth.go",
     "internal/book/chapter.go",
     "internal/book/digest.go",
+    "internal/book/editor_runner.go",
     "internal/book/edits.go",
     "internal/book/wake.go",
     "internal/paganel/localmode.go",
@@ -609,7 +600,6 @@
     "internal/turn/stages.go",
     "internal/turn/stream.go",
     "internal/turn/timejump.go",
-    "internal/webapi/e2e_clock.go",
     "internal/webapi/handlers_atlas.go",
     "internal/webapi/handlers_chat.go",
     "internal/webapi/handlers_forge.go",
@@ -625,8 +615,9 @@
     "internal/book/chapter_test.go",
     "internal/book/digest_test.go",
     "internal/book/edits_test.go",
+    "internal/book/publish_gate_test.go",
+    "internal/book/wake_test.go",
     "internal/cast/local_test.go",
-    "internal/core/sched_test.go",
     "internal/deepread/style_test.go",
     "internal/paganel/localmode_test.go",
     "internal/turn/absence_test.go",
@@ -642,8 +633,12 @@
   ],
   "markers": [],
   "git": {
-    "commits": 73,
+    "commits": 77,
     "recent_subjects": [
+      "T-26-08 Публикация глав в продакшне",
+      "T-26-06 Один путь отложенных событий",
+      "T-26-05 Мастерская: карточка, постановка, дедлайны",
+      "T-26-02 Рождение: анализ до профиля и банка",
       "T-25-09 Мастерская: приоритет оседания, спрос эпохи/стиля, удача, исход заказа, DI глобалов",
       "T-25-05 Каст: резолвер ролей, API карты книги, один проход лемматизации, идемпотентный промоушен, список имён",
       "T-25-04 Книга: заявка и дрейф, проверка дайджеста, один разбор секций, окно, тайм-ауты",
@@ -654,11 +649,7 @@
       "T-22-14 workshop/birth_orders: исполнитель заказов рождения",
       "T-22-12 Проводка карты в RunForgeBook + фазы прогресса",
       "T-22-07 Проводка пула: ковка заполняет, труппа выбирает",
-      "T-22-04 workshop/recorder: телеметрия слота и карточка MCP",
-      "T-22-03 workshop/prompt_json: строгий JSON-контракт промптов",
-      "embedserver, compose: чинить ковку книг для реальных моделей",
-      "T-21-12 План ковки по релевантности пути (W-02)",
-      "T-21-10 Доковка персонажей пачки на тяжёлой ступени"
+      "T-22-04 workshop/recorder: телеметрия слота и карточка MCP"
     ]
   }
 }

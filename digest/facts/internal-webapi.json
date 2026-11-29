@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/webapi",
   "is_main": false,
   "loc": {
-    "code": 11748,
-    "test": 11021
+    "code": 11853,
+    "test": 11198
   },
   "files": [
     {
@@ -44,7 +44,7 @@
     },
     {
       "file": "internal/webapi/e2e_clock.go",
-      "loc": 76,
+      "loc": 92,
       "test": 0
     },
     {
@@ -94,12 +94,12 @@
     },
     {
       "file": "internal/webapi/handlers_chat.go",
-      "loc": 874,
+      "loc": 881,
       "test": 0
     },
     {
       "file": "internal/webapi/handlers_chat_test.go",
-      "loc": 1314,
+      "loc": 1340,
       "test": 1
     },
     {
@@ -110,6 +110,16 @@
     {
       "file": "internal/webapi/handlers_coeffs_test.go",
       "loc": 241,
+      "test": 1
+    },
+    {
+      "file": "internal/webapi/handlers_finale.go",
+      "loc": 77,
+      "test": 0
+    },
+    {
+      "file": "internal/webapi/handlers_finale_test.go",
+      "loc": 102,
       "test": 1
     },
     {
@@ -204,7 +214,7 @@
     },
     {
       "file": "internal/webapi/handlers_routes_test.go",
-      "loc": 240,
+      "loc": 289,
       "test": 1
     },
     {
@@ -249,7 +259,7 @@
     },
     {
       "file": "internal/webapi/routes.go",
-      "loc": 192,
+      "loc": 197,
       "test": 0
     },
     {
@@ -448,8 +458,11 @@
   "importers_test": [],
   "markers": [],
   "git": {
-    "commits": 107,
+    "commits": 110,
     "recent_subjects": [
+      "T-26-09 Маршруты окна книги и выбор финала",
+      "T-26-07 Пробуждение: глава и ковка в реплике",
+      "T-26-06 Один путь отложенных событий",
       "T-25-12 Малые: реестр и закрытие журнала, блокировка импорта полки",
       "T-25-10 WebAPI: тайм-ауты сервера, фаза ковки, один разбор секций конфигурации",
       "T-25-08 Turn: одни мировые часы, день мира, пути пакета от конфигурации",
@@ -461,10 +474,7 @@
       "T-24-06 Ход: удалить nearEdge, писать матрицу психотипа, записи в транзакции",
       "T-23-08 МК-3: повторная обработка готовой книги",
       "T-23-06 Пролог в чате и «Челнок» при молчании",
-      "T-23-03 Кнопка стопа ковки и reasoning_effort",
-      "T-23-01 402 выводит провайдера из маршрута",
-      "T-22-12 Проводка карты в RunForgeBook + фазы прогресса",
-      "T-22-07 Проводка пула: ковка заполняет, труппа выбирает"
+      "T-23-03 Кнопка стопа ковки и reasoning_effort"
     ]
   }
 }

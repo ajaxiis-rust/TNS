@@ -51,6 +51,7 @@
     "internal/webapi/e2e_clock.go"
   ],
   "importers_test": [
+    "cmd/tns65/ring_worker_test.go",
     "e2e/int12_workshop_test.go",
     "e2e/int4_dimension_test.go",
     "e2e/int9_morning_test.go",
@@ -112,7 +113,6 @@
     "internal/workshop/birth_orders_test.go",
     "internal/workshop/censor_profile_test.go",
     "internal/workshop/compose_test.go",
-    "internal/workshop/deferred_test.go",
     "internal/workshop/digest_validate_test.go",
     "internal/workshop/editor_queue_test.go",
     "internal/workshop/editor_test.go",

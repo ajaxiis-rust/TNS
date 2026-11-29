@@ -138,6 +138,7 @@
     "internal/birth/anchor.go",
     "internal/birth/birth.go",
     "internal/book/claim.go",
+    "internal/book/edits.go",
     "internal/book/publish_gate.go",
     "internal/deepread/characters.go",
     "internal/deepread/key.go",
@@ -172,6 +173,7 @@
     "internal/workshop/forge_book.go",
     "internal/workshop/generate.go",
     "internal/workshop/horoscope.go",
+    "internal/workshop/order_runner.go",
     "internal/workshop/queue.go",
     "internal/workshop/recorder.go",
     "internal/workshop/routed_slot.go"

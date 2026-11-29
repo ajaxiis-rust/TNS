@@ -257,7 +257,7 @@
     "ParseCode": 0,
     "ProfileFromCode": 0,
     "ReadProfile": 0,
-    "StoreAnalysis": 0,
+    "StoreAnalysis": 1,
     "Validate": 0,
     "ValidateLang": 0,
     "VerifyBaseChecksum": 0

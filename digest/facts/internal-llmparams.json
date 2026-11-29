@@ -46,7 +46,7 @@
     "RoleConfigKey": 1,
     "SetConfig": 1,
     "SetRoleConfigs": 2,
-    "Timeout": 1
+    "Timeout": 2
   },
   "internal_imports": [
     "tns65/internal/configyaml",

@@ -21,6 +21,7 @@
   ],
   "importers_test": [
     "internal/textlimit/js_parity_test.go",
+    "internal/webapi/handlers_routes_test.go",
     "internal/webapi/server_test.go",
     "internal/webapi/static_test.go",
     "internal/webapi/ui_texts_test.go"
