@@ -215,6 +215,12 @@ func collectTurnChunks(t *testing.T, conn net.Conn, br *bufio.Reader) []chatChun
 func TestTurnEndpoint(t *testing.T) {
 	path := seedChatWorld(t)
 
+	// Лексикон пакета грузится из st.PackDir (D-093): словарный голос
+	// подтверждения активен, без лемматизатора реплика уходит на переспрос.
+	oldLemmatizer := testSvc.Lemmatizer
+	testSvc.Lemmatizer = chatTestLemmatizer{}
+	t.Cleanup(func() { testSvc.Lemmatizer = oldLemmatizer })
+
 	rr := chatRequest(t, testSvc.handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"Я иду по дороге."}`)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST /api/turn: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
@@ -366,6 +372,12 @@ func TestChatLastActiveGetter(t *testing.T) {
 func TestChatState(t *testing.T) {
 	seedChatWorld(t)
 
+	// Лексикон из st.PackDir: словарный голос подтверждения требует лемматизатор
+	// и реплику с глаголом намерения, иначе ход уходит на переспрос.
+	oldLemmatizer := testSvc.Lemmatizer
+	testSvc.Lemmatizer = chatTestLemmatizer{}
+	t.Cleanup(func() { testSvc.Lemmatizer = oldLemmatizer })
+
 	// Отсутствие превысило порог ночи — при возврате есть сводка.
 	testSvc.lastActive["alpha"] = time.Now().Add(-500 * time.Minute)
 
@@ -394,7 +406,7 @@ func TestChatState(t *testing.T) {
 	}
 
 	// После первой реплики сводка гаснет, ход попадает в журнал с id сцены.
-	rr = chatRequest(t, testSvc.handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"Я вернулся."}`)
+	rr = chatRequest(t, testSvc.handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"Я иду по дороге."}`)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST /api/turn: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -885,6 +897,10 @@ func TestTurnEndpointEmbedder(t *testing.T) {
 	testSvc.Embedder = emb
 	defer func() { testSvc.Embedder = old }()
 
+	oldLemmatizer := testSvc.Lemmatizer
+	testSvc.Lemmatizer = chatTestLemmatizer{}
+	t.Cleanup(func() { testSvc.Lemmatizer = oldLemmatizer })
+
 	rr := chatRequest(t, testSvc.handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"Я иду по дороге. Тихо."}`)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST /api/turn: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
@@ -908,6 +924,10 @@ func TestTurnEndpointEmbedder(t *testing.T) {
 // horoscope на новую сцену.
 func TestChatHoroscopeTopicChange(t *testing.T) {
 	path := seedChatWorld(t)
+
+	oldLemmatizer := testSvc.Lemmatizer
+	testSvc.Lemmatizer = chatTestLemmatizer{}
+	t.Cleanup(func() { testSvc.Lemmatizer = oldLemmatizer })
 
 	orders := func() []workshop.HoroscopePayload {
 		t.Helper()
@@ -1218,6 +1238,10 @@ func seedChatBank(t *testing.T, entries ...struct{ text, tags string }) {
 func TestChatStatePrologue(t *testing.T) {
 	path := seedChatWorld(t)
 
+	oldLemmatizer := testSvc.Lemmatizer
+	testSvc.Lemmatizer = chatTestLemmatizer{}
+	t.Cleanup(func() { testSvc.Lemmatizer = oldLemmatizer })
+
 	rr := chatRequest(t, testSvc.handleChatState, http.MethodGet, chatStatePath+"?world=alpha", "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET /api/state без пролога: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
@@ -1252,7 +1276,7 @@ func TestChatStatePrologue(t *testing.T) {
 	}
 
 	// Пролог — первое сообщение и после хода он остаётся тем же в state.
-	rr = chatRequest(t, testSvc.handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"Я выхожу к реке."}`)
+	rr = chatRequest(t, testSvc.handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"Я иду по дороге."}`)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST /api/turn: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
