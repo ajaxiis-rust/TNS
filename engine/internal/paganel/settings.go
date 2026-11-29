@@ -1,10 +1,9 @@
 package paganel
 
 import (
-	"bufio"
+	"fmt"
 	"os"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -14,12 +13,22 @@ const ScoutBudgetDefault = 3
 // ScoutTimeoutDefault — тайм-аут целевого вызова разведки по умолчанию (W-10.3).
 const ScoutTimeoutDefault = 30 * time.Second
 
+// paganelSection — имя топ-ключа config.yaml с настройками Паганеля.
+const paganelSection = "paganel"
+
+// paganelKeys — все скалярные ключи секции paganel (D-002); разбор один — здесь,
+// прочие ключи уходят предупреждением в журнал.
+var paganelKeys = []string{
+	"enabled", "build_budget", "scout_enabled", "scout_budget", "scout_timeout", "key_ref",
+}
+
 // PaganelConfig — настройки Паганеля из config.yaml (секция paganel, T-06-05,
 // шаг 3). Переключатель «включён» — ковка колец; поля разведки наружу (T-06-10)
-// лежат в поле Scout.
+// лежат в поле Scout; BuildBudget — бюджет достройки кольца/коридора (T-06-09).
 type PaganelConfig struct {
-	Enabled bool        // paganel.enabled: ковка колец включена.
-	Scout   ScoutConfig // paganel: разведка наружу (W-10).
+	Enabled     bool        // paganel.enabled: ковка колец включена.
+	BuildBudget int         // paganel.build_budget: вызовов модели на кольцо/коридор.
+	Scout       ScoutConfig // paganel: разведка наружу (W-10).
 }
 
 // ScoutConfig — настройки разведки наружу (T-06-10, W-10): переключатель
@@ -39,9 +48,9 @@ func DefaultScoutConfig() ScoutConfig {
 }
 
 // DefaultPaganelConfig возвращает настройки, совпадающие со значениями
-// config.yaml: ковка включена, разведка выключена.
+// config.yaml: ковка включена, разведка выключена, бюджет достройки 10.
 func DefaultPaganelConfig() PaganelConfig {
-	return PaganelConfig{Enabled: true, Scout: DefaultScoutConfig()}
+	return PaganelConfig{Enabled: true, BuildBudget: BuildBudgetDefault, Scout: DefaultScoutConfig()}
 }
 
 // LoadPaganelConfig читает секцию paganel из файла конфигурации.
@@ -53,57 +62,48 @@ func LoadPaganelConfig(path string) (PaganelConfig, error) {
 	return parsePaganelSection(string(data))
 }
 
-// parsePaganelSection разбирает топ-ключ `paganel:` со скалярными полями:
+// parsePaganelSection разбирает топ-ключ `paganel:` одним проходом (D-002):
 // enabled, build_budget, scout_enabled, scout_budget, scout_timeout, key_ref.
+// Ключа нет — значение по умолчанию; неизвестный ключ — предупреждение.
 func parsePaganelSection(data string) (PaganelConfig, error) {
 	cfg := DefaultPaganelConfig()
+	fields, err := parseConfigSection(data, paganelSection, paganelKeys...)
+	if err != nil {
+		return PaganelConfig{}, err
+	}
 
-	inPaganel := false
-	sc := bufio.NewScanner(strings.NewReader(data))
-	for sc.Scan() {
-		raw := sc.Text()
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-
-		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
-		if indent == 0 {
-			inPaganel = trimmed == "paganel:"
-			continue
-		}
-		if !inPaganel {
-			continue
-		}
-
-		key, value, ok := strings.Cut(trimmed, ":")
-		if !ok {
-			continue
-		}
-		value = strings.TrimSpace(strings.SplitN(value, "#", 2)[0])
-		switch strings.TrimSpace(key) {
-		case "enabled":
-			if b, err := strconv.ParseBool(value); err == nil {
-				cfg.Enabled = b
-			}
-		case "scout_enabled":
-			if b, err := strconv.ParseBool(value); err == nil {
-				cfg.Scout.Enabled = b
-			}
-		case "scout_budget":
-			if n, err := strconv.Atoi(value); err == nil && n >= 0 {
-				cfg.Scout.Budget = n
-			}
-		case "scout_timeout":
-			if d, err := time.ParseDuration(value); err == nil && d > 0 {
-				cfg.Scout.Timeout = d
-			}
-		case "key_ref":
-			cfg.Scout.KeyRef = value
+	if v, ok := fields["enabled"]; ok {
+		if b, err := strconv.ParseBool(v); err == nil {
+			cfg.Enabled = b
 		}
 	}
-	if err := sc.Err(); err != nil {
-		return PaganelConfig{}, err
+	if v, ok := fields["build_budget"]; ok {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return PaganelConfig{}, fmt.Errorf("paganel: build_budget %q не число", v)
+		}
+		if n < 0 {
+			return PaganelConfig{}, fmt.Errorf("paganel: build_budget %d вне допустимого", n)
+		}
+		cfg.BuildBudget = n
+	}
+	if v, ok := fields["scout_enabled"]; ok {
+		if b, err := strconv.ParseBool(v); err == nil {
+			cfg.Scout.Enabled = b
+		}
+	}
+	if v, ok := fields["scout_budget"]; ok {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			cfg.Scout.Budget = n
+		}
+	}
+	if v, ok := fields["scout_timeout"]; ok {
+		if d, err := time.ParseDuration(v); err == nil && d > 0 {
+			cfg.Scout.Timeout = d
+		}
+	}
+	if v, ok := fields["key_ref"]; ok {
+		cfg.Scout.KeyRef = v
 	}
 	return cfg, nil
 }

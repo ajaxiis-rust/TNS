@@ -1,13 +1,10 @@
 package paganel
 
 import (
-	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
-	"os"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -270,51 +267,12 @@ func BuildRing(forge *db.Handle, b *Budget, slot Slot, cen Censor) (ForgeOutput,
 }
 
 // ReadBuildBudget читает paganel.build_budget из файла config.yaml; ключа нет —
-// дефолт BuildBudgetDefault (W-11.2). Отрицательное значение — отказ.
+// дефолт BuildBudgetDefault (W-11.2). Отрицательное значение — отказ. Секция
+// разбирается один раз общим разбором (D-002).
 func ReadBuildBudget(path string) (int, error) {
-	data, err := os.ReadFile(path)
+	cfg, err := LoadPaganelConfig(path)
 	if err != nil {
 		return 0, err
 	}
-	return parseBuildBudget(string(data))
-}
-
-// parseBuildBudget разбирает ключ build_budget внутри секции paganel.
-func parseBuildBudget(data string) (int, error) {
-	inPaganel := false
-	sc := bufio.NewScanner(strings.NewReader(data))
-	for sc.Scan() {
-		raw := sc.Text()
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-
-		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
-		if indent == 0 {
-			inPaganel = trimmed == "paganel:"
-			continue
-		}
-		if !inPaganel {
-			continue
-		}
-
-		key, value, ok := strings.Cut(trimmed, ":")
-		if !ok || strings.TrimSpace(key) != "build_budget" {
-			continue
-		}
-		value = strings.TrimSpace(strings.SplitN(value, "#", 2)[0])
-		n, err := strconv.Atoi(value)
-		if err != nil {
-			return 0, fmt.Errorf("paganel: build_budget %q не число", value)
-		}
-		if n < 0 {
-			return 0, fmt.Errorf("paganel: build_budget %d вне допустимого", n)
-		}
-		return n, nil
-	}
-	if err := sc.Err(); err != nil {
-		return 0, err
-	}
-	return BuildBudgetDefault, nil
+	return cfg.BuildBudget, nil
 }

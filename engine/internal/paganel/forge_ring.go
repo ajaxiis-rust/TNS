@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"time"
 
 	"tns65/internal/censor"
 	"tns65/internal/db"
 	"tns65/internal/geo"
+	"tns65/internal/llmparams"
 	"tns65/internal/prompts"
 )
 
@@ -58,22 +60,33 @@ func (censorAdapter) Check(text string) (bool, []string) {
 	return censor.Check(text, forgeLang)
 }
 
+// llmConfigPath — файл настроек запросов LLM (llm.gen_timeout), как в проводке
+// cmd/tns65: процесс запускается из каталога поставки.
+const llmConfigPath = "config.yaml"
+
 // ForgeRing — ковка кольца (T-06-08) с явными зависимостями (T-24-01, D-007):
 // слот модели и словарный цензор внедряются конструктором, глобальных тестовых
 // точек входа нет. Forge пишет draft-записи, Promote продвигает их в baked.
 type ForgeRing struct {
-	h    *db.Handle
-	slot Slot
-	cen  Censor
+	h       *db.Handle
+	slot    Slot
+	cen     Censor
+	timeout time.Duration // тайм-аут вызова модели; 0 — без дедлайна (D-004).
 }
 
 // NewForgeRing создаёт ковку кольца: h — хэндл мира (писатель forge), slot —
 // слот модели, cen — словарный фильтр; nil-цензор заменяется заводским.
+// Тайм-аут вызова модели — llm.gen_timeout из config.yaml (D-004).
 func NewForgeRing(h *db.Handle, slot Slot, cen Censor) *ForgeRing {
+	return newForgeRing(h, slot, cen, llmparams.LoadSettings(llmConfigPath).Timeout)
+}
+
+// newForgeRing создаёт ковку с явным тайм-аутом вызова модели (D-004).
+func newForgeRing(h *db.Handle, slot Slot, cen Censor, timeout time.Duration) *ForgeRing {
 	if cen == nil {
 		cen = censorAdapter{}
 	}
-	return &ForgeRing{h: h, slot: slot, cen: cen}
+	return &ForgeRing{h: h, slot: slot, cen: cen, timeout: timeout}
 }
 
 // ForgedPlace — место в строгом JSON ковки кольца (T-06-08, шаг 1): имя, строка
@@ -150,7 +163,13 @@ func (fr *ForgeRing) Forge() (ForgeOutput, error) {
 		return ForgeOutput{}, err
 	}
 
-	raw, err := fr.slot.Generate(context.Background(), ForgeRole, ForgePrompt(hero, fr.h))
+	ctx := context.Background()
+	if fr.timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, fr.timeout)
+		defer cancel()
+	}
+	raw, err := fr.slot.Generate(ctx, ForgeRole, ForgePrompt(hero, fr.h))
 	if err != nil {
 		return ForgeOutput{}, err
 	}

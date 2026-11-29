@@ -1,16 +1,9 @@
 package paganel_test
 
 import (
-	"context"
-	"errors"
-	"net/http"
-	"net/http/httptest"
-	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
-	"tns65/internal/netgate"
 	"tns65/internal/paganel"
 	"tns65/internal/testkit"
 	"tns65/internal/workshop"
@@ -36,29 +29,17 @@ func TestLocalMode(t *testing.T) {
 		}
 	})
 
-	t.Run("при пресете local вызов разведки не уходит наружу даже при scout_enabled=true", func(t *testing.T) {
-		var calls int32
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			atomic.AddInt32(&calls, 1)
-			_, _ = w.Write([]byte("наружу не выходим"))
-		}))
-		defer srv.Close()
-
+	t.Run("при пресете local разведка выключена даже при scout_enabled=true", func(t *testing.T) {
 		mode := paganel.NewLocalMode(workshop.ProviderLocal)
 		cfg := mode.ScoutConfig(paganel.ScoutConfig{Enabled: true, Budget: 3, Timeout: time.Second})
 		if cfg.Enabled {
 			t.Fatal("ScoutConfig(Enabled=true) при локальном пресете оставил Enabled=true")
 		}
-		scout := paganel.NewScout(cfg, netgate.Local(strings.TrimPrefix(srv.URL, "http://")), srv.URL, nil)
-
-		if _, err := scout.Fetch(context.Background(), "город за холмом"); !errors.Is(err, paganel.ErrScoutDisabled) {
-			t.Fatalf("Fetch при локальном пресете = %v, want ErrScoutDisabled", err)
-		}
-		if atomic.LoadInt32(&calls) != 0 {
-			t.Fatalf("внешних вызовов = %d, want 0", calls)
+		if mode.ScoutGate(cfg.Enabled) {
+			t.Fatal("ScoutGate при локальном пресете = true, want false")
 		}
 		if got := mode.ScoutCalls(); got != 0 {
-			t.Fatalf("счётчик внешних вызовов разведки = %d, want 0", got)
+			t.Fatalf("внешних вызовов = %d, want 0", got)
 		}
 	})
 

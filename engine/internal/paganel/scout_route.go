@@ -60,10 +60,9 @@ func (r *RoutedScout) Run(ctx context.Context, mode TravelMode, topics []string)
 	return r.scouts[mode].Run(ctx, topics)
 }
 
-// Fetch — прицельный вызов разведки в игре по режиму походов мира h (замена
-// заглушки Scout.Fetch, §6.4): режим читается из world_meta, маршрут
-// выбирается по нему. Отказ чтения режима или пропуск маршрута возвращается
-// вызывающему, ход от него не зависит (W-10.3).
+// Fetch — прицельный вызов разведки в игре по режиму походов мира h (§6.4):
+// режим читается из world_meta, маршрут выбирается по нему. Отказ чтения режима
+// или пропуск маршрута возвращается вызывающему, ход от него не зависит (W-10.3).
 func (r *RoutedScout) Fetch(ctx context.Context, h *db.Handle, topic string) (string, error) {
 	mode, err := ReadTravelMode(h)
 	if err != nil {
