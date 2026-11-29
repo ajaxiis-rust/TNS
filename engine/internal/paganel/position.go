@@ -84,6 +84,12 @@ func writeHeroPosition(h *db.Handle, placeID int64, x, y float64) (HeroPosition,
 	return HeroPosition{PlaceID: placeID, X: x, Y: y}, nil
 }
 
+// ReadPlaceCoords читает координаты места из places (только чтение, T-26-01:
+// ход берёт по ним место героя для триггера кольца).
+func ReadPlaceCoords(h *db.Handle, placeID int64) (float64, float64, error) {
+	return readPlaceCoords(h, placeID)
+}
+
 // readPlaceCoords читает координаты места из places (только чтение).
 func readPlaceCoords(h *db.Handle, placeID int64) (float64, float64, error) {
 	if h == nil {

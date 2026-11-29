@@ -105,6 +105,25 @@ func FinishRing(h *db.Handle, id int64, progress float64) (Ring, error) {
 	return ReadRing(h, id)
 }
 
+// RequeueRing возвращает кольцо running → queued после сбоя шага ковки
+// (T-26-01): очередь не застревает на одном отказе модели. Прогресс и время
+// старта сбрасываются.
+func RequeueRing(h *db.Handle, id int64) (Ring, error) {
+	if h == nil {
+		return Ring{}, fmt.Errorf("paganel: хэндл мира не задан")
+	}
+	res, err := h.Exec("rings",
+		`UPDATE rings SET status = ?, progress = 0, started_at = '' WHERE id = ? AND status = ?`,
+		RingQueued, id, RingRunning)
+	if err != nil {
+		return Ring{}, fmt.Errorf("paganel: вернуть кольцо в очередь: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return Ring{}, fmt.Errorf("paganel: кольцо %d не в работе (running)", id)
+	}
+	return ReadRing(h, id)
+}
+
 // UpdateRingCounters обновляет счётчики ковки кольца — места, пути (включая
 // неявные) и упомянутые люди (T-06-05, шаг 5, W-09.3). Счётчики растут по мере
 // ковки; статусы записей draft → baked продвигает ковка (T-06-08).
@@ -154,6 +173,40 @@ func CurrentRing(h *db.Handle) (Ring, error) {
 		return Ring{}, fmt.Errorf("paganel: текущее кольцо: %w", err)
 	}
 	return r, nil
+}
+
+// HasPendingRing сообщает, есть ли уже кольцо в очереди или в работе (T-26-01):
+// триггеры не ставят второе кольцо поверх неготового.
+func HasPendingRing(h *db.Handle) (bool, error) {
+	if h == nil {
+		return false, nil
+	}
+	var n int
+	err := h.QueryRow(`SELECT COUNT(*) FROM rings WHERE status IN (?, ?)`,
+		RingQueued, RingRunning).Scan(&n)
+	if err != nil {
+		return false, fmt.Errorf("paganel: очередь колец: %w", err)
+	}
+	return n > 0, nil
+}
+
+// NextQueuedRing — первое кольцо очереди (queued по порядку id). ok=false —
+// очередь пуста (T-26-01, шаг ковки в воркере мастерской).
+func NextQueuedRing(h *db.Handle) (Ring, bool, error) {
+	if h == nil {
+		return Ring{}, false, nil
+	}
+	r, err := scanRingRow(h.QueryRow(
+		`SELECT id, status, progress, budget_used, started_at, finished_at,
+		        places_count, paths_count, people_count
+		 FROM rings WHERE status = ? ORDER BY id LIMIT 1`, RingQueued))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Ring{}, false, nil
+	}
+	if err != nil {
+		return Ring{}, false, fmt.Errorf("paganel: следующее кольцо: %w", err)
+	}
+	return r, true, nil
 }
 
 // scanRingRow разбирает одну строку rings.

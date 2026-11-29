@@ -154,3 +154,85 @@ func TestRings(t *testing.T) {
 		}
 	})
 }
+
+// TestRingQueue — хелперы очереди колец (T-26-01): следующее queued-кольцо,
+// возврат в очередь после сбоя шага ковки и признак неготового кольца.
+func TestRingQueue(t *testing.T) {
+	t.Run("NextQueuedRing идёт по порядку id и пропускает running", func(t *testing.T) {
+		path := newRingWorld(t)
+		h := openRingCore(t, path)
+		cfg := paganel.DefaultPaganelConfig()
+
+		if _, ok, err := paganel.NextQueuedRing(h); err != nil || ok {
+			t.Fatalf("NextQueuedRing(пусто) = ok %v, err %v, want пусто", ok, err)
+		}
+		first, err := paganel.EnqueueRing(h, cfg)
+		if err != nil {
+			t.Fatalf("EnqueueRing(first): %v", err)
+		}
+		second, err := paganel.EnqueueRing(h, cfg)
+		if err != nil {
+			t.Fatalf("EnqueueRing(second): %v", err)
+		}
+		got, ok, err := paganel.NextQueuedRing(h)
+		if err != nil || !ok || got.ID != first.ID {
+			t.Fatalf("NextQueuedRing = (%+v, %v, %v), want первое кольцо", got, ok, err)
+		}
+		if _, err := paganel.StartRing(h, first.ID); err != nil {
+			t.Fatalf("StartRing: %v", err)
+		}
+		got, ok, err = paganel.NextQueuedRing(h)
+		if err != nil || !ok || got.ID != second.ID {
+			t.Fatalf("NextQueuedRing после запуска = (%+v, %v, %v), want второе кольцо", got, ok, err)
+		}
+	})
+
+	t.Run("RequeueRing возвращает кольцо в очередь", func(t *testing.T) {
+		path := newRingWorld(t)
+		h := openRingCore(t, path)
+		r, err := paganel.EnqueueRing(h, paganel.DefaultPaganelConfig())
+		if err != nil {
+			t.Fatalf("EnqueueRing: %v", err)
+		}
+		if _, err := paganel.StartRing(h, r.ID); err != nil {
+			t.Fatalf("StartRing: %v", err)
+		}
+		back, err := paganel.RequeueRing(h, r.ID)
+		if err != nil {
+			t.Fatalf("RequeueRing: %v", err)
+		}
+		if back.Status != paganel.RingQueued || back.StartedAt != "" {
+			t.Fatalf("кольцо после возврата = %+v, want queued без started_at", back)
+		}
+		if got, ok, err := paganel.NextQueuedRing(h); err != nil || !ok || got.ID != r.ID {
+			t.Fatalf("NextQueuedRing после возврата = (%+v, %v, %v), want id %d", got, ok, err, r.ID)
+		}
+	})
+
+	t.Run("HasPendingRing видит queued и running, не видит done", func(t *testing.T) {
+		path := newRingWorld(t)
+		h := openRingCore(t, path)
+		if pending, err := paganel.HasPendingRing(h); err != nil || pending {
+			t.Fatalf("HasPendingRing(пусто) = %v, %v, want false", pending, err)
+		}
+		r, err := paganel.EnqueueRing(h, paganel.DefaultPaganelConfig())
+		if err != nil {
+			t.Fatalf("EnqueueRing: %v", err)
+		}
+		if pending, err := paganel.HasPendingRing(h); err != nil || !pending {
+			t.Fatalf("HasPendingRing(queued) = %v, %v, want true", pending, err)
+		}
+		if _, err := paganel.StartRing(h, r.ID); err != nil {
+			t.Fatalf("StartRing: %v", err)
+		}
+		if pending, err := paganel.HasPendingRing(h); err != nil || !pending {
+			t.Fatalf("HasPendingRing(running) = %v, %v, want true", pending, err)
+		}
+		if _, err := paganel.FinishRing(h, r.ID, 1.0); err != nil {
+			t.Fatalf("FinishRing: %v", err)
+		}
+		if pending, err := paganel.HasPendingRing(h); err != nil || pending {
+			t.Fatalf("HasPendingRing(done) = %v, %v, want false", pending, err)
+		}
+	})
+}

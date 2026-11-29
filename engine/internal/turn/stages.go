@@ -1195,6 +1195,11 @@ func (s *commitStage) Run(_ context.Context, st *TurnState) error {
 	if err := queueSedimentCandidates(s.db, st.Candidates); err != nil {
 		s.logAfterCommit("sediment_queue", err)
 	}
+	// После коммита триггеры колец Паганеля ставят кольцо в очередь, если герой
+	// у края карты (T-26-01); сбой постановки виден в журнале, ход не валит.
+	if err := queueRingTriggers(s.db, st.Prepath.Frame.HeroPlaceID); err != nil {
+		s.logAfterCommit("ring_queue", err)
+	}
 	return nil
 }
 

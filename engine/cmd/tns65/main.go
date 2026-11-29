@@ -37,6 +37,7 @@ import (
 	"tns65/internal/structural"
 	"tns65/internal/supervisor"
 	"tns65/internal/swarm"
+	"tns65/internal/turn"
 	"tns65/internal/version"
 	"tns65/internal/webapi"
 	"tns65/internal/workshop"
@@ -189,6 +190,16 @@ func run() int {
 	// T-20-02: тот же клиент — чатовому конвейеру: резка векторизует реплику,
 	// сегменты и ранние слова, подтверждение получает векторный голос.
 	webapi.SetChatEmbedder(emb)
+	// T-26-01: триггеры колец Паганеля в живом ходе — после коммита хода кольцо
+	// ставится в очередь, если герой у края карты. Секция paganel читается на
+	// каждый ход, как пороги подтверждения; сбой хука ход не валит.
+	turn.SetRingQueueHook(func(h *db.Handle, heroPlaceID int64) error {
+		cfg, err := paganel.LoadPaganelConfig("config.yaml")
+		if err != nil {
+			return err
+		}
+		return paganel.QueueRingTriggers(h, cfg, heroPlaceID)
+	})
 	// Э3: слот мастерской по маршруту sources. Нет слота Ткача (e2e-сборка,
 	// нечитаемый конфиг) — маршруты не собраны, мастерская остаётся без слота.
 	var workshopSlot workshop.Slot
@@ -264,7 +275,7 @@ func run() int {
 	// в тестах: раз в минуту он берёт активный мир и отдаёт очередь планировщику.
 	schedCtx, stopSched := context.WithCancel(context.Background())
 	defer stopSched()
-	go (&workshopWorker{slot: workshopSlot, embedder: emb, logger: logger}).run(schedCtx)
+	go (&workshopWorker{slot: workshopSlot, forgeSlot: workshopSlot, embedder: emb, logger: logger}).run(schedCtx)
 
 	// T-01-13, шаг 4: по SIGTERM и SIGINT дети гасятся в обратном порядке.
 	sig := make(chan os.Signal, 1)
@@ -771,9 +782,12 @@ const workshopWorkerTick = time.Minute
 // открываются на первом тике и меняются при смене активного мира; планировщик
 // держит ступень паузы, чат сообщает ему активность игрока (webapi).
 type workshopWorker struct {
-	slot     workshop.Slot
-	embedder models.Embedder
-	logger   *journal.Logger
+	slot workshop.Slot
+	// forgeSlot — слот ковки кольца Паганеля (T-26-01): интерфейс совпадает со
+	// слотом мастерской; nil — ковка не подключена (e2e-сборка без слота).
+	forgeSlot paganel.Slot
+	embedder  models.Embedder
+	logger    *journal.Logger
 
 	slug  string
 	world *db.Handle
@@ -841,6 +855,12 @@ func (w *workshopWorker) tick(ctx context.Context) {
 	if err := workshop.RunNightPythia(w.world, w.lit, w.sched.Step()); err != nil {
 		w.event("workshop.worker_pythia", err)
 	}
+	// Рост карты (T-26-01, D-001): один шаг ковки кольца за тик — очередь
+	// rings переходит queued → running → done между ходами; модельный вызов не
+	// держит тик сверх одного шага. Сбой шага не валит воркер.
+	if err := w.ringStep(); err != nil {
+		w.event("workshop.worker_ring", err)
+	}
 	// Спрос на справочник эпохи и фоновую стилизацию (D-071): заказы ставятся
 	// один раз на мир, повтор тика дублей не создаёт. Сбой не валит воркер.
 	if _, err := workshop.EnsureEpochDemand(w.world); err != nil {
@@ -849,6 +869,42 @@ func (w *workshopWorker) tick(ctx context.Context) {
 	if _, err := workshop.EnsureStyleDemand(w.world); err != nil {
 		w.event("workshop.worker_style", err)
 	}
+}
+
+// ringStep — один шаг ковки кольца Паганеля между ходами (T-26-01, D-001):
+// queued → running → Forge → Promote → счётчики → done. Слот, мир или хэндл
+// forge не подключены — шаг пропускается. Сбой шага возвращает кольцо в очередь,
+// чтобы отказ модели не застревал на одном кольце.
+func (w *workshopWorker) ringStep() error {
+	if w.world == nil || w.forge == nil || w.forgeSlot == nil {
+		return nil
+	}
+	ring, ok, err := paganel.NextQueuedRing(w.world)
+	if err != nil || !ok {
+		return err
+	}
+	if _, err := paganel.StartRing(w.world, ring.ID); err != nil {
+		return err
+	}
+	fr := paganel.NewForgeRing(w.forge, w.forgeSlot, nil)
+	forged, err := fr.Forge()
+	if err != nil {
+		_, _ = paganel.RequeueRing(w.world, ring.ID)
+		return err
+	}
+	if _, err := fr.Promote(); err != nil {
+		_, _ = paganel.RequeueRing(w.world, ring.ID)
+		return err
+	}
+	if _, err := paganel.UpdateRingCounters(w.world, ring.ID, paganel.RingCounters{
+		Places: int64(len(forged.Places)),
+		Paths:  int64(len(forged.Paths)),
+	}); err != nil {
+		_, _ = paganel.RequeueRing(w.world, ring.ID)
+		return err
+	}
+	_, err = paganel.FinishRing(w.world, ring.ID, 1.0)
+	return err
 }
 
 // ensureComplementDemand ставит заказы доукомплектации пачки по реестру арок

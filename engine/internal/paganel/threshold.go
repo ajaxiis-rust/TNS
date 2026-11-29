@@ -1,6 +1,8 @@
 package paganel
 
 import (
+	"errors"
+
 	"tns65/internal/db"
 )
 
@@ -44,12 +46,20 @@ func PlaceBeyondEdge(h *db.Handle, x, y, days float64) (bool, error) {
 // EnsureRingOnEdge — триггер «герой ближе двух дней пути до края» (T-06-06,
 // шаги 1 и 3): при срабатывании ставит следующее кольцо в очередь rings
 // статусом queued (писатель core). Возвращает true, если кольцо поставлено.
+// Кольцо уже в очереди или в работе — не ставится (T-26-01): дублей нет.
 func EnsureRingOnEdge(h *db.Handle, cfg PaganelConfig) (bool, error) {
 	near, err := HeroNearEdge(h, RingThresholdDays)
 	if err != nil {
 		return false, err
 	}
 	if !near {
+		return false, nil
+	}
+	pending, err := HasPendingRing(h)
+	if err != nil {
+		return false, err
+	}
+	if pending {
 		return false, nil
 	}
 	if _, err := EnqueueRing(h, cfg); err != nil {
@@ -61,6 +71,7 @@ func EnsureRingOnEdge(h *db.Handle, cfg PaganelConfig) (bool, error) {
 // EnsureRingForPlace — триггер «сцена назвала место за краем» (T-06-06, шаги 1
 // и 3): при срабатывании ставит следующее кольцо в очередь rings статусом
 // queued (писатель core). Возвращает true, если кольцо поставлено.
+// Кольцо уже в очереди или в работе — не ставится (T-26-01): дублей нет.
 func EnsureRingForPlace(h *db.Handle, cfg PaganelConfig, x, y float64) (bool, error) {
 	beyond, err := PlaceBeyondEdge(h, x, y, RingThresholdDays)
 	if err != nil {
@@ -69,14 +80,44 @@ func EnsureRingForPlace(h *db.Handle, cfg PaganelConfig, x, y float64) (bool, er
 	if !beyond {
 		return false, nil
 	}
+	pending, err := HasPendingRing(h)
+	if err != nil {
+		return false, err
+	}
+	if pending {
+		return false, nil
+	}
 	if _, err := EnqueueRing(h, cfg); err != nil {
 		return false, err
 	}
 	return true, nil
 }
 
+// QueueRingTriggers — триггеры колец живого хода (T-26-01, D-001): ставит кольцо
+// в очередь, если герой ближе порога к краю карты или место героя лежит за
+// краем. Выключенная ковка — no-op: ErrForgeDisabled ход не валит.
+// Место героя не найдено в places — триггер по месту пропускается.
+func QueueRingTriggers(h *db.Handle, cfg PaganelConfig, heroPlaceID int64) error {
+	if _, err := EnsureRingOnEdge(h, cfg); err != nil && !errors.Is(err, ErrForgeDisabled) {
+		return err
+	}
+	if heroPlaceID == 0 {
+		return nil
+	}
+	x, y, err := ReadPlaceCoords(h, heroPlaceID)
+	if err != nil {
+		return nil
+	}
+	if _, err := EnsureRingForPlace(h, cfg, x, y); err != nil && !errors.Is(err, ErrForgeDisabled) {
+		return err
+	}
+	return nil
+}
+
 // namedPlaceBeyondEdge — чистая проверка «место за краем»: место дальше
-// thresholdKm от героя и дальше всех известных мест своего сектора.
+// thresholdKm от героя и дальше всех известных мест своего сектора. Само
+// названное место (те же координаты) известным не считается (T-26-01): иначе
+// место, уже записанное в places, никогда не было бы «за краем».
 func namedPlaceBeyondEdge(heroX, heroY, px, py float64, places []PlaceCoord, thresholdKm float64) bool {
 	dist := haversineKm(heroX, heroY, px, py)
 	if dist <= thresholdKm {
@@ -84,6 +125,9 @@ func namedPlaceBeyondEdge(heroX, heroY, px, py float64, places []PlaceCoord, thr
 	}
 	sec := sectorIndex(heroX, heroY, px, py)
 	for _, p := range places {
+		if p.X == px && p.Y == py {
+			continue
+		}
 		if sectorIndex(heroX, heroY, p.X, p.Y) != sec {
 			continue
 		}

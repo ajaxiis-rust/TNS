@@ -115,3 +115,101 @@ func TestThreshold(t *testing.T) {
 		}
 	})
 }
+
+// seedPlaceID сеет одно место сырым писателем и возвращает его id.
+func seedPlaceID(t *testing.T, path, name string, x, y float64) int64 {
+	t.Helper()
+	raw, err := db.OpenWriter(path)
+	if err != nil {
+		t.Fatalf("OpenWriter: %v", err)
+	}
+	defer raw.Close()
+	res, err := raw.Exec(
+		`INSERT INTO places (name, kind, x, y) VALUES (?, 'city', ?, ?)`, name, x, y)
+	if err != nil {
+		t.Fatalf("INSERT places %s: %v", name, err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		t.Fatalf("id места %s: %v", name, err)
+	}
+	return id
+}
+
+// TestRingTriggerGuard — триггеры колец живого хода (T-26-01): кольцо ставится
+// по краю и по месту героя, повтор не даёт дубля, выключенная ковка — no-op.
+func TestRingTriggerGuard(t *testing.T) {
+	cfg := paganel.DefaultPaganelConfig()
+
+	t.Run("повторный триггер края не ставит второе кольцо", func(t *testing.T) {
+		path := newRingWorld(t)
+		seedSectorPlaces(t, path, 7, 0.1)
+		h := openRingCore(t, path)
+		placeHero(t, h, 0, 0)
+
+		for i := 0; i < 2; i++ {
+			ok, err := paganel.EnsureRingOnEdge(h, cfg)
+			if err != nil {
+				t.Fatalf("EnsureRingOnEdge(%d): %v", i, err)
+			}
+			if !ok && i == 0 {
+				t.Fatal("первый триггер края не сработал")
+			}
+			if ok && i == 1 {
+				t.Fatal("повторный триггер края поставил второе кольцо")
+			}
+		}
+		if n := countQueuedRings(t, path); n != 1 {
+			t.Fatalf("queued колец = %d, want 1", n)
+		}
+	})
+
+	t.Run("QueueRingTriggers ставит кольцо по месту героя за краем", func(t *testing.T) {
+		path := newRingWorld(t)
+		seedSectorPlaces(t, path, 8, 0.1)
+		h := openRingCore(t, path)
+		placeHero(t, h, 0, 0)
+		placeID := seedPlaceID(t, path, "за краем", 0, 0.5)
+
+		if err := paganel.QueueRingTriggers(h, cfg, placeID); err != nil {
+			t.Fatalf("QueueRingTriggers: %v", err)
+		}
+		if n := countQueuedRings(t, path); n != 1 {
+			t.Fatalf("queued колец = %d, want 1", n)
+		}
+		if err := paganel.QueueRingTriggers(h, cfg, placeID); err != nil {
+			t.Fatalf("QueueRingTriggers(повтор): %v", err)
+		}
+		if n := countQueuedRings(t, path); n != 1 {
+			t.Fatalf("queued колец после повтора = %d, want 1", n)
+		}
+	})
+
+	t.Run("QueueRingTriggers с выключенной ковкой ничего не ставит", func(t *testing.T) {
+		path := newRingWorld(t)
+		h := openRingCore(t, path)
+		placeHero(t, h, 0, 0)
+
+		off := paganel.PaganelConfig{Enabled: false}
+		if err := paganel.QueueRingTriggers(h, off, 0); err != nil {
+			t.Fatalf("QueueRingTriggers(disabled) = %v, want no-op", err)
+		}
+		if n := countRings(t, path); n != 0 {
+			t.Fatalf("колец = %d, want 0", n)
+		}
+	})
+
+	t.Run("неизвестное место героя пропускает триггер по месту", func(t *testing.T) {
+		path := newRingWorld(t)
+		seedSectorPlaces(t, path, 8, 0.1)
+		h := openRingCore(t, path)
+		placeHero(t, h, 0, 0)
+
+		if err := paganel.QueueRingTriggers(h, cfg, 999); err != nil {
+			t.Fatalf("QueueRingTriggers(нет места) = %v, want nil", err)
+		}
+		if n := countRings(t, path); n != 0 {
+			t.Fatalf("колец = %d, want 0", n)
+		}
+	})
+}
