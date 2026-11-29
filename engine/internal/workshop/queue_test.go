@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"tns65/internal/birth"
 	"tns65/internal/db"
@@ -70,6 +71,26 @@ func TestEnsureEpochStyleDemand(t *testing.T) {
 		t.Fatalf("заказов style = %d, want 1", n)
 	}
 
+	// Строки спроса получают ключ дедупа и срок готовности (T-28-02).
+	for _, tc := range []struct {
+		kind workshop.Kind
+		key  string
+	}{
+		{workshop.KindEpoch, "epoch"},
+		{workshop.KindStyle, "style"},
+	} {
+		var key, notBefore string
+		if err := world.QueryRow(`SELECT key, not_before FROM workshop_queue WHERE kind = ?`, string(tc.kind)).Scan(&key, &notBefore); err != nil {
+			t.Fatalf("SELECT key/not_before(%s): %v", tc.kind, err)
+		}
+		if key != tc.key {
+			t.Errorf("key(%s) = %q, want %q", tc.kind, key, tc.key)
+		}
+		if _, err := time.Parse(time.RFC3339, notBefore); err != nil {
+			t.Errorf("not_before(%s) = %q не RFC3339: %v", tc.kind, notBefore, err)
+		}
+	}
+
 	// Повтор тика: спрос уже стоит, дублей нет.
 	if placed, err := workshop.EnsureEpochDemand(world); err != nil || placed {
 		t.Fatalf("повтор EnsureEpochDemand = (%v, %v), want (false, nil)", placed, err)
@@ -82,6 +103,106 @@ func TestEnsureEpochStyleDemand(t *testing.T) {
 	}
 	if n := countKind(workshop.KindStyle); n != 1 {
 		t.Fatalf("после повтора заказов style = %d, want 1", n)
+	}
+
+	// Закрытый заказ не держит ключ: спрос ставится снова (D-097).
+	if _, err := world.Exec("workshop_queue",
+		`UPDATE workshop_queue SET status = ?, finished_at = ? WHERE kind = ?`,
+		string(workshop.StatusDone), "2026-01-01T00:00:00Z", string(workshop.KindEpoch)); err != nil {
+		t.Fatalf("закрытие epoch: %v", err)
+	}
+	if placed, err := workshop.EnsureEpochDemand(world); err != nil || !placed {
+		t.Fatalf("EnsureEpochDemand после done = (%v, %v), want (true, nil)", placed, err)
+	}
+	if n := countKind(workshop.KindEpoch); n != 2 {
+		t.Fatalf("после done заказов epoch = %d, want 2", n)
+	}
+}
+
+// TestQueueKeyDedup — дедуп живых строк по key (T-28-02, D-097): повтор
+// постановки с тем же key не создаёт строку, после done тот же key ставится
+// снова; публичный Enqueue ключа не задаёт и живые строки не схлопывает.
+func TestQueueKeyDedup(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "world(a).db")
+	newDB(t, path, "world", "shared")
+
+	world, err := db.OpenWriterAs(path, db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(world): %v", err)
+	}
+	defer world.Close()
+
+	countKind := func(kind workshop.Kind) int {
+		t.Helper()
+		var n int
+		if err := world.QueryRow(`SELECT COUNT(*) FROM workshop_queue WHERE kind = ?`, string(kind)).Scan(&n); err != nil {
+			t.Fatalf("COUNT(%s): %v", kind, err)
+		}
+		return n
+	}
+
+	if err := workshop.EnqueueBirthOrders(world); err != nil {
+		t.Fatalf("EnqueueBirthOrders: %v", err)
+	}
+	// Повтор живой постановки с тем же key строку не создаёт.
+	if err := workshop.EnqueueBirthOrders(world); err != nil {
+		t.Fatalf("повтор EnqueueBirthOrders: %v", err)
+	}
+	if n := countKind(workshop.KindAnalysis); n != 1 {
+		t.Fatalf("после повтора заказов analysis = %d, want 1", n)
+	}
+	if n := countKind(workshop.KindForgePlan); n != 1 {
+		t.Fatalf("после повтора заказов forge_plan = %d, want 1", n)
+	}
+
+	for _, tc := range []struct {
+		kind workshop.Kind
+		key  string
+	}{
+		{workshop.KindAnalysis, "birth:analysis"},
+		{workshop.KindForgePlan, "birth:forge_plan"},
+	} {
+		var key string
+		if err := world.QueryRow(`SELECT key FROM workshop_queue WHERE kind = ?`, string(tc.kind)).Scan(&key); err != nil {
+			t.Fatalf("SELECT key(%s): %v", tc.kind, err)
+		}
+		if key != tc.key {
+			t.Errorf("key(%s) = %q, want %q", tc.kind, key, tc.key)
+		}
+	}
+
+	// Закрытая строка ключ не держит: та же постановка создаёт новую.
+	if _, err := world.Exec("workshop_queue",
+		`UPDATE workshop_queue SET status = ?, finished_at = ? WHERE kind = ?`,
+		string(workshop.StatusDone), "2026-01-01T00:00:00Z", string(workshop.KindAnalysis)); err != nil {
+		t.Fatalf("закрытие analysis: %v", err)
+	}
+	if err := workshop.EnqueueBirthOrders(world); err != nil {
+		t.Fatalf("EnqueueBirthOrders после done: %v", err)
+	}
+	if n := countKind(workshop.KindAnalysis); n != 2 {
+		t.Fatalf("после done заказов analysis = %d, want 2", n)
+	}
+	if n := countKind(workshop.KindForgePlan); n != 1 {
+		t.Fatalf("после done заказов forge_plan = %d, want 1", n)
+	}
+
+	// Публичный Enqueue идёт без ключа: живые строки не схлопываются.
+	for i := 0; i < 2; i++ {
+		if err := workshop.Enqueue(world, workshop.KindWakeup, workshop.StepLight, workshop.DefaultProvider,
+			map[string]string{"kind": string(workshop.KindWakeup)}); err != nil {
+			t.Fatalf("Enqueue(wakeup) #%d: %v", i+1, err)
+		}
+	}
+	if n := countKind(workshop.KindWakeup); n != 2 {
+		t.Fatalf("заказов wakeup = %d, want 2", n)
+	}
+	var key sql.NullString
+	if err := world.QueryRow(`SELECT key FROM workshop_queue WHERE kind = ? LIMIT 1`, string(workshop.KindWakeup)).Scan(&key); err != nil {
+		t.Fatalf("SELECT key(wakeup): %v", err)
+	}
+	if key.Valid {
+		t.Errorf("key заказа без дедупа = %q, want NULL", key.String)
 	}
 }
 
@@ -182,7 +303,7 @@ func TestQueueKinds(t *testing.T) {
 	defer h.Close()
 
 	_, err = h.Exec("workshop_queue",
-		`INSERT INTO workshop_queue (kind, payload_json, priority, status, step, resumable, attempts, created_at) VALUES ('poem', '{}', 50, 'queued', 'light', 0, 0, '2026-01-01T00:00:00Z')`)
+		`INSERT INTO workshop_queue (kind, payload_json, priority, status, step, resumable, attempts, created_at, key, not_before) VALUES ('poem', '{}', 50, 'queued', 'light', 0, 0, '2026-01-01T00:00:00Z', NULL, '2026-01-01T00:00:00Z')`)
 	if err == nil {
 		t.Fatal("вид заказа вне реестра не отвергнут CHECK")
 	}
@@ -190,11 +311,12 @@ func TestQueueKinds(t *testing.T) {
 		t.Errorf("ошибка не упоминает CHECK: %v", err)
 	}
 
-	// Всякий вид из реестра Kinds принимается CHECK-ом.
+	// Всякий вид из реестра Kinds принимается CHECK-ом; строки получают
+	// not_before, а ключ дедупа допускает NULL у не-дедуп заказов.
 	for _, k := range workshop.Kinds {
 		if _, err := h.Exec("workshop_queue",
-			`INSERT INTO workshop_queue (kind, payload_json, priority, status, step, resumable, attempts, created_at) VALUES (?, '{}', 50, 'queued', 'light', 0, 0, '2026-01-01T00:00:00Z')`,
-			string(k)); err != nil {
+			`INSERT INTO workshop_queue (kind, payload_json, priority, status, step, resumable, attempts, created_at, key, not_before) VALUES (?, '{}', 50, 'queued', 'light', 0, 0, '2026-01-01T00:00:00Z', ?, '2026-01-01T00:00:00Z')`,
+			string(k), "test:"+string(k)); err != nil {
 			t.Errorf("вид %q из реестра отвергнут CHECK: %v", k, err)
 		}
 	}

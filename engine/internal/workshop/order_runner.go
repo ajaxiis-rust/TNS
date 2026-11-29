@@ -79,7 +79,7 @@ func EnsureEpochDemand(h *db.Handle) (bool, error) {
 	if err != nil || strings.TrimSpace(DeriveEpoch(desc)) == "" {
 		return false, nil
 	}
-	return ensureOrderOnce(h, KindEpoch, StepHeavy, map[string]string{"kind": string(KindEpoch)})
+	return ensureOrderOnce(h, KindEpoch, StepHeavy, keyEpoch, map[string]string{"kind": string(KindEpoch)})
 }
 
 // EnsureStyleDemand — спрос на фоновую стилизацию (D-071): черновик берётся из
@@ -93,7 +93,7 @@ func EnsureStyleDemand(h *db.Handle) (bool, error) {
 	if err != nil || strings.TrimSpace(draft) == "" {
 		return false, nil
 	}
-	return ensureOrderOnce(h, KindStyle, StepLight, StyleOrderPayload{Draft: draft})
+	return ensureOrderOnce(h, KindStyle, StepLight, keyStyle, StyleOrderPayload{Draft: draft})
 }
 
 // RunHoroscopeOrder — заказ horoscope: ковка гороскопа слотом (W-13).

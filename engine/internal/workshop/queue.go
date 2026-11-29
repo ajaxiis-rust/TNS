@@ -220,23 +220,39 @@ func GenerationSlot() Slot {
 // Enqueue ставит заказ kind в очередь мира хэндлом core (статус queued) и
 // привязывает его к слоту по пресету через model_bindings (шаг 3). Слот при
 // постановке не зовётся: заказ исполняет воркер мастерской. Статус заказа меняет
-// только ядро; снаружи заказ создаётся только queued.
+// только ядро; снаружи заказ создаётся только queued. Ключ дедупа у публичной
+// постановки пустой: Enqueue ставит строку всегда.
 func Enqueue(h *db.Handle, kind Kind, step Step, provider Provider, payload any) error {
-	return enqueue(h, kind, step, provider, payload)
+	_, err := enqueueKeyed(h, kind, step, provider, "", payload)
+	return err
 }
 
-// enqueue — общая постановка заказа.
-func enqueue(h *db.Handle, kind Kind, step Step, provider Provider, payload any) error {
+// enqueueKeyed — общая постановка заказа: key — ключ дедупа (пустой пишется NULL,
+// дедуп не задан), not_before — nowUTC() плюс задержка вида. true — строка
+// поставлена; живая строка с тем же key пропускается частичным UNIQUE
+// workshop_queue_live_key_idx, а не предварительным COUNT (D-097).
+func enqueueKeyed(h *db.Handle, kind Kind, step Step, provider Provider, key string, payload any) (bool, error) {
 	raw, err := json.Marshal(payload)
 	if err != nil {
-		return fmt.Errorf("workshop: payload заказа %s: %w", kind, err)
+		return false, fmt.Errorf("workshop: payload заказа %s: %w", kind, err)
 	}
-	if _, err := h.Exec("workshop_queue",
-		`INSERT INTO workshop_queue (kind, payload_json, priority, status, step, resumable, attempts, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		string(kind), string(raw), KindPriority(kind), string(StatusQueued), string(step), 0, 0, nowUTC()); err != nil {
-		return err
+	res, err := h.Exec("workshop_queue",
+		`INSERT INTO workshop_queue (kind, payload_json, priority, status, step, resumable, attempts, created_at, key, not_before) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(key) WHERE status IN ('queued','running') DO NOTHING`,
+		string(kind), string(raw), KindPriority(kind), string(StatusQueued), string(step), 0, 0, nowUTC(), nullKey(key), notBefore(kind))
+	if err != nil {
+		return false, err
 	}
-	return bindSlot(h, kind, provider)
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	if n == 0 {
+		return false, nil
+	}
+	if err := bindSlot(h, kind, provider); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // Cancel снимает заказ очереди (W-02.5): статус cancelled, время закрытия
@@ -248,6 +264,14 @@ func Cancel(h *db.Handle, id int64) error {
 		string(StatusCancelled), nowUTC(), id, string(StatusQueued))
 	return err
 }
+
+// Ключи дедупа постановок (T-28-02): живая строка с тем же key не дублируется.
+const (
+	keyBirthAnalysis  = "birth:analysis"
+	keyBirthForgePlan = "birth:forge_plan"
+	keyEpoch          = "epoch"
+	keyStyle          = "style"
+)
 
 // EnqueueBirthOrders — постановка двух заказов рождения (шаг 2): analysis
 // (анализ данных первичного этапа) и forge_plan (план ковки всей книги), оба
@@ -261,9 +285,10 @@ func EnqueueBirthOrders(h *db.Handle) error {
 	for _, o := range []struct {
 		kind Kind
 		step Step
+		key  string
 	}{
-		{KindAnalysis, StepHeavy},
-		{KindForgePlan, StepLight},
+		{KindAnalysis, StepHeavy, keyBirthAnalysis},
+		{KindForgePlan, StepLight, keyBirthForgePlan},
 	} {
 		payload := map[string]string{"kind": string(o.kind)}
 		if o.kind == KindAnalysis {
@@ -275,7 +300,7 @@ func EnqueueBirthOrders(h *db.Handle) error {
 				payload["favorite_books"] = books
 			}
 		}
-		if err := enqueueOnce(h, o.kind, o.step, payload); err != nil {
+		if err := enqueueOnce(h, o.kind, o.step, o.key, payload); err != nil {
 			return err
 		}
 	}
@@ -305,28 +330,19 @@ func favoriteBooks(h *db.Handle) (string, error) {
 	return books, nil
 }
 
-// enqueueOnce ставит заказ, если заказа того же вида для этого мира ещё нет.
-// Через слот заказ здесь не гоняется: его исполняет ExecuteBirthOrders (шаг 4.1).
-func enqueueOnce(h *db.Handle, kind Kind, step Step, payload any) error {
-	_, err := ensureOrderOnce(h, kind, step, payload)
+// enqueueOnce ставит заказ с ключом дедупа; живая строка с тем же key уже есть —
+// пропуск. Через слот заказ здесь не гоняется: его исполняет ExecuteBirthOrders
+// (шаг 4.1).
+func enqueueOnce(h *db.Handle, kind Kind, step Step, key string, payload any) error {
+	_, err := ensureOrderOnce(h, kind, step, key, payload)
 	return err
 }
 
-// ensureOrderOnce ставит заказ, если заказов того же вида в очереди мира ещё
-// нет; true — заказ поставлен этим вызовом. Повтор тика дублей не создаёт
-// (D-071).
-func ensureOrderOnce(h *db.Handle, kind Kind, step Step, payload any) (bool, error) {
-	var n int
-	if err := h.QueryRow(`SELECT COUNT(*) FROM workshop_queue WHERE kind = ?`, string(kind)).Scan(&n); err != nil {
-		return false, err
-	}
-	if n > 0 {
-		return false, nil
-	}
-	if err := enqueue(h, kind, step, DefaultProvider, payload); err != nil {
-		return false, err
-	}
-	return true, nil
+// ensureOrderOnce ставит заказ с ключом дедупа, если живого заказа с тем же key
+// в очереди мира ещё нет; true — заказ поставлен этим вызовом. Проверка и
+// вставка не расходятся: конфликт решает частичный UNIQUE, а не COUNT (D-097).
+func ensureOrderOnce(h *db.Handle, kind Kind, step Step, key string, payload any) (bool, error) {
+	return enqueueKeyed(h, kind, step, DefaultProvider, key, payload)
 }
 
 // bindSlot привязывает вид заказа к слоту: строка model_bindings role=kind,
@@ -345,6 +361,37 @@ func bindSlot(h *db.Handle, kind Kind, provider Provider) error {
 		return err
 	}
 	return nil
+}
+
+// kindDelay — задержка готовности строки по видам заказа (T-28-02): сейчас нули
+// у всех видов, карта — место будущих задержек. not_before строки — nowUTC()
+// плюс эта задержка.
+var kindDelay = map[Kind]time.Duration{
+	KindAnalysis:   0,
+	KindForgePlan:  0,
+	KindComplement: 0,
+	KindHoroscope:  0,
+	KindPythia:     0,
+	KindEdit:       0,
+	KindEpoch:      0,
+	KindStyle:      0,
+	KindSediment:   0,
+	KindRing:       0,
+	KindWakeup:     0,
+}
+
+// notBefore — срок готовности строки очереди в RFC3339 UTC.
+func notBefore(kind Kind) string {
+	return time.Now().UTC().Add(kindDelay[kind]).Format(time.RFC3339)
+}
+
+// nullKey — значение колонки key: пустой ключ пишется NULL, иначе частичный
+// UNIQUE workshop_queue_live_key_idx схлопывал бы не-дедуп заказы в один.
+func nullKey(key string) any {
+	if key == "" {
+		return nil
+	}
+	return key
 }
 
 func nowUTC() string {
