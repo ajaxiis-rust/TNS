@@ -132,6 +132,7 @@ T-22 — перенос баз, психотипа и карты книги. С�
 - Файлы: `engine/internal/workshop/compose.go`, `compose_test.go`.
 - Проверка: `cd engine && go test ./internal/workshop -run Compose -count=1` —
   PASS.
+> ✅ закрыт 2026-11-29 — коммит 7c7ffbd (pattern_secondary по закрытому списку семей, неверное значение не валит ковку; ревью 1/3).
 
 ## DoD волны
 
