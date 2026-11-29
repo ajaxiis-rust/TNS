@@ -4,13 +4,17 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	textenc "golang.org/x/text/encoding"
@@ -18,9 +22,12 @@ import (
 	textunicode "golang.org/x/text/encoding/unicode"
 
 	"tns65/internal/db"
+	"tns65/internal/deepread"
 	"tns65/internal/journal"
 	"tns65/internal/paganel"
+	"tns65/internal/structural"
 	"tns65/internal/swarm"
+	"tns65/internal/testkit"
 	"tns65/internal/workshop"
 )
 
@@ -959,4 +966,245 @@ func TestMcpForgeStopRepairsStuck(t *testing.T) {
 	if s := out.Sources[0]; s.Status != sourceStatusQueued || s.Progress != 0 || s.Error != "" {
 		t.Fatalf("застрявшая карточка после стопа = %+v, want queued без ошибки", s)
 	}
+}
+
+// TestSourceReprocess — «Проверка» МК-3: «Обработать заново» готовой книги
+// очищает выкованное в обеих базах со снимком строк, ставит карточку в очередь
+// и запускает ковку; повторная ковка пересоздаёт строки без дублей и снова
+// зовёт модель.
+func TestSourceReprocess(t *testing.T) {
+	seedMcpWorld(t)
+	if err := os.MkdirAll(mcpSourcesDir("alpha"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(mcpSourcesDir("alpha"), "book.txt")
+	content := "Глава 1\nИван шёл по дороге.\n\nГлава 2\nМарья ждала у реки.\n"
+	if err := os.WriteFile(source, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	slot := testkit.NewFakeSlot()
+	slot.SetResponse(workshop.ComposeRole,
+		`{"family_primary":"","pattern_secondary":"","technique":"","moral_stance":"","inversion":false}`)
+	workshop.SetSlot(slot)
+	workshop.SetEmbedder(testkit.NewFakeEmbed())
+	workshop.SetCensor(passCensor{})
+	t.Cleanup(func() {
+		workshop.SetSlot(nil)
+		workshop.SetEmbedder(nil)
+		workshop.SetCensor(nil)
+	})
+
+	// Вторая ковка ждёт сигнала: пока она стоит, видно, что очистка оставила
+	// строки книги в нуле.
+	release := make(chan struct{})
+	started := make(chan struct{})
+	var releaseOnce sync.Once
+	t.Cleanup(func() { releaseOnce.Do(func() { close(release) }) })
+	var calls atomic.Int64
+	forgeLaunch = func(ctx context.Context, _ *journal.Logger, spec swarm.Spec, _ string) (swarm.Result, error) {
+		if len(spec.Args) < 3 {
+			return swarm.Result{}, errors.New("спека ковки без заказа")
+		}
+		var payload workshop.ForgeBookPayload
+		if err := json.Unmarshal([]byte(spec.Args[2]), &payload); err != nil {
+			return swarm.Result{}, err
+		}
+		if calls.Add(1) == 2 {
+			close(started)
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return swarm.Result{}, ctx.Err()
+			}
+		}
+		world, err := db.OpenWriterAs(worldDBPath(payload.WorldSlug), db.DBWorld, db.WriterCore, nil)
+		if err != nil {
+			return swarm.Result{}, err
+		}
+		defer world.Close()
+		lit, err := db.OpenWriterAs(litDBPath(payload.WorldSlug), db.DBLiterary, db.WriterForge, nil)
+		if err != nil {
+			return swarm.Result{}, err
+		}
+		defer lit.Close()
+		if _, err := workshop.RunForgeBook(context.Background(), world, lit, payload.InputPath, workshop.ForgeBookOptions{
+			Families: []structural.Family{{Name: "rescue"}},
+		}); err != nil {
+			return swarm.Result{}, err
+		}
+		return swarm.Result{PID: 1}, nil
+	}
+
+	writeTestManifest(t, []sourceManifest{{ID: "book.txt", Name: "book.txt", Format: "txt", Status: sourceStatusQueued}})
+	body, _ := json.Marshal(map[string]string{"world": "alpha"})
+	if rr := mcpRequest(t, handleMcpForge, http.MethodPost, mcpForgePath, body, "application/json"); rr.Code != http.StatusOK {
+		t.Fatalf("POST forge: status = %d; body=%s", rr.Code, rr.Body.String())
+	}
+	waitSourceStatus(t, "book.txt", sourceStatusDone)
+	if got := mcpCountRows(t, `SELECT COUNT(*) FROM bank_pool`); got != 2 {
+		t.Fatalf("записей банка после первой ковки = %d, want 2", got)
+	}
+	callsAfterFirst := slot.Calls()
+
+	// Запись разбора с ключом текста книги: без её удаления повторный разбор
+	// пропустится как «неизменный ключ» и слои книги не пересчитаются.
+	parsed, err := workshop.ParseBookInput(source)
+	if err != nil {
+		t.Fatalf("ParseBookInput: %v", err)
+	}
+	parts := make([]string, len(parsed.Chunks))
+	for i, chunk := range parsed.Chunks {
+		parts[i] = chunk.Text
+	}
+	runLog := `{"key":{"text_hash":"` + deepread.TextHash(strings.Join(parts, "\n\n")) +
+		`","dict_version":"dict","embed_model":"embed"},"chunks":2}`
+	lit, err := db.OpenWriterAs(litDBPath("alpha"), db.DBLiterary, db.WriterForge, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(literary): %v", err)
+	}
+	if _, err := lit.Exec("forge_log",
+		`INSERT INTO forge_log (kind, task, status, started_at, finished_at, package_version) VALUES ('deepread', ?, 'done', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 'dev')`,
+		runLog); err != nil {
+		t.Fatalf("INSERT forge_log deepread: %v", err)
+	}
+	if err := lit.Close(); err != nil {
+		t.Fatalf("Close(literary): %v", err)
+	}
+
+	if rr := mcpRequest(t, handleMcpReforge, http.MethodPost, mcpReforgePath+"?world=alpha&id=ghost.txt", nil, ""); rr.Code != http.StatusNotFound {
+		t.Fatalf("reforge чужой карточки: status = %d, want 404", rr.Code)
+	}
+	rr := mcpRequest(t, handleMcpReforge, http.MethodPost, mcpReforgePath+"?world=alpha&id=book.txt", nil, "")
+	if rr.Code != http.StatusOK {
+		t.Fatalf("POST reforge id: status = %d; body=%s", rr.Code, rr.Body.String())
+	}
+	var out mcpSourcesResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
+		t.Fatalf("bad JSON: %v", err)
+	}
+	if out.Backup == "" {
+		t.Fatal("снимок очистки не записан")
+	}
+	if len(out.Sources) != 1 || out.Sources[0].Status != sourceStatusQueued {
+		t.Fatalf("карточка после очистки = %+v, want queued", out.Sources)
+	}
+	select {
+	case <-started:
+	case <-time.After(10 * time.Second):
+		t.Fatal("повторная ковка не запустилась")
+	}
+
+	cleared := []string{
+		`SELECT COUNT(*) FROM bank_pool`,
+		`SELECT COUNT(*) FROM book_chunk`,
+		`SELECT COUNT(*) FROM book_character`,
+		`SELECT COUNT(*) FROM forge_log WHERE kind = 'cast'`,
+		`SELECT COUNT(*) FROM forge_log WHERE kind = 'deepread'`,
+	}
+	for _, q := range cleared {
+		if got := mcpCountRows(t, q); got != 0 {
+			t.Fatalf("%s после очистки = %d, want 0", q, got)
+		}
+	}
+	if got := mcpCountWorldRows(t, `SELECT COUNT(*) FROM vectors WHERE owner_table = 'bank_pool'`); got != 0 {
+		t.Fatalf("векторов книги после очистки = %d, want 0", got)
+	}
+	// Строка реестра книги остаётся: она опора снимка, а не выкованное.
+	if got := mcpCountRows(t, `SELECT COUNT(*) FROM book`); got != 1 {
+		t.Fatalf("строк реестра книги после очистки = %d, want 1", got)
+	}
+	if rr := mcpRequest(t, handleMcpReforge, http.MethodPost, mcpReforgePath+"?world=alpha&id=book.txt", nil, ""); rr.Code != http.StatusConflict {
+		t.Fatalf("повтор «Обработать заново» идущей книги: status = %d, want 409", rr.Code)
+	}
+
+	raw, err := os.ReadFile(out.Backup)
+	if err != nil {
+		t.Fatalf("ReadFile(снимок): %v", err)
+	}
+	var snapshot reprocessSnapshot
+	if err := json.Unmarshal(raw, &snapshot); err != nil {
+		t.Fatalf("снимок не JSON: %v", err)
+	}
+	if got := len(snapshot.Literary["bank_pool"]); got != 2 {
+		t.Fatalf("в снимке %d записей банка, want 2", got)
+	}
+	if got := len(snapshot.Literary["book_chunk"]); got != 2 {
+		t.Fatalf("в снимке %d чанков, want 2", got)
+	}
+	if got := len(snapshot.WorldDB["vectors"]); got != 2 {
+		t.Fatalf("в снимке %d векторов, want 2", got)
+	}
+
+	// Повторная ковка: строки книги пересозданы, дублей нет, модель снова звана.
+	releaseOnce.Do(func() { close(release) })
+	waitSourceStatus(t, "book.txt", sourceStatusDone)
+
+	if got := mcpCountRows(t, `SELECT COUNT(*) FROM bank_pool`); got != 2 {
+		t.Fatalf("записей банка после повторной ковки = %d, want 2 без дублей", got)
+	}
+	if got := mcpCountRows(t, `SELECT COUNT(*) FROM book_chunk`); got != 2 {
+		t.Fatalf("чанков книги после повторной ковки = %d, want 2 без дублей", got)
+	}
+	if got := mcpCountRows(t, `SELECT COUNT(*) FROM book`); got != 1 {
+		t.Fatalf("строк реестра книги после повторной ковки = %d, want 1", got)
+	}
+	if got := mcpCountRows(t, `SELECT COUNT(*) FROM forge_log WHERE kind = 'cast'`); got != 1 {
+		t.Fatalf("запись карты после повторной ковки = %d, want 1 (ключ пересчитан)", got)
+	}
+	if got := mcpCountWorldRows(t, `SELECT COUNT(*) FROM vectors WHERE owner_table = 'bank_pool'`); got != 2 {
+		t.Fatalf("векторов книги в мире = %d, want 2 без дублей", got)
+	}
+	if got := slot.Calls(); got <= callsAfterFirst {
+		t.Fatalf("слот после повторной ковки вызван %d раз, want больше %d", got, callsAfterFirst)
+	}
+}
+
+// waitSourceStatus ждёт, пока карточка книги придёт в статус want.
+func waitSourceStatus(t *testing.T, name, want string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		items, err := readSourceManifest("alpha")
+		if err != nil {
+			t.Fatalf("readSourceManifest: %v", err)
+		}
+		for _, s := range items {
+			if s.Name == name && s.Status == want {
+				return
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("карточка %s не пришла в статус %q", name, want)
+}
+
+// mcpCountRows — число строк запроса литературной базы мира alpha.
+func mcpCountRows(t *testing.T, query string) int {
+	t.Helper()
+	lit, err := db.OpenReader(litDBPath("alpha"))
+	if err != nil {
+		t.Fatalf("OpenReader(literary): %v", err)
+	}
+	defer lit.Close()
+	var n int
+	if err := lit.QueryRow(query).Scan(&n); err != nil {
+		t.Fatalf("%s: %v", query, err)
+	}
+	return n
+}
+
+// mcpCountWorldRows — число строк запроса оперативной базы мира alpha.
+func mcpCountWorldRows(t *testing.T, query string) int {
+	t.Helper()
+	world, err := db.OpenReader(worldDBPath("alpha"))
+	if err != nil {
+		t.Fatalf("OpenReader(world): %v", err)
+	}
+	defer world.Close()
+	var n int
+	if err := world.QueryRow(query).Scan(&n); err != nil {
+		t.Fatalf("%s: %v", query, err)
+	}
+	return n
 }
