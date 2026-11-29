@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"tns65/internal/db"
 	"tns65/internal/journal"
@@ -100,6 +101,14 @@ const stateFileName = "state"
 // registryKey — ключ world_meta с отпечатком канонического реестра семей
 // (T-10-13, шаг 3): мир фиксирует, на каком наборе 14 он рождён.
 const registryKey = "family_registry_sha256"
+
+// Ключи штампа рождения часов мира (T-03-12, T-25-08): мировая минута начала
+// мира и реальный момент рождения — якорь часов 1:1. Без штампа пауза и день
+// книги жили бы разными шкалами (D-053, D-055).
+const (
+	worldStartMinKey  = "world_start_min"
+	worldStartedAtKey = "world_started_at"
+)
 
 // defaultEmbedURL — адрес эмбеддера векторов смысла :5002 (T-02-07, «Создаётся»
 // models/embed.go); подменяется полем Config.Embed в тестах.
@@ -382,6 +391,16 @@ func (b *builder) writeWorldMeta() error {
 	if sum := registrySHA256(); sum != "" {
 		if _, err := h.Exec("world_meta",
 			`INSERT INTO world_meta ("key", value) VALUES (?, ?)`, registryKey, sum); err != nil {
+			return err
+		}
+	}
+	// Штамп рождения часов мира: мировая минута начала — ноль, реальный момент
+	// рождения — якорь темпа 1:1 (T-03-12). День мира и день главы считаются от
+	// него одной формулой (book.DayOfWorld).
+	born := time.Now().UTC().Format(time.RFC3339)
+	for _, kv := range [][2]string{{worldStartMinKey, "0"}, {worldStartedAtKey, born}} {
+		if _, err := h.Exec("world_meta",
+			`INSERT INTO world_meta ("key", value) VALUES (?, ?)`, kv[0], kv[1]); err != nil {
 			return err
 		}
 	}

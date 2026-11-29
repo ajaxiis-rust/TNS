@@ -319,3 +319,42 @@ func TestCommitStageAfterCommitFailure(t *testing.T) {
 		t.Fatalf("строк turns = %d, want 1 (ход записан)", n)
 	}
 }
+
+// TestCommitTurnWritesWorldDay — день записи хода берётся из часов мира (D-055):
+// сцена и событие хода получают день мировой минуты, а не ноль. День главы
+// книги считается той же формулой (book.DayOfWorld).
+func TestCommitTurnWritesWorldDay(t *testing.T) {
+	p, _ := newTestPipeline(t)
+
+	whole, _ := constEmbed{}.Embed(context.Background(), "x")
+	st := &TurnState{
+		Input:    TurnInput{SessionID: 7, PlayerText: "идти ехать плыть", At: time.Now()},
+		Reply:    fallbackReply,
+		Path:     "fallback",
+		Confirm:  Confirmation{Decision: DecisionConfirmed},
+		Prepath:  Prepath{Frame: SceneFrame{HeroPlaceID: 0}, LexiconLoaded: true},
+		Embedder: constEmbed{},
+		Cut:      Cut{Whole: whole},
+		WorldMin: 2*MinutesPerDay + 30, // третий день мира.
+	}
+
+	if err := commitTurn(st, p.DB, ""); err != nil {
+		t.Fatalf("commitTurn: %v", err)
+	}
+
+	var sceneDay int64
+	if err := p.DB.QueryRow(`SELECT day FROM scenes`).Scan(&sceneDay); err != nil {
+		t.Fatalf("scenes.day: %v", err)
+	}
+	if sceneDay != 3 {
+		t.Fatalf("scenes.day = %d, want 3", sceneDay)
+	}
+
+	var eventDay int64
+	if err := p.DB.QueryRow(`SELECT day FROM events WHERE kind = ?`, eventKindTurn).Scan(&eventDay); err != nil {
+		t.Fatalf("events.day: %v", err)
+	}
+	if eventDay != 3 {
+		t.Fatalf("events.day = %d, want 3", eventDay)
+	}
+}

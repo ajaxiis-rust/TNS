@@ -256,3 +256,64 @@ func TestOpenChapterResetsDrift(t *testing.T) {
 		t.Fatalf("book-счётчик после OpenChapter = %d, want 1 (не сброшен)", bookUsage["escape_liberation"])
 	}
 }
+
+// TestOpenChapterWorldDay — день главы берётся из часов мира (D-055): штамп
+// рождения задаёт шкалу дня, переданный день остаётся подсказкой мира без
+// штампа. Ту же формулу (DayOfWorld) пишет сцена и событие хода.
+func TestOpenChapterWorldDay(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "world(a).db")
+	w, err := db.OpenWriter(path)
+	if err != nil {
+		t.Fatalf("OpenWriter: %v", err)
+	}
+	if err := db.Migrate(w, "world", "shared"); err != nil {
+		_ = w.Close()
+		t.Fatalf("Migrate(world, shared): %v", err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	born := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
+	fh, err := db.OpenWriterAs(path, db.DBWorld, db.WriterForge, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(forge): %v", err)
+	}
+	for key, value := range map[string]string{
+		"world_start_min":  "0",
+		"world_started_at": born.Format(time.RFC3339),
+	} {
+		if _, err := fh.Exec("world_meta",
+			`INSERT INTO world_meta ("key", value) VALUES (?, ?)`, key, value); err != nil {
+			_ = fh.Close()
+			t.Fatalf("INSERT world_meta %s: %v", key, err)
+		}
+	}
+	if err := fh.Close(); err != nil {
+		t.Fatalf("Close(forge): %v", err)
+	}
+
+	world, err := db.OpenWriterAs(path, db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(core): %v", err)
+	}
+	t.Cleanup(func() { _ = world.Close() })
+
+	// Прошло двое суток и час — третий день мира, а не переданный седьмой.
+	now := born.Add(2*24*time.Hour + time.Hour)
+	ch, err := OpenChapter(world, 7, now.Format(time.RFC3339))
+	if err != nil {
+		t.Fatalf("OpenChapter: %v", err)
+	}
+	if ch.Day != 3 {
+		t.Fatalf("день главы = %d, want 3 (день мира)", ch.Day)
+	}
+
+	var stored int64
+	if err := world.QueryRow(`SELECT day FROM book_chapters WHERE id = ?`, ch.ID).Scan(&stored); err != nil {
+		t.Fatalf("book_chapters.day: %v", err)
+	}
+	if stored != 3 {
+		t.Fatalf("book_chapters.day = %d, want 3", stored)
+	}
+}

@@ -7,6 +7,7 @@ package turn
 // пусто и Челнок уходит в fallback.
 
 import (
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -14,9 +15,26 @@ import (
 	"tns65/internal/deepread"
 )
 
-// sceneTagPackDir — каталог языкового пакета для тегов сцены; пусто — пакет не
-// подключён, остаются прежние теги намерения/настроения/семьи.
-var sceneTagPackDir = "packs/ru"
+// defaultPackLang — язык пакета поставки, когда конвейер его не задал.
+const defaultPackLang = "ru"
+
+// packDir — каталог языкового пакета из конфигурации конвейера (D-057); пусто —
+// пакет поставки packs/<Lang> от корня движка. Корня нет — пусто: пакет не
+// подключён, теги сцены остаются прежними.
+func (p *Pipeline) packDir() string {
+	if p.PackDir != "" {
+		return p.PackDir
+	}
+	root := p.engineRoot()
+	if root == "" {
+		return ""
+	}
+	lang := p.Lang
+	if lang == "" {
+		lang = defaultPackLang
+	}
+	return filepath.Join(root, "packs", lang)
+}
 
 // sceneTagLayers — словари категорий и смысловой слой пака, загруженные один
 // раз на каталог. Пустые слои — пакет недоступен: теги сцены деградируют до

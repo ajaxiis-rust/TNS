@@ -2,7 +2,9 @@ package turn
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"tns65/internal/bank"
 	"tns65/internal/lemmarpc"
@@ -70,5 +72,28 @@ func TestBankPicksRecordByScenePhrase(t *testing.T) {
 	}
 	if rec.Text != "Запись о лесе." {
 		t.Fatalf("выбрана запись %q, want «Запись о лесе.»", rec.Text)
+	}
+}
+
+// TestPackDirFromConfig — каталог языкового пакета берётся из конфигурации
+// конвейера, а не из рабочего каталога (D-057).
+func TestPackDirFromConfig(t *testing.T) {
+	configured := filepath.Join(t.TempDir(), "pack")
+	p := &Pipeline{PackDir: configured, Lang: "ru"}
+	if got := p.packDir(); got != configured {
+		t.Fatalf("packDir = %q, want каталог из конфигурации %q", got, configured)
+	}
+
+	// Конфигурация пуста — каталог поставки от корня движка: абсолютный путь, а
+	// не литерал packs/ru, который молча исчезает при другом рабочем каталоге.
+	got := (&Pipeline{Lang: "ru"}).packDir()
+	if !filepath.IsAbs(got) || !strings.HasSuffix(got, filepath.Join("packs", "ru")) {
+		t.Fatalf("packDir = %q, want каталог поставки packs/ru от корня движка", got)
+	}
+
+	// Состояние хода получает каталог из конфигурации конвейера.
+	st := p.newTurnState(TurnInput{PlayerText: "идти"}, time.Now())
+	if st.PackDir != configured {
+		t.Fatalf("TurnState.PackDir = %q, want %q", st.PackDir, configured)
 	}
 }

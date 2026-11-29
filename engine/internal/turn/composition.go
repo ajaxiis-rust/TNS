@@ -44,6 +44,7 @@ type compositionStage struct {
 	cfg    structural.Config   // веса скоринга; нулевой — DefaultConfig.
 	logger *journal.Logger
 	clock  ClockSource // часы бюджета; nil — реальное время.
+	root   string      // корень движка с base/archetypes.json (D-057); пусто — корень поставки.
 }
 
 func (*compositionStage) Name() string { return "composition" }
@@ -54,7 +55,11 @@ func (s *compositionStage) Run(_ context.Context, st *TurnState) error {
 	}
 	fams := s.fams
 	if fams == nil {
-		fams = defaultCompositionFamilies()
+		root := s.root
+		if root == "" {
+			root = deliveryRootOnce()
+		}
+		fams = loadCompositionFamilies(root)
 	}
 
 	start := s.now()
@@ -82,20 +87,69 @@ func (s *compositionStage) now() time.Time {
 	return time.Now()
 }
 
-// defaultCompositionFamilies — реестр семей из базы поставки base/archetypes.json
-// (T-10-01), загружается один раз за процесс. Ошибка загрузки — пустой реестр:
-// композиция не выбирается (деградация без отказа).
-var defaultCompositionFamilies = sync.OnceValue(func() []structural.Family {
-	root := findEngineRoot()
+// compositionFamilies — кэш реестра семей по корню движка: корень приходит из
+// конфигурации конвейера (D-057), поэтому кэш ключуется путём, а не один раз за
+// процесс.
+var compositionFamilies sync.Map // map[string][]structural.Family
+
+// loadCompositionFamilies читает базу поставки base/archetypes.json от корня
+// движка root (T-10-01). Ошибка загрузки — пустой реестр: композиция не
+// выбирается (деградация без отказа).
+func loadCompositionFamilies(root string) []structural.Family {
 	if root == "" {
 		return nil
 	}
+	if cached, ok := compositionFamilies.Load(root); ok {
+		fams, _ := cached.([]structural.Family)
+		return fams
+	}
 	fams, err := structural.LoadFamilies(structural.FamiliesPath(root))
 	if err != nil {
-		return nil
+		fams = nil
 	}
-	return fams
-})
+	actual, _ := compositionFamilies.LoadOrStore(root, fams)
+	got, _ := actual.([]structural.Family)
+	return got
+}
+
+// engineRoot — корень движка из конфигурации конвейера; пусто — корень поставки.
+func (p *Pipeline) engineRoot() string {
+	if p.EngineRoot != "" {
+		return p.EngineRoot
+	}
+	return deliveryRootOnce()
+}
+
+// deliveryRootOnce — корень поставки не меняется за процесс: обход каталогов и
+// os.Executable не повторяются на каждый ход.
+var deliveryRootOnce = sync.OnceValue(deliveryRoot)
+
+// deliveryRoot — корень поставки движка (base/, packs/): каталог бинарника или
+// его родитель (раскладка bin/), затем подъём от рабочего каталога до go.mod
+// (запуск из репозитория), затем сам рабочий каталог (развёрнутая поставка без
+// go.mod). Рабочий каталог — последний довод, поэтому путь не пропадает молча
+// при чужом рабочем каталоге (D-057).
+func deliveryRoot() string {
+	if exe, err := os.Executable(); err == nil {
+		dir := filepath.Dir(exe)
+		for _, cand := range []string{dir, filepath.Dir(dir)} {
+			if _, err := os.Stat(structural.FamiliesPath(cand)); err == nil {
+				return cand
+			}
+			if info, err := os.Stat(filepath.Join(cand, "packs")); err == nil && info.IsDir() {
+				return cand
+			}
+		}
+	}
+	if root := findEngineRoot(); root != "" {
+		return root
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	return cwd
+}
 
 // findEngineRoot поднимается от рабочего каталога до каталога с go.mod — корень
 // движка, от которого считается base/archetypes.json.

@@ -224,3 +224,29 @@ func TestTimeJump(t *testing.T) {
 		}
 	})
 }
+
+// TestWorldMinute — одна функция мировых минут (D-053): часы мира идут от
+// штампа рождения и переживают перезапуск процесса; часов мира нет — шкала
+// Unix у мира без штампа.
+func TestWorldMinute(t *testing.T) {
+	clock := testkit.NewClock()
+	born := clock.Now()
+	w := NewWorldClockAt(0, born, clock)
+
+	clock.Advance(2*time.Hour + 30*time.Minute)
+	if got := WorldMinute(w, clock); got != 150 {
+		t.Fatalf("мировая минута = %d, want 150", got)
+	}
+
+	// Якорь позже текущего момента (мир ещё не рождён по этим часам) обратного
+	// хода не даёт.
+	early := NewWorldClockAt(0, clock.Now().Add(time.Hour), clock)
+	if got := WorldMinute(early, clock); got != 0 {
+		t.Fatalf("минута до рождения = %d, want 0", got)
+	}
+
+	// Часов мира нет — минуты Unix источника: прежняя шкала мира без штампа.
+	if got, want := WorldMinute(nil, clock), clock.Now().Unix()/60; got != want {
+		t.Fatalf("минута без часов мира = %d, want %d", got, want)
+	}
+}

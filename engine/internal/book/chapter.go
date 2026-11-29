@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -46,6 +47,84 @@ type Chapter struct {
 	Status    ChapterStatus
 	Kind      ChapterKind
 	SessionID int64
+}
+
+// DayMinutes — минут в сутках мира: одна шкала дня у книги, сцены и события
+// хода (T-03-12, T-25-08). Конвейер хода берёт её как turn.MinutesPerDay.
+const DayMinutes int64 = 1440
+
+// Ключи штампа рождения часов мира: мировая минута начала мира и реальный
+// момент рождения — якорь часов 1:1 (пишет рождение мира, T-03-12/T-25-08).
+const (
+	worldStartMinKey  = "world_start_min"
+	worldStartedAtKey = "world_started_at"
+)
+
+// DayOfWorld — день мира (с единицы) мировой минуты: нулевая минута мира —
+// первый день. День главы, сцены и события хода считаются этой формулой.
+func DayOfWorld(worldMin int64) int64 {
+	if worldMin < 0 {
+		return 1
+	}
+	return worldMin/DayMinutes + 1
+}
+
+// WorldStartedAt читает штамп рождения мира: world_start_min (мировая минута
+// начала) и world_started_at (реальный момент рождения). Штампа нет — false:
+// мир рождён до часов мира, его день и минуты неизвестны.
+func WorldStartedAt(h *db.Handle) (int64, time.Time, bool) {
+	if h == nil {
+		return 0, time.Time{}, false
+	}
+	startRaw, ok := worldMetaScalar(h, worldStartMinKey)
+	if !ok {
+		return 0, time.Time{}, false
+	}
+	startMin, err := strconv.ParseInt(startRaw, 10, 64)
+	if err != nil {
+		return 0, time.Time{}, false
+	}
+	bornRaw, ok := worldMetaScalar(h, worldStartedAtKey)
+	if !ok {
+		return 0, time.Time{}, false
+	}
+	born, err := time.Parse(time.RFC3339, bornRaw)
+	if err != nil {
+		return 0, time.Time{}, false
+	}
+	return startMin, born, true
+}
+
+// WorldDayAt — день мира на момент now по штампу рождения: мир идёт темпом 1:1
+// от рождения. Штампа нет — false: день мира неизвестен.
+func WorldDayAt(h *db.Handle, now time.Time) (int64, bool) {
+	startMin, born, ok := WorldStartedAt(h)
+	if !ok {
+		return 0, false
+	}
+	elapsed := now.Sub(born)
+	if elapsed < 0 {
+		elapsed = 0
+	}
+	return DayOfWorld(startMin + int64(elapsed/time.Minute)), true
+}
+
+// worldMetaScalar читает скалярный ключ world_meta: значения анкеты хранятся
+// JSON-строками, штампы рождения — простыми строками. Кавычки снимаются.
+func worldMetaScalar(h *db.Handle, key string) (string, bool) {
+	var raw string
+	if err := h.QueryRow(`SELECT value FROM world_meta WHERE "key" = ?`, key).Scan(&raw); err != nil {
+		return "", false
+	}
+	raw = strings.TrimSpace(raw)
+	if strings.HasPrefix(raw, `"`) {
+		var unquoted string
+		if err := json.Unmarshal([]byte(raw), &unquoted); err != nil {
+			return "", false
+		}
+		raw = unquoted
+	}
+	return raw, true
 }
 
 // Session — сессия, к которой привязана глава (sessions).

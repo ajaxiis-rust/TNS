@@ -9,14 +9,16 @@ import (
 	"strings"
 	"unicode"
 
+	"tns65/internal/book"
 	"tns65/internal/db"
 	"tns65/internal/geo"
 	"tns65/internal/workshop"
 )
 
 // Минуты в сутках — граница мгновенного скачка и заказа в мастерскую (T-03-12,
-// шаг 3): меньше — мгновенно, от суток — пересчёт в паузе.
-const MinutesPerDay int64 = 1440
+// шаг 3): меньше — мгновенно, от суток — пересчёт в паузе. Шкала дня — у книги
+// (book.DayMinutes): день хода и день главы считаются одной формулой.
+const MinutesPerDay int64 = book.DayMinutes
 
 // NightThresholdMin — единственная константа ночи (T-03-12, шаг 4): молчание
 // дольше 8 часов означает ночь. Её же читают T-03-14 и T-05-01.

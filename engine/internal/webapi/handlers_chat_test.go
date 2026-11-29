@@ -1270,3 +1270,45 @@ func TestTurnWritesPsychotypeMatrix(t *testing.T) {
 		t.Errorf("вес structure = %v, want 0.5", got)
 	}
 }
+
+// TestChatWorldClock — часы мира собираются из штампа рождения world_meta
+// (D-053): мировая минута идёт 1:1 от рождения; штампа нет — часов мира нет.
+func TestChatWorldClock(t *testing.T) {
+	path := seedChatWorld(t)
+
+	fh, err := db.OpenWriterAs(path, db.DBWorld, db.WriterForge, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(forge): %v", err)
+	}
+	born := time.Now().UTC().Add(-2 * time.Hour).Format(time.RFC3339)
+	for key, value := range map[string]string{"world_start_min": "0", "world_started_at": born} {
+		if _, err := fh.Exec("world_meta",
+			`INSERT INTO world_meta ("key", value) VALUES (?, ?)`, key, value); err != nil {
+			_ = fh.Close()
+			t.Fatalf("INSERT world_meta %s: %v", key, err)
+		}
+	}
+	clock := chatWorldClock(fh)
+	if clock == nil {
+		_ = fh.Close()
+		t.Fatal("часы мира не собраны из штампа рождения")
+	}
+	if got := clock.Now(); got < 115 || got > 125 {
+		_ = fh.Close()
+		t.Fatalf("мировая минута = %d, want ≈120 (два часа от рождения)", got)
+	}
+
+	// Мир без штампа рождения — часов мира нет: шкала не выдумывается.
+	if _, err := fh.Exec("world_meta",
+		`DELETE FROM world_meta WHERE "key" IN ('world_start_min', 'world_started_at')`); err != nil {
+		_ = fh.Close()
+		t.Fatalf("DELETE world_meta: %v", err)
+	}
+	if got := chatWorldClock(fh); got != nil {
+		_ = fh.Close()
+		t.Fatalf("часы мира без штампа = %+v, want nil", got)
+	}
+	if err := fh.Close(); err != nil {
+		t.Fatalf("Close(forge): %v", err)
+	}
+}

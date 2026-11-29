@@ -155,9 +155,16 @@ func EnsureSession(h *db.Handle, now string) (int64, error) {
 // OpenChapter открывает главу игрового дня приходом игрока (CB-01.1, CB-01.3):
 // сессия — через EnsureSession, глава — привязана к ней. Если глава уже открыта,
 // возвращается она — повторный вход не создаёт ни вторую сессию, ни вторую главу.
+// День главы — день мира из часов (D-055): глава-день и записи хода живут в
+// одной шкале (DayOfWorld); переданный day — подсказка мира без штампа рождения.
 func OpenChapter(h *db.Handle, day int64, now string) (Chapter, error) {
 	if h == nil {
 		return Chapter{}, errors.New("book: нет хэндла мира")
+	}
+	if at, err := time.Parse(time.RFC3339, now); err == nil {
+		if worldDay, ok := WorldDayAt(h, at); ok {
+			day = worldDay
+		}
 	}
 	if day <= 0 {
 		return Chapter{}, errors.New("book: день главы не задан")

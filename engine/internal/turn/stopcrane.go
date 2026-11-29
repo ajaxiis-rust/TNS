@@ -7,6 +7,7 @@ import (
 	"math"
 	"time"
 
+	"tns65/internal/book"
 	"tns65/internal/db"
 	"tns65/internal/models"
 )
@@ -40,6 +41,9 @@ func commitTurn(st *TurnState, h *db.Handle, failTable string) error {
 		return nil
 	}
 	return h.Tx(db.WriterCore, func(tx *db.Tx) error {
+		// День мира — из часов мира (D-055): сцена и событие хода привязаны к тому
+		// же дню, что и глава книги; часов нет — первый день.
+		day := book.DayOfWorld(st.WorldMin)
 		turnID, err := writeTurn(tx, st)
 		if err != nil {
 			return err
@@ -48,7 +52,7 @@ func commitTurn(st *TurnState, h *db.Handle, failTable string) error {
 			return fmt.Errorf("turn: инъекция отказа на таблице turns")
 		}
 
-		sceneID, err := writeScene(tx, st, turnID)
+		sceneID, err := writeScene(tx, st, turnID, day)
 		if err != nil {
 			return err
 		}
@@ -56,7 +60,7 @@ func commitTurn(st *TurnState, h *db.Handle, failTable string) error {
 			return fmt.Errorf("turn: инъекция отказа на таблице scenes")
 		}
 
-		if err := writeTurnEvent(tx, turnID); err != nil {
+		if err := writeTurnEvent(tx, turnID, day); err != nil {
 			return err
 		}
 		if failTable == "events" {
@@ -125,25 +129,25 @@ func trustLevel(c Confirmation) int {
 
 // writeScene пишет сцену хода и возвращает её идентификатор базы — его получают
 // привязки токенов token_bindings.
-func writeScene(tx *db.Tx, st *TurnState, turnID int64) (int64, error) {
+func writeScene(tx *db.Tx, st *TurnState, turnID, day int64) (int64, error) {
 	res, err := tx.Exec("scenes",
-		`INSERT INTO scenes (session_id, day, place_id, status, prose, turn_id) VALUES (?, 0, ?, ?, ?, ?)`,
-		st.Input.SessionID, st.Prepath.Frame.HeroPlaceID, sceneStatusOpen, st.Reply, turnID)
+		`INSERT INTO scenes (session_id, day, place_id, status, prose, turn_id) VALUES (?, ?, ?, ?, ?, ?)`,
+		st.Input.SessionID, day, st.Prepath.Frame.HeroPlaceID, sceneStatusOpen, st.Reply, turnID)
 	if err != nil {
 		return 0, err
 	}
 	return res.LastInsertId()
 }
 
-// writeTurnEvent пишет событие коммита хода в историю мира (events).
-func writeTurnEvent(tx *db.Tx, turnID int64) error {
+// writeTurnEvent пишет событие коммита хода в историю мира (events) в день мира.
+func writeTurnEvent(tx *db.Tx, turnID, day int64) error {
 	payload, err := json.Marshal(map[string]int64{"turn_id": turnID})
 	if err != nil {
 		return err
 	}
 	_, err = tx.Exec("events",
-		`INSERT INTO events (day, kind, payload_json, source) VALUES (0, ?, ?, ?)`,
-		eventKindTurn, string(payload), eventSourceCore)
+		`INSERT INTO events (day, kind, payload_json, source) VALUES (?, ?, ?, ?)`,
+		day, eventKindTurn, string(payload), eventSourceCore)
 	return err
 }
 

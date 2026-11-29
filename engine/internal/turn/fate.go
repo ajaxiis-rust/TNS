@@ -3,6 +3,7 @@ package turn
 import (
 	"encoding/json"
 
+	"tns65/internal/book"
 	"tns65/internal/db"
 )
 
@@ -89,14 +90,15 @@ func advanceFates(h *db.Handle, passes int, worldMin int64) (int, error) {
 	rest := order[1:]
 	committed := 0
 	for i := 0; i < passes; i++ {
-		if err := commitFate(h, fateFor(top, worldMin+int64(i))); err != nil {
+		day := book.DayOfWorld(worldMin + int64(i))
+		if err := commitFate(h, fateFor(top, worldMin+int64(i)), day); err != nil {
 			return committed, err
 		}
 		committed++
 		if len(rest) == 0 {
 			continue
 		}
-		if err := commitFate(h, fateFor(rest[i%len(rest)], worldMin+int64(i))); err != nil {
+		if err := commitFate(h, fateFor(rest[i%len(rest)], worldMin+int64(i)), day); err != nil {
 			return committed, err
 		}
 		committed++
@@ -104,15 +106,16 @@ func advanceFates(h *db.Handle, passes int, worldMin int64) (int, error) {
 	return committed, nil
 }
 
-// commitFate пишет вектор судьбы дальнего круга в events с признаком offline.
-func commitFate(h *db.Handle, f FateVector) error {
+// commitFate пишет вектор судьбы дальнего круга в events с признаком offline;
+// day — день мира на момент просвета (D-055): запись привязана к дню мира.
+func commitFate(h *db.Handle, f FateVector, day int64) error {
 	payload, err := json.Marshal(fateCommit{Offline: true, Fate: f})
 	if err != nil {
 		return err
 	}
 	_, err = h.Exec("events",
-		`INSERT INTO events (day, kind, payload_json, source) VALUES (0, ?, ?, ?)`,
-		fateEventKind, string(payload), fateSource)
+		`INSERT INTO events (day, kind, payload_json, source) VALUES (?, ?, ?, ?)`,
+		day, fateEventKind, string(payload), fateSource)
 	return err
 }
 

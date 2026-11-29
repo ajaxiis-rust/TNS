@@ -30,11 +30,26 @@ type WorldClock struct {
 
 // NewWorldClock создаёт часы мира: startMin — world_meta.world_start_min
 // (пишется при рождении), src — источник времени; nil — системные часы.
-// Точка отсчёта origin берётся в момент создания.
+// Точка отсчёта origin берётся в момент создания: часы отсчитывают мировые
+// минуты от создания, а не от рождения мира (для прода — NewWorldClockAt).
 func NewWorldClock(startMin int64, src ClockSource) *WorldClock {
 	origin := time.Now()
 	if src != nil {
 		origin = src.Now()
+	}
+	return &WorldClock{startMin: startMin, src: src, origin: origin}
+}
+
+// NewWorldClockAt создаёт часы мира с якорем рождения: origin — реальный момент
+// world_meta.world_started_at, startMin — world_meta.world_start_min. Прошедшие
+// с рождения минуты прибавляются к startMin, поэтому часы переживают перезапуск
+// процесса; момент до рождения даёт startMin (обратного хода мира нет).
+func NewWorldClockAt(startMin int64, origin time.Time, src ClockSource) *WorldClock {
+	if origin.IsZero() {
+		origin = time.Now()
+		if src != nil {
+			origin = src.Now()
+		}
 	}
 	return &WorldClock{startMin: startMin, src: src, origin: origin}
 }
@@ -50,5 +65,24 @@ func (w *WorldClock) ElapsedMinutes() int64 {
 	if w.src != nil {
 		now = w.src.Now()
 	}
-	return int64(now.Sub(w.origin) / time.Minute)
+	elapsed := now.Sub(w.origin)
+	if elapsed < 0 {
+		return 0
+	}
+	return int64(elapsed / time.Minute)
+}
+
+// WorldMinute — единственная функция мировых минут (D-053): часы мира w;
+// без часов мира — минуты Unix источника clock. Вторая шкала остаётся только у
+// миров без штампа рождения (world_start_min): их отложенные события и пауза
+// считались в минутах Unix.
+func WorldMinute(w *WorldClock, clock ClockSource) int64 {
+	if w != nil {
+		return w.Now()
+	}
+	now := time.Now()
+	if clock != nil {
+		now = clock.Now()
+	}
+	return now.Unix() / 60
 }

@@ -54,6 +54,16 @@ type Pipeline struct {
 	// Clock — часы паузы и возврата (T-03-13); сервер хода передаёт их в
 	// returnStage. nil — системные часы.
 	Clock ClockSource
+	// World — часы мира (T-03-12): мировые минуты от штампа рождения мира.
+	// nil — часов мира нет: пауза считает минуты Unix, день записи хода —
+	// первый (D-053/D-055).
+	World *WorldClock
+	// PackDir — каталог языкового пакета мира (словари тегов сцены); пусто —
+	// пакет поставки packs/<Lang> от корня движка (D-057).
+	PackDir string
+	// EngineRoot — корень движка с base/archetypes.json (выбор композиции);
+	// пусто — корень поставки движка (D-057).
+	EngineRoot string
 	// LastActive — момент последней реплики игрока (проводка сервера хода
 	// T-08-15); нулевое значение — отсутствия нет, мир не продвигается.
 	LastActive time.Time
@@ -113,6 +123,10 @@ func (p *Pipeline) newTurnState(in TurnInput, started time.Time) *TurnState {
 	st := &TurnState{Input: in, StartedAt: started}
 	st.Lemmatizer = p.Lemmatizer
 	st.Embedder = p.Embedder
+	st.PackDir = p.packDir()
+	if p.World != nil {
+		st.WorldMin = p.World.Now()
+	}
 	if cmd, ok := parseCommand(in.PlayerText); ok {
 		st.Command = &cmd
 	}

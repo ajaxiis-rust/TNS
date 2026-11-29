@@ -46,6 +46,12 @@ type TurnState struct {
 	Embedder models.Embedder
 	// Lemmatizer — клиент лемматизации (T-01-09); nil — резка без лемм.
 	Lemmatizer Lemmatizer
+	// WorldMin — мировая минута хода из часов мира (D-053): по ней коммит пишет
+	// день в scenes и events. 0 — часов мира нет, день первый.
+	WorldMin int64
+	// PackDir — каталог языкового пакета из конфигурации конвейера (D-057);
+	// пусто — пакет не подключён, теги сцены деградируют до намерения.
+	PackDir string
 	// Cut — результат резки реплики (T-03-02) в памяти хода.
 	Cut Cut
 	// Prepath — результат предварительного пути (T-03-03): намерение, настроение,
@@ -151,14 +157,14 @@ func (p *Pipeline) stages() []Stage {
 		shuttle = bank.New(p.LitDB, p.Clock, nil, nil)
 	}
 	return []Stage{
-		&returnStage{db: p.DB, clock: p.Clock, lastActive: p.LastActive,
+		&returnStage{db: p.DB, clock: p.Clock, world: p.World, lastActive: p.LastActive,
 			slot: workshop.GenerationSlot(), logger: p.Logger},
 		&cutStage{logger: p.Logger},
 		&troupeStage{db: p.DB, lit: p.LitDB, logger: p.Logger},
 		&secretStage{db: p.DB},
 		&toolsStage{db: p.DB},
 		&prepathStage{db: p.DB},
-		&compositionStage{lit: p.LitDB, world: p.DriftDB, logger: p.Logger},
+		&compositionStage{lit: p.LitDB, world: p.DriftDB, logger: p.Logger, root: p.engineRoot()},
 		&confirmStage{configPath: "config.yaml"},
 		&selectStage{db: p.DB, weaver: p.Weaver, bank: shuttle, logger: p.Logger},
 		&feedbackStage{db: p.DB, logger: p.Logger},
@@ -183,6 +189,7 @@ func (p *Pipeline) stages() []Stage {
 type returnStage struct {
 	db         *db.Handle
 	clock      ClockSource
+	world      *WorldClock
 	lastActive time.Time
 	// slot — слот разбора первой реплики главы (D-023); nil — генератор
 	// мастерской не подключён, разбор пропускается.
@@ -200,7 +207,7 @@ func (s *returnStage) Run(_ context.Context, st *TurnState) error {
 	if s.lastActive.IsZero() {
 		return nil
 	}
-	rep, err := advanceAbsence(s.db, s.clock, s.lastActive)
+	rep, err := advanceAbsence(s.db, s.clock, s.world, s.lastActive)
 	if err != nil {
 		return err
 	}
@@ -921,9 +928,10 @@ func rosterNPCName(r *Roster, id int64) string {
 // sceneTags — теги сцены для выбора записи банка (T-03-07, шаг 1): намерение и
 // настроение реплики из предпути, слаг выбранной семьи композиции (T-10-11,
 // шаг 4) и ключи категорий разбора по смыслам фразы (T-15-02) — словарь общий
-// с записями book_chunk_tag. Пусто — банк выберет запись по умолчанию.
+// с записями book_chunk_tag. Каталог пакета — из конфигурации конвейера
+// (D-057), а не от рабочего каталога. Пусто — банк выберет запись по умолчанию.
 func sceneTags(st *TurnState) []string {
-	return sceneTagsFrom(sceneTagPackDir, st)
+	return sceneTagsFrom(st.PackDir, st)
 }
 
 // deathStage — порог смерти (T-03-19, LT-16.7): при здоровье героя ≤ 2% сцена

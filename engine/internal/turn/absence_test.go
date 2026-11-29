@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"tns65/internal/book"
 	"tns65/internal/testkit"
 	"tns65/internal/workshop"
 )
@@ -47,7 +48,7 @@ func TestAbsence(t *testing.T) {
 		lastActive := clock.Now()
 		clock.Advance(3 * 24 * time.Hour) // три дня отсутствия.
 
-		rep, err := advanceAbsence(p.DB, clock, lastActive)
+		rep, err := advanceAbsence(p.DB, clock, nil, lastActive)
 		if err != nil {
 			t.Fatalf("advanceAbsence: %v", err)
 		}
@@ -126,7 +127,7 @@ func TestAbsence(t *testing.T) {
 		lastActive := clock.Now()
 		clock.Advance(30 * time.Minute)
 
-		rep, err := advanceAbsence(p.DB, clock, lastActive)
+		rep, err := advanceAbsence(p.DB, clock, nil, lastActive)
 		if err != nil {
 			t.Fatalf("advanceAbsence: %v", err)
 		}
@@ -139,12 +140,47 @@ func TestAbsence(t *testing.T) {
 	t.Run("нет отсутствия — обсчётов нет", func(t *testing.T) {
 		p, _ := newTestPipeline(t)
 		clock := testkit.NewClock()
-		rep, err := advanceAbsence(p.DB, clock, clock.Now())
+		rep, err := advanceAbsence(p.DB, clock, nil, clock.Now())
 		if err != nil {
 			t.Fatalf("advanceAbsence: %v", err)
 		}
 		if rep.FatesAdvanced != 0 || rep.DeferredFired != 0 {
 			t.Fatalf("пустая пауза дала обсчёты: %+v", rep)
+		}
+	})
+
+	t.Run("пауза считает мировые минуты часов мира", func(t *testing.T) {
+		p, _ := newTestPipeline(t)
+
+		clock := testkit.NewClock()
+		// Мир начат со 100-й минуты: часы мира идут от неё, а не от эпохи Unix.
+		world := NewWorldClock(100, clock)
+		lastActive := clock.Now()
+		clock.Advance(3 * 24 * time.Hour) // 4320 реальных минуты.
+
+		// Дедлайн между минутой Unix (4320) и мировой (4420): без часов мира
+		// событие осталось бы pending — пауза и живой ход считают одну шкалу.
+		if _, err := p.DB.Exec("deferred_events",
+			`INSERT INTO deferred_events (kind, payload_json, due_day, status, created_at) VALUES (?, ?, ?, ?, ?)`,
+			"corridor_stop", `{}`, 4350, deferredPending, "2026-01-01T00:00:00Z"); err != nil {
+			t.Fatalf("insert deferred: %v", err)
+		}
+
+		rep, err := advanceAbsence(p.DB, clock, world, lastActive)
+		if err != nil {
+			t.Fatalf("advanceAbsence: %v", err)
+		}
+		if rep.DeferredFired != 1 {
+			t.Fatalf("сработало отложенных событий = %d, want 1 (мировая минута 4420)", rep.DeferredFired)
+		}
+
+		// Запись паузы привязана к дню мира (D-055): 4420-я минута — четвёртый день.
+		var day int64
+		if err := p.DB.QueryRow(`SELECT day FROM events WHERE kind = ?`, deferredFireKind).Scan(&day); err != nil {
+			t.Fatalf("день события: %v", err)
+		}
+		if want := book.DayOfWorld(4420); day != want {
+			t.Fatalf("день события = %d, want %d", day, want)
 		}
 	})
 }

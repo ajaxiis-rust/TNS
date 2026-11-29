@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"tns65/internal/book"
 	"tns65/internal/db"
 )
 
@@ -33,9 +34,10 @@ type AbsenceReport struct {
 	DeferredFired int
 }
 
-// advanceAbsence прогоняет паузу с lastActive до текущего момента по часам clock.
-// Мир продвигается той же скоростью, что и при игре; LLM не вызывается.
-func advanceAbsence(h *db.Handle, clock ClockSource, lastActive time.Time) (AbsenceReport, error) {
+// advanceAbsence прогоняет паузу с lastActive до текущего момента по часам clock
+// и мировым минутам world. Мир продвигается той же скоростью, что и при игре;
+// LLM не вызывается.
+func advanceAbsence(h *db.Handle, clock ClockSource, world *WorldClock, lastActive time.Time) (AbsenceReport, error) {
 	var r AbsenceReport
 	now := time.Now()
 	if clock != nil {
@@ -46,9 +48,9 @@ func advanceAbsence(h *db.Handle, clock ClockSource, lastActive time.Time) (Abse
 		return r, nil
 	}
 
-	// Мировая минута — целые минуты с начала часов (testkit.Clock в тестах стоит
-	// на начале эпохи, поэтому Unix-минуты совпадают с прошедшими).
-	worldMin := now.Unix() / 60
+	// Мировая минута — одна функция часов мира (D-053): часы мира идут от штампа
+	// рождения; часов нет — минуты Unix источника (мир без штампа).
+	worldMin := WorldMinute(world, clock)
 	passes := int(elapsed / (time.Duration(fatePassMin) * time.Minute))
 	if passes < 1 {
 		passes = 1 // короткое отсутствие — один просвет.
@@ -137,8 +139,8 @@ func fireDeferred(h *db.Handle, worldMin int64) (int, error) {
 			return fired, err
 		}
 		if _, err := h.Exec("events",
-			`INSERT INTO events (day, kind, payload_json, source) VALUES (0, ?, ?, ?)`,
-			deferredFireKind, string(payload), fateSource); err != nil {
+			`INSERT INTO events (day, kind, payload_json, source) VALUES (?, ?, ?, ?)`,
+			book.DayOfWorld(worldMin), deferredFireKind, string(payload), fateSource); err != nil {
 			return fired, err
 		}
 		fired++

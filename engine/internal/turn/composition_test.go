@@ -548,3 +548,36 @@ func containsString(list []string, s string) bool {
 	}
 	return false
 }
+
+// TestCompositionFamiliesFromRoot — реестр семей читается от корня движка из
+// конфигурации конвейера, а не от рабочего каталога (D-057).
+func TestCompositionFamiliesFromRoot(t *testing.T) {
+	src, err := os.ReadFile(structural.FamiliesPath(engineRootForTest(t)))
+	if err != nil {
+		t.Fatalf("ReadFile(archetypes.json): %v", err)
+	}
+
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "base"), 0o755); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	if err := os.WriteFile(structural.FamiliesPath(root), src, 0o644); err != nil {
+		t.Fatalf("WriteFile(archetypes.json): %v", err)
+	}
+
+	fams := loadCompositionFamilies(root)
+	if len(fams) != 14 {
+		t.Fatalf("семей из корня конфигурации = %d, want 14", len(fams))
+	}
+
+	// Корня нет — реестра нет: композиция не выбирается (деградация без отказа).
+	if fams := loadCompositionFamilies(""); fams != nil {
+		t.Fatalf("семей без корня = %v, want nil", fams)
+	}
+
+	// Конвейер передаёт свой корень стадии композиции.
+	p := &Pipeline{EngineRoot: root}
+	if got := p.engineRoot(); got != root {
+		t.Fatalf("engineRoot = %q, want %q", got, root)
+	}
+}

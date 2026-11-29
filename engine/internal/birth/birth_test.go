@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"tns65/internal/db"
 	"tns65/internal/library"
@@ -40,14 +41,30 @@ func TestBirthCreatesWorld(t *testing.T) {
 	litDB := openReader(t, res.LiteraryDB)
 
 	// world_meta содержит 16 ключей анкеты, якорь сценарной рамки, четыре
-	// ключа материализации якоря (T-10-06) и отпечаток реестра семей
-	// (T-10-13) — всего 22.
+	// ключа материализации якоря (T-10-06), отпечаток реестра семей
+	// (T-10-13) и штамп рождения часов мира (T-25-08) — всего 24.
 	var n int
 	if err := worldDB.QueryRow(`SELECT COUNT(*) FROM world_meta`).Scan(&n); err != nil {
 		t.Fatalf("world_meta count: %v", err)
 	}
-	if n != 22 {
-		t.Fatalf("ключей world_meta: %d, want 22", n)
+	if n != 24 {
+		t.Fatalf("ключей world_meta: %d, want 24", n)
+	}
+
+	// Штамп рождения часов мира: мир начинается с нулевой минуты, якорь темпа
+	// 1:1 — реальный момент рождения (D-053, D-055).
+	var startRaw, bornRaw string
+	if err := worldDB.QueryRow(`SELECT value FROM world_meta WHERE "key" = ?`, worldStartMinKey).Scan(&startRaw); err != nil {
+		t.Fatalf("world_meta %s: %v", worldStartMinKey, err)
+	}
+	if startRaw != "0" {
+		t.Fatalf("world_start_min = %q, want 0", startRaw)
+	}
+	if err := worldDB.QueryRow(`SELECT value FROM world_meta WHERE "key" = ?`, worldStartedAtKey).Scan(&bornRaw); err != nil {
+		t.Fatalf("world_meta %s: %v", worldStartedAtKey, err)
+	}
+	if _, err := time.Parse(time.RFC3339, bornRaw); err != nil {
+		t.Fatalf("world_started_at = %q: %v", bornRaw, err)
 	}
 
 	var keys []string
@@ -65,7 +82,8 @@ func TestBirthCreatesWorld(t *testing.T) {
 	rows.Close()
 
 	want := append([]string{}, Fields...)
-	want = append(want, anchorKey, anchorNameKey, anchorSummaryKey, anchorVersesKey, anchorFamiliesKey, registryKey)
+	want = append(want, anchorKey, anchorNameKey, anchorSummaryKey, anchorVersesKey, anchorFamiliesKey, registryKey,
+		worldStartMinKey, worldStartedAtKey)
 	sort.Strings(want)
 	sort.Strings(keys)
 	if !slices.Equal(keys, want) {

@@ -256,6 +256,7 @@ func handleChatTurn(w http.ResponseWriter, r *http.Request) {
 		BaseDBPath: baseDBPath,
 		Lang:       lang,
 		Clock:      chatClock,
+		World:      chatWorldClock(h),
 		LastActive: chatLastActiveAt(slug),
 		Weaver:     chatWeaver,
 		Lemmatizer: chatLemmatizer,
