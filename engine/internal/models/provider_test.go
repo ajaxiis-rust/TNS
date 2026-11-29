@@ -270,6 +270,19 @@ func TestProviderContract(t *testing.T) {
 		if _, err := c.Stream(context.Background(), "промпт"); !errors.Is(err, ErrProviderRefused) {
 			t.Fatalf("статус 500 не классифицирован как отказ провайдера: %v", err)
 		}
+
+		paid := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusPaymentRequired)
+		}))
+		defer paid.Close()
+
+		pc, err := NewProviderClient(paid.URL, "", "")
+		if err != nil {
+			t.Fatalf("NewProviderClient: %v", err)
+		}
+		if _, err := pc.Stream(context.Background(), "промпт"); !errors.Is(err, ErrProviderOutOfCredit) {
+			t.Fatalf("статус 402 не классифицирован как кончившиеся средства: %v", err)
+		}
 	})
 
 	t.Run("отмена по контексту", func(t *testing.T) {

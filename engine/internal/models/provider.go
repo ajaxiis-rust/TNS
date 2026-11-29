@@ -37,6 +37,12 @@ const PathFallback = "fallback"
 // ErrProviderRefused — отказ провайдера (не сеть): статус не 2xx.
 var ErrProviderRefused = errors.New("models: отказ провайдера")
 
+// ErrProviderOutOfCredit — у провайдера кончились средства (402 Payment
+// Required): ключ верный, но запросы не оплачены. Состояние не меняется до
+// пополнения, поэтому повтор и откат на другого провайдера маршрут делает без
+// этого провайдера до перезапуска.
+var ErrProviderOutOfCredit = errors.New("provider out of credit")
+
 // ErrNetwork — отказ сети: соединение не установлено.
 var ErrNetwork = errors.New("models: отказ сети")
 
@@ -312,8 +318,9 @@ func (c *ProviderClient) Stream(ctx context.Context, prompt string) (<-chan stri
 
 // StreamParams отправляет промпт и параметры генерации провайдеру и возвращает
 // канал чанков текста. Отмена ctx немедленно гасит чтение. Ошибки разделены
-// (шаг 1): ErrProviderRefused (статус не 2xx), ErrNetwork (сеть),
-// netgate.ErrDeniedHost (хост вне списка).
+// (шаг 1): ErrProviderRefused (статус не 2xx), ErrProviderOutOfCredit (402,
+// средства кончились), ErrNetwork (сеть), netgate.ErrDeniedHost (хост вне
+// списка).
 func (c *ProviderClient) StreamParams(ctx context.Context, prompt string, params GenerateParams) (<-chan string, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -340,6 +347,9 @@ func (c *ProviderClient) StreamParams(ctx context.Context, prompt string, params
 	}
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
+		if resp.StatusCode == http.StatusPaymentRequired {
+			return nil, fmt.Errorf("%w: status %d", ErrProviderOutOfCredit, resp.StatusCode)
+		}
 		return nil, fmt.Errorf("%w: status %d", ErrProviderRefused, resp.StatusCode)
 	}
 	c.setLimit(limitRemaining(resp.Header))

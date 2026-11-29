@@ -288,10 +288,14 @@ func handleProviderModels(w http.ResponseWriter, r *http.Request) {
 }
 
 // writeProviderModelsError переводит ошибку чтения списка моделей в ответ:
-// отклонённый ключ — 409, остальное — 500.
+// отклонённый ключ и кончившиеся средства (402) — 409, остальное — 500.
 func writeProviderModelsError(w http.ResponseWriter, err error) {
 	if errors.Is(err, models.ErrProviderKeyRejected) {
 		writeError(w, http.StatusConflict, codeConflict, "provider key rejected")
+		return
+	}
+	if errors.Is(err, models.ErrProviderOutOfCredit) {
+		writeError(w, http.StatusConflict, codeConflict, "provider out of credit")
 		return
 	}
 	writeError(w, http.StatusInternalServerError, codeInternal, "provider models unavailable")

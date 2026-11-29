@@ -3,6 +3,7 @@ package webapi
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -140,6 +141,16 @@ func TestProviderModelsList(t *testing.T) {
 	handleProviderModels(rr, httptest.NewRequest(http.MethodGet, "/api/providers/models?provider=gemini-flash", nil))
 	if rr.Code != http.StatusConflict || !strings.Contains(rr.Body.String(), "provider key rejected") {
 		t.Fatalf("отклонённый ключ: status = %d, body = %s", rr.Code, rr.Body.String())
+	}
+
+	// Ключ верный, но средства кончились (402) — свой конфликт, не 500.
+	listGeminiModels = func(context.Context, string, string) ([]geminiModelInfo, error) {
+		return nil, fmt.Errorf("%w: status 402", models.ErrProviderOutOfCredit)
+	}
+	rr = httptest.NewRecorder()
+	handleProviderModels(rr, httptest.NewRequest(http.MethodGet, "/api/providers/models?provider=gemini-flash", nil))
+	if rr.Code != http.StatusConflict || !strings.Contains(rr.Body.String(), "provider out of credit") {
+		t.Fatalf("402: status = %d, body = %s", rr.Code, rr.Body.String())
 	}
 }
 
