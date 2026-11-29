@@ -126,9 +126,9 @@ type eventRecord struct {
 // записи вызывает наблюдателей, если они подписаны через OnEvent.
 func (l *Logger) Event(source, event string, fields ...Field) error {
 	l.mu.Lock()
-	if l.closed || l.f == nil {
+	if err := l.ensureFileLocked(); err != nil {
 		l.mu.Unlock()
-		return ErrClosed
+		return err
 	}
 
 	rec := eventRecord{
@@ -148,10 +148,15 @@ func (l *Logger) Event(source, event string, fields ...Field) error {
 	}
 	b = append(b, '\n')
 
+	var rotateErr error
 	if info, err := l.f.Stat(); err == nil && info.Size()+int64(len(b)) > l.maxBytes {
-		if err := l.rotateLocked(); err != nil {
-			l.mu.Unlock()
-			return err
+		rotateErr = l.rotateLocked()
+		if rotateErr != nil {
+			// Сбой ротации не отменяет строку: дописываем её в исходный путь.
+			if err := l.ensureFileLocked(); err != nil {
+				l.mu.Unlock()
+				return err
+			}
 		}
 	}
 
@@ -162,6 +167,7 @@ func (l *Logger) Event(source, event string, fields ...Field) error {
 		for _, fn := range observers {
 			fn(event)
 		}
+		return rotateErr
 	}
 	return err
 }
@@ -196,12 +202,34 @@ func (l *Logger) rotateLocked() error {
 		_ = os.Rename(fmt.Sprintf("%s.%d", l.path, i), fmt.Sprintf("%s.%d", l.path, i+1))
 	}
 
-	// Текущий становится архивом <path>.1.
+	// Текущий становится архивом <path>.1. Сбой ротации не убивает журнал:
+	// писатель возвращается на исходный путь, вызывающий получает ошибку,
+	// а следующие строки дописываются как обычно.
 	if err := os.Rename(l.path, fmt.Sprintf("%s.1", l.path)); err != nil {
+		_ = l.ensureFileLocked()
 		return err
 	}
 
 	// Новый текущий файл.
+	f, err := os.OpenFile(l.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		_ = l.ensureFileLocked()
+		return err
+	}
+	l.f = f
+	return nil
+}
+
+// ensureFileLocked открывает файл журнала заново, если сбой ротации оставил
+// l.f пустым. Закрытый через Close журнал не воскресает — ErrClosed.
+// Вызывается под мьютексом.
+func (l *Logger) ensureFileLocked() error {
+	if l.closed {
+		return ErrClosed
+	}
+	if l.f != nil {
+		return nil
+	}
 	f, err := os.OpenFile(l.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
 		return err

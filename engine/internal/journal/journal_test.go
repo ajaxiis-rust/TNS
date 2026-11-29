@@ -446,3 +446,107 @@ func closePipe(t *testing.T, pw io.Writer) {
 		t.Fatalf("Close: %v", err)
 	}
 }
+
+// TestRotateFailureKeepsWriting — сбой ротации не теряет строки и не убивает
+// писатель: Event и Write дописывают строку в исходный файл, следующие вызовы
+// тоже попадают в файл, а ротация восстанавливается после снятия помехи.
+func TestRotateFailureKeepsWriting(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "journal.log")
+	archive := path + ".1"
+
+	l, err := New(path)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	defer func() { _ = l.Close() }()
+	l.maxBytes = 200
+	// Один архив: сдвиг <path>.N→.N+1 отсутствует и не освобождает <path>.1.
+	l.maxFiles = 1
+
+	// Непустой каталог на месте архива делает Rename текущего файла невозможным.
+	block := func() {
+		t.Helper()
+		if err := os.RemoveAll(archive); err != nil {
+			t.Fatalf("RemoveAll(%s): %v", archive, err)
+		}
+		if err := os.MkdirAll(archive, 0o755); err != nil {
+			t.Fatalf("MkdirAll(%s): %v", archive, err)
+		}
+		if err := os.WriteFile(filepath.Join(archive, "block"), []byte("x"), 0o644); err != nil {
+			t.Fatalf("WriteFile(block): %v", err)
+		}
+	}
+
+	if err := l.Event("core", EventWebAccess, Field{Key: "marker", Value: "before"}); err != nil {
+		t.Fatalf("Event(before): %v", err)
+	}
+
+	block()
+	if err := l.Event("core", EventWebAccess, Field{Key: "marker", Value: "rotate-fail"}); err == nil {
+		t.Fatalf("Event при сбое ротации вернул nil, ожидалась ошибка ротации")
+	}
+	if cur, err := os.ReadFile(path); err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	} else if !strings.Contains(string(cur), "rotate-fail") {
+		t.Fatalf("строка Event потеряна при сбое ротации: %q", cur)
+	}
+
+	// Помеха снята — Event снова пишет и возвращает nil.
+	if err := os.RemoveAll(archive); err != nil {
+		t.Fatalf("RemoveAll(%s): %v", archive, err)
+	}
+	if err := l.Event("core", EventWebAccess, Field{Key: "marker", Value: "after-event"}); err != nil {
+		t.Fatalf("Event после восстановления ротации: %v", err)
+	}
+	if cur, err := os.ReadFile(path); err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	} else if !strings.Contains(string(cur), "after-event") {
+		t.Fatalf("Event после восстановления ротации не записан: %q", cur)
+	}
+
+	// Файл потерян, но журнал не закрыт: Event и Write переоткрывают путь сами.
+	if err := l.f.Close(); err != nil {
+		t.Fatalf("close file: %v", err)
+	}
+	l.f = nil
+	if err := l.Event("core", EventWebAccess, Field{Key: "marker", Value: "reopen-event"}); err != nil {
+		t.Fatalf("Event после потери файла: %v", err)
+	}
+	if err := l.f.Close(); err != nil {
+		t.Fatalf("close file: %v", err)
+	}
+	l.f = nil
+	if _, err := l.Write([]byte(`{"marker":"reopen-write"}` + "\n")); err != nil {
+		t.Fatalf("Write после потери файла: %v", err)
+	}
+	if cur, err := os.ReadFile(path); err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	} else if !strings.Contains(string(cur), "reopen-event") || !strings.Contains(string(cur), "reopen-write") {
+		t.Fatalf("переоткрытый файл не получил строки: %q", cur)
+	}
+
+	// Write: тот же сбой не теряет байты и не убивает писатель.
+	block()
+	payload := []byte(`{"marker":"write-rotate-fail"}` + strings.Repeat(" ", 200) + "\n")
+	if _, err := l.Write(payload); err == nil {
+		t.Fatalf("Write при сбое ротации вернул nil, ожидалась ошибка ротации")
+	}
+	if cur, err := os.ReadFile(path); err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	} else if !strings.Contains(string(cur), "write-rotate-fail") {
+		t.Fatalf("строка Write потеряна при сбое ротации: %q", cur)
+	}
+
+	if err := os.RemoveAll(archive); err != nil {
+		t.Fatalf("RemoveAll(%s): %v", archive, err)
+	}
+	if _, err := l.Write([]byte(`{"marker":"write-after"}` + "\n")); err != nil {
+		t.Fatalf("Write после восстановления ротации: %v", err)
+	}
+	if cur, err := os.ReadFile(path); err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	} else if !strings.Contains(string(cur), "write-after") {
+		t.Fatalf("Write после восстановления ротации не записан: %q", cur)
+	}
+}

@@ -104,18 +104,23 @@ func (l *Logger) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	if l.closed || l.f == nil {
-		return 0, ErrClosed
+	if err := l.ensureFileLocked(); err != nil {
+		return 0, err
 	}
 
+	var rotateErr error
 	if info, err := l.f.Stat(); err == nil && info.Size()+int64(len(p)) > l.maxBytes {
-		if err := l.rotateLocked(); err != nil {
-			return 0, err
+		rotateErr = l.rotateLocked()
+		if rotateErr != nil {
+			// Сбой ротации не отменяет строку: дописываем её в исходный путь.
+			if err := l.ensureFileLocked(); err != nil {
+				return 0, err
+			}
 		}
 	}
 
 	if _, err := l.f.Write(p); err != nil {
 		return 0, err
 	}
-	return len(p), nil
+	return len(p), rotateErr
 }
