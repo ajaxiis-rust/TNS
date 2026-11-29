@@ -1,6 +1,7 @@
 package book
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"unicode"
 
 	"tns65/internal/db"
+	"tns65/internal/models"
 	"tns65/internal/workshop"
 )
 
@@ -38,8 +40,10 @@ type rejectedCut struct {
 // published=0), отклонённая пишется в book_cuts и в книгу не попадает. Слово,
 // одинаково написанное трижды и более в обработанных главах, пишется в
 // world_lexicon кандидатом; правка со словарным соседом применяется с пометкой
-// «возможно намеренное» в дайджест.
-func ApplyPlayerEdits(h *db.Handle, chapterID int64, edits []PlayerEdit) (EditResult, error) {
+// «возможно намеренное» в дайджест. После записи версии глава проходит гейт
+// публикации (T-26-08): правки игрока — последнее его условие. Держащий гейт
+// ошибкой не считается; embedder == nil — публикация не пробуется.
+func ApplyPlayerEdits(h *db.Handle, chapterID int64, edits []PlayerEdit, embedder models.Embedder) (EditResult, error) {
 	if h == nil {
 		return EditResult{}, errors.New("book: нет хэндла мира")
 	}
@@ -116,6 +120,15 @@ func ApplyPlayerEdits(h *db.Handle, chapterID int64, edits []PlayerEdit) (EditRe
 
 	if err := writePlayerEdits(h, chapterID, nextVersion, working, newDigest, cuts, len(res.Applied) > 0); err != nil {
 		return EditResult{}, err
+	}
+
+	// Гейт публикации после правок (T-26-08): правки записаны, глава может
+	// стать издательской. Неопубликовуемость — не ошибка правок: версия
+	// Редактора или дайджест появятся позже, и публикацию повторит их путь.
+	if embedder != nil {
+		if err := Process(context.Background(), h, embedder, chapterID); err != nil && !errors.Is(err, ErrChapterNotProcessed) {
+			return res, err
+		}
 	}
 	return res, nil
 }

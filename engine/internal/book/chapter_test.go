@@ -446,6 +446,56 @@ func TestAutoClose(t *testing.T) {
 	}
 }
 
+// TestAutoCloseAssembles — автозакрытие собирает издательскую версию 1
+// (T-26-08): текст из журнала сессии и заметок о жизни мира лежит в book_text с
+// edited_by=NULL и published=0 — это вход Редактора.
+func TestAutoCloseAssembles(t *testing.T) {
+	world := newBookWorld(t)
+	sessionID := insertOpenSession(t, world)
+	ch := insertOpenChapter(t, world, sessionID)
+	insertJournal(t, world, sessionID)
+	seedWorldLife(t, world, "2026-10-27T08:00:00Z")
+
+	if _, closed, err := AutoClose(world, "2026-10-28T05:00:00Z", nil); err != nil || !closed {
+		t.Fatalf("AutoClose = (_, %v, %v), want (true, nil)", closed, err)
+	}
+
+	var text string
+	var editedBy sql.NullString
+	var published int
+	if err := world.QueryRow(
+		`SELECT text, edited_by, published FROM book_text WHERE chapter_id = ? AND version = ?`,
+		ch.ID, AssembleVersion).Scan(&text, &editedBy, &published); err != nil {
+		t.Fatalf("SELECT book_text v1: %v", err)
+	}
+	if editedBy.Valid {
+		t.Fatalf("edited_by = %q, want NULL", editedBy.String)
+	}
+	if published != 0 {
+		t.Fatalf("published = %d, want 0", published)
+	}
+	for _, want := range []string{"Мы легли спать.", "Заметки о жизни мира."} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("собранный текст без %q: %q", want, text)
+		}
+	}
+
+	// Явное закрытие собирает версию 1 так же (T-26-08).
+	world2 := newBookWorld(t)
+	sessionID2 := insertOpenSession(t, world2)
+	ch2 := insertOpenChapter(t, world2, sessionID2)
+	insertJournal(t, world2, sessionID2)
+	if err := ch2.Close(world2, "2026-10-27T22:00:00Z"); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	var one int
+	if err := world2.QueryRow(
+		`SELECT 1 FROM book_text WHERE chapter_id = ? AND version = ? AND edited_by IS NULL AND published = 0`,
+		ch2.ID, AssembleVersion).Scan(&one); err != nil {
+		t.Fatalf("Close не собрал версию 1: %v", err)
+	}
+}
+
 // TestAutoCloseBeforeLimit — молчание само главу не закрывает: до 20 часов
 // глава остаётся открытой.
 func TestAutoCloseBeforeLimit(t *testing.T) {

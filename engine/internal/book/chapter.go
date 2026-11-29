@@ -279,10 +279,17 @@ var ErrChapterNotOpen = errors.New("book: глава не открыта")
 var ErrSessionNotOpen = errors.New("book: сессия не открыта")
 
 // Close закрывает главу сном (шаги 2–4): переводит главу в closed, закрывает её
-// сессию (ended_at=now) и ставит задачу редактуры edit на главу (T-05-09).
+// сессию (ended_at=now), собирает издательскую версию 1 и ставит задачу
+// редактуры edit на главу (T-05-09).
 // Следующую сессию ядро не создаёт — она откроется только приходом игрока (шаг 5).
 func (c Chapter) Close(h *db.Handle, now string) error {
 	if err := closeChapter(h, c, now); err != nil {
+		return err
+	}
+
+	// Сборка издательской версии 1 до задачи редактуры (T-26-08): Редактор
+	// читает собранную версию, а не журнал сессии (workshop.readEditorSource).
+	if err := AssembleChapter(h, c); err != nil {
 		return err
 	}
 
@@ -399,6 +406,9 @@ func AutoClose(h *db.Handle, now string, slot Slot) (Chapter, bool, error) {
 		_ = writeWorldNotesScene(h, ch, notes)
 	}
 	_ = markAutoClose(h, ch, startedAt, now, elapsed)
+	// Сборка версии 1 после заметок о жизни мира (T-26-08): заметки входят в
+	// текст главы, Редактор получает собранную версию, а не журнал.
+	_ = AssembleChapter(h, ch)
 	_, _ = workshop.EnqueueEditorTask(h, ch.ID)
 	return ch, true, nil
 }

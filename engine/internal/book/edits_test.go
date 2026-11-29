@@ -88,7 +88,7 @@ func TestEdits(t *testing.T) {
 		{Before: "превед", After: "привет"},                                         // словарный сосед
 	}
 
-	res, err := ApplyPlayerEdits(world, ch.ID, edits)
+	res, err := ApplyPlayerEdits(world, ch.ID, edits, nil)
 	if err != nil {
 		t.Fatalf("ApplyPlayerEdits: %v", err)
 	}
@@ -191,7 +191,7 @@ func TestEdits(t *testing.T) {
 
 	// Слово из world_lexicon не правится: повторная правка кандидата отклоняется
 	// до Цензора и не создаёт новую версию book_text.
-	res2, err := ApplyPlayerEdits(world, ch.ID, []PlayerEdit{{Before: "олдбанский", After: "олбанский"}})
+	res2, err := ApplyPlayerEdits(world, ch.ID, []PlayerEdit{{Before: "олдбанский", After: "олбанский"}}, nil)
 	if err != nil {
 		t.Fatalf("ApplyPlayerEdits (лексикон): %v", err)
 	}

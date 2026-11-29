@@ -950,16 +950,21 @@ func (w *workshopWorker) openWorld(slug string) error {
 	// Пауза набегает от последней активности мира, а не от запуска ядра
 	// (T-21-05): до первой реплики игрока ступень уже соответствует простою.
 	sched.SetLastActive(lastWorldActive(slug, world))
+	// Заказ edit ведёт book.RunEditOrder: редактура, затем гейт публикации
+	// (T-26-08). Эмбеддер нужен публикации — без него заказ закрывается без неё.
 	runners := workshop.NewOrderRunners()
 	runners[workshop.KindWakeup] = book.RunWakeupOrder
-	sched.SetOrderRunners(runners,
-		workshop.RunnerDeps{World: world, Literary: lit, Forge: forge, Slot: w.slot,
-			// Анализ после исполнителя доходит до профиля и банка (D-008):
-			// разбор нужен хуку только ошибкой, Analysis отбрасывается.
-			StoreAnalysis: func(world, forge *db.Handle, raw string) error {
-				_, err := birth.StoreAnalysis(world, forge, raw)
-				return err
-			}})
+	runners[workshop.KindEdit] = book.RunEditOrder
+	sched.SetOrderRunners(runners, workshop.RunnerDeps{
+		World: world, Literary: lit, Forge: forge, Slot: w.slot,
+		Embedder: w.embedder,
+		// Анализ после исполнителя доходит до профиля и банка (D-008):
+		// разбор нужен хуку только ошибкой, Analysis отбрасывается.
+		StoreAnalysis: func(world, forge *db.Handle, raw string) error {
+			_, err := birth.StoreAnalysis(world, forge, raw)
+			return err
+		},
+	})
 	pipeline := sediment.NewPipeline(w.embedder, w.slot, packCensor{lang: worldLang(world)}, w.logger, book.SedimentPriority)
 	sched.SetSedimentRunner(workshop.NewSedimentRunner(lit, pipeline))
 

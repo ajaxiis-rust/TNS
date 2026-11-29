@@ -65,7 +65,7 @@ func TestINT6(t *testing.T) {
 	// Шаги 1–2: правка, заведомо не проходящая Цензора (перестановка слов).
 	res, err := book.ApplyPlayerEdits(h, chapterID, []book.PlayerEdit{
 		{Before: "холодный серый туман", After: "серый холодный туман"},
-	})
+	}, nil)
 	if err != nil {
 		t.Fatalf("ApplyPlayerEdits (отклонённая): %v", err)
 	}
@@ -93,7 +93,7 @@ func TestINT6(t *testing.T) {
 	// Шаг 3: проходящая правка орфографии.
 	res2, err := book.ApplyPlayerEdits(h, chapterID, []book.PlayerEdit{
 		{Before: "хароший", After: "хороший"},
-	})
+	}, nil)
 	if err != nil {
 		t.Fatalf("ApplyPlayerEdits (одобренная): %v", err)
 	}

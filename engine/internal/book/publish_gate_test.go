@@ -4,12 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"math"
 	"testing"
 
 	"tns65/internal/db"
 	"tns65/internal/testkit"
+	"tns65/internal/workshop"
 )
 
 // Фикстуры главы для гейта публикации (T-07-07).
@@ -287,4 +289,105 @@ func TestPublishGate(t *testing.T) {
 			t.Fatalf("дайджест после повтора = (%q, %v), want (%q, true)", d, ok, gateDigest)
 		}
 	})
+}
+
+// TestEditPublication — «Проверка» T-26-08: заказ edit проводит Редактора и
+// пробует гейт публикации; без правок игрока гейт держит и заказ не валится, с
+// правками игрока глава публикуется и видна в содержании.
+func TestEditPublication(t *testing.T) {
+	workshop.SetLemmatizer(editsLemmatizer{forms: editLexiconForms()})
+	defer workshop.SetLemmatizer(nil)
+
+	world := newBookWorld(t)
+	sessionID := insertOpenSession(t, world)
+	ch := insertOpenChapter(t, world, sessionID)
+	insertJournal(t, world, sessionID)
+	// Реплика с опечаткой — материал для правки игрока (T-07-05).
+	if _, err := world.Exec("turns",
+		`INSERT INTO turns (session_id, player_text, reply_text, saw_recommendation, trust_level, latency_ms, degraded) VALUES (?, 'Он вошёл в олдбанский дом.', 'Дом молчал.', 0, 1, 10, 0)`,
+		sessionID); err != nil {
+		t.Fatalf("INSERT turns: %v", err)
+	}
+	if err := ch.Close(world, "2026-10-27T22:00:00Z"); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	// Заказ edit, как его ставит закрытие главы.
+	orderID, err := workshop.EnqueueEditorTask(world, ch.ID)
+	if err != nil {
+		t.Fatalf("EnqueueEditorTask: %v", err)
+	}
+	slot := testkit.NewFakeSlot()
+	slot.SetResponse(workshop.EditorRole, `{"edits":[]}`)
+	summary, err := json.Marshal(map[string]string{"summary": gateDigest})
+	if err != nil {
+		t.Fatalf("json.Marshal(summary): %v", err)
+	}
+	slot.SetResponse(workshop.EditorDigestRole, string(summary))
+	payload, err := json.Marshal(workshop.EditorQueuePayload{ChapterID: ch.ID})
+	if err != nil {
+		t.Fatalf("json.Marshal(payload): %v", err)
+	}
+	deps := workshop.RunnerDeps{World: world, Slot: slot, Embedder: testkit.NewFakeEmbed()}
+	o := &workshop.Order{ID: orderID, Kind: workshop.KindEdit, Payload: string(payload)}
+
+	// Шаг 3: без правок игрока заказ проходит Редактора, гейт держит главу, но
+	// сам заказ не валится.
+	if _, err := RunEditOrder(context.Background(), deps, o); err != nil {
+		t.Fatalf("RunEditOrder без правок игрока: %v", err)
+	}
+	var status, queueStatus string
+	if err := world.QueryRow(`SELECT status FROM book_chapters WHERE id = ?`, ch.ID).Scan(&status); err != nil {
+		t.Fatalf("SELECT status: %v", err)
+	}
+	if status != string(StatusClosed) {
+		t.Fatalf("status без правок игрока = %q, want closed", status)
+	}
+	if tocHas(world, ch.ID) {
+		t.Fatal("глава без правок игрока попала в содержание")
+	}
+	if err := world.QueryRow(`SELECT status FROM workshop_queue WHERE id = ?`, orderID).Scan(&queueStatus); err != nil {
+		t.Fatalf("SELECT workshop_queue.status: %v", err)
+	}
+	if queueStatus != string(workshop.StatusDone) {
+		t.Fatalf("заказ edit = %q, want done", queueStatus)
+	}
+
+	// Шаг 4: правки игрока начинаются с действующей версии (editSource), поэтому
+	// версия Редактора помечается действующей; ApplyPlayerEdits публикует главу.
+	if err := Publish(world, ch.ID, AssembleVersion+1); err != nil {
+		t.Fatalf("Publish версии Редактора: %v", err)
+	}
+	res, err := ApplyPlayerEdits(world, ch.ID,
+		[]PlayerEdit{{Before: "олдбанский", After: "олбанский"}}, testkit.NewFakeEmbed())
+	if err != nil {
+		t.Fatalf("ApplyPlayerEdits: %v", err)
+	}
+	if len(res.Applied) != 1 {
+		t.Fatalf("Applied = %d, want 1 (%v)", len(res.Applied), res.Applied)
+	}
+
+	if err := world.QueryRow(`SELECT status FROM book_chapters WHERE id = ?`, ch.ID).Scan(&status); err != nil {
+		t.Fatalf("SELECT status после правок: %v", err)
+	}
+	if status != string(StatusPublished) {
+		t.Fatalf("status после правок = %q, want published", status)
+	}
+	var latest int64
+	var published int
+	if err := world.QueryRow(
+		`SELECT version, published FROM book_text WHERE chapter_id = ? ORDER BY version DESC LIMIT 1`,
+		ch.ID).Scan(&latest, &published); err != nil {
+		t.Fatalf("SELECT последней версии: %v", err)
+	}
+	if published != 1 {
+		t.Fatalf("published версии %d = %d, want 1", latest, published)
+	}
+	entries, err := List(world)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(entries) != 1 || entries[0].ChapterID != ch.ID {
+		t.Fatalf("содержание = %+v, want главу %d", entries, ch.ID)
+	}
 }

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"tns65/internal/db"
+	"tns65/internal/models"
 )
 
 // RunnerDeps — зависимости исполнителей заказов (T-21-04): хэндлы мира,
@@ -24,6 +25,9 @@ type RunnerDeps struct {
 	// обещаний (D-008): инъекция вместо импорта, birth уже импортирует workshop.
 	// Ошибка хука заказ не валит — ответ и чекпойнт к этому моменту записаны.
 	StoreAnalysis func(world, forge *db.Handle, raw string) error
+	// Embedder — клиент эмбеддингов для публикации главы после редактуры
+	// (T-26-08): без него заказ edit закрывается без гейта публикации.
+	Embedder models.Embedder
 }
 
 // OrderRunner — исполнитель заказа вида (T-21-04): возвращает чекпойнт ответа
