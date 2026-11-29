@@ -74,6 +74,7 @@ func routeSpecs(hub *Hub) []routeSpec {
 		{method: http.MethodGet, path: "/api/world", handle: handleWorldReadonly},
 		{method: http.MethodPut, path: "/api/world/tunables", handle: handleWorldTunables},
 		{method: http.MethodPost, path: "/api/turn", handle: handleChatTurn},
+		{method: http.MethodPost, path: chelnokPath, handle: handleChelnok},
 		{method: http.MethodGet, path: "/api/state", handle: handleChatState},
 		{method: http.MethodPost, path: "/api/scene/", handle: handleChatSignal},
 		{method: http.MethodGet, path: "/atlas.html", handle: handleAtlasScreen},

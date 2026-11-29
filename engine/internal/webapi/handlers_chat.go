@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"tns65/internal/bank"
 	"tns65/internal/book"
 	"tns65/internal/db"
 	"tns65/internal/journal"
@@ -36,6 +37,26 @@ const (
 	turnStreamTopic  = "turn.stream"
 	turnChunkEvent   = "chunk"
 )
+
+// chelnokPath — маршрут Челнока по тишине игрока (шаг 3, п.13).
+const chelnokPath = "/api/chelnok"
+
+// Источники текста ответа Челнока: запись банка рутины либо нейтральное
+// пробуждение, когда банк записи не дал.
+const (
+	chelnokSourceBank   = "bank"
+	chelnokSourceWakeup = "wakeup"
+)
+
+// chelnokClock — часы немедленной подачи пробуждения: клиент уже выждал минуту
+// тишины, поэтому пассивный таймер книги (CB-01.3) на сервере не тянется.
+type chelnokClock struct{}
+
+func (chelnokClock) After(time.Duration) <-chan time.Time {
+	ch := make(chan time.Time, 1)
+	ch <- time.Time{}
+	return ch
+}
 
 // chatSummaryText — сводка «пока тебя не было» (T-03-14): игрок видит её при
 // возврате до первой реплики. Полную механику паузы ведёт стадия возврата
@@ -100,6 +121,17 @@ type chatSignalRequest struct {
 	Kind string `json:"kind"`
 }
 
+// chelnokRequest — тело POST /api/chelnok (шаг 3).
+type chelnokRequest struct {
+	World string `json:"world"`
+}
+
+// chelnokResponse — ответ Челнока: текст сцены и его источник (bank|wakeup).
+type chelnokResponse struct {
+	Text   string `json:"text"`
+	Source string `json:"source"`
+}
+
 // chatHeroState — состояние героя панели чата из character_state и слоя
 // состояния character_layers (W2).
 type chatHeroState struct {
@@ -136,6 +168,7 @@ type chatStateResponse struct {
 	System        chatSystemState   `json:"system"`
 	ReturnSummary string            `json:"return_summary,omitempty"`
 	ReturnNews    []string          `json:"return_news"`
+	Prologue      string            `json:"prologue,omitempty"`
 	Turns         []chatTurnItem    `json:"turns"`
 }
 
@@ -254,6 +287,95 @@ func handleChatTurn(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]int64{"turn_id": turnID})
 }
 
+// handleChelnok — POST /api/chelnok: минута без буквенной клавиши — Челнок
+// отвечает первым (шаг 3). Путь Челнока переиспользуется из конвейера: запись
+// банка рутины по тегам сцены (T-03-07), слот генерации не вызывается. Банк
+// не подключён или записи нет — нейтральное пробуждение как в
+// book.DeliverWakeup (п.13). Ход не коммитится: это страховка от тишины, а не
+// реплика игрока.
+func handleChelnok(w http.ResponseWriter, r *http.Request) {
+	var req chelnokRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, codeBadRequest, "bad chelnok body")
+		return
+	}
+	slug := strings.TrimSpace(req.World)
+	if slug == "" {
+		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
+		return
+	}
+	if !chatWorldReady(slug) {
+		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
+		return
+	}
+
+	text, source := chelnokText(slug)
+	writeJSON(w, http.StatusOK, chelnokResponse{Text: text, Source: source})
+}
+
+// chelnokText — путь Челнока: запись банка рутины по тегам сцены; банк не
+// подключён или записи нет — нейтральное пробуждение главы книги.
+func chelnokText(slug string) (string, string) {
+	lit := openChatLiterary(slug)
+	if lit != nil {
+		defer lit.Close()
+		if rec, err := bank.New(lit, chatClock, nil, nil).Pick(chelnokTags(slug)); err == nil &&
+			strings.TrimSpace(rec.Text) != "" {
+			return rec.Text, chelnokSourceBank
+		}
+	}
+	return chelnokWakeup(slug), chelnokSourceWakeup
+}
+
+// chelnokWakeup подаёт нейтральное пробуждение готовым помощником книги —
+// book.DeliverWakeup (п.13, CB-01.3): текст заготовки главы из базы, своего
+// текста Челнок не выдумывает. Пробуждение не выковано и слота нет — пустая
+// строка, отказ книги не роняет ответ.
+func chelnokWakeup(slug string) string {
+	h, err := openChatWriter(slug)
+	if err != nil {
+		return ""
+	}
+	defer h.Close()
+
+	ch, err := chatOpenChapter(h)
+	if err != nil {
+		return ""
+	}
+	text, err := book.DeliverWakeup(h, ch, book.DefaultWakeConfig(), chelnokClock{}, nil, "")
+	if err != nil {
+		return ""
+	}
+	return text
+}
+
+// chatOpenChapter — открытая глава мира, а нет открытой — глава дня: Челнок по
+// тишине и есть пассивное открытие главы (CB-01.1/CB-01.3), игрок уже здесь.
+func chatOpenChapter(h *db.Handle) (book.Chapter, error) {
+	var day int64
+	if err := h.QueryRow(`SELECT COALESCE(MAX(day), 0) + 1 FROM book_chapters`).Scan(&day); err != nil {
+		return book.Chapter{}, err
+	}
+	return book.OpenChapter(h, day, nowUTCString())
+}
+
+// chelnokTags — теги сцены для Челнока: настроение героя из character_state —
+// тот же тег, что даёт конвейер (sceneTags). Мира нет или настроение пусто —
+// тегов нет, банк запись не выбирает.
+func chelnokTags(slug string) []string {
+	h, err := db.OpenReaderAs(worldDBPath(slug), db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		return nil
+	}
+	defer h.Close()
+
+	mood := strings.TrimSpace(readChatHero(h).Mood)
+	if mood == "" {
+		return nil
+	}
+	return []string{mood}
+}
+
 // handleChatState — GET /api/state: состояние мира, героя и системы панели чата,
 // сводка при возврате и журнал ходов для переподключения.
 func handleChatState(w http.ResponseWriter, r *http.Request) {
@@ -281,8 +403,19 @@ func handleChatState(w http.ResponseWriter, r *http.Request) {
 		System:        readChatSystem(h),
 		ReturnSummary: chatReturnSummary(slug),
 		ReturnNews:    readChatReturnNews(h),
+		Prologue:      chatPrologue(h),
 		Turns:         readChatTurns(h),
 	})
+}
+
+// chatPrologue читает пролог мира — первое сообщение чата (шаг 3, B-04).
+// Пролога нет или чтение не удалось — пустая строка, state не роняется.
+func chatPrologue(h *db.Handle) string {
+	text, err := book.PrologueText(h)
+	if err != nil {
+		return ""
+	}
+	return text
 }
 
 // handleChatSignal — POST /api/scene/{id}/signal: сигнал игрока о сцене

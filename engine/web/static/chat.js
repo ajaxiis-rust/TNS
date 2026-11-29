@@ -24,6 +24,12 @@
   // turn_id ходов, уже показанных из состояния (канонический рендер).
   var committedTurns = {};
 
+  // Челнок по тишине (шаг 3): минута без буквенной клавиши после пролога или
+  // пустого чата — мир отвечает первым записью банка.
+  var CHELNOK_DELAY_MS = 60000;
+  var chelnokTimer = null;
+  var chelnokDone = false;
+
   function activeSlug() {
     return window.__activeSlug || "";
   }
@@ -172,6 +178,51 @@
     chatLog.appendChild(box);
   }
 
+  // Буквенная клавиша — одна буква латиницы или кириллицы (A–Z / А–Я).
+  function isLetterKey(text) {
+    return /^[A-Za-z\u0401\u0410-\u044F\u0451]$/.test(text || "");
+  }
+
+  function stopChelnok() {
+    if (chelnokTimer) {
+      clearTimeout(chelnokTimer);
+      chelnokTimer = null;
+    }
+  }
+
+  // Таймер тишины ставится только на пустой чат и снимается первой же буквой;
+  // уже идущий отсчёт перерисовка состояния не перезапускает.
+  function armChelnok() {
+    if (chelnokTimer || chelnokDone || !activeSlug()) {
+      return;
+    }
+    chelnokTimer = setTimeout(fireChelnok, CHELNOK_DELAY_MS);
+  }
+
+  // fireChelnok — POST /api/chelnok: текст банка либо нейтральное пробуждение
+  // приходит сообщением мира.
+  function fireChelnok() {
+    chelnokTimer = null;
+    if (chelnokDone) {
+      return;
+    }
+    chelnokDone = true;
+    postJSON("/api/chelnok", { world: activeSlug() }).then(function (data) {
+      if (data && data.text) {
+        appendMessage("world", data.text);
+      }
+    }).catch(function () {});
+  }
+
+  // Первая буква до минуты тишины отменяет Челнока до конца страницы.
+  function onLetterKey(event) {
+    if (!isLetterKey(event.key)) {
+      return;
+    }
+    chelnokDone = true;
+    stopChelnok();
+  }
+
   function renderReturn(summary) {
     var box = byId("chat-return");
     if (!summary) {
@@ -246,6 +297,11 @@
 
     var lastSceneID = "";
     var turns = data.turns || [];
+    // Пролог — первое сообщение чата (шаг 3, B-04): лог пересобирается с нуля
+    // на каждом состоянии, поэтому пролог ставится первым всегда и не двоится.
+    if (data.prologue) {
+      appendMessage("world", data.prologue);
+    }
     turns.forEach(function (t) {
       committedTurns[t.turn_id] = true;
       appendMessage("player", t.player_text);
@@ -256,6 +312,15 @@
     });
 
     renderPageActions(lastSceneID);
+
+    // Пустой чат (пролог или лист без ходов) запускает Челнока; первый ход
+    // снимает таймер навсегда.
+    if (turns.length === 0) {
+      armChelnok();
+    } else {
+      chelnokDone = true;
+      stopChelnok();
+    }
   }
 
   // Живая доставка: порции WS дорисовывают пузырь ответа, пока ход ещё идёт.
@@ -380,6 +445,7 @@
     if (chatForm) {
       chatForm.addEventListener("submit", submitTurn);
     }
+    document.addEventListener("keydown", onLetterKey);
     subscribeStream();
     refresh();
   }
