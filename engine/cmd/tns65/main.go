@@ -61,7 +61,7 @@ var (
 
 // startTelegramBot поднимает Telegram-канал из текущих config.yaml/settings.toml,
 // гася прежний канал. Ненастроенный канал — не ошибка: бот просто не запускается.
-func startTelegramBot(logger *journal.Logger) error {
+func startTelegramBot(svc *webapi.Service, logger *journal.Logger) error {
 	cfg, err := webapi.LoadBotConfig("config.yaml", "settings.toml")
 	if err != nil {
 		return err
@@ -74,7 +74,7 @@ func startTelegramBot(logger *journal.Logger) error {
 	botStop = stop
 	botMu.Unlock()
 
-	if err := webapi.StartTelegram(ctx, cfg, logger); err != nil && !errors.Is(err, webapi.ErrTelegramNotConfigured) {
+	if err := svc.StartTelegram(ctx, cfg, logger); err != nil && !errors.Is(err, webapi.ErrTelegramNotConfigured) {
 		return err
 	}
 	return nil
@@ -169,16 +169,21 @@ func run() int {
 		return 1
 	}
 	netgate.SetLogger(logger)
-	webapi.SetModelLogger(logger)
+	// Deps собирается здесь: зависимости конвейера и пути — явные поля сервиса,
+	// e2e-хуки записывают свои подмены до webapi.New.
+	deps := webapi.Deps{Log: logger}
+	applyE2EWebDeps(&deps)
 	// Чат без лемматизатора не строит гипотезу намерения: каждый ход уходит в
 	// переспрос и не коммитится. Подключаем лемматизатор пакета по умолчанию.
-	webapi.SetChatLemmatizer(webapi.DefaultPackLemmatizer(logger))
+	deps.Lemmatizer = webapi.DefaultPackLemmatizer(logger)
 	// T-03-08/Э1: слот Ткача по маршруту route_chat — маршрут, ключи и модели
 	// читаются при сборке слота на старте. Без него путь weaver коммитит
 	// статическую заготовку вместо прозы модели. Уже подключённый слот
 	// (e2e-хук --fake-slot) сеттер не перезаписывает.
 	weaver := providerroute.DefaultChatWeaver(logger)
-	webapi.SetChatWeaver(weaver)
+	if deps.Weaver == nil {
+		deps.Weaver = weaver
+	}
 	// T-20-01: эмбеддер рождения мира — адрес, модель и тайм-аут из llm:
 	// config.yaml. Пустой embed_addr даёт nil: рождение деградирует без падения.
 	emb, err := llmparams.EmbedClient(llmparams.LoadSettings("config.yaml"), logger)
@@ -186,10 +191,10 @@ func run() int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	webapi.SetAtlasEmbed(emb)
+	deps.AtlasEmbed = emb
 	// T-20-02: тот же клиент — чатовому конвейеру: резка векторизует реплику,
 	// сегменты и ранние слова, подтверждение получает векторный голос.
-	webapi.SetChatEmbedder(emb)
+	deps.Embedder = emb
 	// T-26-01: триггеры колец Паганеля в живом ходе — после коммита хода кольцо
 	// ставится в очередь, если герой у края карты. Секция paganel читается на
 	// каждый ход, как пороги подтверждения; сбой хука ход не валит.
@@ -225,7 +230,8 @@ func run() int {
 		return 1
 	}
 	webCfg.Logger = logger
-	webSrv := webapi.New(webCfg)
+	webSrv := webapi.New(webCfg, deps)
+	svc := webSrv.Service()
 	if err := webSrv.Listen(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -239,10 +245,10 @@ func run() int {
 	// T-08-03/F-04.4: Telegram-бот стартует только когда канал настроен (есть
 	// токен и chat_id). Без настройки старт не блокируется и не падает. Хуки
 	// перезапуска выставляются после первого старта — их вызывает PUT /api/settings/channel.
-	if err := startTelegramBot(logger); err != nil {
+	if err := startTelegramBot(svc, logger); err != nil {
 		fmt.Fprintf(os.Stderr, "tns65: telegram: %v\n", err)
 	}
-	webapi.StopTelegram = func() {
+	svc.StopTelegram = func() {
 		botMu.Lock()
 		defer botMu.Unlock()
 		if botStop != nil {
@@ -250,38 +256,38 @@ func run() int {
 			botStop = nil
 		}
 	}
-	webapi.TelegramRestart = func(_ context.Context) error {
-		return startTelegramBot(logger)
+	svc.TelegramRestart = func(_ context.Context) error {
+		return startTelegramBot(svc, logger)
 	}
 
 	// T-01-13: ядро-надзиратель запускает, лечит и останавливает резидентов.
 	children, err := supervisor.Load("config.yaml")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		webapi.StopTelegram()
+		svc.StopTelegram()
 		return 1
 	}
 	// T-13-07, шаг 1: дети станции по установленным моделям добавляются до
 	// supervisor.New; их bin — решённый обнаружением путь llama-server.
-	children = appendModelChildren(children, webapi.ModelChildren())
+	children = appendModelChildren(children, webapi.ModelChildren(svc))
 	sup := supervisor.New(logger, children)
 	runner := &childRunner{logger: logger, main: sup}
-	webapi.SupervisorStatus = runner.status
-	webapi.SetModelChildSwitch(runner.switchModel)
-	webapi.SetModelChildStop(runner.stopChildByName)
+	svc.SupervisorStatus = runner.status
+	svc.ModelChildSwitch = runner.switchModel
+	svc.ModelChildStop = runner.stopChildByName
 	sup.Run()
 
 	// T-20-04: воркер мастерской — очередь разбирается в живом ходе, а не только
 	// в тестах: раз в минуту он берёт активный мир и отдаёт очередь планировщику.
 	schedCtx, stopSched := context.WithCancel(context.Background())
 	defer stopSched()
-	go (&workshopWorker{slot: workshopSlot, forgeSlot: workshopSlot, embedder: emb, logger: logger}).run(schedCtx)
+	go (&workshopWorker{svc: svc, slot: workshopSlot, forgeSlot: workshopSlot, embedder: emb, logger: logger}).run(schedCtx)
 
 	// T-01-13, шаг 4: по SIGTERM и SIGINT дети гасятся в обратном порядке.
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 	<-sig
-	webapi.StopTelegram()
+	svc.StopTelegram()
 	webSrv.Close()
 	stopSched()
 	runner.stop()
@@ -782,6 +788,7 @@ const workshopWorkerTick = time.Minute
 // открываются на первом тике и меняются при смене активного мира; планировщик
 // держит ступень паузы, чат сообщает ему активность игрока (webapi).
 type workshopWorker struct {
+	svc  *webapi.Service
 	slot workshop.Slot
 	// forgeSlot — слот ковки кольца Паганеля (T-26-01): интерфейс совпадает со
 	// слотом мастерской; nil — ковка не подключена (e2e-сборка без слота).
@@ -949,7 +956,7 @@ func (w *workshopWorker) openWorld(slug string) error {
 	sched := workshop.NewScheduler(world, nil, w.slot, w.logger)
 	// Пауза набегает от последней активности мира, а не от запуска ядра
 	// (T-21-05): до первой реплики игрока ступень уже соответствует простою.
-	sched.SetLastActive(lastWorldActive(slug, world))
+	sched.SetLastActive(w.lastWorldActive(slug, world))
 	// Заказ edit ведёт book.RunEditOrder: редактура, затем гейт публикации
 	// (T-26-08). Эмбеддер нужен публикации — без него заказ закрывается без неё.
 	runners := workshop.NewOrderRunners()
@@ -969,7 +976,7 @@ func (w *workshopWorker) openWorld(slug string) error {
 	sched.SetSedimentRunner(workshop.NewSedimentRunner(lit, pipeline))
 
 	w.slug, w.world, w.lit, w.forge, w.sched = slug, world, lit, forge, sched
-	webapi.SetWorkshopScheduler(sched)
+	w.svc.SetScheduler(sched)
 	return nil
 }
 
@@ -985,7 +992,7 @@ func (w *workshopWorker) closeWorld() {
 		_ = w.forge.Close()
 	}
 	w.slug, w.world, w.lit, w.forge, w.sched = "", nil, nil, nil, nil
-	webapi.SetWorkshopScheduler(nil)
+	w.svc.SetScheduler(nil)
 }
 
 // event пишет отказ воркера в журнал станка; отказ не валит ядро.
@@ -1000,8 +1007,8 @@ func (w *workshopWorker) event(event string, err error) {
 // (T-21-05): последняя реплика игрока, известная чату этого процесса, иначе старт
 // последней сессии мира — у turns колонки created_at нет, а сессия заводится на
 // каждый заход игрока. Нулевое время — активности нет, отсчёт от текущего момента.
-func lastWorldActive(slug string, world *db.Handle) time.Time {
-	if at := webapi.ChatLastActive(slug); !at.IsZero() {
+func (w *workshopWorker) lastWorldActive(slug string, world *db.Handle) time.Time {
+	if at := webapi.ChatLastActive(w.svc, slug); !at.IsZero() {
 		return at
 	}
 	var raw string
@@ -1190,11 +1197,11 @@ func runForgeBookTask(payloadJSON string) int {
 	workshop.SetEmbedder(emb)
 
 	name := filepath.Base(payload.InputPath)
-	_ = webapi.SetForgeProgress(slug, name, 0)
+	_ = webapi.SetForgeProgress(db.WorldsRoot, nil, slug, name, 0)
 	// T-22-04: счётчики слота пишутся в карточку книги на каждом шаге — отказ
 	// модели виден на месте, а не только в журнале станка.
 	reportSlot := func() {
-		if err := webapi.SetForgeSlotStats(slug, name, slotErrorStats(recorder)); err != nil {
+		if err := webapi.SetForgeSlotStats(db.WorldsRoot, nil, slug, name, slotErrorStats(recorder)); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 		}
 	}
@@ -1205,13 +1212,13 @@ func runForgeBookTask(payloadJSON string) int {
 		Deepread: true,
 		// D-063: фаза ковки пишется в карточку книги на каждом шаге, иначе
 		// дашборд не показывает, на каком этапе стоит книга.
-		Stage: func(phase string) { _ = webapi.SetForgeStage(slug, name, phase) },
+		Stage: func(phase string) { _ = webapi.SetForgeStage(db.WorldsRoot, nil, slug, name, phase) },
 		Progress: func(done, total int) {
 			p := 0.0
 			if total > 0 {
 				p = float64(done) / float64(total)
 			}
-			if err := webapi.SetForgeProgress(slug, name, p); err != nil {
+			if err := webapi.SetForgeProgress(db.WorldsRoot, nil, slug, name, p); err != nil {
 				fmt.Fprintln(os.Stderr, err)
 			}
 			reportSlot()

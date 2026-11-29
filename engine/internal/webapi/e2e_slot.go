@@ -10,17 +10,9 @@ import (
 	"tns65/internal/turn"
 )
 
-// SetE2ESlot подключает слот Ткача к подставному провайдеру (INT-3): адрес
-// httptest-сервера теста, говорящего протоколом /completion.
-func SetE2ESlot(s turn.ProseSlot) {
-	chatWeaver = s
-}
-
-// SetE2ELemmatizer подключает подставной лемматизатор (INT-3): словоформы
-// движения и речи сводятся к леммам лексикона, прочее — к нижнему регистру.
-func SetE2ELemmatizer() {
-	chatLemmatizer = e2eLemmatizer{}
-}
+// E2ELemmatizer отдаёт подставной лемматизатор (INT-3): словоформы движения и
+// речи сводятся к леммам лексикона, прочее — к нижнему регистру.
+func E2ELemmatizer() turn.Lemmatizer { return e2eLemmatizer{} }
 
 type e2eLemmatizer struct{}
 

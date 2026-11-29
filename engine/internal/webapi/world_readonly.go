@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"path/filepath"
 	"strings"
 
 	"tns65/internal/db"
@@ -51,18 +50,6 @@ var tunableFields = []string{
 var frozenFieldSet = stringSet(frozenWorldFields)
 var tunableFieldSet = stringSet(tunableFields)
 
-// worldDBPath — путь оперативной базы мира по слагу (db.WorldsRoot/worlds/<slug>/
-// <slug>.db). Переменная для подмены в тестах.
-var worldDBPath = func(slug string) string {
-	return filepath.Join(db.WorldsRoot, "worlds", slug, slug+".db")
-}
-
-// openWorldForge открывает оперативную базу мира хэндлом forge: world_meta
-// пишет только forge по карте писателей (T-01-07, B-03.8).
-var openWorldForge = func(slug string) (*db.Handle, error) {
-	return db.OpenWriterAs(worldDBPath(slug), db.DBWorld, db.WriterForge, nil)
-}
-
 // writeRouteForWorldField возвращает путь маршрута, записывающего поле
 // world_meta. Замороженные поля пути записи не имеют (""), настраиваемые
 // параметры пишутся только маршрутом /api/world/tunables.
@@ -87,14 +74,14 @@ type worldTunablesRequest struct {
 
 // handleWorldReadonly — GET /api/world?world=<slug>: чтение замороженных мировых
 // полей из world_meta (T-08-04, шаг 3). Записи нет.
-func handleWorldReadonly(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleWorldReadonly(w http.ResponseWriter, r *http.Request) {
 	slug := strings.TrimSpace(r.URL.Query().Get("world"))
 	if slug == "" {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
 		return
 	}
 
-	d, err := db.OpenReader(worldDBPath(slug))
+	d, err := db.OpenReader(sv.WorldDB(slug))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "world not found")
 		return
@@ -132,7 +119,7 @@ func handleWorldReadonly(w http.ResponseWriter, r *http.Request) {
 
 // handleWorldTunables — PUT /api/world/tunables: запись настраиваемых параметров
 // мира хэндлом forge в world_meta (T-08-04, шаг 4).
-func handleWorldTunables(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleWorldTunables(w http.ResponseWriter, r *http.Request) {
 	var req worldTunablesRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "bad tunables body")
@@ -155,7 +142,7 @@ func handleWorldTunables(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	h, err := openWorldForge(slug)
+	h, err := sv.OpenWorldForge(slug)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "world not found")
 		return

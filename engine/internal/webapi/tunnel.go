@@ -247,17 +247,31 @@ type TelegramBot struct {
 	telegram     *http.Client
 	local        *http.Client
 	dial         func(ctx context.Context, network, addr string) (net.Conn, error)
+	// activeSlug читает активный мир сервиса: бот пересылает реплику в него.
+	activeSlug func() string
 }
 
-// telegramBaseURL — база Bot API. e2e-хук SetE2ETelegramBase подменяет её
-// локальным фейком (файл с тегом e2e); в проде — штатный Telegram.
-var telegramBaseURL = "https://" + telegramAPIHost
+// worldSlug — активный мир для пересылки; nil-источник — мир не выбран.
+func (b *TelegramBot) worldSlug() string {
+	if b.activeSlug == nil {
+		return ""
+	}
+	return b.activeSlug()
+}
 
-// NewTelegramBot собирает бота на исходящих клиентах: наружу — через единый
-// сетевой гейт (netgate.Client, F-05), к loopback-серверу — напрямую
-// (netgate.Local, F-04.2).
+// NewTelegramBot собирает бота со штатной базой Bot API.
 func NewTelegramBot(cfg TunnelConfig, logger *journal.Logger) *TelegramBot {
-	base := telegramBaseURL
+	return NewTelegramBotAt(cfg, logger, "https://"+telegramAPIHost)
+}
+
+// NewTelegramBotAt собирает бота на исходящих клиентах: наружу — через единый
+// сетевой гейт (netgate.Client, F-05), к loopback-серверу — напрямую
+// (netgate.Local, F-04.2). base — база Bot API (e2e подменяет её фейком).
+func NewTelegramBotAt(cfg TunnelConfig, logger *journal.Logger, base string) *TelegramBot {
+	base = strings.TrimRight(base, "/")
+	if base == "" {
+		base = "https://" + telegramAPIHost
+	}
 	var tg *http.Client
 	if base == "https://"+telegramAPIHost {
 		tg = netgate.Client(telegramAPIHost)
@@ -286,34 +300,22 @@ func localAddr(local string) string {
 	return strings.TrimPrefix(strings.TrimPrefix(local, "http://"), "https://")
 }
 
-// newTelegramBot — фабрика бота. Переменная, чтобы тест подменял Telegram- и
-// loopback-клиентов на httptest-фейки без живой сети.
-var newTelegramBot = NewTelegramBot
-
-// TelegramRestart — хук перезапуска Telegram-канала после изменения настроек
-// канала. Выставляется main после первого StartTelegram; в тестах остаётся nil,
-// и хэндлер PUT /api/settings/channel его не вызывает.
-var TelegramRestart func(context.Context) error
-
-// StopTelegram — отмена текущего канала: гасит контекст, переданный в
-// StartTelegram. Выставляется main вместе с TelegramRestart.
-var StopTelegram func()
-
 // StartTelegram запускает исходящий Telegram-канал (F-04.4): long poll реплик
 // (Poll) и подписку на вести станка (SubscribeNews) в отдельных горутинах на
 // производном отменяемом контексте. Возвращает ErrTelegramNotConfigured, когда
 // токен или chat_id не заданы. Событие telegram.connect пишется один раз на
 // старт канала; флаг botRunning (экран Настроек, W2) поднимается на старте и
 // снимается, когда ctx отменён.
-func StartTelegram(ctx context.Context, cfg TunnelConfig, logger *journal.Logger) error {
+func (sv *Service) StartTelegram(ctx context.Context, cfg TunnelConfig, logger *journal.Logger) error {
 	if strings.TrimSpace(cfg.TelegramToken) == "" || strings.TrimSpace(cfg.TelegramChatID) == "" {
 		return ErrTelegramNotConfigured
 	}
 
-	bot := newTelegramBot(cfg, logger)
+	bot := sv.NewBot(cfg, logger)
+	bot.activeSlug = sv.getActiveSlug
 	runCtx, cancel := context.WithCancel(ctx)
-	gen := botGeneration.Add(1)
-	botRunning.Store(true)
+	gen := sv.botGeneration.Add(1)
+	sv.botRunning.Store(true)
 	LogTelegramConnect(logger, cfg)
 
 	go func() {
@@ -336,8 +338,8 @@ func StartTelegram(ctx context.Context, cfg TunnelConfig, logger *journal.Logger
 		cancel()
 		// Флаг снимает только текущее поколение канала: при перезапуске старый
 		// бот не должен перекрывать botRunning у нового.
-		if botGeneration.Load() == gen {
-			botRunning.Store(false)
+		if sv.botGeneration.Load() == gen {
+			sv.botRunning.Store(false)
 		}
 	}()
 
@@ -363,7 +365,7 @@ type chatTurnResponse struct {
 // (Telegram → loopback, локальный порт 8720) и возвращает номер хода.
 // Пустой ответ без turn_id — не ошибка: вызывающий сообщит игроку честно.
 func (b *TelegramBot) ForwardChat(ctx context.Context, text string) (int64, error) {
-	slug := getActiveSlug()
+	slug := b.worldSlug()
 	if slug == "" {
 		return 0, ErrNoActiveWorld
 	}
@@ -829,7 +831,7 @@ const maxTelegramText = 4000
 // turnReply читает GET /api/state и возвращает строку хода turnID. Если хода в
 // журнале уже нет (устарел), found=false — ответ не отправляется.
 func (b *TelegramBot) turnReply(ctx context.Context, turnID int64) (item chatTurnItem, found bool, err error) {
-	slug := getActiveSlug()
+	slug := b.worldSlug()
 	if slug == "" {
 		return chatTurnItem{}, false, ErrNoActiveWorld
 	}

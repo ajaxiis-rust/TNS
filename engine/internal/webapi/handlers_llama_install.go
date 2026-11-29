@@ -15,7 +15,6 @@ import (
 	"runtime"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"tns65/internal/journal"
@@ -43,22 +42,6 @@ const (
 	llamaStageFailed   = "failed"
 )
 
-// Пути, тайм-ауты и среда обнаружения подменяются в тестах.
-var (
-	llamaConfigPath     = settingsConfigPath
-	llamaInstallScript  = filepath.Join("scripts", "install-llama.sh")
-	llamaBinDir         = "bin"
-	llamaVersionTimeout = 5 * time.Second
-	llamaInstallTimeout = 15 * time.Minute
-	llamaScanTimeout    = 15 * time.Second
-	llamaScanRoot       = defaultLlamaScanRoot()
-	llamaCandidateDirs  = defaultLlamaCandidateDirs()
-	llamaLookPath       = exec.LookPath
-)
-
-// llamaDownloadHosts — хосты поставки llama.cpp, нужные в белом списке netgate.
-var llamaDownloadHosts = []string{"github.com", "objects.githubusercontent.com"}
-
 // llamaServerStatus — решённый путь llama-server: шаг 0 мастера несёт путь и
 // версию вместо прежнего буля (T-13-06).
 type llamaServerStatus struct {
@@ -83,48 +66,43 @@ type llamaInstallStatus struct {
 	Error   string `json:"error"`
 }
 
-var (
-	llamaInstallMu  sync.Mutex
-	llamaInstallNow = llamaInstallStatus{}
-)
-
 // currentLlamaInstall отдаёт текущую стадию установки.
-func currentLlamaInstall() llamaInstallStatus {
-	llamaInstallMu.Lock()
-	defer llamaInstallMu.Unlock()
-	return llamaInstallNow
+func (sv *Service) currentLlamaInstall() llamaInstallStatus {
+	sv.llamaInstallMu.Lock()
+	defer sv.llamaInstallMu.Unlock()
+	return sv.llamaInstallNow
 }
 
 // beginLlamaInstall занимает установку: вторая параллельная получает отказ.
-func beginLlamaInstall() bool {
-	llamaInstallMu.Lock()
-	defer llamaInstallMu.Unlock()
-	if llamaInstallNow.Running {
+func (sv *Service) beginLlamaInstall() bool {
+	sv.llamaInstallMu.Lock()
+	defer sv.llamaInstallMu.Unlock()
+	if sv.llamaInstallNow.Running {
 		return false
 	}
-	llamaInstallNow = llamaInstallStatus{Running: true, Stage: llamaStageDownload}
+	sv.llamaInstallNow = llamaInstallStatus{Running: true, Stage: llamaStageDownload}
 	return true
 }
 
 // setLlamaInstallStage переключает стадию установки; пустая стадия — не переход.
-func setLlamaInstallStage(stage string) {
+func (sv *Service) setLlamaInstallStage(stage string) {
 	if stage == "" {
 		return
 	}
-	llamaInstallMu.Lock()
-	defer llamaInstallMu.Unlock()
-	llamaInstallNow.Stage = stage
-	llamaInstallNow.Running = stage == llamaStageDownload || stage == llamaStageVerify
+	sv.llamaInstallMu.Lock()
+	defer sv.llamaInstallMu.Unlock()
+	sv.llamaInstallNow.Stage = stage
+	sv.llamaInstallNow.Running = stage == llamaStageDownload || stage == llamaStageVerify
 }
 
 // finishLlamaInstall снимает флаг установки и запоминает причину отказа.
-func finishLlamaInstall(err error) {
-	llamaInstallMu.Lock()
-	defer llamaInstallMu.Unlock()
-	llamaInstallNow.Running = false
+func (sv *Service) finishLlamaInstall(err error) {
+	sv.llamaInstallMu.Lock()
+	defer sv.llamaInstallMu.Unlock()
+	sv.llamaInstallNow.Running = false
 	if err != nil {
-		llamaInstallNow.Stage = llamaStageFailed
-		llamaInstallNow.Error = err.Error()
+		sv.llamaInstallNow.Stage = llamaStageFailed
+		sv.llamaInstallNow.Error = err.Error()
 	}
 }
 
@@ -160,8 +138,8 @@ func defaultLlamaCandidateDirs() []string {
 
 // readLlamaServerPath читает llm.llama_server_path из config.yaml; пусто —
 // автоопределение.
-func readLlamaServerPath() string {
-	data, err := os.ReadFile(llamaConfigPath)
+func (sv *Service) readLlamaServerPath() string {
+	data, err := os.ReadFile(sv.LlamaConfigPath)
 	if err != nil {
 		return ""
 	}
@@ -197,8 +175,8 @@ func parseLlamaServerPath(data string) string {
 
 // writeLlamaServerPath пишет llm.llama_server_path в config.yaml: заменяет
 // строку, а в конфиге без поля вставляет её сразу после заголовка секции.
-func writeLlamaServerPath(path string) error {
-	data, err := os.ReadFile(llamaConfigPath)
+func (sv *Service) writeLlamaServerPath(path string) error {
+	data, err := os.ReadFile(sv.LlamaConfigPath)
 	if err != nil {
 		return err
 	}
@@ -238,7 +216,7 @@ func writeLlamaServerPath(path string) error {
 		copy(lines[header+2:], lines[header+1:])
 		lines[header+1] = "  llama_server_path: " + value
 	}
-	return writeFileAtomic(llamaConfigPath, []byte(strings.Join(lines, "\n")+"\n"))
+	return writeFileAtomic(sv.LlamaConfigPath, []byte(strings.Join(lines, "\n")+"\n"))
 }
 
 // yamlQuoted — скаляр в кавычках: пути с пробелами читаются обратно дословно.
@@ -249,7 +227,7 @@ func yamlQuoted(s string) string {
 // probeLlamaServer проверяет кандидата: файл существует, исполним (кроме
 // Windows) и отвечает на --version (тайм-аут 5 с). Возвращает версию — первую
 // непустую строку ответа.
-func probeLlamaServer(path string) (bool, string) {
+func (sv *Service) probeLlamaServer(path string) (bool, string) {
 	path = strings.TrimSpace(path)
 	if path == "" {
 		return false, ""
@@ -261,7 +239,7 @@ func probeLlamaServer(path string) (bool, string) {
 	if runtime.GOOS != "windows" && info.Mode().Perm()&0o111 == 0 {
 		return false, ""
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), llamaVersionTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), sv.LlamaVersionTimeout)
 	defer cancel()
 	out, _ := exec.CommandContext(ctx, path, "--version").CombinedOutput()
 	if ctx.Err() != nil {
@@ -287,14 +265,14 @@ func firstNonEmptyLine(text string) string {
 // detectLlamaServer ищет llama-server по контракту §2: значение из конфига →
 // bin/ экземпляра → PATH → типовые каталоги сборки. Каждый кандидат проверяется
 // запуском --version; первый валидный и есть решённый путь.
-func detectLlamaServer() llamaDetection {
-	det := llamaDetection{Searched: []string{}, Install: currentLlamaInstall()}
+func (sv *Service) detectLlamaServer() llamaDetection {
+	det := llamaDetection{Searched: []string{}, Install: sv.currentLlamaInstall()}
 	probe := func(path, source string) bool {
 		if path == "" {
 			return false
 		}
 		det.Searched = append(det.Searched, path)
-		if ok, version := probeLlamaServer(path); ok {
+		if ok, version := sv.probeLlamaServer(path); ok {
 			det.Found = true
 			det.Path = path
 			det.Version = version
@@ -303,23 +281,23 @@ func detectLlamaServer() llamaDetection {
 		}
 		return false
 	}
-	if probe(readLlamaServerPath(), "config") {
+	if probe(sv.readLlamaServerPath(), "config") {
 		return det
 	}
-	if probe(filepath.Join(llamaBinDir, llamaServerName()), "instance") {
+	if probe(filepath.Join(sv.LlamaBinDir, llamaServerName()), "instance") {
 		return det
 	}
 	// Развёрнутый экземпляр могли запустить не из своего каталога: ищем bin/
 	// рядом с исполняемым файлом, иначе мастер показывал «не найден».
 	if exe, err := os.Executable(); err == nil {
-		if probe(filepath.Join(filepath.Dir(exe), llamaBinDir, llamaServerName()), "executable") {
+		if probe(filepath.Join(filepath.Dir(exe), sv.LlamaBinDir, llamaServerName()), "executable") {
 			return det
 		}
 	}
-	if path, err := llamaLookPath(llamaServerName()); err == nil && probe(path, "path") {
+	if path, err := sv.LlamaLookPath(llamaServerName()); err == nil && probe(path, "path") {
 		return det
 	}
-	for _, dir := range llamaCandidateDirs {
+	for _, dir := range sv.LlamaCandidateDirs {
 		if probe(filepath.Join(dir, llamaServerName()), "candidates") {
 			return det
 		}
@@ -328,20 +306,20 @@ func detectLlamaServer() llamaDetection {
 }
 
 // llamaStationStatus — результат обнаружения для шага 0 мастера.
-func llamaStationStatus() llamaServerStatus {
-	det := detectLlamaServer()
+func (sv *Service) llamaStationStatus() llamaServerStatus {
+	det := sv.detectLlamaServer()
 	return det.llamaServerStatus
 }
 
 // llamaDownloadAllowed сообщает, что в белом списке netgate есть оба хоста
 // поставки; иначе скачивание идёт только руками, скриптом.
-func llamaDownloadAllowed() bool {
-	data, err := os.ReadFile(llamaConfigPath)
+func (sv *Service) llamaDownloadAllowed() bool {
+	data, err := os.ReadFile(sv.LlamaConfigPath)
 	if err != nil {
 		return false
 	}
 	allows := netgateHosts(string(data))
-	for _, host := range llamaDownloadHosts {
+	for _, host := range sv.LlamaDownloadHosts {
 		if !allows(host) {
 			return false
 		}
@@ -405,14 +383,14 @@ func netgateHosts(data string) func(string) bool {
 
 // handleLlamaDetectGet — GET /api/settings/llama/detect: автообнаружение со
 // списком просмотренных путей и стадией текущей установки.
-func handleLlamaDetectGet(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, detectLlamaServer())
+func (sv *Service) handleLlamaDetectGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, sv.detectLlamaServer())
 }
 
 // handleLlamaDetectPost — POST /api/settings/llama/detect: проверка ручного
 // пути запуском --version и запись в llm.llama_server_path; пустой путь
 // очищает поле (снова автоопределение).
-func handleLlamaDetectPost(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleLlamaDetectPost(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Path string `json:"path"`
 	}
@@ -422,26 +400,26 @@ func handleLlamaDetectPost(w http.ResponseWriter, r *http.Request) {
 	}
 	path := expandHome(strings.TrimSpace(req.Path))
 	if path == "" {
-		if err := writeLlamaServerPath(""); err != nil {
+		if err := sv.writeLlamaServerPath(""); err != nil {
 			writeError(w, http.StatusInternalServerError, codeInternal, "config write failed")
 			return
 		}
-		writeJSON(w, http.StatusOK, llamaDetection{Searched: []string{}, Install: currentLlamaInstall()})
+		writeJSON(w, http.StatusOK, llamaDetection{Searched: []string{}, Install: sv.currentLlamaInstall()})
 		return
 	}
-	ok, version := probeLlamaServer(path)
+	ok, version := sv.probeLlamaServer(path)
 	if !ok {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "path is not a working llama-server (no answer to --version)")
 		return
 	}
-	if err := writeLlamaServerPath(path); err != nil {
+	if err := sv.writeLlamaServerPath(path); err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "config write failed")
 		return
 	}
 	writeJSON(w, http.StatusOK, llamaDetection{
 		llamaServerStatus: llamaServerStatus{Found: true, Path: path, Version: version, Source: "config"},
 		Searched:          []string{path},
-		Install:           currentLlamaInstall(),
+		Install:           sv.currentLlamaInstall(),
 	})
 }
 
@@ -460,14 +438,14 @@ func expandHome(path string) string {
 // handleLlamaScan — POST /api/settings/llama/scan: ограниченный поиск
 // llama-server по домашнему каталогу (глубина 5, тайм-аут 15 с). Полный обход
 // диска не делается; найденные пути предлагаются для ручного выбора.
-func handleLlamaScan(w http.ResponseWriter, _ *http.Request) {
-	paths := scanLlamaServer(llamaScanRoot, llamaScanMaxDepth, llamaScanTimeout)
+func (sv *Service) handleLlamaScan(w http.ResponseWriter, _ *http.Request) {
+	paths := sv.scanLlamaServer(sv.LlamaScanRoot, llamaScanMaxDepth, sv.LlamaScanTimeout)
 	writeJSON(w, http.StatusOK, map[string]any{"paths": paths})
 }
 
 // scanLlamaServer обходит root до maxDepth и собирает исполнимые llama-server;
 // каталоги без прав и скрытые каталоги пропускаются.
-func scanLlamaServer(root string, maxDepth int, timeout time.Duration) []string {
+func (sv *Service) scanLlamaServer(root string, maxDepth int, timeout time.Duration) []string {
 	paths := []string{}
 	root = strings.TrimSpace(root)
 	if root == "" {
@@ -495,7 +473,7 @@ func scanLlamaServer(root string, maxDepth int, timeout time.Duration) []string 
 		if d.Type()&fs.ModeSymlink != 0 || d.Name() != name {
 			return nil
 		}
-		if ok, _ := probeLlamaServer(path); ok {
+		if ok, _ := sv.probeLlamaServer(path); ok {
 			paths = append(paths, path)
 		}
 		return nil
@@ -517,46 +495,46 @@ func llamaPathDepth(root, path string) int {
 // найдено — путь записывается и ответ без сети (source=detect). Пустое
 // обнаружение при разрешённых хостах netgate запускает скрипт поставки с
 // проверкой sha256 (source=download), иначе 409 с командой ручного запуска.
-func handleLlamaInstall(w http.ResponseWriter, r *http.Request) {
-	det := detectLlamaServer()
+func (sv *Service) handleLlamaInstall(w http.ResponseWriter, r *http.Request) {
+	det := sv.detectLlamaServer()
 	if det.Found {
-		if err := writeLlamaServerPath(det.Path); err != nil {
+		if err := sv.writeLlamaServerPath(det.Path); err != nil {
 			writeError(w, http.StatusInternalServerError, codeInternal, "config write failed")
 			return
 		}
-		logLlamaInstalled(det.Path, det.Version, "detect")
+		sv.logLlamaInstalled(det.Path, det.Version, "detect")
 		writeJSON(w, http.StatusOK, llamaInstalledResponse(det.Path, det.Version, "detect"))
 		return
 	}
-	if !llamaDownloadAllowed() {
+	if !sv.llamaDownloadAllowed() {
 		writeError(w, http.StatusConflict, codeConflict,
-			"netgate whitelist misses github.com/objects.githubusercontent.com; run "+llamaInstallScript+" manually")
+			"netgate whitelist misses github.com/objects.githubusercontent.com; run "+sv.LlamaInstallScript+" manually")
 		return
 	}
-	if !beginLlamaInstall() {
+	if !sv.beginLlamaInstall() {
 		writeError(w, http.StatusConflict, codeConflict, "llama.cpp install already running")
 		return
 	}
-	if err := runLlamaInstallScript(); err != nil {
-		finishLlamaInstall(err)
+	if err := sv.runLlamaInstallScript(); err != nil {
+		sv.finishLlamaInstall(err)
 		writeError(w, http.StatusInternalServerError, codeInternal, "llama.cpp install failed: "+err.Error())
 		return
 	}
-	det = detectLlamaServer()
+	det = sv.detectLlamaServer()
 	if !det.Found {
 		err := errors.New("llama-server not found after install")
-		finishLlamaInstall(err)
+		sv.finishLlamaInstall(err)
 		writeError(w, http.StatusInternalServerError, codeInternal, err.Error())
 		return
 	}
-	if err := writeLlamaServerPath(det.Path); err != nil {
-		finishLlamaInstall(err)
+	if err := sv.writeLlamaServerPath(det.Path); err != nil {
+		sv.finishLlamaInstall(err)
 		writeError(w, http.StatusInternalServerError, codeInternal, "config write failed")
 		return
 	}
-	setLlamaInstallStage(llamaStageDone)
-	finishLlamaInstall(nil)
-	logLlamaInstalled(det.Path, det.Version, "download")
+	sv.setLlamaInstallStage(llamaStageDone)
+	sv.finishLlamaInstall(nil)
+	sv.logLlamaInstalled(det.Path, det.Version, "download")
 	writeJSON(w, http.StatusOK, llamaInstalledResponse(det.Path, det.Version, "download"))
 }
 
@@ -568,17 +546,17 @@ func llamaInstalledResponse(path, version, source string) map[string]any {
 // runLlamaInstallScript запускает закреплённый скрипт поставки и переводит
 // стадии по его строкам: «скачиваю» → download, «sha256/проверяю» → verify,
 // «готово» → done. Скрипт сам сверяет sha256 скачанного ассета.
-func runLlamaInstallScript() error {
-	binDir := llamaBinDir
+func (sv *Service) runLlamaInstallScript() error {
+	binDir := sv.LlamaBinDir
 	if !filepath.IsAbs(binDir) {
 		abs, err := filepath.Abs(binDir)
 		if err == nil {
 			binDir = abs
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), llamaInstallTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), sv.LlamaInstallTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "bash", llamaInstallScript, "--bin-dir", binDir)
+	cmd := exec.CommandContext(ctx, "bash", sv.LlamaInstallScript, "--bin-dir", binDir)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()
@@ -590,7 +568,7 @@ func runLlamaInstallScript() error {
 	}
 	sc := bufio.NewScanner(stdout)
 	for sc.Scan() {
-		setLlamaInstallStage(llamaStageForLine(sc.Text()))
+		sv.setLlamaInstallStage(llamaStageForLine(sc.Text()))
 	}
 	if err := cmd.Wait(); err != nil {
 		if ctx.Err() != nil {
@@ -619,11 +597,11 @@ func llamaStageForLine(line string) string {
 }
 
 // logLlamaInstalled пишет событие llama.installed в журнал движка.
-func logLlamaInstalled(path, version, source string) {
-	if modelLogger == nil {
+func (sv *Service) logLlamaInstalled(path, version, source string) {
+	if sv.Log == nil {
 		return
 	}
-	_ = modelLogger.Event("llama", "llama.installed",
+	_ = sv.Log.Event("llama", "llama.installed",
 		journal.Field{Key: "path", Value: path},
 		journal.Field{Key: "version", Value: version},
 		journal.Field{Key: "source", Value: source})

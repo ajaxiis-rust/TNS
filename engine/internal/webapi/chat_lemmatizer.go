@@ -4,18 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-
-	"tns65/internal/turn"
 )
-
-// SetChatLemmatizer подключает лемматизатор пакета к чатовому конвейеру.
-// Прод-путь (cmd/tns65) вызывает её с клиентом языкового пакета по умолчанию
-// packs/ru — тот же пакет, что читает loadDefaultLexicon. Без вызова
-// chatLemmatizer остаётся nil: лемм нет, гипотеза намерения не считается и
-// каждый ход уходит в переспрос.
-func SetChatLemmatizer(l turn.Lemmatizer) {
-	chatLemmatizer = l
-}
 
 // instanceRoot повторяет резолв цензора: каталог с go.mod, а в развёрнутой папке
 // без go.mod — рабочий каталог, рядом с которым лежат base/, packs/, state/.

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"tns65/internal/providercfg"
@@ -13,10 +12,6 @@ import (
 // Счётчики квот и денег внешних слотов (T-08-13, F-07): индикация владельцу,
 // не влияет на ход. Квоты и деньги читаются из журнала вызовов (usage.jsonl) и
 // метаданных провайдера; в базы ничего не пишется — писателя у этих счётчиков нет.
-
-// providerUsagePath — журнал вызовов engine/state/usage.jsonl (T-03-18);
-// подменяется в тестах.
-var providerUsagePath = filepath.Join("state", "usage.jsonl")
 
 // quotaUnavailable — пометка квоты, когда провайдер лимита не отдаёт (шаг 2).
 const quotaUnavailable = "недоступно"
@@ -77,11 +72,11 @@ func readUsageTotals(path string) map[string]usageTotals {
 // Ключ — из settings.toml (readSettingsKeys), модель — выбор из settings.toml
 // или заводская providers.toml, цена — из providers.toml, квота — остаток
 // лимита из журнала вызовов, деньги — сумма cost_millis журнала.
-func providerCards() []providerCard {
-	keys := readSettingsKeys(settingsTOMLPath)
-	cat := readProviderCatalog(providersTOMLPath)
-	totals := readUsageTotals(providerUsagePath)
-	limits := latestLimits()
+func (sv *Service) providerCards() []providerCard {
+	keys := readSettingsKeys(sv.SettingsTOMLPath)
+	cat := readProviderCatalog(sv.ProvidersTOMLPath)
+	totals := readUsageTotals(sv.ProviderUsagePath)
+	limits := sv.latestLimits()
 	out := []providerCard{}
 	for _, def := range cat.Providers() {
 		if def.Protocol == providercfg.ProtocolLocal || def.Name == "local" {
@@ -110,6 +105,6 @@ func providerCards() []providerCard {
 
 // handleProviders — GET /api/providers: карточки внешних слотов с квотами и
 // деньгами. Только чтение, без записи в базы.
-func handleProviders(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"providers": providerCards()})
+func (sv *Service) handleProviders(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"providers": sv.providerCards()})
 }

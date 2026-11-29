@@ -62,86 +62,83 @@ type routeSpec struct {
 // routeSpecs — единственный источник маршрутов роутера. ROUTES.md и
 // TestRouteTable сверяются с этим списком дословно (T-08-02, шаг 3): задача P7,
 // добавляющая маршрут, правит только этот список, ROUTES.md и тест сверки.
-func routeSpecs(hub *Hub) []routeSpec {
-	mcpHub = hub
-	monitorHub = hub
-	chatHub = hub
+func (sv *Service) routeSpecs() []routeSpec {
 	specs := []routeSpec{
 		{method: http.MethodGet, path: "/api/health", handle: handleHealth},
-		{method: http.MethodGet, path: "/", handle: serveIndex},
-		{method: http.MethodGet, path: "/static/", handle: staticServe},
-		{method: http.MethodGet, path: "/ws", handle: hub.serveHTTP},
-		{method: http.MethodGet, path: "/api/world", handle: handleWorldReadonly},
-		{method: http.MethodPut, path: "/api/world/tunables", handle: handleWorldTunables},
-		{method: http.MethodPost, path: "/api/turn", handle: handleChatTurn},
-		{method: http.MethodPost, path: finalePath, handle: handleFinale},
-		{method: http.MethodPost, path: chelnokPath, handle: handleChelnok},
-		{method: http.MethodGet, path: "/api/state", handle: handleChatState},
-		{method: http.MethodPost, path: "/api/scene/", handle: handleChatSignal},
-		{method: http.MethodGet, path: bookWindowPath, handle: handleBookWindow},
-		{method: http.MethodGet, path: bookDigestPath, handle: handleBookDigest},
-		{method: http.MethodGet, path: bookCutsPath, handle: handleBookCuts},
-		{method: http.MethodGet, path: bookExportPath, handle: handleBookExport},
-		{method: http.MethodPost, path: bookEditsPath, handle: handleBookEdits},
-		{method: http.MethodGet, path: "/atlas.html", handle: handleAtlasScreen},
-		{method: http.MethodGet, path: "/history.html", handle: handleHistoryScreen},
-		{method: http.MethodGet, path: "/mcp.html", handle: handleMcpScreen},
-		{method: http.MethodGet, path: "/api/atlas/worlds", handle: handleAtlasList},
-		{method: http.MethodGet, path: "/api/atlas/worlds/map", handle: handleMapViewport},
-		{method: http.MethodGet, path: "/api/atlas/worlds/graph", handle: handleRelationGraph},
+		{method: http.MethodGet, path: "/", handle: sv.serveIndex},
+		{method: http.MethodGet, path: "/static/", handle: sv.staticServe},
+		{method: http.MethodGet, path: "/ws", handle: sv.Hub.serveHTTP},
+		{method: http.MethodGet, path: "/api/world", handle: sv.handleWorldReadonly},
+		{method: http.MethodPut, path: "/api/world/tunables", handle: sv.handleWorldTunables},
+		{method: http.MethodPost, path: "/api/turn", handle: sv.handleChatTurn},
+		{method: http.MethodPost, path: finalePath, handle: sv.handleFinale},
+		{method: http.MethodPost, path: chelnokPath, handle: sv.handleChelnok},
+		{method: http.MethodGet, path: "/api/state", handle: sv.handleChatState},
+		{method: http.MethodPost, path: "/api/scene/", handle: sv.handleChatSignal},
+		{method: http.MethodGet, path: bookWindowPath, handle: sv.handleBookWindow},
+		{method: http.MethodGet, path: bookDigestPath, handle: sv.handleBookDigest},
+		{method: http.MethodGet, path: bookCutsPath, handle: sv.handleBookCuts},
+		{method: http.MethodGet, path: bookExportPath, handle: sv.handleBookExport},
+		{method: http.MethodPost, path: bookEditsPath, handle: sv.handleBookEdits},
+		{method: http.MethodGet, path: "/atlas.html", handle: sv.handleAtlasScreen},
+		{method: http.MethodGet, path: "/history.html", handle: sv.handleHistoryScreen},
+		{method: http.MethodGet, path: "/mcp.html", handle: sv.handleMcpScreen},
+		{method: http.MethodGet, path: "/api/atlas/worlds", handle: sv.handleAtlasList},
+		{method: http.MethodGet, path: "/api/atlas/worlds/map", handle: sv.handleMapViewport},
+		{method: http.MethodGet, path: "/api/atlas/worlds/graph", handle: sv.handleRelationGraph},
 		{method: http.MethodGet, path: "/api/atlas/birth", handle: handleAtlasBirthOptions},
-		{method: http.MethodPost, path: "/api/atlas/worlds/birth", handle: handleAtlasBirth},
-		{method: http.MethodPost, path: "/api/atlas/worlds/active", handle: handleAtlasSwitch},
-		{method: http.MethodPost, path: "/api/atlas/worlds/replay", handle: handleAtlasReplay},
-		{method: http.MethodDelete, path: "/api/atlas/worlds/delete", handle: handleAtlasDelete},
-		{method: http.MethodPost, path: "/api/atlas/worlds/forge", handle: handleAtlasForge},
-		{method: http.MethodGet, path: "/api/mcp/dash", handle: handleMcpDash},
-		{method: http.MethodGet, path: "/api/mcp/sources", handle: handleMcpSources},
-		{method: http.MethodPost, path: "/api/mcp/import", handle: handleMcpImport},
-		{method: http.MethodPost, path: "/api/mcp/forge", handle: handleMcpForge},
-		{method: http.MethodPost, path: "/api/mcp/forge/stop", handle: handleMcpForgeStop},
-		{method: http.MethodPost, path: "/api/mcp/reforge", handle: handleMcpReforge},
-		{method: http.MethodDelete, path: "/api/mcp/source/", handle: handleMcpSourceDelete},
-		{method: http.MethodGet, path: "/api/mcp/rings", handle: handleMcpRings},
-		{method: http.MethodGet, path: "/api/mcp/coeffs", handle: handleMcpCoeffsGet},
-		{method: http.MethodPut, path: "/api/mcp/coeffs", handle: handleMcpCoeffsPut},
-		{method: http.MethodGet, path: "/api/mcp/lemmatizer", handle: handleMcpLemmatizerGet},
-		{method: http.MethodPut, path: "/api/mcp/lemmatizer", handle: handleMcpLemmatizerPut},
-		{method: http.MethodGet, path: "/settings.html", handle: handleSettingsScreen},
-		{method: http.MethodGet, path: "/wizard.html", handle: handleWizardScreen},
-		{method: http.MethodGet, path: "/api/settings", handle: handleSettingsGet},
-		{method: http.MethodPut, path: "/api/settings/bindings", handle: handleSettingsBindings},
-		{method: http.MethodPost, path: "/api/settings/bindings/forget", handle: handleSettingsBindingForget},
-		{method: http.MethodPut, path: "/api/settings/config", handle: handleSettingsConfig},
-		{method: http.MethodPut, path: "/api/settings/keys", handle: handleSettingsKeys},
-		{method: http.MethodPut, path: "/api/settings/channel", handle: handleSettingsChannel},
-		{method: http.MethodPost, path: "/api/settings/models/install", handle: handleSettingsModelInstall},
-		{method: http.MethodPost, path: "/api/settings/models/adopt", handle: handleSettingsModelAdopt},
-		{method: http.MethodGet, path: "/api/settings/models/status", handle: handleSettingsModelStatus},
-		{method: http.MethodPost, path: "/api/settings/models/rollback", handle: handleSettingsModelRollback},
-		{method: http.MethodDelete, path: "/api/settings/models/delete", handle: handleSettingsModelDelete},
-		{method: http.MethodGet, path: "/api/settings/llama/detect", handle: handleLlamaDetectGet},
-		{method: http.MethodPost, path: "/api/settings/llama/detect", handle: handleLlamaDetectPost},
-		{method: http.MethodPost, path: "/api/settings/llama/scan", handle: handleLlamaScan},
-		{method: http.MethodPost, path: "/api/settings/llama/install", handle: handleLlamaInstall},
-		{method: http.MethodGet, path: "/api/first-run", handle: handleFirstRunGet},
-		{method: http.MethodPut, path: "/api/first-run/step", handle: handleFirstRunStep},
-		{method: http.MethodGet, path: "/api/providers", handle: handleProviders},
-		{method: http.MethodGet, path: "/api/providers/routes", handle: handleProviderRoutesGet},
-		{method: http.MethodPut, path: "/api/providers/routes", handle: handleProviderRoutesPut},
-		{method: http.MethodGet, path: "/api/providers/models", handle: handleProviderModels},
-		{method: http.MethodPut, path: "/api/providers/model", handle: handleProviderModelSave},
-		{method: http.MethodGet, path: "/api/monitor", handle: handleMonitor},
-		{method: http.MethodGet, path: "/api/library", handle: handleLibraryList},
-		{method: http.MethodPost, path: "/api/library/import", handle: handleLibraryImport},
-		{method: http.MethodDelete, path: "/api/library/books/", handle: handleLibraryDelete},
+		{method: http.MethodPost, path: "/api/atlas/worlds/birth", handle: sv.handleAtlasBirth},
+		{method: http.MethodPost, path: "/api/atlas/worlds/active", handle: sv.handleAtlasSwitch},
+		{method: http.MethodPost, path: "/api/atlas/worlds/replay", handle: sv.handleAtlasReplay},
+		{method: http.MethodDelete, path: "/api/atlas/worlds/delete", handle: sv.handleAtlasDelete},
+		{method: http.MethodPost, path: "/api/atlas/worlds/forge", handle: sv.handleAtlasForge},
+		{method: http.MethodGet, path: "/api/mcp/dash", handle: sv.handleMcpDash},
+		{method: http.MethodGet, path: "/api/mcp/sources", handle: sv.handleMcpSources},
+		{method: http.MethodPost, path: "/api/mcp/import", handle: sv.handleMcpImport},
+		{method: http.MethodPost, path: "/api/mcp/forge", handle: sv.handleMcpForge},
+		{method: http.MethodPost, path: "/api/mcp/forge/stop", handle: sv.handleMcpForgeStop},
+		{method: http.MethodPost, path: "/api/mcp/reforge", handle: sv.handleMcpReforge},
+		{method: http.MethodDelete, path: "/api/mcp/source/", handle: sv.handleMcpSourceDelete},
+		{method: http.MethodGet, path: "/api/mcp/rings", handle: sv.handleMcpRings},
+		{method: http.MethodGet, path: "/api/mcp/coeffs", handle: sv.handleMcpCoeffsGet},
+		{method: http.MethodPut, path: "/api/mcp/coeffs", handle: sv.handleMcpCoeffsPut},
+		{method: http.MethodGet, path: "/api/mcp/lemmatizer", handle: sv.handleMcpLemmatizerGet},
+		{method: http.MethodPut, path: "/api/mcp/lemmatizer", handle: sv.handleMcpLemmatizerPut},
+		{method: http.MethodGet, path: "/settings.html", handle: sv.handleSettingsScreen},
+		{method: http.MethodGet, path: "/wizard.html", handle: sv.handleWizardScreen},
+		{method: http.MethodGet, path: "/api/settings", handle: sv.handleSettingsGet},
+		{method: http.MethodPut, path: "/api/settings/bindings", handle: sv.handleSettingsBindings},
+		{method: http.MethodPost, path: "/api/settings/bindings/forget", handle: sv.handleSettingsBindingForget},
+		{method: http.MethodPut, path: "/api/settings/config", handle: sv.handleSettingsConfig},
+		{method: http.MethodPut, path: "/api/settings/keys", handle: sv.handleSettingsKeys},
+		{method: http.MethodPut, path: "/api/settings/channel", handle: sv.handleSettingsChannel},
+		{method: http.MethodPost, path: "/api/settings/models/install", handle: sv.handleSettingsModelInstall},
+		{method: http.MethodPost, path: "/api/settings/models/adopt", handle: sv.handleSettingsModelAdopt},
+		{method: http.MethodGet, path: "/api/settings/models/status", handle: sv.handleSettingsModelStatus},
+		{method: http.MethodPost, path: "/api/settings/models/rollback", handle: sv.handleSettingsModelRollback},
+		{method: http.MethodDelete, path: "/api/settings/models/delete", handle: sv.handleSettingsModelDelete},
+		{method: http.MethodGet, path: "/api/settings/llama/detect", handle: sv.handleLlamaDetectGet},
+		{method: http.MethodPost, path: "/api/settings/llama/detect", handle: sv.handleLlamaDetectPost},
+		{method: http.MethodPost, path: "/api/settings/llama/scan", handle: sv.handleLlamaScan},
+		{method: http.MethodPost, path: "/api/settings/llama/install", handle: sv.handleLlamaInstall},
+		{method: http.MethodGet, path: "/api/first-run", handle: sv.handleFirstRunGet},
+		{method: http.MethodPut, path: "/api/first-run/step", handle: sv.handleFirstRunStep},
+		{method: http.MethodGet, path: "/api/providers", handle: sv.handleProviders},
+		{method: http.MethodGet, path: "/api/providers/routes", handle: sv.handleProviderRoutesGet},
+		{method: http.MethodPut, path: "/api/providers/routes", handle: sv.handleProviderRoutesPut},
+		{method: http.MethodGet, path: "/api/providers/models", handle: sv.handleProviderModels},
+		{method: http.MethodPut, path: "/api/providers/model", handle: sv.handleProviderModelSave},
+		{method: http.MethodGet, path: "/api/monitor", handle: sv.handleMonitor},
+		{method: http.MethodGet, path: "/api/library", handle: sv.handleLibraryList},
+		{method: http.MethodPost, path: "/api/library/import", handle: sv.handleLibraryImport},
+		{method: http.MethodDelete, path: "/api/library/books/", handle: sv.handleLibraryDelete},
 	}
-	return append(specs, e2eRoutes()...)
+	return append(specs, sv.e2eRoutes()...)
 }
 
 // routeLines — канонические строки "METHOD PATH" для сверки с ROUTES.md.
-func routeLines(hub *Hub) []string {
-	specs := routeSpecs(hub)
+func (sv *Service) routeLines() []string {
+	specs := sv.routeSpecs()
 	out := make([]string, len(specs))
 	for i, s := range specs {
 		out[i] = s.method + " " + s.path
@@ -160,11 +157,8 @@ type router struct {
 	routes []routeSpec
 }
 
-func newRouter(hub *Hub) *router {
-	// Активный мир переживает перезапуск: выбор читается при сборке маршрутов,
-	// до первого запроса (файл состояния state/active_world).
-	restoreActiveWorld()
-	return &router{routes: routeSpecs(hub)}
+func (sv *Service) newRouter() *router {
+	return &router{routes: sv.routeSpecs()}
 }
 
 // ServeHTTP находит маршрут по методу и пути: неверный метод — 405, неизвестный

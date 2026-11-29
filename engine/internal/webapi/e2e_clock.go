@@ -15,19 +15,10 @@ import (
 	"tns65/internal/turn"
 )
 
-// e2eClock — фейковые часы ядра (T-09-02); nil — фейковые часы не подключены.
-var e2eClock *testkit.Clock
-
-// SetE2EClock подключает фейковые часы ядра; их же берёт сервер хода (chatClock).
-func SetE2EClock(c *testkit.Clock) {
-	e2eClock = c
-	chatClock = c
-}
-
 // e2eRoutes — маршруты только e2e-сборки: контрольный сдвиг часов.
-func e2eRoutes() []routeSpec {
+func (sv *Service) e2eRoutes() []routeSpec {
 	return []routeSpec{
-		{method: http.MethodPost, path: "/api/e2e/clock", handle: handleE2EClock},
+		{method: http.MethodPost, path: "/api/e2e/clock", handle: sv.handleE2EClock},
 	}
 }
 
@@ -38,8 +29,9 @@ type e2eClockRequest struct {
 
 // handleE2EClock сдвигает фейковые часы и прогоняет таймер отложенных событий
 // движка (INT-2: исполнитель — код таймера, не модель). Реального ожидания нет.
-func handleE2EClock(w http.ResponseWriter, r *http.Request) {
-	if e2eClock == nil {
+func (sv *Service) handleE2EClock(w http.ResponseWriter, r *http.Request) {
+	clock, ok := sv.Clock.(*testkit.Clock)
+	if !ok || clock == nil {
 		writeError(w, http.StatusNotFound, codeNotFound, "e2e clock not enabled")
 		return
 	}
@@ -48,16 +40,16 @@ func handleE2EClock(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "advance_seconds required")
 		return
 	}
-	e2eClock.Advance(time.Duration(req.AdvanceSeconds) * time.Second)
-	fired := fireDueWorlds()
+	clock.Advance(time.Duration(req.AdvanceSeconds) * time.Second)
+	fired := sv.fireDueWorlds()
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "deferred_fired": fired})
 }
 
 // fireDueWorlds срабатывает отложенные события всех миров по текущим часам:
 // мировая минута — turn.WorldMinute от штампа рождения world_meta, исполнение —
 // turn.FireDeferred, тот же путь, что у паузы (D-070).
-func fireDueWorlds() int {
-	entries, err := os.ReadDir(filepath.Join(db.WorldsRoot, "worlds"))
+func (sv *Service) fireDueWorlds() int {
+	entries, err := os.ReadDir(filepath.Join(sv.WorldsRoot, "worlds"))
 	if err != nil {
 		return 0
 	}
@@ -66,11 +58,11 @@ func fireDueWorlds() int {
 		if !e.IsDir() {
 			continue
 		}
-		h, err := db.OpenWriterAs(worldDBPath(e.Name()), db.DBWorld, db.WriterCore, chatLogger)
+		h, err := db.OpenWriterAs(sv.WorldDB(e.Name()), db.DBWorld, db.WriterCore, sv.Log)
 		if err != nil {
 			continue
 		}
-		worldMin := e2eWorldMinute(h)
+		worldMin := sv.e2eWorldMinute(h)
 		if n, err := turn.FireDeferred(h, worldMin); err == nil {
 			total += n
 		}
@@ -84,9 +76,9 @@ func fireDueWorlds() int {
 // мира от world_started_at. Фейковые часы testkit стоят на Unix-эпохе, то есть
 // до рождения мира, и часовая шкала выродилась бы в ноль: контракт due_day в
 // e2e — минуты Unix, их и отдаёт turn.WorldMinute без часов мира (INT-2).
-func e2eWorldMinute(h *db.Handle) int64 {
-	if startMin, born, ok := book.WorldStartedAt(h); ok && !born.After(chatClock.Now()) {
-		return turn.WorldMinute(turn.NewWorldClockAt(startMin, born, chatClock), chatClock)
+func (sv *Service) e2eWorldMinute(h *db.Handle) int64 {
+	if startMin, born, ok := book.WorldStartedAt(h); ok && !born.After(sv.Clock.Now()) {
+		return turn.WorldMinute(turn.NewWorldClockAt(startMin, born, sv.Clock), sv.Clock)
 	}
-	return turn.WorldMinute(nil, chatClock)
+	return turn.WorldMinute(nil, sv.Clock)
 }

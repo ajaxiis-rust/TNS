@@ -30,7 +30,7 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
-	activeStatePath = filepath.Join(dir, "active_world")
+	testSvc = NewService(Deps{ActiveStatePath: filepath.Join(dir, "active_world")})
 	code := m.Run()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)
@@ -39,10 +39,10 @@ func TestMain(m *testing.M) {
 // restartAtlas имитирует перезапуск webapi: память обнуляется, файл состояния
 // на диске остаётся, затем идёт восстановление выбора.
 func restartAtlas() {
-	activeMu.Lock()
-	activeSlug = ""
-	activeMu.Unlock()
-	restoreActiveWorld()
+	testSvc.activeMu.Lock()
+	testSvc.activeSlug = ""
+	testSvc.activeMu.Unlock()
+	testSvc.restoreActiveWorld()
 }
 
 // setupAtlas подменяет корень миров, base.db и эмбеддер на временные фикстуры и
@@ -50,20 +50,20 @@ func restartAtlas() {
 func setupAtlas(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	oldRoot, oldBase, oldEmbed, oldLogger := atlasRoot, atlasBaseDB, atlasEmbed, atlasLogger
-	oldWorld := worldDBPath
-	atlasRoot = dir
-	atlasBaseDB = writeAtlasBaseDB(t, dir)
-	atlasEmbed = testkit.NewFakeEmbed()
-	atlasLogger = nil
-	worldDBPath = func(slug string) string {
+	oldRoot, oldBase, oldEmbed, oldLogger := testSvc.AtlasRoot, testSvc.AtlasBaseDB, testSvc.AtlasEmbed, testSvc.Log
+	oldWorld := testSvc.WorldDB
+	testSvc.AtlasRoot = dir
+	testSvc.AtlasBaseDB = writeAtlasBaseDB(t, dir)
+	testSvc.AtlasEmbed = testkit.NewFakeEmbed()
+	testSvc.Log = nil
+	testSvc.WorldDB = func(slug string) string {
 		return filepath.Join(dir, "worlds", slug, slug+".db")
 	}
-	setActiveSlug("")
+	testSvc.setActiveSlug("")
 	t.Cleanup(func() {
-		atlasRoot, atlasBaseDB, atlasEmbed, atlasLogger = oldRoot, oldBase, oldEmbed, oldLogger
-		worldDBPath = oldWorld
-		setActiveSlug("")
+		testSvc.AtlasRoot, testSvc.AtlasBaseDB, testSvc.AtlasEmbed, testSvc.Log = oldRoot, oldBase, oldEmbed, oldLogger
+		testSvc.WorldDB = oldWorld
+		testSvc.setActiveSlug("")
 	})
 	return dir
 }
@@ -195,7 +195,7 @@ func TestAtlasList(t *testing.T) {
 	seedWorld(t, dir, "alpha-world", "Альфа-мир")
 	seedWorld(t, dir, "beta-world", "Бета-мир")
 
-	rr := atlasRequest(t, NewHandler(Config{}), http.MethodGet, atlasWorldsPath, "")
+	rr := atlasRequest(t, newTestHandler(Config{}), http.MethodGet, atlasWorldsPath, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET %s: status = %d, want 200; body=%s", atlasWorldsPath, rr.Code, rr.Body.String())
 	}
@@ -246,7 +246,7 @@ func TestAtlasBirth(t *testing.T) {
 		t.Fatalf("ключей анкеты: %d, want 16", len(birth.Fields))
 	}
 
-	h := NewHandler(Config{})
+	h := newTestHandler(Config{})
 	rr := atlasRequest(t, h, http.MethodPost, atlasBirthPath, atlasAncketaJSON("sumerechnyj-mir"))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST %s: status = %d, want 200; body=%s", atlasBirthPath, rr.Code, rr.Body.String())
@@ -258,7 +258,7 @@ func TestAtlasBirth(t *testing.T) {
 		t.Fatalf("карточек после рождения: %d, want 96", got)
 	}
 	// Новорождённый мир сразу активен: фронт отдельного POST active не шлёт.
-	if got := getActiveSlug(); got != "sumerechnyj-mir" {
+	if got := testSvc.getActiveSlug(); got != "sumerechnyj-mir" {
 		t.Fatalf("активный мир после рождения = %q, want sumerechnyj-mir", got)
 	}
 
@@ -274,7 +274,7 @@ func TestAtlasBirth(t *testing.T) {
 }
 
 func TestAtlasBirthOptions(t *testing.T) {
-	rr := atlasRequest(t, NewHandler(Config{}), http.MethodGet, atlasOptionsPath, "")
+	rr := atlasRequest(t, newTestHandler(Config{}), http.MethodGet, atlasOptionsPath, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET %s: status = %d, want 200; body=%s", atlasOptionsPath, rr.Code, rr.Body.String())
 	}
@@ -294,9 +294,9 @@ func TestAtlasBirthOptions(t *testing.T) {
 // полки и пишет source_book_id/source_book_name в world_meta (T-12-13).
 func TestAtlasBirthFanficSourceBook(t *testing.T) {
 	dir := setupAtlas(t)
-	oldLib := libraryRoot
-	libraryRoot = dir
-	t.Cleanup(func() { libraryRoot = oldLib })
+	oldLib := testSvc.LibraryRoot
+	testSvc.LibraryRoot = dir
+	t.Cleanup(func() { testSvc.LibraryRoot = oldLib })
 
 	shelf := filepath.Join(dir, "library")
 	if err := library.Save(shelf, []library.Book{{
@@ -312,7 +312,7 @@ func TestAtlasBirthFanficSourceBook(t *testing.T) {
 
 	body := strings.Replace(atlasAncketaJSON("fanfic-mir"),
 		`"genres":["фэнтези","хоррор"]`, `"genres":["фанфик"],"source_book":"garry-potter"`, 1)
-	rr := atlasRequest(t, NewHandler(Config{}), http.MethodPost, atlasBirthPath, body)
+	rr := atlasRequest(t, newTestHandler(Config{}), http.MethodPost, atlasBirthPath, body)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST %s: status = %d, want 200; body=%s", atlasBirthPath, rr.Code, rr.Body.String())
 	}
@@ -342,7 +342,7 @@ func TestAtlasBirthFanficSourceBook(t *testing.T) {
 func TestAtlasBirthFieldErrors(t *testing.T) {
 	setupAtlas(t)
 	body := strings.Replace(atlasAncketaJSON("bad-genre"), `"genres":["фэнтези","хоррор"]`, `"genres":["неизвестный"]`, 1)
-	rr := atlasRequest(t, NewHandler(Config{}), http.MethodPost, atlasBirthPath, body)
+	rr := atlasRequest(t, newTestHandler(Config{}), http.MethodPost, atlasBirthPath, body)
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("POST с неизвестным жанром: status = %d, want 400; body=%s", rr.Code, rr.Body.String())
 	}
@@ -359,7 +359,7 @@ func TestAtlasSwitch(t *testing.T) {
 	dir := setupAtlas(t)
 	seedWorld(t, dir, "alpha-world", "Альфа-мир")
 
-	h := NewHandler(Config{})
+	h := newTestHandler(Config{})
 	rr := atlasRequest(t, h, http.MethodPost, atlasActivePath, `{"world":"alpha-world"}`)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST %s: status = %d, want 200; body=%s", atlasActivePath, rr.Code, rr.Body.String())
@@ -390,16 +390,16 @@ func TestWireWorldRating(t *testing.T) {
 	dir := setupAtlas(t)
 	seedWorld(t, dir, "alpha-world", "Альфа-мир")
 
-	oldPath := worldDBPath
-	worldDBPath = func(slug string) string {
+	oldPath := testSvc.WorldDB
+	testSvc.WorldDB = func(slug string) string {
 		return filepath.Join(dir, "worlds", slug, slug+".db")
 	}
-	t.Cleanup(func() { worldDBPath = oldPath })
+	t.Cleanup(func() { testSvc.WorldDB = oldPath })
 
 	workshop.SetRating("")
 	t.Cleanup(func() { workshop.SetRating("") })
 
-	wireWorldRating("alpha-world")
+	testSvc.wireWorldRating("alpha-world")
 	if got := workshop.ActiveRating(); got != "16+" {
 		t.Fatalf("ActiveRating после открытия мира = %q, want 16+", got)
 	}
@@ -415,7 +415,7 @@ func TestAtlasReplay(t *testing.T) {
 		`"synopsis":"Новый герой приходит в забытый мир. Он меняет его судьбу. Финал иной."`, 1)
 	body = strings.Replace(body, `"hero_birth":"простолюдин"`, `"hero_birth":"аристократ"`, 1)
 
-	h := NewHandler(Config{})
+	h := newTestHandler(Config{})
 	rr := atlasRequest(t, h, http.MethodPost, atlasReplayPath, body)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST %s: status = %d, want 200; body=%s", atlasReplayPath, rr.Code, rr.Body.String())
@@ -462,7 +462,7 @@ func TestAtlasDelete(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	h := NewHandler(Config{Logger: logger})
+	h := newTestHandler(Config{Logger: logger})
 	worldDir := filepath.Join(dir, "worlds", "alpha-world")
 
 	// Без подтверждения каталог не удаляется.
@@ -504,19 +504,19 @@ func TestActiveWorldRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	atlasLogger = logger
+	testSvc.Log = logger
 
-	h := NewHandler(Config{Logger: logger})
+	h := newTestHandler(Config{Logger: logger})
 	rr := atlasRequest(t, h, http.MethodPost, atlasActivePath, `{"world":"beta-world"}`)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST %s: status = %d, want 200; body=%s", atlasActivePath, rr.Code, rr.Body.String())
 	}
-	if _, err := os.Stat(activeStatePath); err != nil {
+	if _, err := os.Stat(testSvc.ActiveStatePath); err != nil {
 		t.Fatalf("файл состояния не создан: %v", err)
 	}
 
 	restartAtlas()
-	if got := getActiveSlug(); got != "beta-world" {
+	if got := testSvc.getActiveSlug(); got != "beta-world" {
 		t.Fatalf("активный мир после рестарта = %q, want beta-world", got)
 	}
 	logData, err := os.ReadFile(logPath)
@@ -535,14 +535,14 @@ func TestActiveWorldRestoreBroken(t *testing.T) {
 	seedWorld(t, dir, "alpha-world", "Альфа-мир")
 	seedWorld(t, dir, "beta-world", "Бета-мир")
 
-	if err := os.WriteFile(activeStatePath, []byte("ghost-world\n"), 0o600); err != nil {
+	if err := os.WriteFile(testSvc.ActiveStatePath, []byte("ghost-world\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	NewHandler(Config{})
-	if got := getActiveSlug(); got != "" {
+	newTestHandler(Config{})
+	if got := testSvc.getActiveSlug(); got != "" {
 		t.Fatalf("активный мир при битом файле = %q, want пусто", got)
 	}
-	if _, err := os.Stat(activeStatePath); !os.IsNotExist(err) {
+	if _, err := os.Stat(testSvc.ActiveStatePath); !os.IsNotExist(err) {
 		t.Fatalf("файл состояния не убран: %v", err)
 	}
 }
@@ -553,12 +553,12 @@ func TestActiveWorldAutoSelectSingle(t *testing.T) {
 	dir := setupAtlas(t)
 	seedWorld(t, dir, "only-world", "Единственный мир")
 
-	NewHandler(Config{})
-	if got := getActiveSlug(); got != "only-world" {
+	newTestHandler(Config{})
+	if got := testSvc.getActiveSlug(); got != "only-world" {
 		t.Fatalf("активный мир = %q, want only-world", got)
 	}
 	restartAtlas()
-	if got := getActiveSlug(); got != "only-world" {
+	if got := testSvc.getActiveSlug(); got != "only-world" {
 		t.Fatalf("активный мир после рестарта = %q, want only-world", got)
 	}
 }
@@ -566,16 +566,16 @@ func TestActiveWorldAutoSelectSingle(t *testing.T) {
 // TestSetAtlasEmbed — сеттер доставляет эмбеддер в atlasBirthConfig (T-20-01):
 // без сеттера конфиг рождения пуст, после — тот же клиент.
 func TestSetAtlasEmbed(t *testing.T) {
-	old := atlasEmbed
-	t.Cleanup(func() { atlasEmbed = old })
+	old := testSvc.AtlasEmbed
+	t.Cleanup(func() { testSvc.AtlasEmbed = old })
 
-	atlasEmbed = nil
-	if cfg := atlasBirthConfig(birth.Ancketa{Lang: "ru"}, false); cfg.Embed != nil {
+	testSvc.AtlasEmbed = nil
+	if cfg := testSvc.atlasBirthConfig(birth.Ancketa{Lang: "ru"}, false); cfg.Embed != nil {
 		t.Fatalf("без сеттера Embed = %T, want nil", cfg.Embed)
 	}
 	fake := testkit.NewFakeEmbed()
-	SetAtlasEmbed(fake)
-	if cfg := atlasBirthConfig(birth.Ancketa{Lang: "ru"}, false); cfg.Embed != fake {
+	testSvc.AtlasEmbed = fake
+	if cfg := testSvc.atlasBirthConfig(birth.Ancketa{Lang: "ru"}, false); cfg.Embed != fake {
 		t.Fatalf("после SetAtlasEmbed Embed = %T, want фейк", cfg.Embed)
 	}
 }
@@ -584,11 +584,11 @@ func TestSetAtlasEmbed(t *testing.T) {
 // лемматизатор языкового пакета по умолчанию: веб-рождение даёт тот же
 // лемм-сигнал, что CLI (D-013).
 func TestAtlasBirthConfigLemmatizer(t *testing.T) {
-	old := atlasLogger
-	atlasLogger = nil
-	t.Cleanup(func() { atlasLogger = old })
+	old := testSvc.Log
+	testSvc.Log = nil
+	t.Cleanup(func() { testSvc.Log = old })
 
-	if cfg := atlasBirthConfig(birth.Ancketa{Lang: "ru"}, false); cfg.Lemmatizer == nil {
+	if cfg := testSvc.atlasBirthConfig(birth.Ancketa{Lang: "ru"}, false); cfg.Lemmatizer == nil {
 		t.Fatal("atlasBirthConfig без Lemmatizer, want лемматизатор пакета по умолчанию")
 	}
 }
@@ -600,11 +600,11 @@ func TestActiveWorldNoAutoSelectTwoWorlds(t *testing.T) {
 	seedWorld(t, dir, "alpha-world", "Альфа-мир")
 	seedWorld(t, dir, "beta-world", "Бета-мир")
 
-	NewHandler(Config{})
-	if got := getActiveSlug(); got != "" {
+	newTestHandler(Config{})
+	if got := testSvc.getActiveSlug(); got != "" {
 		t.Fatalf("активный мир при двух мирах = %q, want пусто", got)
 	}
-	if _, err := os.Stat(activeStatePath); !os.IsNotExist(err) {
+	if _, err := os.Stat(testSvc.ActiveStatePath); !os.IsNotExist(err) {
 		t.Fatalf("файл состояния создан без выбора: %v", err)
 	}
 }

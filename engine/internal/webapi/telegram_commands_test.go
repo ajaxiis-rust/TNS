@@ -74,8 +74,8 @@ func replyTexts(t *testing.T, tgCS *captureServer) []string {
 // TestTelegramBotForeignChatIgnored — сообщение из чужого чата не доходит до
 // POST /api/turn и не порождает sendMessage, но offset всё равно двигается.
 func TestTelegramBotForeignChatIgnored(t *testing.T) {
-	setActiveSlug("alpha")
-	t.Cleanup(func() { setActiveSlug("") })
+	testSvc.setActiveSlug("alpha")
+	t.Cleanup(func() { testSvc.setActiveSlug("") })
 
 	loopCh := make(chan requestCapture, 4)
 	loopSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -284,8 +284,8 @@ func TestCommandStats(t *testing.T) {
 	defer tgSrv.Close()
 
 	bot := newBot(t, testCommandCfg(loopSrv), loopSrv, tgSrv, nil)
-	setActiveSlug("alpha")
-	t.Cleanup(func() { setActiveSlug("") })
+	testSvc.setActiveSlug("alpha")
+	t.Cleanup(func() { testSvc.setActiveSlug("") })
 
 	bot.handleCommand(context.Background(), "/stats")
 
@@ -338,8 +338,8 @@ func TestCommandModelList(t *testing.T) {
 	defer tgSrv.Close()
 
 	bot := newBot(t, testCommandCfg(loopSrv), loopSrv, tgSrv, nil)
-	setActiveSlug("alpha")
-	t.Cleanup(func() { setActiveSlug("") })
+	testSvc.setActiveSlug("alpha")
+	t.Cleanup(func() { testSvc.setActiveSlug("") })
 
 	bot.handleCommand(context.Background(), "/model")
 
@@ -377,8 +377,8 @@ func TestCommandModelSwitch(t *testing.T) {
 	defer tgSrv.Close()
 
 	bot := newBot(t, testCommandCfg(loopSrv), loopSrv, tgSrv, nil)
-	setActiveSlug("alpha")
-	t.Cleanup(func() { setActiveSlug("") })
+	testSvc.setActiveSlug("alpha")
+	t.Cleanup(func() { testSvc.setActiveSlug("") })
 
 	bot.handleCommand(context.Background(), "/model analysis gemini-flash")
 
@@ -422,8 +422,8 @@ func TestCommandModelBadProvider(t *testing.T) {
 	defer tgSrv.Close()
 
 	bot := newBot(t, testCommandCfg(loopSrv), loopSrv, tgSrv, nil)
-	setActiveSlug("alpha")
-	t.Cleanup(func() { setActiveSlug("") })
+	testSvc.setActiveSlug("alpha")
+	t.Cleanup(func() { testSvc.setActiveSlug("") })
 
 	bot.handleCommand(context.Background(), "/model analysis nope")
 
@@ -445,8 +445,8 @@ func TestCommandModelBadRole(t *testing.T) {
 	defer tgSrv.Close()
 
 	bot := newBot(t, testCommandCfg(loopSrv), loopSrv, tgSrv, nil)
-	setActiveSlug("alpha")
-	t.Cleanup(func() { setActiveSlug("") })
+	testSvc.setActiveSlug("alpha")
+	t.Cleanup(func() { testSvc.setActiveSlug("") })
 
 	bot.handleCommand(context.Background(), "/model nonexistent gemini-flash")
 

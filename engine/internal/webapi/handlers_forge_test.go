@@ -29,16 +29,16 @@ func (passCensor) Check(string) (bool, []string) { return true, nil }
 func setupForge(t *testing.T) string {
 	t.Helper()
 	dir := setupAtlas(t)
-	oldLib := libraryRoot
-	libraryRoot = dir
-	oldWorld := worldDBPath
-	worldDBPath = func(slug string) string { return filepath.Join(dir, "worlds", slug, slug+".db") }
-	oldLit := litDBPath
-	litDBPath = func(string) string { return filepath.Join(dir, "literary.db") }
+	oldLib := testSvc.LibraryRoot
+	testSvc.LibraryRoot = dir
+	oldWorld := testSvc.WorldDB
+	testSvc.WorldDB = func(slug string) string { return filepath.Join(dir, "worlds", slug, slug+".db") }
+	oldLit := testSvc.LitDB
+	testSvc.LitDB = func(string) string { return filepath.Join(dir, "literary.db") }
 	t.Cleanup(func() {
-		libraryRoot = oldLib
-		worldDBPath = oldWorld
-		litDBPath = oldLit
+		testSvc.LibraryRoot = oldLib
+		testSvc.WorldDB = oldWorld
+		testSvc.LitDB = oldLit
 	})
 	return dir
 }
@@ -116,7 +116,7 @@ func TestAtlasForgeNoFanfic(t *testing.T) {
 	dir := setupForge(t)
 	seedWorld(t, dir, "plain-world", "Простой мир")
 
-	h := NewHandler(Config{})
+	h := newTestHandler(Config{})
 	rr := forgeRequest(t, h, "plain-world")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST %s: status = %d, want 200; body=%s", atlasForgePath, rr.Code, rr.Body.String())
@@ -147,7 +147,7 @@ func TestAtlasForgeFanfic(t *testing.T) {
 		"Глава 1. Встреча\nТекст первой главы.\nГлава 2. Погоня\nТекст второй главы.\nГлава 3. Развязка\nТекст третьей главы.\n")
 	seedFanficWorld(t, dir, "hp-world", shelfID)
 
-	h := NewHandler(Config{})
+	h := newTestHandler(Config{})
 	rr := forgeRequest(t, h, "hp-world")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST %s: status = %d, want 200; body=%s", atlasForgePath, rr.Code, rr.Body.String())
@@ -178,13 +178,13 @@ func TestAtlasForgeNoModel(t *testing.T) {
 		"Глава 1. Встреча\nТекст первой главы.\n")
 	seedFanficWorld(t, dir, "hp-world", shelfID)
 
-	oldForge := forgeBookRun
-	forgeBookRun = func(world, lit *db.Handle, inputPath string, progress func(done, total int)) error {
+	oldForge := testSvc.ForgeBookRun
+	testSvc.ForgeBookRun = func(world, lit *db.Handle, inputPath string, progress func(done, total int)) error {
 		return errors.New("нет модели")
 	}
-	t.Cleanup(func() { forgeBookRun = oldForge })
+	t.Cleanup(func() { testSvc.ForgeBookRun = oldForge })
 
-	h := NewHandler(Config{})
+	h := newTestHandler(Config{})
 	rr := forgeRequest(t, h, "hp-world")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST %s: status = %d, want 200; body=%s", atlasForgePath, rr.Code, rr.Body.String())
@@ -211,7 +211,7 @@ func TestAtlasForgeNoModel(t *testing.T) {
 // источника (карта строится вне ковки — в тесте карту подставляем руками).
 func seedConfirmedCast(t *testing.T, dir, slug string, n int) int64 {
 	t.Helper()
-	sourceBookID, err := readSourceBookID(slug)
+	sourceBookID, err := testSvc.readSourceBookID(slug)
 	if err != nil {
 		t.Fatalf("readSourceBookID(%s): %v", slug, err)
 	}
@@ -249,7 +249,7 @@ func TestAtlasForgePromotesFanfic(t *testing.T) {
 	seedFanficWorld(t, dir, "hp-world", shelfID)
 	sourceBookID := seedConfirmedCast(t, dir, "hp-world", 20)
 
-	h := NewHandler(Config{})
+	h := newTestHandler(Config{})
 	rr := forgeRequest(t, h, "hp-world")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST %s: status = %d, want 200; body=%s", atlasForgePath, rr.Code, rr.Body.String())
@@ -290,7 +290,7 @@ func TestAtlasForgePromotesFanfic(t *testing.T) {
 
 	// Повторный промоушен идемпотентен (D-036): прежние именные убираются перед
 	// вставкой, дублей нет.
-	if err := promoteFanficCast("hp-world", sourceBookID); err != nil {
+	if err := testSvc.promoteFanficCast("hp-world", sourceBookID); err != nil {
 		t.Fatalf("promoteFanficCast (повтор): %v", err)
 	}
 	if n := worldCharacters(t, dir, "hp-world"); n != 112 {

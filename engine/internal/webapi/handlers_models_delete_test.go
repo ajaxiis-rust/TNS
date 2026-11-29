@@ -17,15 +17,15 @@ import (
 // время активной загрузки роли — 409; карточка статуса несёт имя файла и
 // размер, ребёнок роли перед удалением гасится.
 func TestModelDelete(t *testing.T) {
-	oldRoot := modelsRoot
-	modelsRoot = filepath.Join(t.TempDir(), "models")
-	oldJobs := modelJobs
-	modelJobs = map[string]modelJobState{}
+	oldRoot := testSvc.ModelsRoot
+	testSvc.ModelsRoot = filepath.Join(t.TempDir(), "models")
+	oldJobs := testSvc.modelJobs
+	testSvc.modelJobs = map[string]modelJobState{}
 	t.Cleanup(func() {
-		modelsRoot = oldRoot
-		modelJobsMu.Lock()
-		modelJobs = oldJobs
-		modelJobsMu.Unlock()
+		testSvc.ModelsRoot = oldRoot
+		testSvc.modelJobsMu.Lock()
+		testSvc.modelJobs = oldJobs
+		testSvc.modelJobsMu.Unlock()
 	})
 
 	journalPath := filepath.Join(t.TempDir(), "engine.log")
@@ -33,9 +33,9 @@ func TestModelDelete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	oldLogger := modelLogger
-	modelLogger = logger
-	t.Cleanup(func() { modelLogger = oldLogger })
+	oldLogger := testSvc.Log
+	testSvc.Log = logger
+	t.Cleanup(func() { testSvc.Log = oldLogger })
 
 	stubModelDownload(t, func() string { return "model-v1" })
 
@@ -44,31 +44,31 @@ func TestModelDelete(t *testing.T) {
 		file   = "bge-m3-Q4_K_M.gguf"
 		role   = "embed"
 	)
-	dir := modelDir(role)
+	dir := testSvc.modelDir(role)
 
 	var stopped []string
-	oldStop := modelChildStop
-	modelChildStop = func(r string) error {
+	oldStop := testSvc.ModelChildStop
+	testSvc.ModelChildStop = func(r string) error {
 		stopped = append(stopped, r)
 		return nil
 	}
-	t.Cleanup(func() { modelChildStop = oldStop })
+	t.Cleanup(func() { testSvc.ModelChildStop = oldStop })
 
 	install := func() {
 		t.Helper()
 		body, _ := json.Marshal(map[string]string{"role": role, "source": source, "model_ref": "org/m"})
-		rr := mcpRequest(t, handleSettingsModelInstall, http.MethodPost, settingsModelsInstallPath, body, "application/json")
+		rr := mcpRequest(t, testSvc.handleSettingsModelInstall, http.MethodPost, settingsModelsInstallPath, body, "application/json")
 		if rr.Code != http.StatusOK {
 			t.Fatalf("install: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 		}
 	}
 	del := func() *httptest.ResponseRecorder {
 		body, _ := json.Marshal(map[string]string{"role": role})
-		return mcpRequest(t, handleSettingsModelDelete, http.MethodDelete, settingsModelsDeletePath, body, "application/json")
+		return mcpRequest(t, testSvc.handleSettingsModelDelete, http.MethodDelete, settingsModelsDeletePath, body, "application/json")
 	}
 	statusCard := func() modelStatus {
 		t.Helper()
-		rr := mcpRequest(t, handleSettingsModelStatus, http.MethodGet,
+		rr := mcpRequest(t, testSvc.handleSettingsModelStatus, http.MethodGet,
 			settingsModelsStatusPath+"?role="+role, nil, "")
 		if rr.Code != http.StatusOK {
 			t.Fatalf("status: status = %d, want 200", rr.Code)
@@ -118,7 +118,7 @@ func TestModelDelete(t *testing.T) {
 	if len(stopped) != 1 || stopped[0] != role {
 		t.Fatalf("останов ребёнка = %v, want [%s]", stopped, role)
 	}
-	if _, ok := modelJob(role); ok {
+	if _, ok := testSvc.modelJob(role); ok {
 		t.Fatal("задание удалённой роли осталось в реестре")
 	}
 	logged, err := os.ReadFile(journalPath)
@@ -136,14 +136,14 @@ func TestModelDelete(t *testing.T) {
 
 	// Активная загрузка роли — отказ 409, файлы не трогаются.
 	install()
-	setModelJob(role, "bge-m3-Q4_K_M", "downloading", 0.2, "")
+	testSvc.setModelJob(role, "bge-m3-Q4_K_M", "downloading", 0.2, "")
 	if rr := del(); rr.Code != http.StatusConflict {
 		t.Fatalf("удаление при загрузке: status = %d, want 409; body=%s", rr.Code, rr.Body.String())
 	}
 	if _, err := os.Stat(filepath.Join(dir, file)); err != nil {
 		t.Fatalf("удаление при активной загрузке снесло файл модели: %v", err)
 	}
-	setModelJob(role, "bge-m3-Q4_K_M", "installed", 1, "")
+	testSvc.setModelJob(role, "bge-m3-Q4_K_M", "installed", 1, "")
 }
 
 // containsName сообщает, что в списке снятых файлов есть name.
@@ -160,18 +160,18 @@ func containsName(list []string, name string) bool {
 // эмбеддер — всегда «embed», роль генерации — «llama» только пока ребёнок
 // генерации обслуживает её, прочая роль — пусто (ребёнка нет, no-op).
 func TestModelChildName(t *testing.T) {
-	old := genServedRole.Load()
-	t.Cleanup(func() { genServedRole.Store(old) })
+	old := testSvc.genServedRole.Load()
+	t.Cleanup(func() { testSvc.genServedRole.Store(old) })
 
-	if got := ModelChildName(embedModelRole); got != "embed" {
+	if got := testSvc.ModelChildName(embedModelRole); got != "embed" {
 		t.Fatalf("ModelChildName(embed) = %q, want embed", got)
 	}
-	if got := ModelChildName("qwen"); got != "" {
+	if got := testSvc.ModelChildName("qwen"); got != "" {
 		t.Fatalf("ModelChildName(не обслуживается) = %q, want \"\"", got)
 	}
 	served := "qwen"
-	genServedRole.Store(&served)
-	if got := ModelChildName("qwen"); got != genModelChild {
+	testSvc.genServedRole.Store(&served)
+	if got := testSvc.ModelChildName("qwen"); got != genModelChild {
 		t.Fatalf("ModelChildName(обслуживается) = %q, want %q", got, genModelChild)
 	}
 }

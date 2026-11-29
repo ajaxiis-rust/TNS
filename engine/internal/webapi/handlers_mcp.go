@@ -51,25 +51,12 @@ const (
 	sourceStatusError   = "error"
 )
 
-// mcpRoot — корень миров; в тестах подменяется t.TempDir().
-var mcpRoot = db.WorldsRoot
-
-// mcpHub — WS-хаб для живой рассылки событий вкладки MCP (UI-07.2). Подключается
-// при сборке роутера в routes.go.
-var mcpHub *Hub
-
-// mcpLogger — журнал станка для однозадачного запуска ковки; подключается при
-// сборке сервера в server.go.
-var mcpLogger *journal.Logger
-
 // mcpTopic — WS-топик экрана MCP; клиент подписывается на него в app.js.
 const mcpTopic = "mcp"
 
 // forgeLaunch — запуск одной ковки через рой (T-05-06, шаг 4): одна ковка —
 // один однозадачный запуск swarm-task forge-book. Точка подмены для тестов.
 type forgeLaunchFunc func(ctx context.Context, logger *journal.Logger, spec swarm.Spec, coreVersion string) (swarm.Result, error)
-
-var forgeLaunch forgeLaunchFunc = swarm.LaunchContext
 
 // forgeStopWait — сколько ждать возврата обработчика запуска после отмены:
 // рой получает SIGTERM (T-23-03), SIGKILL — через свой killDelay.
@@ -83,27 +70,25 @@ type forgeRun struct {
 	done   chan struct{}
 }
 
-var activeForge forgeRun
-
 // beginForge регистрирует запуск; false — ковка уже идёт.
-func beginForge(cancel context.CancelFunc) bool {
-	activeForge.mu.Lock()
-	defer activeForge.mu.Unlock()
-	if activeForge.cancel != nil {
+func (sv *Service) beginForge(cancel context.CancelFunc) bool {
+	sv.activeForge.mu.Lock()
+	defer sv.activeForge.mu.Unlock()
+	if sv.activeForge.cancel != nil {
 		return false
 	}
-	activeForge.cancel = cancel
-	activeForge.done = make(chan struct{})
+	sv.activeForge.cancel = cancel
+	sv.activeForge.done = make(chan struct{})
 	return true
 }
 
 // endForge снимает регистрацию запуска и будит ожидающих стопа.
-func endForge() {
-	activeForge.mu.Lock()
-	done := activeForge.done
-	activeForge.cancel = nil
-	activeForge.done = nil
-	activeForge.mu.Unlock()
+func (sv *Service) endForge() {
+	sv.activeForge.mu.Lock()
+	done := sv.activeForge.done
+	sv.activeForge.cancel = nil
+	sv.activeForge.done = nil
+	sv.activeForge.mu.Unlock()
 	if done != nil {
 		close(done)
 	}
@@ -111,11 +96,11 @@ func endForge() {
 
 // stopForge отменяет идущую ковку и ждёт возврата обработчика запуска;
 // stopped=false, если ковки нет.
-func stopForge() bool {
-	activeForge.mu.Lock()
-	cancel := activeForge.cancel
-	done := activeForge.done
-	activeForge.mu.Unlock()
+func (sv *Service) stopForge() bool {
+	sv.activeForge.mu.Lock()
+	cancel := sv.activeForge.cancel
+	done := sv.activeForge.done
+	sv.activeForge.mu.Unlock()
 	if cancel == nil {
 		return false
 	}
@@ -128,30 +113,22 @@ func stopForge() bool {
 }
 
 // broadcastMcp рассылает событие изменения MCP-данных подписчикам топика mcp.
-func broadcastMcp(slug, eventType string) {
-	if mcpHub == nil {
+func (sv *Service) broadcastMcp(slug, eventType string) {
+	if sv.Hub == nil {
 		return
 	}
 	payload, _ := json.Marshal(map[string]string{"world": slug})
-	mcpHub.Broadcast(WSMessage{Topic: mcpTopic, EventType: eventType, Payload: payload})
-}
-
-// litDBPath — общая литературная база инстанса world_db/literary.db (МК-6):
-// книги, герои, банк и пул имён видны всем мирам, папка мира держит только
-// оперативную <slug>.db. Слаг принимается для единообразия вызовов и в пути не
-// участвует.
-var litDBPath = func(_ string) string {
-	return filepath.Join(db.WorldsRoot, "literary.db")
+	sv.Hub.Broadcast(WSMessage{Topic: mcpTopic, EventType: eventType, Payload: payload})
 }
 
 // mcpWorldDir возвращает папку мира по слагу.
-func mcpWorldDir(slug string) string {
-	return filepath.Join(mcpRoot, "worlds", slug)
+func (sv *Service) mcpWorldDir(slug string) string {
+	return filepath.Join(sv.MCPRoot, "worlds", slug)
 }
 
 // mcpSourcesDir возвращает папку сырья мира.
-func mcpSourcesDir(slug string) string {
-	return filepath.Join(mcpWorldDir(slug), "sources")
+func (sv *Service) mcpSourcesDir(slug string) string {
+	return filepath.Join(sv.mcpWorldDir(slug), "sources")
 }
 
 // sourceManifest — состояние сырья книг: имя, формат, статус конвейера,
@@ -185,8 +162,8 @@ type sourceManifest struct {
 const sourceManifestName = "sources.json"
 
 // readSourceManifest читает манифест сырья; файла нет — пустой список.
-func readSourceManifest(slug string) ([]sourceManifest, error) {
-	data, err := os.ReadFile(filepath.Join(mcpSourcesDir(slug), sourceManifestName))
+func (sv *Service) readSourceManifest(slug string) ([]sourceManifest, error) {
+	data, err := os.ReadFile(filepath.Join(sv.mcpSourcesDir(slug), sourceManifestName))
 	if errors.Is(err, os.ErrNotExist) {
 		return []sourceManifest{}, nil
 	}
@@ -205,8 +182,8 @@ func readSourceManifest(slug string) ([]sourceManifest, error) {
 
 // writeSourceManifest записывает манифест сырья атомарно: временный файл и
 // rename, чтобы падение не оставило половину файла.
-func writeSourceManifest(slug string, items []sourceManifest) error {
-	dir := mcpSourcesDir(slug)
+func (sv *Service) writeSourceManifest(slug string, items []sourceManifest) error {
+	dir := sv.mcpSourcesDir(slug)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -250,13 +227,13 @@ type mcpSourcesResponse struct {
 }
 
 // handleMcpDash — GET /api/mcp/dash?world=<slug>: живое состояние ковки.
-func handleMcpDash(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleMcpDash(w http.ResponseWriter, r *http.Request) {
 	slug := strings.TrimSpace(r.URL.Query().Get("world"))
 	if slug == "" {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
 		return
 	}
-	world, lit, err := openMcpReaders(slug)
+	world, lit, err := sv.openMcpReaders(slug)
 	if err != nil {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
@@ -264,7 +241,7 @@ func handleMcpDash(w http.ResponseWriter, r *http.Request) {
 	defer world.Close()
 	defer lit.Close()
 
-	items, err := readSourceManifest(slug)
+	items, err := sv.readSourceManifest(slug)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "source manifest read failed")
 		return
@@ -300,12 +277,12 @@ func currentForgePhase(items []sourceManifest) string {
 }
 
 // openMcpReaders открывает оперативную и литературную базы мира только на чтение.
-func openMcpReaders(slug string) (*db.Handle, *db.Handle, error) {
-	world, err := db.OpenReaderAs(worldDBPath(slug), db.DBWorld, db.WriterCore, nil)
+func (sv *Service) openMcpReaders(slug string) (*db.Handle, *db.Handle, error) {
+	world, err := db.OpenReaderAs(sv.WorldDB(slug), db.DBWorld, db.WriterCore, nil)
 	if err != nil {
 		return nil, nil, err
 	}
-	lit, err := db.OpenReaderAs(litDBPath(slug), db.DBLiterary, db.WriterForge, nil)
+	lit, err := db.OpenReaderAs(sv.LitDB(slug), db.DBLiterary, db.WriterForge, nil)
 	if err != nil {
 		_ = world.Close()
 		return nil, nil, err
@@ -374,17 +351,17 @@ func readForgeStats(lit *db.Handle, items []sourceManifest) (mcpForgeStats, erro
 }
 
 // handleMcpSources — GET /api/mcp/sources?world=<slug>: карточки книг-источников.
-func handleMcpSources(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleMcpSources(w http.ResponseWriter, r *http.Request) {
 	slug := strings.TrimSpace(r.URL.Query().Get("world"))
 	if slug == "" {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
 		return
 	}
-	if !resolveWorld(slug) {
+	if !sv.resolveWorld(slug) {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
 	}
-	items, err := readSourceManifest(slug)
+	items, err := sv.readSourceManifest(slug)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "source manifest read failed")
 		return
@@ -396,7 +373,7 @@ func handleMcpSources(w http.ResponseWriter, r *http.Request) {
 // handleMcpImport — POST /api/mcp/import (multipart/form-data, поле file):
 // принимает скачанный файл книги txt/md/fb2, кладёт его в папку сырья мира.
 // Повторный импорт того же файла — отказ с причиной, дублей нет.
-func handleMcpImport(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleMcpImport(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(64 << 20); err != nil {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "bad multipart body")
 		return
@@ -406,7 +383,7 @@ func handleMcpImport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
 		return
 	}
-	if !resolveWorld(slug) {
+	if !sv.resolveWorld(slug) {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
 	}
@@ -424,7 +401,7 @@ func handleMcpImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	items, err := readSourceManifest(slug)
+	items, err := sv.readSourceManifest(slug)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "source manifest read failed")
 		return
@@ -436,7 +413,7 @@ func handleMcpImport(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	dir := mcpSourcesDir(slug)
+	dir := sv.mcpSourcesDir(slug)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "sources dir failed")
 		return
@@ -479,36 +456,36 @@ func handleMcpImport(w http.ResponseWriter, r *http.Request) {
 		_ = os.Remove(dst)
 		card.Status = sourceStatusError
 		card.Error = err.Error()
-		logSourceError(name, err)
+		sv.logSourceError(name, err)
 	} else if chapters, parseErr := parseSourceChapters(dst, format); parseErr != nil {
 		card.Status = sourceStatusError
 		card.Error = parseErr.Error()
-		logSourceError(name, parseErr)
+		sv.logSourceError(name, parseErr)
 	} else {
 		card.Chapters = chapters
-		logSourceImport(name, format, chapters, tc)
+		sv.logSourceImport(name, format, chapters, tc)
 	}
 	items = append(items, card)
-	if err := writeSourceManifest(slug, items); err != nil {
+	if err := sv.writeSourceManifest(slug, items); err != nil {
 		_ = os.Remove(dst)
 		writeError(w, http.StatusInternalServerError, codeInternal, "source manifest write failed")
 		return
 	}
-	broadcastMcp(slug, "import")
+	sv.broadcastMcp(slug, "import")
 	writeJSON(w, http.StatusOK, mcpSourcesResponse{World: slug, Sources: items})
 }
 
 // logMcpEvent пишет событие журнала станка; журнала нет — событие пропускается.
-func logMcpEvent(event string, fields ...journal.Field) {
-	if mcpLogger == nil {
+func (sv *Service) logMcpEvent(event string, fields ...journal.Field) {
+	if sv.Log == nil {
 		return
 	}
-	_ = mcpLogger.Event("webapi", event, fields...)
+	_ = sv.Log.Event("webapi", event, fields...)
 }
 
 // logSourceImport — событие импорта книги (IMP-8): имя, формат, главы и из
 // какой кодировки каким методом перекодировано сырьё.
-func logSourceImport(name, format string, chapters int64, tc workshop.Transcode) {
+func (sv *Service) logSourceImport(name, format string, chapters int64, tc workshop.Transcode) {
 	fields := []journal.Field{
 		{Key: "name", Value: name},
 		{Key: "format", Value: format},
@@ -519,13 +496,13 @@ func logSourceImport(name, format string, chapters int64, tc workshop.Transcode)
 	if tc.Score > 0 {
 		fields = append(fields, journal.Field{Key: "score", Value: strconv.FormatFloat(tc.Score, 'f', 2, 64)})
 	}
-	logMcpEvent(journal.EventSourceImport, fields...)
+	sv.logMcpEvent(journal.EventSourceImport, fields...)
 }
 
 // logSourceError — событие отказа импорта книги с причиной (IMP-8): причина
 // уходит и в карточку, и в журнал станка.
-func logSourceError(name string, err error) {
-	logMcpEvent(journal.EventSourceError,
+func (sv *Service) logSourceError(name string, err error) {
+	sv.logMcpEvent(journal.EventSourceError,
 		journal.Field{Key: "name", Value: name},
 		journal.Field{Key: "reason", Value: err.Error()})
 }
@@ -561,8 +538,9 @@ func sourceFormat(name string) (string, bool) {
 // SetForgeProgress обновляет прогресс карточки сырья мира (P11 §5.6, шаг 5):
 // статус forging и процент. Вызывается однозадачной задачей forge-book, чтобы
 // вкладка MCP показывала живой прогресс; ошибка записи ковку не гасит.
-func SetForgeProgress(slug, name string, progress float64) error {
-	items, err := readSourceManifest(slug)
+func SetForgeProgress(root string, hub *Hub, slug, name string, progress float64) error {
+	sv := &Service{MCPRoot: root, Hub: hub}
+	items, err := sv.readSourceManifest(slug)
 	if err != nil {
 		return err
 	}
@@ -578,10 +556,10 @@ func SetForgeProgress(slug, name string, progress float64) error {
 	if !changed {
 		return nil
 	}
-	if err := writeSourceManifest(slug, items); err != nil {
+	if err := sv.writeSourceManifest(slug, items); err != nil {
 		return err
 	}
-	broadcastMcp(slug, "forge")
+	sv.broadcastMcp(slug, "forge")
 	return nil
 }
 
@@ -589,8 +567,9 @@ func SetForgeProgress(slug, name string, progress float64) error {
 // книги», «разбор книги»): по одному проценту не видно, на чём стоит книга.
 // Вызывается задачей ковки из колбэка ForgeBookOptions.Stage; ошибка записи
 // ковку не гасит.
-func SetForgeStage(slug, name, phase string) error {
-	items, err := readSourceManifest(slug)
+func SetForgeStage(root string, hub *Hub, slug, name, phase string) error {
+	sv := &Service{MCPRoot: root, Hub: hub}
+	items, err := sv.readSourceManifest(slug)
 	if err != nil {
 		return err
 	}
@@ -605,10 +584,10 @@ func SetForgeStage(slug, name, phase string) error {
 	if !changed {
 		return nil
 	}
-	if err := writeSourceManifest(slug, items); err != nil {
+	if err := sv.writeSourceManifest(slug, items); err != nil {
 		return err
 	}
-	broadcastMcp(slug, "forge")
+	sv.broadcastMcp(slug, "forge")
 	return nil
 }
 
@@ -616,8 +595,9 @@ func SetForgeStage(slug, name, phase string) error {
 // отказы модели, роль, текст и время последнего отказа. Задача ковки зовёт его
 // по ходу прогона, чтобы карточка объясняла «ключ сохранён, а ковка стоит» без
 // чтения журнала станка; ошибка записи ковку не гасит.
-func SetForgeSlotStats(slug, name string, stats workshop.SlotStats) error {
-	items, err := readSourceManifest(slug)
+func SetForgeSlotStats(root string, hub *Hub, slug, name string, stats workshop.SlotStats) error {
+	sv := &Service{MCPRoot: root, Hub: hub}
+	items, err := sv.readSourceManifest(slug)
 	if err != nil {
 		return err
 	}
@@ -643,17 +623,17 @@ func SetForgeSlotStats(slug, name string, stats workshop.SlotStats) error {
 	if !changed {
 		return nil
 	}
-	if err := writeSourceManifest(slug, items); err != nil {
+	if err := sv.writeSourceManifest(slug, items); err != nil {
 		return err
 	}
-	broadcastMcp(slug, "forge")
+	sv.broadcastMcp(slug, "forge")
 	return nil
 }
 
 // handleMcpForge — POST /api/mcp/forge: запускает ковку всех книг в очереди.
 // Каждая книга — отдельный однозадачный запуск через рой (ForgeBookSpec →
 // swarm.LaunchContext), как forge-card (T-05-06); очередь мастерской не трогается.
-func handleMcpForge(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleMcpForge(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		World string `json:"world"`
 	}
@@ -666,7 +646,7 @@ func handleMcpForge(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
 		return
 	}
-	if !resolveWorld(slug) {
+	if !sv.resolveWorld(slug) {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
 	}
@@ -674,19 +654,19 @@ func handleMcpForge(w http.ResponseWriter, r *http.Request) {
 	// получает SIGTERM, текущая карточка возвращается в очередь.
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	if !beginForge(cancel) {
+	if !sv.beginForge(cancel) {
 		writeError(w, http.StatusConflict, codeConflict, "forge already running")
 		return
 	}
-	defer endForge()
+	defer sv.endForge()
 	// IMP-13: миграции схемы доносятся до баз мира до запуска ковки — старый
 	// мир получает таблицы новых волн (0006) без перерождения.
-	if err := ensureWorldSchema(slug); err != nil {
+	if err := sv.ensureWorldSchema(slug); err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "world open failed")
 		return
 	}
 
-	items, err := forgeQueuedBooks(ctx, slug)
+	items, err := sv.forgeQueuedBooks(ctx, slug)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, err.Error())
 		return
@@ -699,13 +679,13 @@ func handleMcpForge(w http.ResponseWriter, r *http.Request) {
 // Остановка контекста возвращает текущую карточку в очередь и прекращает
 // остаток; отказ запуска уходит в причину карточки. Ошибка — только сбой пути
 // исполняемого файла или манифеста; её текст идёт в ответ маршрута.
-func forgeQueuedBooks(ctx context.Context, slug string) ([]sourceManifest, error) {
+func (sv *Service) forgeQueuedBooks(ctx context.Context, slug string) ([]sourceManifest, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return nil, errors.New("executable path failed")
 	}
 
-	items, err := readSourceManifest(slug)
+	items, err := sv.readSourceManifest(slug)
 	if err != nil {
 		return nil, errors.New("source manifest read failed")
 	}
@@ -721,14 +701,14 @@ func forgeQueuedBooks(ctx context.Context, slug string) ([]sourceManifest, error
 		}
 		items[i].Status = sourceStatusForging
 		items[i].Progress = 0
-		if err := writeSourceManifest(slug, items); err != nil {
+		if err := sv.writeSourceManifest(slug, items); err != nil {
 			return nil, errors.New("source manifest write failed")
 		}
 		spec := workshop.ForgeBookSpec(exe, workshop.ForgeBookPayload{
-			InputPath: filepath.Join(mcpSourcesDir(slug), items[i].Name),
+			InputPath: filepath.Join(sv.mcpSourcesDir(slug), items[i].Name),
 			WorldSlug: slug,
 		})
-		if _, err := forgeLaunch(ctx, mcpLogger, spec, version.Version); err != nil {
+		if _, err := sv.ForgeLaunch(ctx, sv.Log, spec, version.Version); err != nil {
 			if errors.Is(err, context.Canceled) {
 				// Рой остановлен кнопкой: карточка снова в очереди, остаток
 				// очереди не запускаем.
@@ -741,7 +721,7 @@ func forgeQueuedBooks(ctx context.Context, slug string) ([]sourceManifest, error
 			items[i].Status = sourceStatusError
 			items[i].Progress = 0
 			items[i].Error = err.Error()
-			logMcpEvent(journal.EventForgeLaunchFailed,
+			sv.logMcpEvent(journal.EventForgeLaunchFailed,
 				journal.Field{Key: "name", Value: items[i].Name},
 				journal.Field{Key: "reason", Value: err.Error()})
 		} else {
@@ -752,10 +732,10 @@ func forgeQueuedBooks(ctx context.Context, slug string) ([]sourceManifest, error
 		changed = true
 	}
 	if changed {
-		if err := writeSourceManifest(slug, items); err != nil {
+		if err := sv.writeSourceManifest(slug, items); err != nil {
 			return nil, errors.New("source manifest write failed")
 		}
-		broadcastMcp(slug, "forge")
+		sv.broadcastMcp(slug, "forge")
 	}
 	return items, nil
 }
@@ -763,16 +743,16 @@ func forgeQueuedBooks(ctx context.Context, slug string) ([]sourceManifest, error
 // startForgeQueue запускает очередь в фоне: карточка, поставленная в очередь
 // «Обработать заново», куется тем же проходом, что и по кнопке «Запустить
 // ковку», и гасится той же кнопкой стопа. Идущая ковка не перебивается.
-func startForgeQueue(slug string) {
+func (sv *Service) startForgeQueue(slug string) {
 	ctx, cancel := context.WithCancel(context.Background())
-	if !beginForge(cancel) {
+	if !sv.beginForge(cancel) {
 		cancel()
 		return
 	}
-	defer endForge()
+	defer sv.endForge()
 	defer cancel()
-	if _, err := forgeQueuedBooks(ctx, slug); err != nil {
-		logMcpEvent(journal.EventForgeLaunchFailed,
+	if _, err := sv.forgeQueuedBooks(ctx, slug); err != nil {
+		sv.logMcpEvent(journal.EventForgeLaunchFailed,
 			journal.Field{Key: "world", Value: slug},
 			journal.Field{Key: "reason", Value: err.Error()})
 	}
@@ -782,18 +762,18 @@ func startForgeQueue(slug string) {
 // отменяет контекст идущего роя — ребёнок получает SIGTERM, карточки
 // возвращаются в очередь. Без идущей ковки кнопка чинит застрявшие
 // forging-карточки: любая такая карточка снова в очереди.
-func handleMcpForgeStop(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleMcpForgeStop(w http.ResponseWriter, r *http.Request) {
 	slug := strings.TrimSpace(r.URL.Query().Get("world"))
 	if slug == "" {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
 		return
 	}
-	if !resolveWorld(slug) {
+	if !sv.resolveWorld(slug) {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
 	}
-	stopped := stopForge()
-	items, err := readSourceManifest(slug)
+	stopped := sv.stopForge()
+	items, err := sv.readSourceManifest(slug)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "source manifest read failed")
 		return
@@ -809,13 +789,13 @@ func handleMcpForgeStop(w http.ResponseWriter, r *http.Request) {
 		changed = true
 	}
 	if changed {
-		if err := writeSourceManifest(slug, items); err != nil {
+		if err := sv.writeSourceManifest(slug, items); err != nil {
 			writeError(w, http.StatusInternalServerError, codeInternal, "source manifest write failed")
 			return
 		}
-		broadcastMcp(slug, "forge")
+		sv.broadcastMcp(slug, "forge")
 	}
-	logMcpEvent(journal.EventForgeStop,
+	sv.logMcpEvent(journal.EventForgeStop,
 		journal.Field{Key: "world", Value: slug},
 		journal.Field{Key: "running", Value: strconv.FormatBool(stopped)})
 	writeJSON(w, http.StatusOK, mcpSourcesResponse{World: slug, Sources: items})
@@ -826,21 +806,21 @@ func handleMcpForgeStop(w http.ResponseWriter, r *http.Request) {
 // (IMP-8). Ковку не запускает: «Перековать» ставит книгу обратно в очередь,
 // ковку жмёт отдельная кнопка. Карточка без файла остаётся с ошибкой. С id —
 // «Обработать заново» готовой книги (МК-3), см. handleMcpReprocess.
-func handleMcpReforge(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleMcpReforge(w http.ResponseWriter, r *http.Request) {
 	slug := strings.TrimSpace(r.URL.Query().Get("world"))
 	if slug == "" {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
 		return
 	}
-	if !resolveWorld(slug) {
+	if !sv.resolveWorld(slug) {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
 	}
 	if id := strings.TrimSpace(r.URL.Query().Get("id")); id != "" {
-		handleMcpReprocess(w, slug, id)
+		sv.handleMcpReprocess(w, slug, id)
 		return
 	}
-	items, err := readSourceManifest(slug)
+	items, err := sv.readSourceManifest(slug)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "source manifest read failed")
 		return
@@ -850,7 +830,7 @@ func handleMcpReforge(w http.ResponseWriter, r *http.Request) {
 		if items[i].Status != sourceStatusError {
 			continue
 		}
-		if _, err := os.Stat(filepath.Join(mcpSourcesDir(slug), items[i].Name)); err != nil {
+		if _, err := os.Stat(filepath.Join(sv.mcpSourcesDir(slug), items[i].Name)); err != nil {
 			continue
 		}
 		items[i].Status = sourceStatusQueued
@@ -859,11 +839,11 @@ func handleMcpReforge(w http.ResponseWriter, r *http.Request) {
 		changed = true
 	}
 	if changed {
-		if err := writeSourceManifest(slug, items); err != nil {
+		if err := sv.writeSourceManifest(slug, items); err != nil {
 			writeError(w, http.StatusInternalServerError, codeInternal, "source manifest write failed")
 			return
 		}
-		broadcastMcp(slug, "reforge")
+		sv.broadcastMcp(slug, "reforge")
 	}
 	writeJSON(w, http.StatusOK, mcpSourcesResponse{World: slug, Sources: items})
 }
@@ -873,8 +853,8 @@ func handleMcpReforge(w http.ResponseWriter, r *http.Request) {
 // ковка запускается. Без очистки повторная ковка идемпотентна по origin
 // (forge-book:<id>:<n>) и по ключу разбора: модель не зовётся, строки не
 // перезаписываются.
-func handleMcpReprocess(w http.ResponseWriter, slug, id string) {
-	items, err := readSourceManifest(slug)
+func (sv *Service) handleMcpReprocess(w http.ResponseWriter, slug, id string) {
+	items, err := sv.readSourceManifest(slug)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "source manifest read failed")
 		return
@@ -888,11 +868,11 @@ func handleMcpReprocess(w http.ResponseWriter, slug, id string) {
 		writeError(w, http.StatusConflict, codeConflict, "source is not done")
 		return
 	}
-	if err := ensureWorldSchema(slug); err != nil {
+	if err := sv.ensureWorldSchema(slug); err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "world open failed")
 		return
 	}
-	backup, err := clearForgedBook(slug, items[idx])
+	backup, err := sv.clearForgedBook(slug, items[idx])
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "book cleanup failed")
 		return
@@ -906,15 +886,15 @@ func handleMcpReprocess(w http.ResponseWriter, slug, id string) {
 	card.LLMErrors = 0
 	card.LastLLMError = ""
 	card.LastErrorAt = ""
-	if err := writeSourceManifest(slug, items); err != nil {
+	if err := sv.writeSourceManifest(slug, items); err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "source manifest write failed")
 		return
 	}
-	broadcastMcp(slug, "reprocess")
+	sv.broadcastMcp(slug, "reprocess")
 	writeJSON(w, http.StatusOK, mcpSourcesResponse{World: slug, Sources: items, Backup: backup})
 	// Ответ ушёл с карточкой в очереди: дальше её берёт та же очередь, что и
 	// «Запустить ковку», уже в фоне.
-	go startForgeQueue(slug)
+	go sv.startForgeQueue(slug)
 }
 
 // manifestIndexByKey — позиция карточки по id или имени; -1, если карточки нет.
@@ -952,19 +932,19 @@ type reprocessSnapshot struct {
 // неизменному ключу. Сначала пишется timestamped-снимок затронутых строк, потом
 // идёт удаление; ошибка снимка очистку останавливает. Возвращает путь снимка;
 // книги в реестре нет — чистить нечего (пустой путь, без ошибки).
-func clearForgedBook(slug string, card sourceManifest) (string, error) {
-	lit, err := db.OpenWriterAs(litDBPath(slug), db.DBLiterary, db.WriterForge, nil)
+func (sv *Service) clearForgedBook(slug string, card sourceManifest) (string, error) {
+	lit, err := db.OpenWriterAs(sv.LitDB(slug), db.DBLiterary, db.WriterForge, nil)
 	if err != nil {
 		return "", err
 	}
 	defer lit.Close()
-	world, err := db.OpenWriterAs(worldDBPath(slug), db.DBWorld, db.WriterCore, nil)
+	world, err := db.OpenWriterAs(sv.WorldDB(slug), db.DBWorld, db.WriterCore, nil)
 	if err != nil {
 		return "", err
 	}
 	defer world.Close()
 
-	sourcePath := filepath.Join(mcpSourcesDir(slug), card.Name)
+	sourcePath := filepath.Join(sv.mcpSourcesDir(slug), card.Name)
 	bookID, err := bookRecordID(lit, sourcePath)
 	if err != nil {
 		return "", err
@@ -1001,7 +981,7 @@ func clearForgedBook(slug string, card sourceManifest) (string, error) {
 			return "", err
 		}
 	}
-	path, err := writeReprocessSnapshot(slug, bookID, snapshot)
+	path, err := sv.writeReprocessSnapshot(slug, bookID, snapshot)
 	if err != nil {
 		return "", err
 	}
@@ -1175,8 +1155,8 @@ func snapshotRows(h *db.Handle, dst map[string][]map[string]any, table, query st
 
 // writeReprocessSnapshot пишет снимок в папку мира: файл с датой и номером книги
 // в имени, каталог создаётся.
-func writeReprocessSnapshot(slug string, bookID int64, snapshot reprocessSnapshot) (string, error) {
-	dir := filepath.Join(mcpWorldDir(slug), reprocessBackupsDir)
+func (sv *Service) writeReprocessSnapshot(slug string, bookID int64, snapshot reprocessSnapshot) (string, error) {
+	dir := filepath.Join(sv.mcpWorldDir(slug), reprocessBackupsDir)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
@@ -1253,13 +1233,13 @@ func int64Args(ids []int64) []any {
 
 // handleMcpSourceDelete — DELETE /api/mcp/source/{id}?world=<slug>: удаляет
 // файл сырья и его карточку; выкованное в базах не трогает.
-func handleMcpSourceDelete(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleMcpSourceDelete(w http.ResponseWriter, r *http.Request) {
 	slug := strings.TrimSpace(r.URL.Query().Get("world"))
 	if slug == "" {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
 		return
 	}
-	if !resolveWorld(slug) {
+	if !sv.resolveWorld(slug) {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
 	}
@@ -1269,7 +1249,7 @@ func handleMcpSourceDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	items, err := readSourceManifest(slug)
+	items, err := sv.readSourceManifest(slug)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "source manifest read failed")
 		return
@@ -1286,28 +1266,28 @@ func handleMcpSourceDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := items[idx].Name
-	if err := os.Remove(filepath.Join(mcpSourcesDir(slug), name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := os.Remove(filepath.Join(sv.mcpSourcesDir(slug), name)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		writeError(w, http.StatusInternalServerError, codeInternal, "source remove failed")
 		return
 	}
 	items = append(items[:idx], items[idx+1:]...)
-	if err := writeSourceManifest(slug, items); err != nil {
+	if err := sv.writeSourceManifest(slug, items); err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "source manifest write failed")
 		return
 	}
-	broadcastMcp(slug, "delete")
+	sv.broadcastMcp(slug, "delete")
 	writeJSON(w, http.StatusOK, mcpSourcesResponse{World: slug, Sources: items})
 }
 
 // handleMcpRings — GET /api/mcp/rings?world=<slug>: журнал колец Паганеля и
 // статистика draft → baked. Только чтение, переключателей в контракте нет.
-func handleMcpRings(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleMcpRings(w http.ResponseWriter, r *http.Request) {
 	slug := strings.TrimSpace(r.URL.Query().Get("world"))
 	if slug == "" {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
 		return
 	}
-	h, err := db.OpenReaderAs(worldDBPath(slug), db.DBWorld, db.WriterCore, nil)
+	h, err := db.OpenReaderAs(sv.WorldDB(slug), db.DBWorld, db.WriterCore, nil)
 	if err != nil {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
@@ -1327,6 +1307,6 @@ func handleMcpRings(w http.ResponseWriter, r *http.Request) {
 
 // handleMcpScreen — GET /mcp.html: экран вкладки MCP из источника статики
 // (диск web/ или embed, IMP-12). app.js загружает вкладку через fetch("/mcp.html").
-func handleMcpScreen(w http.ResponseWriter, _ *http.Request) {
-	serveScreen(w, "mcp.html", "mcp screen not found")
+func (sv *Service) handleMcpScreen(w http.ResponseWriter, _ *http.Request) {
+	sv.serveScreen(w, "mcp.html", "mcp screen not found")
 }

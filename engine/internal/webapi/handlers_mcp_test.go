@@ -33,7 +33,7 @@ import (
 
 // seedMcpWorld готовит готовый мир alpha: оперативная база worlds/alpha/alpha.db
 // в папке мира и общая литературная literary.db в корне t.TempDir() (МК-6),
-// подменяет mcpRoot, worldDBPath и litDBPath на реальную раскладку.
+// подменяет mcpRoot, worldDBPath и testSvc.LitDB на реальную раскладку.
 func seedMcpWorld(t *testing.T) {
 	t.Helper()
 	root := t.TempDir()
@@ -71,26 +71,26 @@ func seedMcpWorld(t *testing.T) {
 		t.Fatalf("Close(literary raw): %v", err)
 	}
 
-	oldRoot := mcpRoot
-	mcpRoot = root
-	oldWorld := worldDBPath
-	worldDBPath = func(slug string) string {
+	oldRoot := testSvc.MCPRoot
+	testSvc.MCPRoot = root
+	oldWorld := testSvc.WorldDB
+	testSvc.WorldDB = func(slug string) string {
 		return filepath.Join(root, "worlds", slug, slug+".db")
 	}
-	oldLit := litDBPath
-	litDBPath = func(string) string {
+	oldLit := testSvc.LitDB
+	testSvc.LitDB = func(string) string {
 		return filepath.Join(root, "literary.db")
 	}
-	oldLaunch := forgeLaunch
-	oldLogger := mcpLogger
-	oldHub := mcpHub
+	oldLaunch := testSvc.ForgeLaunch
+	oldLogger := testSvc.Log
+	oldHub := testSvc.Hub
 	t.Cleanup(func() {
-		mcpRoot = oldRoot
-		worldDBPath = oldWorld
-		litDBPath = oldLit
-		forgeLaunch = oldLaunch
-		mcpLogger = oldLogger
-		mcpHub = oldHub
+		testSvc.MCPRoot = oldRoot
+		testSvc.WorldDB = oldWorld
+		testSvc.LitDB = oldLit
+		testSvc.ForgeLaunch = oldLaunch
+		testSvc.Log = oldLogger
+		testSvc.Hub = oldHub
 	})
 }
 
@@ -128,13 +128,13 @@ func multipartImport(t *testing.T, slug, filename, content string) *httptest.Res
 	if err := mw.Close(); err != nil {
 		t.Fatal(err)
 	}
-	return mcpRequest(t, handleMcpImport, http.MethodPost, mcpImportPath, buf.Bytes(), mw.FormDataContentType())
+	return mcpRequest(t, testSvc.handleMcpImport, http.MethodPost, mcpImportPath, buf.Bytes(), mw.FormDataContentType())
 }
 
 // writeTestManifest пишет манифест сырья мира alpha поверх текущего.
 func writeTestManifest(t *testing.T, items []sourceManifest) {
 	t.Helper()
-	if err := writeSourceManifest("alpha", items); err != nil {
+	if err := testSvc.writeSourceManifest("alpha", items); err != nil {
 		t.Fatalf("writeSourceManifest: %v", err)
 	}
 }
@@ -143,7 +143,7 @@ func writeTestManifest(t *testing.T, items []sourceManifest) {
 // (единственный producer записей forge-book в workshop/forge_pipeline.go).
 func seedFactMismatch(t *testing.T) {
 	t.Helper()
-	lit, err := db.OpenWriterAs(litDBPath("alpha"), db.DBLiterary, db.WriterForge, nil)
+	lit, err := db.OpenWriterAs(testSvc.LitDB("alpha"), db.DBLiterary, db.WriterForge, nil)
 	if err != nil {
 		t.Fatalf("OpenWriterAs(literary): %v", err)
 	}
@@ -168,7 +168,7 @@ func TestForgeDash(t *testing.T) {
 		{ID: "bad.txt", Name: "bad.txt", Format: "txt", Status: sourceStatusError},
 	})
 
-	core, err := db.OpenWriterAs(worldDBPath("alpha"), db.DBWorld, db.WriterCore, nil)
+	core, err := db.OpenWriterAs(testSvc.WorldDB("alpha"), db.DBWorld, db.WriterCore, nil)
 	if err != nil {
 		t.Fatalf("OpenWriterAs(world core): %v", err)
 	}
@@ -182,7 +182,7 @@ func TestForgeDash(t *testing.T) {
 		t.Fatalf("Close(world core): %v", err)
 	}
 
-	lit, err := db.OpenWriterAs(litDBPath("alpha"), db.DBLiterary, db.WriterForge, nil)
+	lit, err := db.OpenWriterAs(testSvc.LitDB("alpha"), db.DBLiterary, db.WriterForge, nil)
 	if err != nil {
 		t.Fatalf("OpenWriterAs(literary): %v", err)
 	}
@@ -195,7 +195,7 @@ func TestForgeDash(t *testing.T) {
 	}
 	seedFactMismatch(t)
 
-	rr := mcpRequest(t, handleMcpDash, http.MethodGet, mcpDashPath+"?world=alpha", nil, "")
+	rr := mcpRequest(t, testSvc.handleMcpDash, http.MethodGet, mcpDashPath+"?world=alpha", nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET %s: status = %d, want 200; body=%s", mcpDashPath, rr.Code, rr.Body.String())
 	}
@@ -232,10 +232,10 @@ func TestForgeDash(t *testing.T) {
 	}
 
 	// Пустой слаг — 400; мира нет — 404.
-	if rr := mcpRequest(t, handleMcpDash, http.MethodGet, mcpDashPath, nil, ""); rr.Code != http.StatusBadRequest {
+	if rr := mcpRequest(t, testSvc.handleMcpDash, http.MethodGet, mcpDashPath, nil, ""); rr.Code != http.StatusBadRequest {
 		t.Fatalf("GET без слага: status = %d, want 400", rr.Code)
 	}
-	if rr := mcpRequest(t, handleMcpDash, http.MethodGet, mcpDashPath+"?world=nope", nil, ""); rr.Code != http.StatusNotFound {
+	if rr := mcpRequest(t, testSvc.handleMcpDash, http.MethodGet, mcpDashPath+"?world=nope", nil, ""); rr.Code != http.StatusNotFound {
 		t.Fatalf("GET несуществующего мира: status = %d, want 404", rr.Code)
 	}
 }
@@ -248,10 +248,10 @@ func TestForgeStageCard(t *testing.T) {
 		{ID: "book.txt", Name: "book.txt", Format: "txt", Status: sourceStatusForging},
 	})
 
-	if err := SetForgeStage("alpha", "book.txt", "карта книги"); err != nil {
+	if err := SetForgeStage(testSvc.MCPRoot, testSvc.Hub, "alpha", "book.txt", "карта книги"); err != nil {
 		t.Fatalf("SetForgeStage: %v", err)
 	}
-	items, err := readSourceManifest("alpha")
+	items, err := testSvc.readSourceManifest("alpha")
 	if err != nil {
 		t.Fatalf("readSourceManifest: %v", err)
 	}
@@ -259,7 +259,7 @@ func TestForgeStageCard(t *testing.T) {
 		t.Fatalf("фаза карточки = %+v, want «карта книги»", items)
 	}
 
-	rr := mcpRequest(t, handleMcpDash, http.MethodGet, mcpDashPath+"?world=alpha", nil, "")
+	rr := mcpRequest(t, testSvc.handleMcpDash, http.MethodGet, mcpDashPath+"?world=alpha", nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET %s: status = %d, want 200; body=%s", mcpDashPath, rr.Code, rr.Body.String())
 	}
@@ -296,7 +296,7 @@ func TestBookImport(t *testing.T) {
 	if s.Chapters != 1 {
 		t.Fatalf("глав после импорта = %d, want 1", s.Chapters)
 	}
-	if _, err := os.Stat(filepath.Join(mcpSourcesDir("alpha"), "book.txt")); err != nil {
+	if _, err := os.Stat(filepath.Join(testSvc.mcpSourcesDir("alpha"), "book.txt")); err != nil {
 		t.Fatalf("файл сырья не сохранён: %v", err)
 	}
 
@@ -305,7 +305,7 @@ func TestBookImport(t *testing.T) {
 	if rr.Code != http.StatusConflict {
 		t.Fatalf("повторный импорт: status = %d, want 409; body=%s", rr.Code, rr.Body.String())
 	}
-	items, err := readSourceManifest("alpha")
+	items, err := testSvc.readSourceManifest("alpha")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -325,12 +325,12 @@ func TestBookImport(t *testing.T) {
 	// Запуск ковки — реальный однозадачный запуск через рой, а не строка
 	// workshop_queue. Фейковый лаунчер фиксирует Spec и возвращает успех.
 	var gotSpec *swarm.Spec
-	forgeLaunch = func(_ context.Context, _ *journal.Logger, spec swarm.Spec, coreVersion string) (swarm.Result, error) {
+	testSvc.ForgeLaunch = func(_ context.Context, _ *journal.Logger, spec swarm.Spec, coreVersion string) (swarm.Result, error) {
 		gotSpec = &spec
 		return swarm.Result{PID: 1, Output: []byte("{}")}, nil
 	}
 	body, _ := json.Marshal(map[string]string{"world": "alpha"})
-	rr = mcpRequest(t, handleMcpForge, http.MethodPost, mcpForgePath, body, "application/json")
+	rr = mcpRequest(t, testSvc.handleMcpForge, http.MethodPost, mcpForgePath, body, "application/json")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST forge: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -354,11 +354,11 @@ func TestBookImport(t *testing.T) {
 	if err := json.Unmarshal([]byte(gotSpec.Args[2]), &payload); err != nil {
 		t.Fatalf("payload не JSON: %v", err)
 	}
-	if payload.WorldSlug != "alpha" || payload.InputPath != filepath.Join(mcpSourcesDir("alpha"), "book.txt") {
+	if payload.WorldSlug != "alpha" || payload.InputPath != filepath.Join(testSvc.mcpSourcesDir("alpha"), "book.txt") {
 		t.Fatalf("payload = %+v, want world alpha и путь сырья book.txt", payload)
 	}
 	// Очередь мастерской ковкой не трогается.
-	world, err := db.OpenReaderAs(worldDBPath("alpha"), db.DBWorld, db.WriterCore, nil)
+	world, err := db.OpenReaderAs(testSvc.WorldDB("alpha"), db.DBWorld, db.WriterCore, nil)
 	if err != nil {
 		t.Fatalf("OpenReaderAs(world): %v", err)
 	}
@@ -373,14 +373,14 @@ func TestBookImport(t *testing.T) {
 
 	// Удаление сырья удаляет файл, выкованное в базе не трогает (базы нет записи
 	// о сырье — проверяем только файл и манифест).
-	rr = mcpRequest(t, handleMcpSourceDelete, http.MethodDelete, mcpSourcePath+"/book.txt?world=alpha", nil, "")
+	rr = mcpRequest(t, testSvc.handleMcpSourceDelete, http.MethodDelete, mcpSourcePath+"/book.txt?world=alpha", nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("DELETE source: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
-	if _, err := os.Stat(filepath.Join(mcpSourcesDir("alpha"), "book.txt")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(testSvc.mcpSourcesDir("alpha"), "book.txt")); !os.IsNotExist(err) {
 		t.Fatalf("файл сырья после удаления остался: %v", err)
 	}
-	items, err = readSourceManifest("alpha")
+	items, err = testSvc.readSourceManifest("alpha")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -389,7 +389,7 @@ func TestBookImport(t *testing.T) {
 	}
 
 	// Удаление несуществующего источника — 404.
-	rr = mcpRequest(t, handleMcpSourceDelete, http.MethodDelete, mcpSourcePath+"/nope?world=alpha", nil, "")
+	rr = mcpRequest(t, testSvc.handleMcpSourceDelete, http.MethodDelete, mcpSourcePath+"/nope?world=alpha", nil, "")
 	if rr.Code != http.StatusNotFound {
 		t.Fatalf("DELETE несуществующего: status = %d, want 404", rr.Code)
 	}
@@ -400,7 +400,7 @@ func TestBookImport(t *testing.T) {
 func TestRingsCard(t *testing.T) {
 	seedMcpWorld(t)
 
-	core, err := db.OpenWriterAs(worldDBPath("alpha"), db.DBWorld, db.WriterCore, nil)
+	core, err := db.OpenWriterAs(testSvc.WorldDB("alpha"), db.DBWorld, db.WriterCore, nil)
 	if err != nil {
 		t.Fatalf("OpenWriterAs(core): %v", err)
 	}
@@ -416,7 +416,7 @@ func TestRingsCard(t *testing.T) {
 		t.Fatalf("Close(core): %v", err)
 	}
 
-	forge, err := db.OpenWriterAs(worldDBPath("alpha"), db.DBWorld, db.WriterForge, nil)
+	forge, err := db.OpenWriterAs(testSvc.WorldDB("alpha"), db.DBWorld, db.WriterForge, nil)
 	if err != nil {
 		t.Fatalf("OpenWriterAs(forge): %v", err)
 	}
@@ -441,7 +441,7 @@ func TestRingsCard(t *testing.T) {
 		t.Fatalf("Close(forge): %v", err)
 	}
 
-	rr := mcpRequest(t, handleMcpRings, http.MethodGet, mcpRingsPath+"?world=alpha", nil, "")
+	rr := mcpRequest(t, testSvc.handleMcpRings, http.MethodGet, mcpRingsPath+"?world=alpha", nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET %s: status = %d, want 200; body=%s", mcpRingsPath, rr.Code, rr.Body.String())
 	}
@@ -480,10 +480,10 @@ func TestRingsCard(t *testing.T) {
 	}
 
 	// Пустой слаг — 400; мира нет — 404.
-	if rr := mcpRequest(t, handleMcpRings, http.MethodGet, mcpRingsPath, nil, ""); rr.Code != http.StatusBadRequest {
+	if rr := mcpRequest(t, testSvc.handleMcpRings, http.MethodGet, mcpRingsPath, nil, ""); rr.Code != http.StatusBadRequest {
 		t.Fatalf("GET без слага: status = %d, want 400", rr.Code)
 	}
-	if rr := mcpRequest(t, handleMcpRings, http.MethodGet, mcpRingsPath+"?world=nope", nil, ""); rr.Code != http.StatusNotFound {
+	if rr := mcpRequest(t, testSvc.handleMcpRings, http.MethodGet, mcpRingsPath+"?world=nope", nil, ""); rr.Code != http.StatusNotFound {
 		t.Fatalf("GET несуществующего мира: status = %d, want 404", rr.Code)
 	}
 }
@@ -513,7 +513,7 @@ func seedMcpJournal(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("journal.New: %v", err)
 	}
-	mcpLogger = logger
+	testSvc.Log = logger
 	return path
 }
 
@@ -601,7 +601,7 @@ func TestBookImportCharset(t *testing.T) {
 		t.Fatalf("глав в карточке = %d, want 2", card.Chapters)
 	}
 
-	raw, err := os.ReadFile(filepath.Join(mcpSourcesDir("alpha"), "Флибустьер.fb2"))
+	raw, err := os.ReadFile(filepath.Join(testSvc.mcpSourcesDir("alpha"), "Флибустьер.fb2"))
 	if err != nil {
 		t.Fatalf("ReadFile(source): %v", err)
 	}
@@ -611,7 +611,7 @@ func TestBookImportCharset(t *testing.T) {
 	if !strings.Contains(string(raw), `encoding="utf-8"`) || strings.Contains(string(raw), "windows-1251") {
 		t.Fatalf("декларация fb2 не переписана на utf-8: %q", raw)
 	}
-	parsed, err := workshop.ParseBookInput(filepath.Join(mcpSourcesDir("alpha"), "Флибустьер.fb2"))
+	parsed, err := workshop.ParseBookInput(filepath.Join(testSvc.mcpSourcesDir("alpha"), "Флибустьер.fb2"))
 	if err != nil {
 		t.Fatalf("ParseBookInput(imported fb2): %v", err)
 	}
@@ -682,7 +682,7 @@ func TestBookImportBroken(t *testing.T) {
 	if !strings.Contains(binary.Error, "CP866") {
 		t.Fatalf("причина не перечисляет кандидатов кодировок: %q", binary.Error)
 	}
-	if _, err := os.Stat(filepath.Join(mcpSourcesDir("alpha"), "binary.txt")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(testSvc.mcpSourcesDir("alpha"), "binary.txt")); !os.IsNotExist(err) {
 		t.Fatalf("файл неопределимой кодировки не удалён: %v", err)
 	}
 
@@ -748,7 +748,7 @@ func TestBookImportTxtCharsets(t *testing.T) {
 		if card.Chapters != 2 {
 			t.Fatalf("%s: глав = %d, want 2", tc.name, card.Chapters)
 		}
-		raw, err := os.ReadFile(filepath.Join(mcpSourcesDir("alpha"), tc.name))
+		raw, err := os.ReadFile(filepath.Join(testSvc.mcpSourcesDir("alpha"), tc.name))
 		if err != nil {
 			t.Fatalf("%s: ReadFile: %v", tc.name, err)
 		}
@@ -778,10 +778,10 @@ func TestBookImportTxtCharsets(t *testing.T) {
 // остаётся с ошибкой.
 func TestSourceReforge(t *testing.T) {
 	seedMcpWorld(t)
-	if err := os.MkdirAll(mcpSourcesDir("alpha"), 0o755); err != nil {
+	if err := os.MkdirAll(testSvc.mcpSourcesDir("alpha"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(mcpSourcesDir("alpha"), "fixed.txt"), []byte("Глава 1\nтекст"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(testSvc.mcpSourcesDir("alpha"), "fixed.txt"), []byte("Глава 1\nтекст"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	writeTestManifest(t, []sourceManifest{
@@ -790,7 +790,7 @@ func TestSourceReforge(t *testing.T) {
 		{ID: "done.txt", Name: "done.txt", Format: "txt", Status: sourceStatusDone, Progress: 1},
 	})
 
-	rr := mcpRequest(t, handleMcpReforge, http.MethodPost, mcpReforgePath+"?world=alpha", nil, "")
+	rr := mcpRequest(t, testSvc.handleMcpReforge, http.MethodPost, mcpReforgePath+"?world=alpha", nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST reforge: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -812,7 +812,7 @@ func TestSourceReforge(t *testing.T) {
 	if done := byName["done.txt"]; done.Status != sourceStatusDone {
 		t.Fatalf("готовая карточка изменилась: %+v", done)
 	}
-	items, err := readSourceManifest("alpha")
+	items, err := testSvc.readSourceManifest("alpha")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -822,10 +822,10 @@ func TestSourceReforge(t *testing.T) {
 		}
 	}
 
-	if rr := mcpRequest(t, handleMcpReforge, http.MethodPost, mcpReforgePath, nil, ""); rr.Code != http.StatusBadRequest {
+	if rr := mcpRequest(t, testSvc.handleMcpReforge, http.MethodPost, mcpReforgePath, nil, ""); rr.Code != http.StatusBadRequest {
 		t.Fatalf("POST reforge без слага: status = %d, want 400", rr.Code)
 	}
-	if rr := mcpRequest(t, handleMcpReforge, http.MethodPost, mcpReforgePath+"?world=nope", nil, ""); rr.Code != http.StatusNotFound {
+	if rr := mcpRequest(t, testSvc.handleMcpReforge, http.MethodPost, mcpReforgePath+"?world=nope", nil, ""); rr.Code != http.StatusNotFound {
 		t.Fatalf("POST reforge несуществующего мира: status = %d, want 404", rr.Code)
 	}
 }
@@ -836,7 +836,7 @@ func TestSourceReforge(t *testing.T) {
 func TestMcpForgeMigratesWorld(t *testing.T) {
 	seedMcpWorld(t)
 
-	raw, err := db.OpenWriter(litDBPath("alpha"))
+	raw, err := db.OpenWriter(testSvc.LitDB("alpha"))
 	if err != nil {
 		t.Fatalf("OpenWriter(literary): %v", err)
 	}
@@ -858,12 +858,12 @@ func TestMcpForgeMigratesWorld(t *testing.T) {
 	}
 
 	body, _ := json.Marshal(map[string]string{"world": "alpha"})
-	rr := mcpRequest(t, handleMcpForge, http.MethodPost, mcpForgePath, body, "application/json")
+	rr := mcpRequest(t, testSvc.handleMcpForge, http.MethodPost, mcpForgePath, body, "application/json")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST forge: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
 
-	lit, err := db.OpenReaderAs(litDBPath("alpha"), db.DBLiterary, db.WriterForge, nil)
+	lit, err := db.OpenReaderAs(testSvc.LitDB("alpha"), db.DBLiterary, db.WriterForge, nil)
 	if err != nil {
 		t.Fatalf("OpenReaderAs(literary): %v", err)
 	}
@@ -881,7 +881,7 @@ func TestMcpForgeMigratesWorld(t *testing.T) {
 func TestMcpForgeStop(t *testing.T) {
 	seedMcpWorld(t)
 
-	if err := writeSourceManifest("alpha", []sourceManifest{
+	if err := testSvc.writeSourceManifest("alpha", []sourceManifest{
 		{ID: "one.txt", Name: "one.txt", Format: "txt", Status: sourceStatusQueued},
 		{ID: "two.txt", Name: "two.txt", Format: "txt", Status: sourceStatusQueued},
 	}); err != nil {
@@ -891,7 +891,7 @@ func TestMcpForgeStop(t *testing.T) {
 	started := make(chan struct{}, 1)
 	canceled := make(chan struct{}, 1)
 	launches := 0
-	forgeLaunch = func(ctx context.Context, _ *journal.Logger, _ swarm.Spec, _ string) (swarm.Result, error) {
+	testSvc.ForgeLaunch = func(ctx context.Context, _ *journal.Logger, _ swarm.Spec, _ string) (swarm.Result, error) {
 		launches++
 		started <- struct{}{}
 		<-ctx.Done()
@@ -902,11 +902,11 @@ func TestMcpForgeStop(t *testing.T) {
 	forgeDone := make(chan *httptest.ResponseRecorder, 1)
 	go func() {
 		body, _ := json.Marshal(map[string]string{"world": "alpha"})
-		forgeDone <- mcpRequest(t, handleMcpForge, http.MethodPost, mcpForgePath, body, "application/json")
+		forgeDone <- mcpRequest(t, testSvc.handleMcpForge, http.MethodPost, mcpForgePath, body, "application/json")
 	}()
 	<-started
 
-	rr := mcpRequest(t, handleMcpForgeStop, http.MethodPost, mcpForgeStopPath+"?world=alpha", nil, "")
+	rr := mcpRequest(t, testSvc.handleMcpForgeStop, http.MethodPost, mcpForgeStopPath+"?world=alpha", nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST forge/stop: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -942,20 +942,20 @@ func TestMcpForgeStop(t *testing.T) {
 func TestMcpForgeStopRepairsStuck(t *testing.T) {
 	seedMcpWorld(t)
 
-	if err := writeSourceManifest("alpha", []sourceManifest{
+	if err := testSvc.writeSourceManifest("alpha", []sourceManifest{
 		{ID: "stuck.txt", Name: "stuck.txt", Format: "txt", Status: sourceStatusForging, Progress: 0.6, Error: "старая ошибка"},
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	if rr := mcpRequest(t, handleMcpForgeStop, http.MethodPost, mcpForgeStopPath, nil, ""); rr.Code != http.StatusBadRequest {
+	if rr := mcpRequest(t, testSvc.handleMcpForgeStop, http.MethodPost, mcpForgeStopPath, nil, ""); rr.Code != http.StatusBadRequest {
 		t.Fatalf("стоп без мира: status = %d, want 400", rr.Code)
 	}
-	if rr := mcpRequest(t, handleMcpForgeStop, http.MethodPost, mcpForgeStopPath+"?world=ghost", nil, ""); rr.Code != http.StatusNotFound {
+	if rr := mcpRequest(t, testSvc.handleMcpForgeStop, http.MethodPost, mcpForgeStopPath+"?world=ghost", nil, ""); rr.Code != http.StatusNotFound {
 		t.Fatalf("стоп на чужом мире: status = %d, want 404", rr.Code)
 	}
 
-	rr := mcpRequest(t, handleMcpForgeStop, http.MethodPost, mcpForgeStopPath+"?world=alpha", nil, "")
+	rr := mcpRequest(t, testSvc.handleMcpForgeStop, http.MethodPost, mcpForgeStopPath+"?world=alpha", nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST forge/stop: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -977,10 +977,10 @@ func TestMcpForgeStopRepairsStuck(t *testing.T) {
 // зовёт модель.
 func TestSourceReprocess(t *testing.T) {
 	seedMcpWorld(t)
-	if err := os.MkdirAll(mcpSourcesDir("alpha"), 0o755); err != nil {
+	if err := os.MkdirAll(testSvc.mcpSourcesDir("alpha"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	source := filepath.Join(mcpSourcesDir("alpha"), "book.txt")
+	source := filepath.Join(testSvc.mcpSourcesDir("alpha"), "book.txt")
 	content := "Глава 1\nИван шёл по дороге.\n\nГлава 2\nМарья ждала у реки.\n"
 	if err := os.WriteFile(source, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
@@ -1005,7 +1005,7 @@ func TestSourceReprocess(t *testing.T) {
 	var releaseOnce sync.Once
 	t.Cleanup(func() { releaseOnce.Do(func() { close(release) }) })
 	var calls atomic.Int64
-	forgeLaunch = func(ctx context.Context, _ *journal.Logger, spec swarm.Spec, _ string) (swarm.Result, error) {
+	testSvc.ForgeLaunch = func(ctx context.Context, _ *journal.Logger, spec swarm.Spec, _ string) (swarm.Result, error) {
 		if len(spec.Args) < 3 {
 			return swarm.Result{}, errors.New("спека ковки без заказа")
 		}
@@ -1021,12 +1021,12 @@ func TestSourceReprocess(t *testing.T) {
 				return swarm.Result{}, ctx.Err()
 			}
 		}
-		world, err := db.OpenWriterAs(worldDBPath(payload.WorldSlug), db.DBWorld, db.WriterCore, nil)
+		world, err := db.OpenWriterAs(testSvc.WorldDB(payload.WorldSlug), db.DBWorld, db.WriterCore, nil)
 		if err != nil {
 			return swarm.Result{}, err
 		}
 		defer world.Close()
-		lit, err := db.OpenWriterAs(litDBPath(payload.WorldSlug), db.DBLiterary, db.WriterForge, nil)
+		lit, err := db.OpenWriterAs(testSvc.LitDB(payload.WorldSlug), db.DBLiterary, db.WriterForge, nil)
 		if err != nil {
 			return swarm.Result{}, err
 		}
@@ -1041,7 +1041,7 @@ func TestSourceReprocess(t *testing.T) {
 
 	writeTestManifest(t, []sourceManifest{{ID: "book.txt", Name: "book.txt", Format: "txt", Status: sourceStatusQueued}})
 	body, _ := json.Marshal(map[string]string{"world": "alpha"})
-	if rr := mcpRequest(t, handleMcpForge, http.MethodPost, mcpForgePath, body, "application/json"); rr.Code != http.StatusOK {
+	if rr := mcpRequest(t, testSvc.handleMcpForge, http.MethodPost, mcpForgePath, body, "application/json"); rr.Code != http.StatusOK {
 		t.Fatalf("POST forge: status = %d; body=%s", rr.Code, rr.Body.String())
 	}
 	waitSourceStatus(t, "book.txt", sourceStatusDone)
@@ -1062,7 +1062,7 @@ func TestSourceReprocess(t *testing.T) {
 	}
 	runLog := `{"key":{"text_hash":"` + deepread.TextHash(strings.Join(parts, "\n\n")) +
 		`","dict_version":"dict","embed_model":"embed"},"chunks":2}`
-	lit, err := db.OpenWriterAs(litDBPath("alpha"), db.DBLiterary, db.WriterForge, nil)
+	lit, err := db.OpenWriterAs(testSvc.LitDB("alpha"), db.DBLiterary, db.WriterForge, nil)
 	if err != nil {
 		t.Fatalf("OpenWriterAs(literary): %v", err)
 	}
@@ -1075,10 +1075,10 @@ func TestSourceReprocess(t *testing.T) {
 		t.Fatalf("Close(literary): %v", err)
 	}
 
-	if rr := mcpRequest(t, handleMcpReforge, http.MethodPost, mcpReforgePath+"?world=alpha&id=ghost.txt", nil, ""); rr.Code != http.StatusNotFound {
+	if rr := mcpRequest(t, testSvc.handleMcpReforge, http.MethodPost, mcpReforgePath+"?world=alpha&id=ghost.txt", nil, ""); rr.Code != http.StatusNotFound {
 		t.Fatalf("reforge чужой карточки: status = %d, want 404", rr.Code)
 	}
-	rr := mcpRequest(t, handleMcpReforge, http.MethodPost, mcpReforgePath+"?world=alpha&id=book.txt", nil, "")
+	rr := mcpRequest(t, testSvc.handleMcpReforge, http.MethodPost, mcpReforgePath+"?world=alpha&id=book.txt", nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST reforge id: status = %d; body=%s", rr.Code, rr.Body.String())
 	}
@@ -1117,7 +1117,7 @@ func TestSourceReprocess(t *testing.T) {
 	if got := mcpCountRows(t, `SELECT COUNT(*) FROM book`); got != 1 {
 		t.Fatalf("строк реестра книги после очистки = %d, want 1", got)
 	}
-	if rr := mcpRequest(t, handleMcpReforge, http.MethodPost, mcpReforgePath+"?world=alpha&id=book.txt", nil, ""); rr.Code != http.StatusConflict {
+	if rr := mcpRequest(t, testSvc.handleMcpReforge, http.MethodPost, mcpReforgePath+"?world=alpha&id=book.txt", nil, ""); rr.Code != http.StatusConflict {
 		t.Fatalf("повтор «Обработать заново» идущей книги: status = %d, want 409", rr.Code)
 	}
 
@@ -1168,7 +1168,7 @@ func waitSourceStatus(t *testing.T, name, want string) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		items, err := readSourceManifest("alpha")
+		items, err := testSvc.readSourceManifest("alpha")
 		if err != nil {
 			t.Fatalf("readSourceManifest: %v", err)
 		}
@@ -1185,7 +1185,7 @@ func waitSourceStatus(t *testing.T, name, want string) {
 // mcpCountRows — число строк запроса литературной базы мира alpha.
 func mcpCountRows(t *testing.T, query string) int {
 	t.Helper()
-	lit, err := db.OpenReader(litDBPath("alpha"))
+	lit, err := db.OpenReader(testSvc.LitDB("alpha"))
 	if err != nil {
 		t.Fatalf("OpenReader(literary): %v", err)
 	}
@@ -1200,7 +1200,7 @@ func mcpCountRows(t *testing.T, query string) int {
 // mcpCountWorldRows — число строк запроса оперативной базы мира alpha.
 func mcpCountWorldRows(t *testing.T, query string) int {
 	t.Helper()
-	world, err := db.OpenReader(worldDBPath("alpha"))
+	world, err := db.OpenReader(testSvc.WorldDB("alpha"))
 	if err != nil {
 		t.Fatalf("OpenReader(world): %v", err)
 	}

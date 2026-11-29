@@ -80,24 +80,24 @@ func seedLlamaEnv(t *testing.T, hosts []string, script string) *llamaEnv {
 		}
 	}
 
-	oldCfg, oldBin := llamaConfigPath, llamaBinDir
-	oldCand, oldScript, oldScan := llamaCandidateDirs, llamaInstallScript, llamaScanRoot
-	oldLook, oldNow := llamaLookPath, llamaInstallNow
-	llamaConfigPath = env.cfg
-	llamaBinDir = env.binDir
-	llamaCandidateDirs = []string{env.candidates}
-	llamaInstallScript = env.script
-	llamaScanRoot = env.scanRoot
-	llamaLookPath = func(string) (string, error) { return "", exec.ErrNotFound }
-	llamaInstallNow = llamaInstallStatus{}
+	oldCfg, oldBin := testSvc.LlamaConfigPath, testSvc.LlamaBinDir
+	oldCand, oldScript, oldScan := testSvc.LlamaCandidateDirs, testSvc.LlamaInstallScript, testSvc.LlamaScanRoot
+	oldLook, oldNow := testSvc.LlamaLookPath, testSvc.llamaInstallNow
+	testSvc.LlamaConfigPath = env.cfg
+	testSvc.LlamaBinDir = env.binDir
+	testSvc.LlamaCandidateDirs = []string{env.candidates}
+	testSvc.LlamaInstallScript = env.script
+	testSvc.LlamaScanRoot = env.scanRoot
+	testSvc.LlamaLookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+	testSvc.llamaInstallNow = llamaInstallStatus{}
 	t.Cleanup(func() {
-		llamaConfigPath = oldCfg
-		llamaBinDir = oldBin
-		llamaCandidateDirs = oldCand
-		llamaInstallScript = oldScript
-		llamaScanRoot = oldScan
-		llamaLookPath = oldLook
-		llamaInstallNow = oldNow
+		testSvc.LlamaConfigPath = oldCfg
+		testSvc.LlamaBinDir = oldBin
+		testSvc.LlamaCandidateDirs = oldCand
+		testSvc.LlamaInstallScript = oldScript
+		testSvc.LlamaScanRoot = oldScan
+		testSvc.LlamaLookPath = oldLook
+		testSvc.llamaInstallNow = oldNow
 	})
 	return env
 }
@@ -118,7 +118,7 @@ func writeFakeLlama(t *testing.T, path, version string) {
 func postLlamaPath(t *testing.T, path string) (int, llamaDetection) {
 	t.Helper()
 	body := []byte(`{"path":` + strconvQuote(path) + `}`)
-	rr := mcpRequest(t, handleLlamaDetectPost, http.MethodPost, llamaDetectRoute, body, "application/json")
+	rr := mcpRequest(t, testSvc.handleLlamaDetectPost, http.MethodPost, llamaDetectRoute, body, "application/json")
 	var det llamaDetection
 	if rr.Body.Len() > 0 {
 		_ = json.Unmarshal(rr.Body.Bytes(), &det)
@@ -139,7 +139,7 @@ func TestLlamaInstallDetectsCandidateBinary(t *testing.T) {
 	fake := filepath.Join(env.candidates, llamaServerName())
 	writeFakeLlama(t, fake, "version: 9999 (candidate)")
 
-	det := detectLlamaServer()
+	det := testSvc.detectLlamaServer()
 	if !det.Found || det.Path != fake || det.Source != "candidates" {
 		t.Fatalf("detect = %+v, want found %s from candidates", det, fake)
 	}
@@ -150,7 +150,7 @@ func TestLlamaInstallDetectsCandidateBinary(t *testing.T) {
 		t.Fatalf("searched is empty, want examined paths")
 	}
 
-	rr := mcpRequest(t, handleLlamaDetectGet, http.MethodGet, llamaDetectRoute, nil, "")
+	rr := mcpRequest(t, testSvc.handleLlamaDetectGet, http.MethodGet, llamaDetectRoute, nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET %s: status = %d, want 200", llamaDetectRoute, rr.Code)
 	}
@@ -168,14 +168,14 @@ func TestLlamaInstallDetectsPathBinary(t *testing.T) {
 	seedLlamaEnv(t, llamaAllowedHosts, "")
 	fake := filepath.Join(t.TempDir(), llamaServerName())
 	writeFakeLlama(t, fake, "version: 8888 (path)")
-	llamaLookPath = func(name string) (string, error) {
+	testSvc.LlamaLookPath = func(name string) (string, error) {
 		if name == llamaServerName() {
 			return fake, nil
 		}
 		return "", exec.ErrNotFound
 	}
 
-	det := detectLlamaServer()
+	det := testSvc.detectLlamaServer()
 	if !det.Found || det.Path != fake || det.Source != "path" {
 		t.Fatalf("detect = %+v, want %s from path", det, fake)
 	}
@@ -188,7 +188,7 @@ func TestLlamaInstallDetectsPathBinary(t *testing.T) {
 // пути перечислены.
 func TestLlamaInstallDetectEmpty(t *testing.T) {
 	seedLlamaEnv(t, llamaAllowedHosts, "")
-	det := detectLlamaServer()
+	det := testSvc.detectLlamaServer()
 	if det.Found {
 		t.Fatalf("detect found = true (%s), want empty", det.Path)
 	}
@@ -205,7 +205,7 @@ func TestLlamaInstallInstallWithoutNetwork(t *testing.T) {
 	fake := filepath.Join(env.binDir, llamaServerName())
 	writeFakeLlama(t, fake, "version: 4242 (instance)")
 
-	rr := mcpRequest(t, handleLlamaInstall, http.MethodPost, llamaInstallRoute, nil, "")
+	rr := mcpRequest(t, testSvc.handleLlamaInstall, http.MethodPost, llamaInstallRoute, nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST %s: status = %d, want 200; body=%s", llamaInstallRoute, rr.Code, rr.Body.String())
 	}
@@ -224,11 +224,11 @@ func TestLlamaInstallInstallWithoutNetwork(t *testing.T) {
 	if !strings.Contains(out.Version, "4242") {
 		t.Fatalf("install version = %q, want 4242", out.Version)
 	}
-	if got := readLlamaServerPath(); got != fake {
+	if got := testSvc.readLlamaServerPath(); got != fake {
 		t.Fatalf("llm.llama_server_path = %q, want %q", got, fake)
 	}
 
-	st := probeFirstRunStation()
+	st := testSvc.probeFirstRunStation()
 	if !st.LlamaServer.Found || st.LlamaServer.Path != fake || st.LlamaServer.Version == "" {
 		t.Fatalf("station llama_server = %+v, want path and version", st.LlamaServer)
 	}
@@ -245,7 +245,7 @@ func TestLlamaInstallManualPath(t *testing.T) {
 	if code != http.StatusOK || !det.Found || det.Path != fake {
 		t.Fatalf("POST detect = %d %+v, want 200 found %s", code, det, fake)
 	}
-	if got := readLlamaServerPath(); got != fake {
+	if got := testSvc.readLlamaServerPath(); got != fake {
 		t.Fatalf("llm.llama_server_path = %q, want %q", got, fake)
 	}
 
@@ -258,7 +258,7 @@ func TestLlamaInstallManualPath(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("POST detect empty path: status = %d, want 200", code)
 	}
-	if got := readLlamaServerPath(); got != "" {
+	if got := testSvc.readLlamaServerPath(); got != "" {
 		t.Fatalf("llm.llama_server_path = %q after clear, want empty", got)
 	}
 }
@@ -268,7 +268,7 @@ func TestLlamaInstallManualPath(t *testing.T) {
 func TestLlamaInstallRunsScriptWhenEmpty(t *testing.T) {
 	env := seedLlamaEnv(t, llamaAllowedHosts, llamaInstallStub)
 
-	rr := mcpRequest(t, handleLlamaInstall, http.MethodPost, llamaInstallRoute, nil, "")
+	rr := mcpRequest(t, testSvc.handleLlamaInstall, http.MethodPost, llamaInstallRoute, nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST %s: status = %d, want 200; body=%s", llamaInstallRoute, rr.Code, rr.Body.String())
 	}
@@ -288,10 +288,10 @@ func TestLlamaInstallRunsScriptWhenEmpty(t *testing.T) {
 	if !strings.Contains(out.Version, "7777") {
 		t.Fatalf("install version = %q, want stub version", out.Version)
 	}
-	if got := readLlamaServerPath(); got != want {
+	if got := testSvc.readLlamaServerPath(); got != want {
 		t.Fatalf("llm.llama_server_path = %q, want %q", got, want)
 	}
-	if st := currentLlamaInstall(); st.Running || st.Stage != llamaStageDone || st.Error != "" {
+	if st := testSvc.currentLlamaInstall(); st.Running || st.Stage != llamaStageDone || st.Error != "" {
 		t.Fatalf("install status = %+v, want finished done", st)
 	}
 }
@@ -301,7 +301,7 @@ func TestLlamaInstallRunsScriptWhenEmpty(t *testing.T) {
 func TestLlamaInstallConflictWithoutNetgate(t *testing.T) {
 	env := seedLlamaEnv(t, []string{"huggingface.co"}, llamaInstallStub)
 
-	rr := mcpRequest(t, handleLlamaInstall, http.MethodPost, llamaInstallRoute, nil, "")
+	rr := mcpRequest(t, testSvc.handleLlamaInstall, http.MethodPost, llamaInstallRoute, nil, "")
 	if rr.Code != http.StatusConflict {
 		t.Fatalf("POST %s: status = %d, want 409; body=%s", llamaInstallRoute, rr.Code, rr.Body.String())
 	}
@@ -333,7 +333,7 @@ func TestLlamaInstallScanFindsBinary(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rr := mcpRequest(t, handleLlamaScan, http.MethodPost, llamaScanRoute, nil, "")
+	rr := mcpRequest(t, testSvc.handleLlamaScan, http.MethodPost, llamaScanRoute, nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST %s: status = %d, want 200", llamaScanRoute, rr.Code)
 	}
@@ -357,14 +357,14 @@ func TestLlamaInstallKeepsConfigOnDetect(t *testing.T) {
 	env := seedLlamaEnv(t, llamaAllowedHosts, "")
 	fake := filepath.Join(t.TempDir(), llamaServerName())
 	writeFakeLlama(t, fake, "version: 6060 (config)")
-	if err := writeLlamaServerPath(fake); err != nil {
+	if err := testSvc.writeLlamaServerPath(fake); err != nil {
 		t.Fatalf("write llama path: %v", err)
 	}
-	if got := readLlamaServerPath(); got != fake {
+	if got := testSvc.readLlamaServerPath(); got != fake {
 		t.Fatalf("llm.llama_server_path = %q, want %q", got, fake)
 	}
 
-	det := detectLlamaServer()
+	det := testSvc.detectLlamaServer()
 	if !det.Found || det.Path != fake || det.Source != "config" {
 		t.Fatalf("detect = %+v, want %s from config", det, fake)
 	}

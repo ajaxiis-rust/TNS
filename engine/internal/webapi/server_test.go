@@ -15,7 +15,7 @@ import (
 )
 
 func newTestServer() *httptest.Server {
-	return httptest.NewServer(NewHandler(Config{}))
+	return httptest.NewServer(newTestHandler(Config{}))
 }
 
 // testGet выполняет GET к loopback-серверу через netgate.Local — единственный
@@ -179,7 +179,7 @@ func TestRouteTable(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := parseRouteTable(string(data))
-	got := routeLines(NewHub())
+	got := testSvc.routeLines()
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("route table mismatch:\n got %v\nwant %v", got, want)
 	}

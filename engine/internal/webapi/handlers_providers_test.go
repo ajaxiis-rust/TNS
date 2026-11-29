@@ -18,18 +18,18 @@ func seedProviderCounters(t *testing.T) (usagePath string) {
 	dir := t.TempDir()
 	usagePath = filepath.Join(dir, "usage.jsonl")
 
-	oldUsage := providerUsagePath
-	oldTOML := settingsTOMLPath
-	oldProviders := providersTOMLPath
-	providerUsagePath = usagePath
-	settingsTOMLPath = filepath.Join(dir, "settings.toml")
-	providersTOMLPath = filepath.Join(dir, "providers.toml")
+	oldUsage := testSvc.ProviderUsagePath
+	oldTOML := testSvc.SettingsTOMLPath
+	oldProviders := testSvc.ProvidersTOMLPath
+	testSvc.ProviderUsagePath = usagePath
+	testSvc.SettingsTOMLPath = filepath.Join(dir, "settings.toml")
+	testSvc.ProvidersTOMLPath = filepath.Join(dir, "providers.toml")
 	t.Cleanup(func() {
-		providerUsagePath = oldUsage
-		settingsTOMLPath = oldTOML
-		providersTOMLPath = oldProviders
+		testSvc.ProviderUsagePath = oldUsage
+		testSvc.SettingsTOMLPath = oldTOML
+		testSvc.ProvidersTOMLPath = oldProviders
 	})
-	if err := os.WriteFile(providersTOMLPath, []byte(`
+	if err := os.WriteFile(testSvc.ProvidersTOMLPath, []byte(`
 [defaults]
 "gemini-flash" = "gemini-3.8-flash"
 "gemini-pro" = "gemini-3.1-pro-preview"
@@ -80,14 +80,14 @@ func TestProviderQuota(t *testing.T) {
 
 	// Ключ введён только для gemini-flash; остаток лимита отдаёт API
 	// (поле limit_remaining записи журнала вызовов).
-	if err := os.WriteFile(settingsTOMLPath, []byte("gemini-flash = \"sk-test\"\n"), 0o644); err != nil {
+	if err := os.WriteFile(testSvc.SettingsTOMLPath, []byte("gemini-flash = \"sk-test\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	writeProviderUsage(t, usagePath,
 		`{"ts":"2026-11-14T10:00:00Z","role":"gemini-flash","provider":"gemini-flash","calls":40,"tokens":120,"limit_remaining":"60"}`+"\n"+
 			`{"ts":"2026-11-14T10:00:00Z","role":"gemini-pro","provider":"gemini-pro","calls":10,"tokens":0,"limit_remaining":"40"}`+"\n")
 
-	cards := providerCardsByName(providerCards())
+	cards := providerCardsByName(testSvc.providerCards())
 	if len(cards) != 2 {
 		t.Fatalf("карточек = %d, want 2 (внешние слоты без local)", len(cards))
 	}
@@ -114,11 +114,11 @@ func TestProviderQuota(t *testing.T) {
 	}
 
 	// Выбор модели из settings.toml перекрывает заводскую.
-	if err := os.WriteFile(settingsTOMLPath,
+	if err := os.WriteFile(testSvc.SettingsTOMLPath,
 		[]byte("gemini-flash = \"sk-test\"\ngemini-flash_model = \"gemini-4-hydrogen\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cards = providerCardsByName(providerCards())
+	cards = providerCardsByName(testSvc.providerCards())
 	if got := cards["gemini-flash"].Model; got != "gemini-4-hydrogen" {
 		t.Fatalf("gemini-flash model с переопределением = %q, want gemini-4-hydrogen", got)
 	}
@@ -126,14 +126,14 @@ func TestProviderQuota(t *testing.T) {
 	// Провайдер лимита не отдаёт — квота «недоступно», число не выдумывается.
 	writeProviderUsage(t, usagePath,
 		`{"ts":"2026-11-14T10:00:00Z","role":"gemini-flash","provider":"gemini-flash","calls":40,"tokens":120}`+"\n")
-	cards = providerCardsByName(providerCards())
+	cards = providerCardsByName(testSvc.providerCards())
 	if got := cards["gemini-flash"].Quota; got != quotaUnavailable {
 		t.Fatalf("gemini-flash quota без лимита = %q, want %q", got, quotaUnavailable)
 	}
 
 	// Хендлер отдаёт те же карточки JSON-ответом.
 	rr := httptest.NewRecorder()
-	handleProviders(rr, httptest.NewRequest(http.MethodGet, "/api/providers", nil))
+	testSvc.handleProviders(rr, httptest.NewRequest(http.MethodGet, "/api/providers", nil))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET /api/providers: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -158,7 +158,7 @@ func TestProviderCost(t *testing.T) {
 			`{"role":"gemini-flash","calls":1,"tokens":0,"cost_millis":750}`+"\n"+
 			`{"role":"gemini-pro","calls":1,"tokens":0,"cost_millis":100}`+"\n")
 
-	cards := providerCardsByName(providerCards())
+	cards := providerCardsByName(testSvc.providerCards())
 	if got := cards["gemini-flash"].CostMillis; got != 1000 {
 		t.Fatalf("gemini-flash cost = %d, want 1000 (250+750)", got)
 	}
@@ -168,10 +168,10 @@ func TestProviderCost(t *testing.T) {
 
 	// Журнала нет — денег ноль, значение не выдумывается.
 	missing := filepath.Join(t.TempDir(), "no", "usage.jsonl")
-	oldUsage := providerUsagePath
-	providerUsagePath = missing
-	t.Cleanup(func() { providerUsagePath = oldUsage })
-	cards = providerCardsByName(providerCards())
+	oldUsage := testSvc.ProviderUsagePath
+	testSvc.ProviderUsagePath = missing
+	t.Cleanup(func() { testSvc.ProviderUsagePath = oldUsage })
+	cards = providerCardsByName(testSvc.providerCards())
 	if got := cards["gemini-flash"].CostMillis; got != 0 {
 		t.Fatalf("cost без журнала = %d, want 0", got)
 	}
@@ -181,7 +181,7 @@ func TestProviderCost(t *testing.T) {
 	oldWorlds := db.WorldsRoot
 	db.WorldsRoot = filepath.Join(t.TempDir(), "world_db")
 	t.Cleanup(func() { db.WorldsRoot = oldWorlds })
-	_ = providerCards()
+	_ = testSvc.providerCards()
 	if entries, err := os.ReadDir(db.WorldsRoot); err == nil && len(entries) != 0 {
 		t.Fatalf("providerCards создал файлы в world_db: %v", entries)
 	}

@@ -9,15 +9,12 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 
 	"tns65/internal/bank"
 	"tns65/internal/book"
 	"tns65/internal/db"
 	"tns65/internal/journal"
-	"tns65/internal/models"
 	"tns65/internal/sediment"
 	"tns65/internal/textlimit"
 	"tns65/internal/turn"
@@ -63,58 +60,6 @@ func (chelnokClock) After(time.Duration) <-chan time.Time {
 // возврате до первой реплики. Полную механику паузы ведёт стадия возврата
 // конвейера; здесь — только порог ночи для показа сводки в чате.
 const chatSummaryText = "Пока тебя не было, мир изменился."
-
-// chatHub — WS-хаб для рассылки порций хода; подключается при сборке роутера
-// в routes.go.
-var chatHub *Hub
-
-// chatLogger — журнал станка для хода; подключается при сборке сервера.
-var chatLogger *journal.Logger
-
-// chatWeaver — слот Ткача пути генерации прозы (T-03-08); nil — слот не
-// подключён, ход уходит на страховку. Подменяется e2e-хуком SetE2ESlot.
-var chatWeaver turn.ProseSlot
-
-// chatDriftDraw — бросок ГПСЧ подстройки психотипа (T-22-15); nil — math/rand
-// внутри конвейера. Тест подставляет детерминированное значение, чтобы живой ход
-// гарантированно писал весовую матрицу в world_meta.
-var chatDriftDraw func() float64
-
-// SetChatWeaver подключает слот Ткача к чатовому конвейеру. Пустой слот и уже
-// подключённый слот не перезаписываются: в e2e-сборке подставной слот ставит
-// хук --fake-slot до старта ядра, и релизная проводка его не затирает.
-func SetChatWeaver(s turn.ProseSlot) {
-	if s == nil || chatWeaver != nil {
-		return
-	}
-	chatWeaver = s
-}
-
-// chatLemmatizer — лемматизатор резки реплики (T-03-02); nil — лемм нет.
-// Подменяется e2e-хуком SetE2ELemmatizer.
-var chatLemmatizer turn.Lemmatizer
-
-// chatEmbedder — эмбеддер векторов смысла реплики (T-20-02); nil — резка без
-// векторов, векторный голос подтверждения не звучит.
-var chatEmbedder models.Embedder
-
-// SetChatEmbedder подключает эмбеддер к чатовому конвейеру: резка векторизует
-// реплику, сегменты и ранние слова, подтверждение получает векторный голос. nil
-// отключает векторный путь — ход идёт без падения.
-func SetChatEmbedder(emb models.Embedder) {
-	chatEmbedder = emb
-}
-
-// chatLastActive — момент последней реплики игрока по миру (проводка
-// последней активности сервером хода, T-08-15). Ключ — слаг мира.
-var (
-	chatLastActiveMu sync.Mutex
-	chatLastActive   = map[string]time.Time{}
-)
-
-// inputLimits — лимиты вводимых текстов из секции limits config.yaml (IMP-7);
-// грузятся при старте сервера.
-var inputLimits = textlimit.DefaultLimits()
 
 // chatTurnRequest — тело POST /api/turn (шаг 1).
 type chatTurnRequest struct {
@@ -180,7 +125,7 @@ type chatStateResponse struct {
 
 // handleChatTurn — POST /api/turn: подача реплики в конвейер, ответ мира
 // доставляется порциями по WS-топику turn.stream.
-func handleChatTurn(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleChatTurn(w http.ResponseWriter, r *http.Request) {
 	var req chatTurnRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "bad turn body")
@@ -198,16 +143,16 @@ func handleChatTurn(w http.ResponseWriter, r *http.Request) {
 	}
 	// Потолок реплики (IMP-7): оценка с поправкой на язык; превышение — отказ
 	// с подсказкой, ход не начинается и конвейер не запускается.
-	if err := textlimit.Check(textlimit.KindPlayerMessage, text, inputLimits.PlayerMessage); err != nil {
+	if err := textlimit.Check(textlimit.KindPlayerMessage, text, sv.Limits.PlayerMessage); err != nil {
 		writeError(w, http.StatusBadRequest, codeBadRequest, err.Error())
 		return
 	}
-	if !resolveWorld(slug) {
+	if !sv.resolveWorld(slug) {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
 	}
 
-	h, err := openChatWriter(slug)
+	h, err := sv.openChatWriter(slug)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "world open failed")
 		return
@@ -219,8 +164,8 @@ func handleChatTurn(w http.ResponseWriter, r *http.Request) {
 	// мира собираются кодом: слот мастерской на этом шаге не подключён. Сбой
 	// автозакрытия ход не валит.
 	now := nowUTCString()
-	if _, _, err := book.AutoClose(h, now, nil); err != nil && chatLogger != nil {
-		_ = chatLogger.Event("book", "book.autoclose",
+	if _, _, err := book.AutoClose(h, now, nil); err != nil && sv.Log != nil {
+		_ = sv.Log.Event("book", "book.autoclose",
 			journal.Field{Key: "error", Value: err.Error()})
 	}
 
@@ -232,8 +177,8 @@ func handleChatTurn(w http.ResponseWriter, r *http.Request) {
 
 	// Глава книги открывается репликой игрока (D-018, CB-01.1): без Челнока
 	// книга не росла — глава ждала тишины. Сбой открытия ход не валит.
-	if _, err := chatOpenChapter(h); err != nil && chatLogger != nil {
-		_ = chatLogger.Event("book", "book.chapter_open",
+	if _, err := chatOpenChapter(h); err != nil && sv.Log != nil {
+		_ = sv.Log.Event("book", "book.chapter_open",
 			journal.Field{Key: "error", Value: err.Error()})
 	}
 
@@ -243,38 +188,38 @@ func handleChatTurn(w http.ResponseWriter, r *http.Request) {
 		baseDBPath = filepath.Join(db.BaseRoot, "base."+lang+".db")
 	}
 
-	lit := openChatLiterary(slug)
+	lit := sv.openChatLiterary(slug)
 	if lit != nil {
 		defer lit.Close()
 	}
 
 	// Матрица психотипа пишется хэндлом forge (world_meta — карта писателей
 	// T-01-07); без него профиль героя меняется, а веса остаются прежними.
-	forge := openChatForge(slug)
+	forge := sv.openChatForge(slug)
 	if forge != nil {
 		defer forge.Close()
 	}
 
 	// Черновые порции генерации (D-061) уходят по ходу: строки turns ещё нет,
 	// поэтому идентификатор потока — stream_id, а не turn_id.
-	streamID := newTurnStreamID()
+	streamID := sv.newTurnStreamID()
 	_, err = (&turn.Pipeline{
-		Logger:     chatLogger,
+		Logger:     sv.Log,
 		DB:         h,
 		LitDB:      lit,
 		DriftDB:    h,
 		ForgeDB:    forge,
 		BaseDBPath: baseDBPath,
 		Lang:       lang,
-		Clock:      chatClock,
-		World:      chatWorldClock(h),
-		LastActive: chatLastActiveAt(slug),
-		Weaver:     chatWeaver,
-		Lemmatizer: chatLemmatizer,
-		Embedder:   chatEmbedder,
-		Draw:       chatDriftDraw,
+		Clock:      sv.Clock,
+		World:      sv.chatWorldClock(h),
+		LastActive: sv.chatLastActiveAt(slug),
+		Weaver:     sv.Weaver,
+		Lemmatizer: sv.Lemmatizer,
+		Embedder:   sv.Embedder,
+		Draw:       sv.DriftDraw,
 		OnChunk: func(text string) {
-			broadcastTurnDraft(streamID, text)
+			sv.broadcastTurnDraft(streamID, text)
 		},
 	}).Run(context.WithoutCancel(r.Context()), turn.TurnInput{
 		SessionID:  sessionID,
@@ -290,23 +235,23 @@ func handleChatTurn(w http.ResponseWriter, r *http.Request) {
 	// T-21-08: ранние векторы набора сверяются с гороскопом сцены (W-13.7);
 	// совпавшая bank_ref-ветка отдаётся готовой записью банка, промах ставит
 	// ветку кандидатом в оседание (W-13.6). Сбой сверки ход не валит.
-	if branch, err := sceneHoroscopeReply(context.WithoutCancel(r.Context()), h, lit, turnID, sessionID, text); err != nil {
-		if chatLogger != nil {
-			_ = chatLogger.Event("workshop", "workshop.horoscope_match",
+	if branch, err := sv.sceneHoroscopeReply(context.WithoutCancel(r.Context()), h, lit, turnID, sessionID, text); err != nil {
+		if sv.Log != nil {
+			_ = sv.Log.Event("workshop", "workshop.horoscope_match",
 				journal.Field{Key: "error", Value: err.Error()})
 		}
 	} else {
 		for _, chunk := range chatChunks(branch) {
-			broadcastTurnChunk(turnID, chunk)
+			sv.broadcastTurnChunk(turnID, chunk)
 		}
 	}
-	chatTouch(slug)
+	sv.chatTouch(slug)
 	// T-20-04: реплика возвращает мастерскую с паузы — молчание обнуляется.
-	chatMarkActive()
+	sv.chatMarkActive()
 	// T-21-07: гороскоп живёт до смены темы сцены (W-13.1) — при смене ставится
 	// заказ Пифии; сбой постановки ход не валит.
-	if err := ensureHoroscopeTopic(h, sessionID); err != nil && chatLogger != nil {
-		_ = chatLogger.Event("workshop", "workshop.horoscope_order",
+	if err := ensureHoroscopeTopic(h, sessionID); err != nil && sv.Log != nil {
+		_ = sv.Log.Event("workshop", "workshop.horoscope_order",
 			journal.Field{Key: "error", Value: err.Error()})
 	}
 
@@ -319,7 +264,7 @@ func handleChatTurn(w http.ResponseWriter, r *http.Request) {
 // не подключён или записи нет — нейтральное пробуждение как в
 // book.DeliverWakeup (п.13). Ход не коммитится: это страховка от тишины, а не
 // реплика игрока.
-func handleChelnok(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleChelnok(w http.ResponseWriter, r *http.Request) {
 	var req chelnokRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "bad chelnok body")
@@ -330,35 +275,35 @@ func handleChelnok(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
 		return
 	}
-	if !resolveWorld(slug) {
+	if !sv.resolveWorld(slug) {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
 	}
 
-	text, source := chelnokText(slug)
+	text, source := sv.chelnokText(slug)
 	writeJSON(w, http.StatusOK, chelnokResponse{Text: text, Source: source})
 }
 
 // chelnokText — путь Челнока: запись банка рутины по тегам сцены; банк не
 // подключён или записи нет — нейтральное пробуждение главы книги.
-func chelnokText(slug string) (string, string) {
-	lit := openChatLiterary(slug)
+func (sv *Service) chelnokText(slug string) (string, string) {
+	lit := sv.openChatLiterary(slug)
 	if lit != nil {
 		defer lit.Close()
-		if rec, err := bank.New(lit, chatClock, nil, nil).Pick(chelnokTags(slug)); err == nil &&
+		if rec, err := bank.New(lit, sv.Clock, nil, nil).Pick(sv.chelnokTags(slug)); err == nil &&
 			strings.TrimSpace(rec.Text) != "" {
 			return rec.Text, chelnokSourceBank
 		}
 	}
-	return chelnokWakeup(slug), chelnokSourceWakeup
+	return sv.chelnokWakeup(slug), chelnokSourceWakeup
 }
 
 // chelnokWakeup подаёт нейтральное пробуждение готовым помощником книги —
 // book.DeliverWakeup (п.13, CB-01.3): текст заготовки главы из базы, своего
 // текста Челнок не выдумывает. Пробуждение не выковано и слота нет — пустая
 // строка, отказ книги не роняет ответ.
-func chelnokWakeup(slug string) string {
-	h, err := openChatWriter(slug)
+func (sv *Service) chelnokWakeup(slug string) string {
+	h, err := sv.openChatWriter(slug)
 	if err != nil {
 		return ""
 	}
@@ -388,8 +333,8 @@ func chatOpenChapter(h *db.Handle) (book.Chapter, error) {
 // chelnokTags — теги сцены для Челнока: настроение героя из character_state —
 // тот же тег, что даёт конвейер (sceneTags). Мира нет или настроение пусто —
 // тегов нет, банк запись не выбирает.
-func chelnokTags(slug string) []string {
-	h, err := db.OpenReaderAs(worldDBPath(slug), db.DBWorld, db.WriterCore, nil)
+func (sv *Service) chelnokTags(slug string) []string {
+	h, err := db.OpenReaderAs(sv.WorldDB(slug), db.DBWorld, db.WriterCore, nil)
 	if err != nil {
 		return nil
 	}
@@ -404,18 +349,18 @@ func chelnokTags(slug string) []string {
 
 // handleChatState — GET /api/state: состояние мира, героя и системы панели чата,
 // сводка при возврате и журнал ходов для переподключения.
-func handleChatState(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleChatState(w http.ResponseWriter, r *http.Request) {
 	slug := strings.TrimSpace(r.URL.Query().Get("world"))
 	if slug == "" {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
 		return
 	}
-	if !resolveWorld(slug) {
+	if !sv.resolveWorld(slug) {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
 	}
 
-	h, err := db.OpenReaderAs(worldDBPath(slug), db.DBWorld, db.WriterCore, nil)
+	h, err := db.OpenReaderAs(sv.WorldDB(slug), db.DBWorld, db.WriterCore, nil)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "world open failed")
 		return
@@ -427,7 +372,7 @@ func handleChatState(w http.ResponseWriter, r *http.Request) {
 		WorldState:    readChatWorldState(h),
 		Hero:          readChatHero(h),
 		System:        readChatSystem(h),
-		ReturnSummary: chatReturnSummary(slug),
+		ReturnSummary: sv.chatReturnSummary(slug),
 		ReturnNews:    readChatReturnNews(h),
 		Prologue:      chatPrologue(h),
 		Turns:         readChatTurns(h),
@@ -446,7 +391,7 @@ func chatPrologue(h *db.Handle) string {
 
 // handleChatSignal — POST /api/scene/{id}/signal: сигнал игрока о сцене
 // (лайк/дизлайк) пишется в scene_signals хэндлом core (T-04-06, шаг 1).
-func handleChatSignal(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleChatSignal(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, chatSignalPrefix)
 	idStr, _, ok := strings.Cut(rest, "/signal")
 	if !ok {
@@ -469,17 +414,17 @@ func handleChatSignal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	slug := strings.TrimSpace(getActiveSlug())
+	slug := strings.TrimSpace(sv.getActiveSlug())
 	if slug == "" {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "no active world")
 		return
 	}
-	if !resolveWorld(slug) {
+	if !sv.resolveWorld(slug) {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
 	}
 
-	h, err := openChatWriter(slug)
+	h, err := sv.openChatWriter(slug)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "world open failed")
 		return
@@ -497,18 +442,18 @@ func handleChatSignal(w http.ResponseWriter, r *http.Request) {
 
 // openChatWriter открывает оперативную базу мира хэндлом core: сессию и сигналы
 // пишет webapi, сам ход — конвейер (тот же писатель).
-func openChatWriter(slug string) (*db.Handle, error) {
-	return db.OpenWriterAs(worldDBPath(slug), db.DBWorld, db.WriterCore, chatLogger)
+func (sv *Service) openChatWriter(slug string) (*db.Handle, error) {
+	return db.OpenWriterAs(sv.WorldDB(slug), db.DBWorld, db.WriterCore, sv.Log)
 }
 
 // openChatLiterary открывает литературную базу мира для выбора композиции
 // (T-10-11). Базы нет — nil: композиция не выбирается, ход идёт прежним путём
 // (деградация без отказа).
-func openChatLiterary(slug string) *db.Handle {
-	if _, err := os.Stat(litDBPath(slug)); err != nil {
+func (sv *Service) openChatLiterary(slug string) *db.Handle {
+	if _, err := os.Stat(sv.LitDB(slug)); err != nil {
 		return nil
 	}
-	lit, err := db.OpenReaderAs(litDBPath(slug), db.DBLiterary, db.WriterForge, chatLogger)
+	lit, err := db.OpenReaderAs(sv.LitDB(slug), db.DBLiterary, db.WriterForge, sv.Log)
 	if err != nil {
 		return nil
 	}
@@ -519,8 +464,8 @@ func openChatLiterary(slug string) *db.Handle {
 // (весовая матрица психотипа) пишет только forge по карте писателей (T-01-07).
 // Хэндл не открылся — nil: ход идёт прежним путём, матрица не пишется
 // (деградация без отказа).
-func openChatForge(slug string) *db.Handle {
-	forge, err := db.OpenWriterAs(worldDBPath(slug), db.DBWorld, db.WriterForge, chatLogger)
+func (sv *Service) openChatForge(slug string) *db.Handle {
+	forge, err := db.OpenWriterAs(sv.WorldDB(slug), db.DBWorld, db.WriterForge, sv.Log)
 	if err != nil {
 		return nil
 	}
@@ -552,14 +497,14 @@ func lastTurnID(h *db.Handle, sessionID int64) int64 {
 
 // chatReturnSummary возвращает сводку при возврате, если отсутствие превысило
 // порог ночи (T-03-14, LT-13.1); пусто — сводки нет.
-func chatReturnSummary(slug string) string {
-	chatLastActiveMu.Lock()
-	last, ok := chatLastActive[slug]
-	chatLastActiveMu.Unlock()
+func (sv *Service) chatReturnSummary(slug string) string {
+	sv.lastActiveMu.Lock()
+	last, ok := sv.lastActive[slug]
+	sv.lastActiveMu.Unlock()
 	if !ok || last.IsZero() {
 		return ""
 	}
-	if chatClock.Now().Sub(last) < time.Duration(turn.NightThresholdMin)*time.Minute {
+	if sv.Clock.Now().Sub(last) < time.Duration(turn.NightThresholdMin)*time.Minute {
 		return ""
 	}
 	return chatSummaryText
@@ -592,25 +537,25 @@ func readChatReturnNews(h *db.Handle) []string {
 }
 
 // chatLastActiveAt возвращает момент последней реплики игрока по миру.
-func chatLastActiveAt(slug string) time.Time {
-	chatLastActiveMu.Lock()
-	last := chatLastActive[slug]
-	chatLastActiveMu.Unlock()
+func (sv *Service) chatLastActiveAt(slug string) time.Time {
+	sv.lastActiveMu.Lock()
+	last := sv.lastActive[slug]
+	sv.lastActiveMu.Unlock()
 	return last
 }
 
 // ChatLastActive возвращает момент последней реплики игрока по миру (T-21-05):
 // воркер мастерской инициализирует от него паузу при открытии мира. Нулевое
 // время — реплик в этом процессе не было.
-func ChatLastActive(slug string) time.Time {
-	return chatLastActiveAt(slug)
+func ChatLastActive(svc *Service, slug string) time.Time {
+	return svc.chatLastActiveAt(slug)
 }
 
 // chatTouch фиксирует момент последней реплики игрока по миру.
-func chatTouch(slug string) {
-	chatLastActiveMu.Lock()
-	chatLastActive[slug] = chatClock.Now()
-	chatLastActiveMu.Unlock()
+func (sv *Service) chatTouch(slug string) {
+	sv.lastActiveMu.Lock()
+	sv.lastActive[slug] = sv.Clock.Now()
+	sv.lastActiveMu.Unlock()
 }
 
 // WorkshopScheduler — планировщик мастерской, которому чат сообщает активность
@@ -619,25 +564,19 @@ type WorkshopScheduler interface {
 	MarkActive()
 }
 
-// workshopSched — планировщик мастерской ядра; nil — воркер не подключён.
-var (
-	workshopSchedMu sync.Mutex
-	workshopSched   WorkshopScheduler
-)
-
-// SetWorkshopScheduler подключает планировщик мастерской ядра (T-20-04); nil —
+// SetScheduler подключает планировщик мастерской ядра (T-20-04); nil —
 // планировщика нет, активность хода только пишется в чат.
-func SetWorkshopScheduler(s WorkshopScheduler) {
-	workshopSchedMu.Lock()
-	defer workshopSchedMu.Unlock()
-	workshopSched = s
+func (sv *Service) SetScheduler(sched WorkshopScheduler) {
+	sv.schedMu.Lock()
+	sv.sched = sched
+	sv.schedMu.Unlock()
 }
 
 // chatMarkActive сообщает планировщику мастерской о реплике игрока (T-20-04).
-func chatMarkActive() {
-	workshopSchedMu.Lock()
-	s := workshopSched
-	workshopSchedMu.Unlock()
+func (sv *Service) chatMarkActive() {
+	sv.schedMu.Lock()
+	s := sv.sched
+	sv.schedMu.Unlock()
 	if s != nil {
 		s.MarkActive()
 	}
@@ -689,7 +628,7 @@ func ensureHoroscopeTopic(h *db.Handle, sessionID int64) error {
 // sceneHoroscopeReply сверяет ранние векторы реплики с гороскопом сцены хода
 // (T-21-08, W-13.7): совпадение отдаёт текст готовой bank_ref-ветки, промах
 // ставит ветку кандидатом в оседание (W-13.6). Пусто — ветки нет.
-func sceneHoroscopeReply(ctx context.Context, h, lit *db.Handle, turnID, sessionID int64, text string) (string, error) {
+func (sv *Service) sceneHoroscopeReply(ctx context.Context, h, lit *db.Handle, turnID, sessionID int64, text string) (string, error) {
 	if lit == nil {
 		return "", nil
 	}
@@ -697,7 +636,7 @@ func sceneHoroscopeReply(ctx context.Context, h, lit *db.Handle, turnID, session
 	if sceneID == 0 {
 		return "", nil
 	}
-	return turn.MatchSceneHoroscope(ctx, h, lit, sceneID, text, chatEmbedder,
+	return turn.MatchSceneHoroscope(ctx, h, lit, sceneID, text, sv.Embedder,
 		turn.SedimentCandidate{TurnID: turnID, SessionID: sessionID, Tags: turnSceneTags(h, turnID)})
 }
 
@@ -740,39 +679,36 @@ func turnSceneID(h *db.Handle, turnID int64) int64 {
 }
 
 // broadcastTurnChunk рассылает порцию сцены подписчикам топика turn.stream.
-func broadcastTurnChunk(turnID int64, text string) {
-	if chatHub == nil {
+func (sv *Service) broadcastTurnChunk(turnID int64, text string) {
+	if sv.Hub == nil {
 		return
 	}
 	payload, err := json.Marshal(map[string]any{"turn_id": turnID, "text": text})
 	if err != nil {
 		return
 	}
-	chatHub.Broadcast(WSMessage{Topic: turnStreamTopic, EventType: turnChunkEvent, Payload: payload})
+	sv.Hub.Broadcast(WSMessage{Topic: turnStreamTopic, EventType: turnChunkEvent, Payload: payload})
 }
-
-// turnStreamSeq нумерует черновые потоки хода в пределах процесса.
-var turnStreamSeq atomic.Uint64
 
 // newTurnStreamID — черновой идентификатор потока хода (D-061): строка turns
 // пишется только в коммит-стадии, поэтому порции генерации несут stream_id.
-func newTurnStreamID() string {
+func (sv *Service) newTurnStreamID() string {
 	return strconv.FormatInt(time.Now().UnixMilli(), 36) + "-" +
-		strconv.FormatUint(turnStreamSeq.Add(1), 36)
+		strconv.FormatUint(sv.streamSeq.Add(1), 36)
 }
 
 // broadcastTurnDraft рассылает черновую порцию генерации Ткача по ходу хода
 // (D-061): идентификатор черновой, авторитетный текст — ответ хода и
 // rebuildLog из GET /api/state.
-func broadcastTurnDraft(streamID, text string) {
-	if chatHub == nil || streamID == "" || text == "" {
+func (sv *Service) broadcastTurnDraft(streamID, text string) {
+	if sv.Hub == nil || streamID == "" || text == "" {
 		return
 	}
 	payload, err := json.Marshal(map[string]any{"stream_id": streamID, "text": text})
 	if err != nil {
 		return
 	}
-	chatHub.Broadcast(WSMessage{Topic: turnStreamTopic, EventType: turnChunkEvent, Payload: payload})
+	sv.Hub.Broadcast(WSMessage{Topic: turnStreamTopic, EventType: turnChunkEvent, Payload: payload})
 }
 
 // chatChunks режет ответ на порции по границам предложений — инкрементальная

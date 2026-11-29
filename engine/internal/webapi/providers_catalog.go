@@ -8,11 +8,6 @@ import (
 	"tns65/internal/providercfg"
 )
 
-// providersTOMLPath — внешний реестр провайдеров и цен рядом с settings.toml
-// (корень работающей папки). Читается при каждом запросе: добавление провайдера,
-// правка цены или заводской модели не требуют пересборки ядра.
-var providersTOMLPath = "providers.toml"
-
 // readProviderCatalog читает providers.toml; файла нет — встроенный минимум
 // (gemini-flash, gemini-pro), чтобы станок работал до поставки файла.
 func readProviderCatalog(path string) providercfg.Config {

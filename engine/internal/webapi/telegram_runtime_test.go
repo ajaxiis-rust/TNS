@@ -18,8 +18,8 @@ import (
 // TestStartTelegramNotConfigured — без токена или chat_id StartTelegram
 // возвращает ErrTelegramNotConfigured и ничего не запускает.
 func TestStartTelegramNotConfigured(t *testing.T) {
-	botRunning.Store(false)
-	defer botRunning.Store(false)
+	testSvc.botRunning.Store(false)
+	defer testSvc.botRunning.Store(false)
 
 	cases := []TunnelConfig{
 		{Edge: "region1.v2.argotunnel.com", Local: "http://127.0.0.1:8720"},
@@ -27,17 +27,17 @@ func TestStartTelegramNotConfigured(t *testing.T) {
 		{Edge: "region1.v2.argotunnel.com", Local: "http://127.0.0.1:8720", TelegramChatID: "42"},
 	}
 	for _, cfg := range cases {
-		if err := StartTelegram(context.Background(), cfg, nil); !errors.Is(err, ErrTelegramNotConfigured) {
-			t.Fatalf("StartTelegram(%+v) err = %v, want ErrTelegramNotConfigured", cfg, err)
+		if err := testSvc.StartTelegram(context.Background(), cfg, nil); !errors.Is(err, ErrTelegramNotConfigured) {
+			t.Fatalf("testSvc.StartTelegram(%+v) err = %v, want ErrTelegramNotConfigured", cfg, err)
 		}
 	}
-	if botRunning.Load() {
-		t.Fatal("botRunning = true after unconfigured StartTelegram, want false")
+	if testSvc.botRunning.Load() {
+		t.Fatal("testSvc.botRunning = true after unconfigured StartTelegram, want false")
 	}
 }
 
 // TestStartTelegramLifecycle — бот стартует на фейковых Telegram- и loopback-
-// серверах, пишет одно событие telegram.connect, поднимает флаг botRunning и
+// серверах, пишет одно событие telegram.connect, поднимает флаг testSvc.botRunning и
 // снимает его при отмене контекста.
 func TestStartTelegramLifecycle(t *testing.T) {
 	tgCh := make(chan requestCapture, 16)
@@ -52,8 +52,7 @@ func TestStartTelegramLifecycle(t *testing.T) {
 	}))
 	defer tgSrv.Close()
 
-	hub := NewHub()
-	loopSrv := httptest.NewServer(accessLog(newRouter(hub), nil))
+	loopSrv := httptest.NewServer(accessLog(testSvc.newRouter(), nil))
 	defer loopSrv.Close()
 
 	dir := t.TempDir()
@@ -69,8 +68,8 @@ func TestStartTelegramLifecycle(t *testing.T) {
 		TelegramChatID: "42",
 	}
 
-	oldFactory := newTelegramBot
-	newTelegramBot = func(cfg TunnelConfig, logger *journal.Logger) *TelegramBot {
+	oldFactory := testSvc.NewBot
+	testSvc.NewBot = func(cfg TunnelConfig, logger *journal.Logger) *TelegramBot {
 		return &TelegramBot{
 			cfg:          cfg,
 			logger:       logger,
@@ -81,19 +80,19 @@ func TestStartTelegramLifecycle(t *testing.T) {
 			dial:         (&net.Dialer{}).DialContext,
 		}
 	}
-	defer func() { newTelegramBot = oldFactory }()
+	defer func() { testSvc.NewBot = oldFactory }()
 
-	botRunning.Store(false)
-	defer botRunning.Store(false)
+	testSvc.botRunning.Store(false)
+	defer testSvc.botRunning.Store(false)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	if err := StartTelegram(ctx, cfg, logger); err != nil {
+	if err := testSvc.StartTelegram(ctx, cfg, logger); err != nil {
 		t.Fatalf("StartTelegram: %v", err)
 	}
-	if !botRunning.Load() {
-		t.Fatal("botRunning = false after StartTelegram, want true")
+	if !testSvc.botRunning.Load() {
+		t.Fatal("testSvc.botRunning = false after StartTelegram, want true")
 	}
 
 	// Poll должен выполнить хотя бы один getUpdates к фейковому Telegram.
@@ -119,9 +118,9 @@ func TestStartTelegramLifecycle(t *testing.T) {
 
 	cancel()
 	deadline = time.Now().Add(2 * time.Second)
-	for botRunning.Load() {
+	for testSvc.botRunning.Load() {
 		if time.Now().After(deadline) {
-			t.Fatal("botRunning stayed true after cancel")
+			t.Fatal("testSvc.botRunning stayed true after cancel")
 		}
 		time.Sleep(2 * time.Millisecond)
 	}

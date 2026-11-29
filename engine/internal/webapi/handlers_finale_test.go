@@ -35,7 +35,7 @@ func TestFinaleHandler(t *testing.T) {
 		const epilogue = "И жили они долго и счастливо."
 		const peak = "Сцена с печатью в таверне."
 		body := `{"world":"alpha","path":"accept","epilogue":"` + epilogue + `","peak":"` + peak + `"}`
-		rr := chatRequest(t, handleFinale, http.MethodPost, finalePath, body)
+		rr := chatRequest(t, testSvc.handleFinale, http.MethodPost, finalePath, body)
 		if rr.Code != http.StatusOK {
 			t.Fatalf("POST %s: status = %d, want 200; body=%s", finalePath, rr.Code, rr.Body.String())
 		}
@@ -87,7 +87,7 @@ func TestFinaleHandler(t *testing.T) {
 	t.Run("меню не открыто — 409", func(t *testing.T) {
 		seedChatWorld(t)
 		body := `{"world":"alpha","path":"accept","epilogue":"эпилог"}`
-		rr := chatRequest(t, handleFinale, http.MethodPost, finalePath, body)
+		rr := chatRequest(t, testSvc.handleFinale, http.MethodPost, finalePath, body)
 		if rr.Code != http.StatusConflict {
 			t.Fatalf("POST %s без меню: status = %d, want 409; body=%s", finalePath, rr.Code, rr.Body.String())
 		}

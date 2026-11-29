@@ -33,18 +33,6 @@ const (
 	lemmatizerEnabledKey = "lemmatizer_enabled"
 )
 
-// coeffsConfigPath — станковый config.yaml с секциями коэффициентов; подменяется
-// в тестах. Общий для всех миров.
-var coeffsConfigPath = "config.yaml"
-
-// coeffLogger — журнал станка для записи «было → стало»; подключается при сборке
-// сервера, в тестах подменяется журналом во временный файл.
-var coeffLogger *journal.Logger
-
-// lemmatizerPackDir — каталог текущего языкового пакета (манифест в нем же);
-// подменяется в тестах.
-var lemmatizerPackDir = "packs/ru"
-
 // coeffKeys — полные ключи section.key коэффициентов, редактируемых модалом.
 var coeffKeys = []string{
 	"confirm.dict_threshold",
@@ -141,8 +129,8 @@ type lemmatizerInfo struct {
 }
 
 // handleMcpCoeffsGet — GET /api/mcp/coeffs: чтение станковых коэффициентов.
-func handleMcpCoeffsGet(w http.ResponseWriter, _ *http.Request) {
-	raw, err := readCoeffRaw(coeffsConfigPath)
+func (sv *Service) handleMcpCoeffsGet(w http.ResponseWriter, _ *http.Request) {
+	raw, err := readCoeffRaw(sv.CoeffsConfigPath)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "coeffs read failed")
 		return
@@ -153,7 +141,7 @@ func handleMcpCoeffsGet(w http.ResponseWriter, _ *http.Request) {
 // handleMcpCoeffsPut — PUT /api/mcp/coeffs: правка станковых коэффициентов.
 // Сохранение идёт с предупреждением и записью в журнал «было → стало»; история
 // мира не пересчитывается (правка применяется к будущим просчётам).
-func handleMcpCoeffsPut(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleMcpCoeffsPut(w http.ResponseWriter, r *http.Request) {
 	var req coeffsUpdate
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "bad coeffs body")
@@ -169,16 +157,16 @@ func handleMcpCoeffsPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	before, err := readCoeffRaw(coeffsConfigPath)
+	before, err := readCoeffRaw(sv.CoeffsConfigPath)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "coeffs read failed")
 		return
 	}
-	if err := updateConfigScalars(coeffsConfigPath, updates); err != nil {
+	if err := updateConfigScalars(sv.CoeffsConfigPath, updates); err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "coeffs write failed")
 		return
 	}
-	journalCoeffsChange(before, updates)
+	sv.journalCoeffsChange(before, updates)
 
 	writeJSON(w, http.StatusOK, map[string]string{
 		"status":  "ok",
@@ -250,8 +238,8 @@ func collectCoeffUpdates(req coeffsUpdate) (map[string]string, error) {
 
 // handleMcpLemmatizerGet — GET /api/mcp/lemmatizer: карточка лемматизатора из
 // манифеста языкового пакета и переключатель режима без лемматизатора.
-func handleMcpLemmatizerGet(w http.ResponseWriter, _ *http.Request) {
-	info, id, name, lang, ver, err := readLemmatizerManifest(lemmatizerPackDir)
+func (sv *Service) handleMcpLemmatizerGet(w http.ResponseWriter, _ *http.Request) {
+	info, id, name, lang, ver, err := readLemmatizerManifest(sv.LemmatizerPackDir)
 	if err != nil {
 		if os.IsNotExist(err) {
 			writeError(w, http.StatusNotFound, codeNotFound, "language pack not found")
@@ -260,7 +248,7 @@ func handleMcpLemmatizerGet(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusInternalServerError, codeInternal, "lemmatizer manifest read failed")
 		return
 	}
-	keys := readSettingsKeys(settingsTOMLPath)
+	keys := readSettingsKeys(sv.SettingsTOMLPath)
 	writeJSON(w, http.StatusOK, lemmatizerResponse{
 		PackID:     id,
 		Name:       name,
@@ -273,7 +261,7 @@ func handleMcpLemmatizerGet(w http.ResponseWriter, _ *http.Request) {
 
 // handleMcpLemmatizerPut — PUT /api/mcp/lemmatizer: переключатель режима без
 // лемматизатора (true — лемматизатор включён, false — без лемматизатора).
-func handleMcpLemmatizerPut(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleMcpLemmatizerPut(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Enabled *bool `json:"enabled"`
 	}
@@ -285,9 +273,9 @@ func handleMcpLemmatizerPut(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "enabled required")
 		return
 	}
-	keys := readSettingsKeys(settingsTOMLPath)
+	keys := readSettingsKeys(sv.SettingsTOMLPath)
 	keys[lemmatizerEnabledKey] = strconv.FormatBool(*req.Enabled)
-	if err := writeSettingsKeys(settingsTOMLPath, keys); err != nil {
+	if err := writeSettingsKeys(sv.SettingsTOMLPath, keys); err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "lemmatizer settings write failed")
 		return
 	}
@@ -402,8 +390,8 @@ func defaultCoeffs() coeffsResponse {
 
 // journalCoeffsChange пишет в журнал станка «было → стало» одним событием со
 // списком изменений, отсортированным по ключу. Без журнала — ничего.
-func journalCoeffsChange(before map[string]string, updates map[string]string) {
-	if coeffLogger == nil {
+func (sv *Service) journalCoeffsChange(before map[string]string, updates map[string]string) {
+	if sv.Log == nil {
 		return
 	}
 	keys := make([]string, 0, len(updates))
@@ -415,7 +403,7 @@ func journalCoeffsChange(before map[string]string, updates map[string]string) {
 	for _, k := range keys {
 		changes = append(changes, k+": "+before[k]+" → "+updates[k])
 	}
-	_ = coeffLogger.Event("webapi", coeffsChangedEvent,
+	_ = sv.Log.Event("webapi", coeffsChangedEvent,
 		journal.Field{Key: "change", Value: strings.Join(changes, "; ")})
 }
 

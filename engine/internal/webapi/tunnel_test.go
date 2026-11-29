@@ -139,6 +139,7 @@ func newBot(t *testing.T, cfg TunnelConfig, loopSrv, tgSrv *httptest.Server, log
 		telegram:     tgSrv.Client(),
 		local:        loopSrv.Client(),
 		dial:         (&net.Dialer{}).DialContext,
+		activeSlug:   testSvc.getActiveSlug,
 	}
 }
 
@@ -167,8 +168,8 @@ func TestTelegramBotForwardsChat(t *testing.T) {
 		TelegramChatID: "42",
 	}, loopSrv, tgSrv, nil)
 
-	setActiveSlug("alpha")
-	t.Cleanup(func() { setActiveSlug("") })
+	testSvc.setActiveSlug("alpha")
+	t.Cleanup(func() { testSvc.setActiveSlug("") })
 	ctx := context.Background()
 
 	// Telegram → чат loopback-сервера (локальный порт 8720/фейк).
@@ -241,8 +242,8 @@ func TestTelegramBotLongPoll(t *testing.T) {
 		TelegramChatID: "42",
 	}, loopSrv, tgSrv, nil)
 
-	setActiveSlug("alpha")
-	t.Cleanup(func() { setActiveSlug("") })
+	testSvc.setActiveSlug("alpha")
+	t.Cleanup(func() { testSvc.setActiveSlug("") })
 
 	// Один шаг long poll пересылает реплику в чат и двигает offset.
 	next, err := bot.PollOnce(context.Background(), 0)
@@ -278,8 +279,8 @@ func TestLoadBotConfigMergesTelegramToken(t *testing.T) {
 }
 
 func TestTelegramBotNoActiveWorld(t *testing.T) {
-	setActiveSlug("")
-	t.Cleanup(func() { setActiveSlug("") })
+	testSvc.setActiveSlug("")
+	t.Cleanup(func() { testSvc.setActiveSlug("") })
 
 	tgCh := make(chan requestCapture, 4)
 	tgSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -395,7 +396,8 @@ func readJournalEvents(t *testing.T, path string) []journalEvent {
 
 func TestTelegramBotSubscribeNews(t *testing.T) {
 	hub := NewHub()
-	wsSrv := httptest.NewServer(accessLog(newRouter(hub), nil))
+	svc := NewService(Deps{Hub: hub})
+	wsSrv := httptest.NewServer(accessLog(svc.newRouter(), nil))
 	defer wsSrv.Close()
 
 	tgCh := make(chan requestCapture, 4)
@@ -481,8 +483,8 @@ func wsSubscribed(hub *Hub, topic string) bool {
 // TestTelegramBotRoundTrip — полный цикл: реплика из Telegram → POST /api/turn
 // (world+text) → GET /api/state → sendMessage с ответом мира и клавиатурой сцены.
 func TestTelegramBotRoundTrip(t *testing.T) {
-	setActiveSlug("alpha")
-	t.Cleanup(func() { setActiveSlug("") })
+	testSvc.setActiveSlug("alpha")
+	t.Cleanup(func() { testSvc.setActiveSlug("") })
 
 	loopCh := make(chan requestCapture, 4)
 	loopSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -569,8 +571,8 @@ func TestTelegramBotRoundTrip(t *testing.T) {
 // TestTelegramBotLoopbackErrorDoesNotStopPoll — 500 от loopback не роняет цикл
 // long poll: бот честно сообщает о сбое и продолжает опрос.
 func TestTelegramBotLoopbackErrorDoesNotStopPoll(t *testing.T) {
-	setActiveSlug("alpha")
-	t.Cleanup(func() { setActiveSlug("") })
+	testSvc.setActiveSlug("alpha")
+	t.Cleanup(func() { testSvc.setActiveSlug("") })
 
 	loopSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
@@ -625,8 +627,8 @@ func TestTelegramBotLoopbackErrorDoesNotStopPoll(t *testing.T) {
 // TestTelegramBotRelaysTooLongHint — отказ /api/turn по лимиту (IMP-7) доходит
 // до игрока подсказкой сервера, а не общей фразой о сбое.
 func TestTelegramBotRelaysTooLongHint(t *testing.T) {
-	setActiveSlug("alpha")
-	t.Cleanup(func() { setActiveSlug("") })
+	testSvc.setActiveSlug("alpha")
+	t.Cleanup(func() { testSvc.setActiveSlug("") })
 
 	hint := "Реплика игрока длиннее 2000 токенов (≈2001): сократите текст"
 	loopSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -681,8 +683,8 @@ func TestTelegramBotRelaysTooLongHint(t *testing.T) {
 // TestTelegramBotStaleTurnReplyNotSent — ответ на устаревший turn_id не
 // отправляется (хода уже нет в журнале GET /api/state).
 func TestTelegramBotStaleTurnReplyNotSent(t *testing.T) {
-	setActiveSlug("alpha")
-	t.Cleanup(func() { setActiveSlug("") })
+	testSvc.setActiveSlug("alpha")
+	t.Cleanup(func() { testSvc.setActiveSlug("") })
 
 	loopSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -842,8 +844,8 @@ func assertSignalRequest(t *testing.T, got requestCapture, wantID string, wantKi
 // TestTelegramBotLikeCallback — лайк из inline-кнопки уходит в
 // POST /api/scene/{id}/signal с kind=like, а бот отвечает «принято».
 func TestTelegramBotLikeCallback(t *testing.T) {
-	setActiveSlug("alpha")
-	t.Cleanup(func() { setActiveSlug("") })
+	testSvc.setActiveSlug("alpha")
+	t.Cleanup(func() { testSvc.setActiveSlug("") })
 
 	bot, loopCh, tgCh := newCallbackBot(t, telegramUpdate{
 		UpdateID: 1,
@@ -868,8 +870,8 @@ func TestTelegramBotLikeCallback(t *testing.T) {
 
 // TestTelegramBotDislikeCallback — дизлайк: kind=dislike и тот же короткий ответ.
 func TestTelegramBotDislikeCallback(t *testing.T) {
-	setActiveSlug("alpha")
-	t.Cleanup(func() { setActiveSlug("") })
+	testSvc.setActiveSlug("alpha")
+	t.Cleanup(func() { testSvc.setActiveSlug("") })
 
 	bot, loopCh, tgCh := newCallbackBot(t, telegramUpdate{
 		UpdateID: 1,
@@ -895,8 +897,8 @@ func TestTelegramBotDislikeCallback(t *testing.T) {
 // TestTelegramBotForeignCallbackIgnored — callback из чужого чата не доходит ни
 // до loopback, ни до answerCallbackQuery, но offset двигается.
 func TestTelegramBotForeignCallbackIgnored(t *testing.T) {
-	setActiveSlug("alpha")
-	t.Cleanup(func() { setActiveSlug("") })
+	testSvc.setActiveSlug("alpha")
+	t.Cleanup(func() { testSvc.setActiveSlug("") })
 
 	bot, loopCh, tgCh := newCallbackBot(t, telegramUpdate{
 		UpdateID: 1,
@@ -930,8 +932,8 @@ func TestTelegramBotForeignCallbackIgnored(t *testing.T) {
 // TestTelegramBotUnknownCallbackDataIgnored — незнакомая callback_data молча
 // игнорируется: ни loopback, ни answerCallbackQuery, ни ошибки.
 func TestTelegramBotUnknownCallbackDataIgnored(t *testing.T) {
-	setActiveSlug("alpha")
-	t.Cleanup(func() { setActiveSlug("") })
+	testSvc.setActiveSlug("alpha")
+	t.Cleanup(func() { testSvc.setActiveSlug("") })
 
 	bot, loopCh, tgCh := newCallbackBot(t, telegramUpdate{
 		UpdateID: 1,
@@ -965,8 +967,8 @@ func TestTelegramBotUnknownCallbackDataIgnored(t *testing.T) {
 // TestTelegramBotSignalErrorAnswer — сбой loopback сигнала превращается в
 // короткий ответ «ошибка» вместо тишины.
 func TestTelegramBotSignalErrorAnswer(t *testing.T) {
-	setActiveSlug("alpha")
-	t.Cleanup(func() { setActiveSlug("") })
+	testSvc.setActiveSlug("alpha")
+	t.Cleanup(func() { testSvc.setActiveSlug("") })
 
 	loopSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)

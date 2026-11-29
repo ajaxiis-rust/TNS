@@ -20,8 +20,8 @@ import (
 // функция, чтобы тест менял версию между установками.
 func stubModelDownload(t *testing.T, content func() string) {
 	t.Helper()
-	old := fetchModelToFile
-	fetchModelToFile = func(_ context.Context, spec models.DownloadSpec) (models.DownloadResult, error) {
+	old := testSvc.FetchModelToFile
+	testSvc.FetchModelToFile = func(_ context.Context, spec models.DownloadSpec) (models.DownloadResult, error) {
 		data := []byte(content())
 		if dir := filepath.Dir(spec.Dest); dir != "" {
 			if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -37,7 +37,7 @@ func stubModelDownload(t *testing.T, content func() string) {
 			SHA256: hex.EncodeToString(sum[:]), Workers: 1,
 		}, nil
 	}
-	t.Cleanup(func() { fetchModelToFile = old })
+	t.Cleanup(func() { testSvc.FetchModelToFile = old })
 }
 
 // TestModelInstallFileNaming — «Проверка» T-13-02: установка кладёт файл под
@@ -47,15 +47,15 @@ func stubModelDownload(t *testing.T, content func() string) {
 // читается как установленная модель.
 func TestModelInstallFileNaming(t *testing.T) {
 	seedSettingsWorld(t)
-	oldRoot := modelsRoot
-	modelsRoot = filepath.Join(t.TempDir(), "models")
-	oldJobs := modelJobs
-	modelJobs = map[string]modelJobState{}
+	oldRoot := testSvc.ModelsRoot
+	testSvc.ModelsRoot = filepath.Join(t.TempDir(), "models")
+	oldJobs := testSvc.modelJobs
+	testSvc.modelJobs = map[string]modelJobState{}
 	t.Cleanup(func() {
-		modelsRoot = oldRoot
-		modelJobsMu.Lock()
-		modelJobs = oldJobs
-		modelJobsMu.Unlock()
+		testSvc.ModelsRoot = oldRoot
+		testSvc.modelJobsMu.Lock()
+		testSvc.modelJobs = oldJobs
+		testSvc.modelJobsMu.Unlock()
 	})
 
 	content := "model-v1"
@@ -67,13 +67,13 @@ func TestModelInstallFileNaming(t *testing.T) {
 		file1 = "bge-m3-Q4_K_M.gguf"
 		file2 = "Llama-3.2-3B-Instruct-Q4_K_M.gguf"
 	)
-	dir := modelDir("weaver")
+	dir := testSvc.modelDir("weaver")
 
 	install := func(source, modelRef string) *httptest.ResponseRecorder {
 		body, _ := json.Marshal(map[string]string{
 			"world": "alpha", "role": "weaver", "source": source, "model_ref": modelRef,
 		})
-		return mcpRequest(t, handleSettingsModelInstall, http.MethodPost, settingsModelsInstallPath, body, "application/json")
+		return mcpRequest(t, testSvc.handleSettingsModelInstall, http.MethodPost, settingsModelsInstallPath, body, "application/json")
 	}
 	readManifest := func() modelManifest {
 		t.Helper()
@@ -93,7 +93,7 @@ func TestModelInstallFileNaming(t *testing.T) {
 	}
 	statusOf := func(role string) *modelStatus {
 		t.Helper()
-		for _, st := range readModelStatuses() {
+		for _, st := range testSvc.readModelStatuses() {
 			if st.Role == role {
 				return &st
 			}
@@ -146,7 +146,7 @@ func TestModelInstallFileNaming(t *testing.T) {
 	}
 
 	body, _ := json.Marshal(map[string]string{"world": "alpha", "role": "weaver"})
-	rr := mcpRequest(t, handleSettingsModelRollback, http.MethodPost, settingsModelsRollbackPath, body, "application/json")
+	rr := mcpRequest(t, testSvc.handleSettingsModelRollback, http.MethodPost, settingsModelsRollbackPath, body, "application/json")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("rollback: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -160,7 +160,7 @@ func TestModelInstallFileNaming(t *testing.T) {
 	if st := statusOf("weaver"); st == nil || st.ModelRef != "org/m" || st.File != file1 || !st.IntegrityOK {
 		t.Fatalf("карточка после отката = %+v, want org/m file=%s", st, file1)
 	}
-	world, err := db.OpenReaderAs(worldDBPath("alpha"), db.DBWorld, db.WriterCore, nil)
+	world, err := db.OpenReaderAs(testSvc.WorldDB("alpha"), db.DBWorld, db.WriterCore, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,15 +174,15 @@ func TestModelInstallFileNaming(t *testing.T) {
 	}
 
 	// Вторая параллельная установка той же роли — 409.
-	setModelJob("weaver", "org/m-v2", "downloading", 0.3, "")
+	testSvc.setModelJob("weaver", "org/m-v2", "downloading", 0.3, "")
 	rr = install(srcV2, "org/m-v2")
 	if rr.Code != http.StatusConflict {
 		t.Fatalf("параллельная установка: status = %d, want 409; body=%s", rr.Code, rr.Body.String())
 	}
-	setModelJob("weaver", "org/m-v2", "installed", 1, "")
+	testSvc.setModelJob("weaver", "org/m-v2", "installed", 1, "")
 
 	// Старая раскладка читается как установленная; автопереименования нет.
-	legacy := modelDir("embed")
+	legacy := testSvc.modelDir("embed")
 	if err := os.MkdirAll(legacy, 0o755); err != nil {
 		t.Fatal(err)
 	}

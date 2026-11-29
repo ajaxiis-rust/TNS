@@ -52,20 +52,20 @@ type relationGraphResponse struct {
 
 // openMapReader открывает оперативную базу мира только на чтение. Тег писателя
 // не важен: хэндл используется только для Query.
-func openMapReader(slug string) (*db.Handle, error) {
-	return db.OpenReaderAs(worldDBPath(slug), db.DBWorld, db.WriterCore, nil)
+func (sv *Service) openMapReader(slug string) (*db.Handle, error) {
+	return db.OpenReaderAs(sv.WorldDB(slug), db.DBWorld, db.WriterCore, nil)
 }
 
 // handleMapViewport — GET /api/atlas/worlds/map?world=<slug>: места, пути,
 // положение героя и кольца из вьюпорта Атласа (T-06-13). Только чтение.
-func handleMapViewport(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleMapViewport(w http.ResponseWriter, r *http.Request) {
 	slug := strings.TrimSpace(r.URL.Query().Get("world"))
 	if slug == "" {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
 		return
 	}
 
-	h, err := openMapReader(slug)
+	h, err := sv.openMapReader(slug)
 	if err != nil {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
@@ -102,14 +102,14 @@ func handleMapViewport(w http.ResponseWriter, r *http.Request) {
 
 // handleRelationGraph — GET /api/atlas/worlds/graph?world=<slug>: персонажи и
 // связи из social_graph. Только чтение.
-func handleRelationGraph(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleRelationGraph(w http.ResponseWriter, r *http.Request) {
 	slug := strings.TrimSpace(r.URL.Query().Get("world"))
 	if slug == "" {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
 		return
 	}
 
-	h, err := openMapReader(slug)
+	h, err := sv.openMapReader(slug)
 	if err != nil {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return

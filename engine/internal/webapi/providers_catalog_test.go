@@ -47,7 +47,7 @@ note = "модель отключена Google"
 func TestProviderCardsReadProvidersFileLive(t *testing.T) {
 	seedProviderCounters(t)
 
-	if err := os.WriteFile(providersTOMLPath, []byte(`
+	if err := os.WriteFile(testSvc.ProvidersTOMLPath, []byte(`
 [[providers]]
 name = "gemini-flash"
 protocol = "gemini"
@@ -61,13 +61,13 @@ output_usd_per_m = 3.75
 `), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cards := providerCardsByName(providerCards())
+	cards := providerCardsByName(testSvc.providerCards())
 	if got := cards["gemini-flash"].Price; got != "$0.75 / $3.75 за 1M" {
 		t.Fatalf("цена до правки = %q", got)
 	}
 
 	// Правка файла — следующая карточка уже с новой ценой и моделью.
-	if err := os.WriteFile(providersTOMLPath, []byte(`
+	if err := os.WriteFile(testSvc.ProvidersTOMLPath, []byte(`
 [[providers]]
 name = "gemini-flash"
 default_model = "gemini-4-hydrogen"
@@ -80,7 +80,7 @@ note = "есть бесплатный уровень"
 `), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cards = providerCardsByName(providerCards())
+	cards = providerCardsByName(testSvc.providerCards())
 	if got := cards["gemini-flash"].Model; got != "gemini-4-hydrogen" {
 		t.Fatalf("заводская модель после правки = %q", got)
 	}
@@ -92,11 +92,11 @@ note = "есть бесплатный уровень"
 	}
 
 	// Выбор в settings.toml перекрывает providers.toml.
-	if err := os.WriteFile(settingsTOMLPath,
+	if err := os.WriteFile(testSvc.SettingsTOMLPath,
 		[]byte("gemini-flash = \"sk-test\"\ngemini-flash_model = \"gemini-3.8-flash\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cards = providerCardsByName(providerCards())
+	cards = providerCardsByName(testSvc.providerCards())
 	if got := cards["gemini-flash"].Model; got != "gemini-3.8-flash" {
 		t.Fatalf("выбор из settings.toml = %q", got)
 	}
@@ -109,7 +109,7 @@ note = "есть бесплатный уровень"
 // появляется в карточках.
 func TestProviderCardsDynamicProvider(t *testing.T) {
 	seedProviderCounters(t)
-	if err := os.WriteFile(providersTOMLPath, []byte(`
+	if err := os.WriteFile(testSvc.ProvidersTOMLPath, []byte(`
 [[providers]]
 name = "gemini-flash"
 protocol = "gemini"
@@ -129,10 +129,10 @@ output_usd_per_m = 0.42
 `), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(settingsTOMLPath, []byte("deepseek = \"sk-ds\"\n"), 0o600); err != nil {
+	if err := os.WriteFile(testSvc.SettingsTOMLPath, []byte("deepseek = \"sk-ds\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cards := providerCardsByName(providerCards())
+	cards := providerCardsByName(testSvc.providerCards())
 	ds, ok := cards["deepseek"]
 	if !ok {
 		t.Fatalf("динамический провайдер не появился: %+v", cards)

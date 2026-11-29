@@ -17,7 +17,7 @@ import (
 // routesGet — чтение маршрутов через хэндл GET /api/providers/routes.
 func routesGet(t *testing.T) providerRoutesResponse {
 	t.Helper()
-	rr := mcpRequest(t, handleProviderRoutesGet, http.MethodGet, settingsRoutesPath, nil, "")
+	rr := mcpRequest(t, testSvc.handleProviderRoutesGet, http.MethodGet, settingsRoutesPath, nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET %s: status = %d, want 200", settingsRoutesPath, rr.Code)
 	}
@@ -35,7 +35,7 @@ func routesPut(t *testing.T, task string, providers []string) (int, map[string]a
 	if err != nil {
 		t.Fatal(err)
 	}
-	rr := mcpRequest(t, handleProviderRoutesPut, http.MethodPut, settingsRoutesPath, raw, "application/json")
+	rr := mcpRequest(t, testSvc.handleProviderRoutesPut, http.MethodPut, settingsRoutesPath, raw, "application/json")
 	var body map[string]any
 	_ = json.Unmarshal(rr.Body.Bytes(), &body)
 	return rr.Code, body
@@ -72,13 +72,13 @@ func TestProviderRoutesAPI(t *testing.T) {
 		t.Fatalf("PUT chat: restart_required = %v, want true", body["restart_required"])
 	}
 
-	keys := readSettingsKeys(settingsTOMLPath)
+	keys := readSettingsKeys(testSvc.SettingsTOMLPath)
 	if got, want := keys["route_chat"], "gemini-flash, gemini-pro, local"; got != want {
 		t.Fatalf("route_chat = %q, want %q", got, want)
 	}
 
 	// Повторная загрузка конфига — то, что делает ядро при перезапуске.
-	cfg, err := providerroute.LoadSettings(settingsConfigPath, settingsTOMLPath)
+	cfg, err := providerroute.LoadSettings(testSvc.SettingsConfigPath, testSvc.SettingsTOMLPath)
 	if err != nil {
 		t.Fatalf("перезагрузка конфига: %v", err)
 	}
@@ -113,7 +113,7 @@ func TestProviderRoutesAPI(t *testing.T) {
 			t.Fatalf("%s: status = %d, body = %v, want 400", tc.name, code, body)
 		}
 	}
-	if keys = readSettingsKeys(settingsTOMLPath); keys["route_editor"] != "" {
+	if keys = readSettingsKeys(testSvc.SettingsTOMLPath); keys["route_editor"] != "" {
 		t.Fatalf("route_editor записан после ошибки: %q", keys["route_editor"])
 	}
 
@@ -132,7 +132,7 @@ func TestProviderRoutesAPI(t *testing.T) {
 func TestProviderRoutesWarnings(t *testing.T) {
 	seedSettingsWorld(t)
 	body := "routes:\n  chat: \"gemini-flash, local, ghost\"\n  sources: \"ghost, gemini-pro\"\n"
-	if err := os.WriteFile(settingsConfigPath, []byte(body), 0o644); err != nil {
+	if err := os.WriteFile(testSvc.SettingsConfigPath, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -159,7 +159,7 @@ func TestRouteTablePaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	routes := routeLines(NewHub())
+	routes := testSvc.routeLines()
 	rows := 0
 	for _, line := range strings.Split(string(data), "\n") {
 		method, path, ok := routeTableRow(line)
@@ -186,7 +186,7 @@ func TestAppJSRoutes(t *testing.T) {
 	}
 	known := make(map[string]bool)
 	var prefixes []string
-	for _, line := range routeLines(NewHub()) {
+	for _, line := range testSvc.routeLines() {
 		_, path, ok := strings.Cut(line, " ")
 		if !ok {
 			continue

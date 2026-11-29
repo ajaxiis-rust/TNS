@@ -8,7 +8,7 @@ import (
 )
 
 // DefaultChatWeaver в e2e-сборке слот не подключает: подставной слот ставит
-// хук --fake-slot (SetE2ESlot) до старта ядра, а SetChatWeaver не перезаписывает
+// хук --fake-slot заполняет Deps.Weaver до старта ядра, а релизная проводка его не перезаписывает
 // уже подключённый слот.
 func DefaultChatWeaver(_ *journal.Logger) turn.ProseSlot {
 	return nil

@@ -24,10 +24,8 @@ const (
 
 // libraryRoot — корень рабочих данных (world_db/); в тестах подменяется
 // t.TempDir(). Полка живёт в подкаталоге library/.
-var libraryRoot = db.WorldsRoot
-
-func libraryDir() string {
-	return filepath.Join(libraryRoot, "library")
+func (sv *Service) libraryDir() string {
+	return filepath.Join(sv.LibraryRoot, "library")
 }
 
 // libraryListResponse — JSON-ответ полки: массив книг с их статусами и картой
@@ -60,19 +58,19 @@ type libraryBookCard struct {
 }
 
 // handleLibraryList — GET /api/library: список книг полки со статусами.
-func handleLibraryList(w http.ResponseWriter, _ *http.Request) {
-	books, err := library.Load(libraryDir())
+func (sv *Service) handleLibraryList(w http.ResponseWriter, _ *http.Request) {
+	books, err := library.Load(sv.libraryDir())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "library read failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, libraryListResponse{Books: libraryCards(books)})
+	writeJSON(w, http.StatusOK, libraryListResponse{Books: sv.libraryCards(books)})
 }
 
 // handleLibraryImport — POST /api/library/import (multipart/form-data, поле
 // file): принимает файл книги txt/fb2 и кладёт его на полку. Возвращает
 // обновлённый список.
-func handleLibraryImport(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleLibraryImport(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(64 << 20); err != nil {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "bad multipart body")
 		return
@@ -89,7 +87,7 @@ func handleLibraryImport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, codeInternal, "read file failed")
 		return
 	}
-	if _, err := library.Import(libraryDir(), filepath.Base(header.Filename), data); err != nil {
+	if _, err := library.Import(sv.libraryDir(), filepath.Base(header.Filename), data); err != nil {
 		if errors.Is(err, library.ErrUnsupportedFormat) {
 			writeError(w, http.StatusBadRequest, codeBadRequest, "unsupported format: only txt and fb2 are accepted")
 			return
@@ -97,19 +95,19 @@ func handleLibraryImport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, codeInternal, "library import failed")
 		return
 	}
-	books, err := library.Load(libraryDir())
+	books, err := library.Load(sv.libraryDir())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "library read failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, libraryListResponse{Books: libraryCards(books)})
+	writeJSON(w, http.StatusOK, libraryListResponse{Books: sv.libraryCards(books)})
 }
 
 // libraryCards раскладывает книги полки по карточкам, прикладывая карту героев
 // из активного мира. Полка глобальная, карта живёт в литературной базе мира,
 // поэтому без активного мира карточки идут без карты (T-12-26).
-func libraryCards(books []library.Book) []libraryBookCard {
-	casts := readLibraryCast()
+func (sv *Service) libraryCards(books []library.Book) []libraryBookCard {
+	casts := sv.readLibraryCast()
 	cards := make([]libraryBookCard, 0, len(books))
 	for _, b := range books {
 		cast := casts[b.ID]
@@ -123,12 +121,12 @@ func libraryCards(books []library.Book) []libraryBookCard {
 
 // readLibraryCast читает карты всех книг активного мира из его literary.db.
 // Отказ чтения — пустая карта: полка должна отображаться, а не ломаться.
-func readLibraryCast() map[string]libraryCast {
-	slug := getActiveSlug()
+func (sv *Service) readLibraryCast() map[string]libraryCast {
+	slug := sv.getActiveSlug()
 	if slug == "" {
 		return map[string]libraryCast{}
 	}
-	lit, err := db.OpenReaderAs(litDBPath(slug), db.DBLiterary, db.WriterForge, nil)
+	lit, err := db.OpenReaderAs(sv.LitDB(slug), db.DBLiterary, db.WriterForge, nil)
 	if err != nil {
 		return map[string]libraryCast{}
 	}
@@ -184,13 +182,13 @@ func readBookCast(lit *db.Handle, bookID int64) libraryCast {
 }
 
 // handleLibraryDelete — DELETE /api/library/books/{id}: убирает книгу с полки.
-func handleLibraryDelete(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleLibraryDelete(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(strings.TrimPrefix(r.URL.Path, libraryBooksPath))
 	if id == "" {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "book id required")
 		return
 	}
-	if err := library.Delete(libraryDir(), id); err != nil {
+	if err := library.Delete(sv.libraryDir(), id); err != nil {
 		if errors.Is(err, library.ErrNotFound) {
 			writeError(w, http.StatusNotFound, codeNotFound, "book not found")
 			return
@@ -198,10 +196,10 @@ func handleLibraryDelete(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, codeInternal, "library delete failed")
 		return
 	}
-	books, err := library.Load(libraryDir())
+	books, err := library.Load(sv.libraryDir())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "library read failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, libraryListResponse{Books: libraryCards(books)})
+	writeJSON(w, http.StatusOK, libraryListResponse{Books: sv.libraryCards(books)})
 }

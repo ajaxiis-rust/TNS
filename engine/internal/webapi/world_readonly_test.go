@@ -13,7 +13,7 @@ import (
 )
 
 func TestNoWorldWriteRoutes(t *testing.T) {
-	specs := routeSpecs(NewHub())
+	specs := testSvc.routeSpecs()
 	writeMethods := map[string]bool{
 		http.MethodPost:   true,
 		http.MethodPut:    true,
@@ -63,11 +63,11 @@ func TestNoWorldWriteRoutes(t *testing.T) {
 
 func TestTunablesRoute(t *testing.T) {
 	dbPath := newWorldDB(t)
-	oldPath := worldDBPath
-	worldDBPath = func(string) string { return dbPath }
-	defer func() { worldDBPath = oldPath }()
+	oldPath := testSvc.WorldDB
+	testSvc.WorldDB = func(string) string { return dbPath }
+	defer func() { testSvc.WorldDB = oldPath }()
 
-	h := NewHandler(Config{})
+	h := newTestHandler(Config{})
 
 	body := `{"world":"test","tunables":{"globalLuck":0.5,"dayNormKm":30}}`
 	req := httptest.NewRequest(http.MethodPut, worldTunablesPath, strings.NewReader(body))

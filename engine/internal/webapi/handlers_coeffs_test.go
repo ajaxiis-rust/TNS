@@ -42,18 +42,18 @@ func seedCoeffs(t *testing.T) (cfgPath string, settingsPath string, journalPath 
 		t.Fatal(err)
 	}
 
-	oldConfig := coeffsConfigPath
-	oldSettings := settingsTOMLPath
-	oldLogger := coeffLogger
-	oldPack := lemmatizerPackDir
-	coeffsConfigPath = cfgPath
-	settingsTOMLPath = settingsPath
-	lemmatizerPackDir = filepath.Join(dir, "pack")
+	oldConfig := testSvc.CoeffsConfigPath
+	oldSettings := testSvc.SettingsTOMLPath
+	oldLogger := testSvc.Log
+	oldPack := testSvc.LemmatizerPackDir
+	testSvc.CoeffsConfigPath = cfgPath
+	testSvc.SettingsTOMLPath = settingsPath
+	testSvc.LemmatizerPackDir = filepath.Join(dir, "pack")
 	t.Cleanup(func() {
-		coeffsConfigPath = oldConfig
-		settingsTOMLPath = oldSettings
-		coeffLogger = oldLogger
-		lemmatizerPackDir = oldPack
+		testSvc.CoeffsConfigPath = oldConfig
+		testSvc.SettingsTOMLPath = oldSettings
+		testSvc.Log = oldLogger
+		testSvc.LemmatizerPackDir = oldPack
 	})
 	return cfgPath, settingsPath, journalPath
 }
@@ -62,7 +62,7 @@ func coeffsRequest(t *testing.T, method, path string, body []byte) *httptest.Res
 	t.Helper()
 	// Запрос идёт через роутер, как в проде: маршруты coeffs/lemmatizer обязаны
 	// быть в routeSpecs, иначе тест падает на 404.
-	h := NewHandler(Config{Logger: coeffLogger})
+	h := newTestHandler(Config{Logger: testSvc.Log})
 	return mcpRequest(t, http.HandlerFunc(h.ServeHTTP), method, path, body, "application/json")
 }
 
@@ -148,7 +148,7 @@ func TestCoeffsJournal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	coeffLogger = logger
+	testSvc.Log = logger
 
 	body, _ := json.Marshal(map[string]any{
 		"confirm": map[string]float64{"dict_threshold": 0.7},
@@ -195,14 +195,14 @@ func TestLemmatizerCard(t *testing.T) {
   },
   "files": {}
 }`
-	if err := os.MkdirAll(lemmatizerPackDir, 0o755); err != nil {
+	if err := os.MkdirAll(testSvc.LemmatizerPackDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(lemmatizerPackDir, "manifest.json"), []byte(manifest), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(testSvc.LemmatizerPackDir, "manifest.json"), []byte(manifest), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	// Режим без лемматизатора выключен (ключ "false").
-	if err := os.WriteFile(settingsTOMLPath, []byte("lemmatizer_enabled = \"false\"\n"), 0o644); err != nil {
+	if err := os.WriteFile(testSvc.SettingsTOMLPath, []byte("lemmatizer_enabled = \"false\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -231,7 +231,7 @@ func TestLemmatizerCard(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("PUT %s: status = %d, want 200; body=%s", lemmatizerPath, rr.Code, rr.Body.String())
 	}
-	raw, err := os.ReadFile(settingsTOMLPath)
+	raw, err := os.ReadFile(testSvc.SettingsTOMLPath)
 	if err != nil {
 		t.Fatal(err)
 	}

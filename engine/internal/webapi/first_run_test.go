@@ -13,15 +13,15 @@ import (
 func seedFirstRun(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "first-run.json")
-	old := firstRunStatePath
-	firstRunStatePath = path
-	t.Cleanup(func() { firstRunStatePath = old })
+	old := testSvc.FirstRunStatePath
+	testSvc.FirstRunStatePath = path
+	t.Cleanup(func() { testSvc.FirstRunStatePath = old })
 	return path
 }
 
 func getFirstRun(t *testing.T) firstRunResponse {
 	t.Helper()
-	rr := mcpRequest(t, handleFirstRunGet, http.MethodGet, firstRunPathRoute, nil, "")
+	rr := mcpRequest(t, testSvc.handleFirstRunGet, http.MethodGet, firstRunPathRoute, nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET %s: status = %d, want 200; body=%s", firstRunPathRoute, rr.Code, rr.Body.String())
 	}
@@ -35,7 +35,7 @@ func getFirstRun(t *testing.T) firstRunResponse {
 func putFirstRunStep(t *testing.T, step string) firstRunResponse {
 	t.Helper()
 	body := []byte(`{"step":"` + step + `"}`)
-	rr := mcpRequest(t, handleFirstRunStep, http.MethodPut, firstRunStepRoute, body, "application/json")
+	rr := mcpRequest(t, testSvc.handleFirstRunStep, http.MethodPut, firstRunStepRoute, body, "application/json")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("PUT %s step %s: status = %d, want 200; body=%s", firstRunStepRoute, step, rr.Code, rr.Body.String())
 	}
@@ -105,7 +105,7 @@ func TestFirstRunCompletesAtStep4(t *testing.T) {
 // TestFirstRunRejectsBadStep — неверный шаг отвергается по контракту ошибок.
 func TestFirstRunRejectsBadStep(t *testing.T) {
 	seedFirstRun(t)
-	rr := mcpRequest(t, handleFirstRunStep, http.MethodPut, firstRunStepRoute, []byte(`{"step":"9"}`), "application/json")
+	rr := mcpRequest(t, testSvc.handleFirstRunStep, http.MethodPut, firstRunStepRoute, []byte(`{"step":"9"}`), "application/json")
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("PUT step 9: status = %d, want 400", rr.Code)
 	}
@@ -113,7 +113,7 @@ func TestFirstRunRejectsBadStep(t *testing.T) {
 
 // TestWizardScreenServed — экран мастера отдаётся из embed.
 func TestWizardScreenServed(t *testing.T) {
-	rr := mcpRequest(t, handleWizardScreen, http.MethodGet, wizardScreenPath, nil, "")
+	rr := mcpRequest(t, testSvc.handleWizardScreen, http.MethodGet, wizardScreenPath, nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET %s: status = %d, want 200", wizardScreenPath, rr.Code)
 	}

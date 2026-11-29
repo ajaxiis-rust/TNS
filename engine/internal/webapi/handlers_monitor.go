@@ -21,25 +21,18 @@ import (
 
 const monitorPath = "/api/monitor"
 
-// monitorJournalPath — путь журнала станка; подменяется в тестах.
-var monitorJournalPath = "state/journal/engine.log"
-
 // monitorTailLines — число последних строк журнала на первом экране.
 const monitorTailLines = 20
-
-// monitorHub — WS-хаб для живой рассылки событий мониторинга (UI-09.3).
-// Подключается при сборке роутера в routes.go, как mcpHub.
-var monitorHub *Hub
 
 // monitorTopic — WS-топик экрана мониторинга; клиент подписывается на него в app.js.
 const monitorTopic = "monitor"
 
 // broadcastMonitor рассылает событие мониторинга подписчикам топика monitor.
-func broadcastMonitor(eventType string) {
-	if monitorHub == nil {
+func (sv *Service) broadcastMonitor(eventType string) {
+	if sv.Hub == nil {
 		return
 	}
-	monitorHub.Broadcast(WSMessage{
+	sv.Hub.Broadcast(WSMessage{
 		Topic:     monitorTopic,
 		EventType: eventType,
 		Payload:   json.RawMessage("{}"),
@@ -49,13 +42,13 @@ func broadcastMonitor(eventType string) {
 // bindMonitorJournal подключает наблюдателя журнала станка к WS-хабу: события
 // деградации хода (напр. turn.degraded) рассылаются подписчикам мониторинга.
 // Журнал только читается экраном, сам экран управляющих маршрутов не имеет.
-func bindMonitorJournal(logger *journal.Logger) {
+func (sv *Service) bindMonitorJournal(logger *journal.Logger) {
 	if logger == nil {
 		return
 	}
 	logger.OnEvent(func(event string) {
 		if event == journal.EventTurnDegraded {
-			broadcastMonitor(event)
+			sv.broadcastMonitor(event)
 		}
 	})
 }
@@ -100,12 +93,12 @@ type monitorResponse struct {
 }
 
 // handleMonitor — GET /api/monitor: снимок станка, только чтение.
-func handleMonitor(w http.ResponseWriter, _ *http.Request) {
-	degradations, tail := readMonitorJournal()
+func (sv *Service) handleMonitor(w http.ResponseWriter, _ *http.Request) {
+	degradations, tail := sv.readMonitorJournal()
 	writeJSON(w, http.StatusOK, monitorResponse{
-		Slots:        monitorSlots(),
-		Roles:        monitorRoles(),
-		Machines:     monitorMachines(),
+		Slots:        sv.monitorSlots(),
+		Roles:        sv.monitorRoles(),
+		Machines:     sv.monitorMachines(),
 		Degradations: degradations,
 		JournalTail:  tail,
 	})
@@ -113,10 +106,10 @@ func handleMonitor(w http.ResponseWriter, _ *http.Request) {
 
 // monitorSlots — слоты генерации/эмбеддинга и внешние провайдеры. Ключи и адреса
 // берутся из конфига; наружу ключи не уходят — только признак валидности.
-func monitorSlots() []monitorSlot {
-	keys := readSettingsKeys(settingsTOMLPath)
-	llm := readLLMSettings(settingsConfigPath, keys)
-	limits := latestLimits()
+func (sv *Service) monitorSlots() []monitorSlot {
+	keys := readSettingsKeys(sv.SettingsTOMLPath)
+	llm := readLLMSettings(sv.SettingsConfigPath, keys)
+	limits := sv.latestLimits()
 	slots := []monitorSlot{
 		{
 			Name:           "generation",
@@ -134,7 +127,7 @@ func monitorSlots() []monitorSlot {
 			Addr:     llm.Embed.Addr,
 		},
 	}
-	for _, def := range readProviderCatalog(providersTOMLPath).Providers() {
+	for _, def := range readProviderCatalog(sv.ProvidersTOMLPath).Providers() {
 		if def.Protocol == providercfg.ProtocolLocal || def.Name == "local" {
 			continue
 		}
@@ -161,9 +154,9 @@ func generationProvider() string {
 // latestLimits — остаток лимита по провайдеру из последней записи журнала
 // вызовов (поле limit_remaining ответа провайдера, FIX-4). Провайдер без
 // остатка в журнале в карту не попадает.
-func latestLimits() map[string]string {
+func (sv *Service) latestLimits() map[string]string {
 	out := map[string]string{}
-	for _, rec := range models.ReadCalls(providerUsagePath) {
+	for _, rec := range models.ReadCalls(sv.ProviderUsagePath) {
 		if rec.LimitRemaining == "" {
 			continue
 		}
@@ -178,7 +171,7 @@ func latestLimits() map[string]string {
 // monitorRoles — метрики ролей из журнала вызовов (UI-09.6, FIX-4): вызовы,
 // ошибки, их доля, среднее время ответа и момент последнего вызова. Роль без
 // записей в журнале в блок не попадает.
-func monitorRoles() []monitorRole {
+func (sv *Service) monitorRoles() []monitorRole {
 	type roleAgg struct {
 		calls       int64
 		errors      int64
@@ -188,7 +181,7 @@ func monitorRoles() []monitorRole {
 	}
 	order := []string{}
 	aggs := map[string]*roleAgg{}
-	for _, rec := range models.ReadCalls(providerUsagePath) {
+	for _, rec := range models.ReadCalls(sv.ProviderUsagePath) {
 		a, ok := aggs[rec.Role]
 		if !ok {
 			a = &roleAgg{}
@@ -236,9 +229,9 @@ func monitorRoles() []monitorRole {
 // monitorMachines — локальные машины генерации и эмбеддингов: жива/мертва по
 // TCP-доступу; длина очереди не измеряется — поле помечено «нет данных»
 // (живой счётчик очереди — предмет D-074).
-func monitorMachines() []monitorMachine {
-	keys := readSettingsKeys(settingsTOMLPath)
-	llm := readLLMSettings(settingsConfigPath, keys)
+func (sv *Service) monitorMachines() []monitorMachine {
+	keys := readSettingsKeys(sv.SettingsTOMLPath)
+	llm := readLLMSettings(sv.SettingsConfigPath, keys)
 	return []monitorMachine{
 		{Addr: llm.Gen.Addr, Alive: machineAlive(llm.Gen.Addr), Queue: monitorNoData},
 		{Addr: llm.Embed.Addr, Alive: machineAlive(llm.Embed.Addr), Queue: monitorNoData},
@@ -282,8 +275,8 @@ type journalRecord struct {
 
 // readMonitorJournal читает журнал станка и возвращает счётчик деградаций хода
 // (события turn.degraded, F-09.1) и хвост последних строк.
-func readMonitorJournal() (int64, []string) {
-	data, err := os.ReadFile(monitorJournalPath)
+func (sv *Service) readMonitorJournal() (int64, []string) {
+	data, err := os.ReadFile(sv.MonitorJournalPath)
 	if err != nil {
 		return 0, []string{}
 	}

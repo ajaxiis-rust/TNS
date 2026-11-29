@@ -31,16 +31,14 @@ const (
 
 // openBookWriter открывает оперативную базу мира хэндлом core: правки игрока
 // пишет Цензор правок тем же писателем, что и книга (T-07-05).
-func openBookWriter(slug string) (*db.Handle, error) {
-	return db.OpenWriterAs(worldDBPath(slug), db.DBWorld, db.WriterCore, nil)
+func (sv *Service) openBookWriter(slug string) (*db.Handle, error) {
+	return db.OpenWriterAs(sv.WorldDB(slug), db.DBWorld, db.WriterCore, nil)
 }
 
 // bookRoot — корень миров для выгрузки; в тестах подменяется t.TempDir().
-var bookRoot = db.WorldsRoot
-
 // openBookReader открывает оперативную базу мира только на чтение.
-func openBookReader(slug string) (*db.Handle, error) {
-	return db.OpenReaderAs(worldDBPath(slug), db.DBWorld, db.WriterCore, nil)
+func (sv *Service) openBookReader(slug string) (*db.Handle, error) {
+	return db.OpenReaderAs(sv.WorldDB(slug), db.DBWorld, db.WriterCore, nil)
 }
 
 // bookWindowResponse — JSON-контракт окна: данные четырёх вкладок и полосы
@@ -116,14 +114,14 @@ type bookEditsResponse struct {
 }
 
 // handleBookWindow — GET /api/book/window?world=<slug>: данные окна «Моя книга».
-func handleBookWindow(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleBookWindow(w http.ResponseWriter, r *http.Request) {
 	slug := strings.TrimSpace(r.URL.Query().Get("world"))
 	if slug == "" {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
 		return
 	}
 
-	h, err := openBookReader(slug)
+	h, err := sv.openBookReader(slug)
 	if err != nil {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
@@ -164,14 +162,14 @@ func handleBookWindow(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleBookDigest — GET /api/book/digest?world=<slug>: полоса дайджеста окна.
-func handleBookDigest(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleBookDigest(w http.ResponseWriter, r *http.Request) {
 	slug := strings.TrimSpace(r.URL.Query().Get("world"))
 	if slug == "" {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
 		return
 	}
 
-	h, err := openBookReader(slug)
+	h, err := sv.openBookReader(slug)
 	if err != nil {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
@@ -192,14 +190,14 @@ func handleBookDigest(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleBookCuts — GET /api/book/censor-cuts?world=<slug>: правки Цензора.
-func handleBookCuts(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleBookCuts(w http.ResponseWriter, r *http.Request) {
 	slug := strings.TrimSpace(r.URL.Query().Get("world"))
 	if slug == "" {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
 		return
 	}
 
-	h, err := openBookReader(slug)
+	h, err := sv.openBookReader(slug)
 	if err != nil {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
@@ -217,7 +215,7 @@ func handleBookCuts(w http.ResponseWriter, r *http.Request) {
 // handleBookExport — GET /api/book/export?world=<slug>&format=md&scope=book|chapter
 // [&chapter=N]: выгрузка главы или всей книги в MD файлами <slug>-book.md и
 // <slug>-chapter-<N>.md в <root>/worlds/<slug>/export/.
-func handleBookExport(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleBookExport(w http.ResponseWriter, r *http.Request) {
 	slug := strings.TrimSpace(r.URL.Query().Get("world"))
 	if slug == "" {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
@@ -240,7 +238,7 @@ func handleBookExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h, err := openBookReader(slug)
+	h, err := sv.openBookReader(slug)
 	if err != nil {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
@@ -254,9 +252,9 @@ func handleBookExport(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, codeBadRequest, "chapter number required")
 			return
 		}
-		filePath, err = book.ExportChapter(h, bookRoot, format, n)
+		filePath, err = book.ExportChapter(h, sv.BookRoot, format, n)
 	} else {
-		filePath, err = book.ExportBook(h, bookRoot, format)
+		filePath, err = book.ExportBook(h, sv.BookRoot, format)
 	}
 	if err != nil {
 		switch {
@@ -282,7 +280,7 @@ func handleBookExport(w http.ResponseWriter, r *http.Request) {
 // Каждая правка проходит Цензор правок; применённые пишут новую версию главы,
 // отклонённые возвращаются с причиной. Перед правками публикуется версия
 // Редактора — editSource читает только published=1 (T-27-01).
-func handleBookEdits(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleBookEdits(w http.ResponseWriter, r *http.Request) {
 	var req bookEditsRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "bad edits body")
@@ -305,7 +303,7 @@ func handleBookEdits(w http.ResponseWriter, r *http.Request) {
 	edits := make([]book.PlayerEdit, 0, len(req.Edits))
 	for _, e := range req.Edits {
 		for _, text := range []string{e.Before, e.After} {
-			if err := textlimit.Check(textlimit.KindPlayerMessage, text, inputLimits.PlayerMessage); err != nil {
+			if err := textlimit.Check(textlimit.KindPlayerMessage, text, sv.Limits.PlayerMessage); err != nil {
 				writeError(w, http.StatusBadRequest, codeBadRequest, err.Error())
 				return
 			}
@@ -313,7 +311,7 @@ func handleBookEdits(w http.ResponseWriter, r *http.Request) {
 		edits = append(edits, book.PlayerEdit{Before: e.Before, After: e.After})
 	}
 
-	h, err := openBookWriter(slug)
+	h, err := sv.openBookWriter(slug)
 	if err != nil {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
@@ -325,7 +323,7 @@ func handleBookEdits(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	res, err := book.ApplyPlayerEdits(h, req.ChapterID, edits, chatEmbedder)
+	res, err := book.ApplyPlayerEdits(h, req.ChapterID, edits, sv.Embedder)
 	if err != nil {
 		if errors.Is(err, book.ErrNoPublished) {
 			writeError(w, http.StatusConflict, codeConflict, "chapter has no published version")

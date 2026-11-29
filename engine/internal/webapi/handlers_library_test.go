@@ -18,9 +18,9 @@ import (
 func seedLibraryShelf(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
-	old := libraryRoot
-	libraryRoot = root
-	t.Cleanup(func() { libraryRoot = old })
+	old := testSvc.LibraryRoot
+	testSvc.LibraryRoot = root
+	t.Cleanup(func() { testSvc.LibraryRoot = old })
 	return root
 }
 
@@ -38,12 +38,12 @@ func libraryMultipart(t *testing.T, filename, content string) *httptest.Response
 	if err := mw.Close(); err != nil {
 		t.Fatal(err)
 	}
-	return mcpRequest(t, handleLibraryImport, http.MethodPost, libraryImportPath, buf.Bytes(), mw.FormDataContentType())
+	return mcpRequest(t, testSvc.handleLibraryImport, http.MethodPost, libraryImportPath, buf.Bytes(), mw.FormDataContentType())
 }
 
 func libraryList(t *testing.T) libraryListResponse {
 	t.Helper()
-	rr := mcpRequest(t, handleLibraryList, http.MethodGet, libraryListPath, nil, "")
+	rr := mcpRequest(t, testSvc.handleLibraryList, http.MethodGet, libraryListPath, nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET /api/library = %d, want 200", rr.Code)
 	}
@@ -92,7 +92,7 @@ func TestLibraryDelete(t *testing.T) {
 	out := libraryList(t)
 	id := out.Books[0].ID
 
-	rr := mcpRequest(t, handleLibraryDelete, http.MethodDelete, libraryBooksPath+id, nil, "")
+	rr := mcpRequest(t, testSvc.handleLibraryDelete, http.MethodDelete, libraryBooksPath+id, nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("DELETE = %d, want 200: %s", rr.Code, rr.Body.String())
 	}
@@ -106,7 +106,7 @@ func TestLibraryDelete(t *testing.T) {
 
 func TestLibraryDeleteNotFound(t *testing.T) {
 	seedLibraryShelf(t)
-	rr := mcpRequest(t, handleLibraryDelete, http.MethodDelete, libraryBooksPath+"no-such-id", nil, "")
+	rr := mcpRequest(t, testSvc.handleLibraryDelete, http.MethodDelete, libraryBooksPath+"no-such-id", nil, "")
 	if rr.Code != http.StatusNotFound {
 		t.Fatalf("DELETE unknown = %d, want 404: %s", rr.Code, rr.Body.String())
 	}
@@ -115,17 +115,17 @@ func TestLibraryDeleteNotFound(t *testing.T) {
 // TestLibraryListCast проверяет чтение карты книги (T-12-26): карточка полки
 // отдаёт число героев и их роли из литературной базы активного мира.
 func TestLibraryListCast(t *testing.T) {
-	seedMcpWorld(t)     // мир alpha + literary.db, подменяет litDBPath.
+	seedMcpWorld(t)     // мир alpha + literary.db, подменяет testSvc.LitDB.
 	seedLibraryShelf(t) // полка в t.TempDir().
 	if rr := libraryMultipart(t, "hp.txt", "глава"); rr.Code != http.StatusOK {
 		t.Fatalf("import = %d, want 200: %s", rr.Code, rr.Body.String())
 	}
 
-	oldActive := getActiveSlug()
-	setActiveSlug("alpha")
-	t.Cleanup(func() { setActiveSlug(oldActive) })
+	oldActive := testSvc.getActiveSlug()
+	testSvc.setActiveSlug("alpha")
+	t.Cleanup(func() { testSvc.setActiveSlug(oldActive) })
 
-	lit, err := db.OpenWriterAs(litDBPath("alpha"), db.DBLiterary, db.WriterForge, nil)
+	lit, err := db.OpenWriterAs(testSvc.LitDB("alpha"), db.DBLiterary, db.WriterForge, nil)
 	if err != nil {
 		t.Fatalf("OpenWriterAs(literary): %v", err)
 	}

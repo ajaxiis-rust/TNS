@@ -82,25 +82,26 @@ func seedChatWorld(t *testing.T) string {
 	}
 	_ = core.Close()
 
-	oldPath := worldDBPath
-	worldDBPath = func(slug string) string {
+	oldHub := testSvc.Hub
+	oldPath := testSvc.WorldDB
+	testSvc.WorldDB = func(slug string) string {
 		return filepath.Join(root, "worlds", slug, slug+".db")
 	}
 	// Общая литературная база инстанса (МК-6) — в корне временного каталога:
 	// тест не пишет в рабочий каталог пакета.
-	oldLit := litDBPath
-	litDBPath = func(string) string { return filepath.Join(root, "literary.db") }
-	oldLast := chatLastActive
-	chatLastActive = map[string]time.Time{}
+	oldLit := testSvc.LitDB
+	testSvc.LitDB = func(string) string { return filepath.Join(root, "literary.db") }
+	oldLast := testSvc.lastActive
+	testSvc.lastActive = map[string]time.Time{}
 	t.Cleanup(func() {
-		worldDBPath = oldPath
-		litDBPath = oldLit
-		chatLastActive = oldLast
-		setActiveSlug("")
-		chatHub = nil
-		chatLogger = nil
+		testSvc.WorldDB = oldPath
+		testSvc.LitDB = oldLit
+		testSvc.lastActive = oldLast
+		testSvc.setActiveSlug("")
+		testSvc.Hub = oldHub
+		testSvc.Log = nil
 	})
-	setActiveSlug("alpha")
+	testSvc.setActiveSlug("alpha")
 	return path
 }
 
@@ -214,7 +215,7 @@ func collectTurnChunks(t *testing.T, conn net.Conn, br *bufio.Reader) []chatChun
 func TestTurnEndpoint(t *testing.T) {
 	path := seedChatWorld(t)
 
-	rr := chatRequest(t, handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"Я иду по дороге."}`)
+	rr := chatRequest(t, testSvc.handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"Я иду по дороге."}`)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST /api/turn: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -249,7 +250,7 @@ func TestTurnEndpoint(t *testing.T) {
 		t.Fatal("reply_text пуст")
 	}
 
-	rr = chatRequest(t, handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"/статус"}`)
+	rr = chatRequest(t, testSvc.handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"/статус"}`)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST /api/turn (команда): status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -269,13 +270,13 @@ func TestTurnEndpoint(t *testing.T) {
 		t.Fatalf("строк в turns после команды = %d, want 2", n)
 	}
 
-	if rr := chatRequest(t, handleChatTurn, http.MethodPost, chatTurnPath, `{}`); rr.Code != http.StatusBadRequest {
+	if rr := chatRequest(t, testSvc.handleChatTurn, http.MethodPost, chatTurnPath, `{}`); rr.Code != http.StatusBadRequest {
 		t.Fatalf("пустое тело: status = %d, want 400", rr.Code)
 	}
-	if rr := chatRequest(t, handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha"}`); rr.Code != http.StatusBadRequest {
+	if rr := chatRequest(t, testSvc.handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha"}`); rr.Code != http.StatusBadRequest {
 		t.Fatalf("без текста: status = %d, want 400", rr.Code)
 	}
-	if rr := chatRequest(t, handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"nope","text":"х"}`); rr.Code != http.StatusNotFound {
+	if rr := chatRequest(t, testSvc.handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"nope","text":"х"}`); rr.Code != http.StatusNotFound {
 		t.Fatalf("несуществующий мир: status = %d, want 404", rr.Code)
 	}
 }
@@ -285,7 +286,7 @@ func TestTurnEndpoint(t *testing.T) {
 func TestTurnOpensChapter(t *testing.T) {
 	path := seedChatWorld(t)
 
-	rr := chatRequest(t, handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"Я открываю глаза."}`)
+	rr := chatRequest(t, testSvc.handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"Я открываю глаза."}`)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST /api/turn: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -315,7 +316,7 @@ func TestTurnEndpointTooLong(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rr := chatRequest(t, handleChatTurn, http.MethodPost, chatTurnPath, string(body))
+	rr := chatRequest(t, testSvc.handleChatTurn, http.MethodPost, chatTurnPath, string(body))
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("POST /api/turn сверх лимита: status = %d, want 400; body=%s", rr.Code, rr.Body.String())
 	}
@@ -349,13 +350,13 @@ func TestTurnEndpointTooLong(t *testing.T) {
 func TestChatLastActiveGetter(t *testing.T) {
 	seedChatWorld(t)
 
-	if got := ChatLastActive("alpha"); !got.IsZero() {
+	if got := ChatLastActive(testSvc, "alpha"); !got.IsZero() {
 		t.Fatalf("без реплик = %v, want нулевое время", got)
 	}
-	before := chatClock.Now()
-	chatTouch("alpha")
-	got := ChatLastActive("alpha")
-	if got.IsZero() || got.Before(before) || got.After(chatClock.Now().Add(time.Second)) {
+	before := testSvc.Clock.Now()
+	testSvc.chatTouch("alpha")
+	got := ChatLastActive(testSvc, "alpha")
+	if got.IsZero() || got.Before(before) || got.After(testSvc.Clock.Now().Add(time.Second)) {
 		t.Fatalf("после реплики = %v, want момент между %v и текущим", got, before)
 	}
 }
@@ -366,9 +367,9 @@ func TestChatState(t *testing.T) {
 	seedChatWorld(t)
 
 	// Отсутствие превысило порог ночи — при возврате есть сводка.
-	chatLastActive["alpha"] = time.Now().Add(-500 * time.Minute)
+	testSvc.lastActive["alpha"] = time.Now().Add(-500 * time.Minute)
 
-	rr := chatRequest(t, handleChatState, http.MethodGet, chatStatePath+"?world=alpha", "")
+	rr := chatRequest(t, testSvc.handleChatState, http.MethodGet, chatStatePath+"?world=alpha", "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET /api/state: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -393,11 +394,11 @@ func TestChatState(t *testing.T) {
 	}
 
 	// После первой реплики сводка гаснет, ход попадает в журнал с id сцены.
-	rr = chatRequest(t, handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"Я вернулся."}`)
+	rr = chatRequest(t, testSvc.handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"Я вернулся."}`)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST /api/turn: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
-	rr = chatRequest(t, handleChatState, http.MethodGet, chatStatePath+"?world=alpha", "")
+	rr = chatRequest(t, testSvc.handleChatState, http.MethodGet, chatStatePath+"?world=alpha", "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET /api/state после хода: status = %d, want 200", rr.Code)
 	}
@@ -422,7 +423,7 @@ func TestChatState(t *testing.T) {
 func TestChatStateReturnNews(t *testing.T) {
 	path := seedChatWorld(t)
 
-	rr := chatRequest(t, handleChatState, http.MethodGet, chatStatePath+"?world=alpha", "")
+	rr := chatRequest(t, testSvc.handleChatState, http.MethodGet, chatStatePath+"?world=alpha", "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET /api/state: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -456,7 +457,7 @@ func TestChatStateReturnNews(t *testing.T) {
 	insert(turn.NewsEventKind, `{"texts":["Весть: дальний круг мира продвинулся (1).","Весть: дальний круг мира продвинулся (2)."]}`)
 	_ = core.Close()
 
-	rr = chatRequest(t, handleChatState, http.MethodGet, chatStatePath+"?world=alpha", "")
+	rr = chatRequest(t, testSvc.handleChatState, http.MethodGet, chatStatePath+"?world=alpha", "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET /api/state после возврата: status = %d, want 200", rr.Code)
 	}
@@ -490,7 +491,7 @@ func TestChatStateReturnNews(t *testing.T) {
 	}
 	_ = core.Close()
 
-	rr = chatRequest(t, handleChatState, http.MethodGet, chatStatePath+"?world=alpha", "")
+	rr = chatRequest(t, testSvc.handleChatState, http.MethodGet, chatStatePath+"?world=alpha", "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET /api/state со старой вестью: status = %d, want 200", rr.Code)
 	}
@@ -508,7 +509,7 @@ func TestChatStateReturnNews(t *testing.T) {
 // (T-03-14, FIX-3).
 func TestChatStateReturnNewsAfterAbsence(t *testing.T) {
 	path := seedChatWorld(t)
-	chatLastActive["alpha"] = time.Now().Add(-500 * time.Minute)
+	testSvc.lastActive["alpha"] = time.Now().Add(-500 * time.Minute)
 
 	// Лицо дальнего круга: за отсутствие продвигается вектор судьбы и по
 	// возврату приходит весть.
@@ -523,12 +524,12 @@ func TestChatStateReturnNewsAfterAbsence(t *testing.T) {
 	}
 	_ = core.Close()
 
-	rr := chatRequest(t, handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"Я вернулся."}`)
+	rr := chatRequest(t, testSvc.handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"Я вернулся."}`)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST /api/turn: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
 
-	rr = chatRequest(t, handleChatState, http.MethodGet, chatStatePath+"?world=alpha", "")
+	rr = chatRequest(t, testSvc.handleChatState, http.MethodGet, chatStatePath+"?world=alpha", "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET /api/state: status = %d, want 200", rr.Code)
 	}
@@ -573,7 +574,7 @@ func TestChatStateHeroHealthAndPlace(t *testing.T) {
 	}
 	_ = core.Close()
 
-	rr := chatRequest(t, handleChatState, http.MethodGet, chatStatePath+"?world=alpha", "")
+	rr := chatRequest(t, testSvc.handleChatState, http.MethodGet, chatStatePath+"?world=alpha", "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET /api/state: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -593,16 +594,16 @@ func TestChatStateHeroHealthAndPlace(t *testing.T) {
 func TestSceneSignal(t *testing.T) {
 	seedChatWorld(t)
 
-	rr := chatRequest(t, handleChatSignal, http.MethodPost, "/api/scene/7/signal", `{"kind":"like"}`)
+	rr := chatRequest(t, testSvc.handleChatSignal, http.MethodPost, "/api/scene/7/signal", `{"kind":"like"}`)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST /api/scene/7/signal (like): status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
-	rr = chatRequest(t, handleChatSignal, http.MethodPost, "/api/scene/8/signal", `{"kind":"dislike"}`)
+	rr = chatRequest(t, testSvc.handleChatSignal, http.MethodPost, "/api/scene/8/signal", `{"kind":"dislike"}`)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST /api/scene/8/signal (dislike): status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
 
-	reader, err := db.OpenReader(worldDBPath("alpha"))
+	reader, err := db.OpenReader(testSvc.WorldDB("alpha"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -623,10 +624,10 @@ func TestSceneSignal(t *testing.T) {
 		t.Fatalf("kind сцены 7 = %q, want like", kind)
 	}
 
-	if rr := chatRequest(t, handleChatSignal, http.MethodPost, "/api/scene/7/signal", `{"kind":"neutral"}`); rr.Code != http.StatusBadRequest {
+	if rr := chatRequest(t, testSvc.handleChatSignal, http.MethodPost, "/api/scene/7/signal", `{"kind":"neutral"}`); rr.Code != http.StatusBadRequest {
 		t.Fatalf("kind=neutral: status = %d, want 400", rr.Code)
 	}
-	if rr := chatRequest(t, handleChatSignal, http.MethodPost, "/api/scene/x/signal", `{"kind":"like"}`); rr.Code != http.StatusBadRequest {
+	if rr := chatRequest(t, testSvc.handleChatSignal, http.MethodPost, "/api/scene/x/signal", `{"kind":"like"}`); rr.Code != http.StatusBadRequest {
 		t.Fatalf("неверный id: status = %d, want 400", rr.Code)
 	}
 }
@@ -727,20 +728,20 @@ func TestTurnStream(t *testing.T) {
 	// Словари пакета и config.yaml лежат в корне движка: путь Ткача выбирается по
 	// намерению реплики, и без лексикона ход уходит на переспрос.
 	t.Chdir("../..")
-	oldLemmatizer := chatLemmatizer
-	chatLemmatizer = chatTestLemmatizer{}
-	t.Cleanup(func() { chatLemmatizer = oldLemmatizer })
+	oldLemmatizer := testSvc.Lemmatizer
+	testSvc.Lemmatizer = chatTestLemmatizer{}
+	t.Cleanup(func() { testSvc.Lemmatizer = oldLemmatizer })
 
 	slot := &gatedChunkSlot{
 		first:   "Он смотрит ",
 		rest:    []string{"в твою сторону."},
 		release: make(chan struct{}),
 	}
-	oldSlot := chatWeaver
-	chatWeaver = slot
-	t.Cleanup(func() { chatWeaver = oldSlot })
+	oldSlot := testSvc.Weaver
+	testSvc.Weaver = slot
+	t.Cleanup(func() { testSvc.Weaver = oldSlot })
 
-	h := NewHandler(Config{})
+	h := newTestHandler(Config{})
 	srv := httptest.NewServer(h)
 	defer srv.Close()
 
@@ -749,7 +750,7 @@ func TestTurnStream(t *testing.T) {
 
 	// Ждём, пока сервер обработает подписку на turn.stream.
 	deadline := time.Now().Add(2 * time.Second)
-	for !wsSubscribed(chatHub, turnStreamTopic) {
+	for !wsSubscribed(testSvc.Hub, turnStreamTopic) {
 		if time.Now().After(deadline) {
 			t.Fatal("клиент не подписался на turn.stream")
 		}
@@ -838,7 +839,7 @@ func TestTurnStream(t *testing.T) {
 
 	// Обрыв WS не теряет ход: переподключение получает текущее состояние.
 	_ = conn.Close()
-	rr := chatRequest(t, handleChatState, http.MethodGet, chatStatePath+"?world=alpha", "")
+	rr := chatRequest(t, testSvc.handleChatState, http.MethodGet, chatStatePath+"?world=alpha", "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET /api/state после обрыва: status = %d, want 200", rr.Code)
 	}
@@ -880,11 +881,11 @@ func TestTurnEndpointEmbedder(t *testing.T) {
 	seedChatWorld(t)
 
 	emb := &countingEmbedder{}
-	old := chatEmbedder
-	SetChatEmbedder(emb)
-	defer SetChatEmbedder(old)
+	old := testSvc.Embedder
+	testSvc.Embedder = emb
+	defer func() { testSvc.Embedder = old }()
 
-	rr := chatRequest(t, handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"Я иду по дороге. Тихо."}`)
+	rr := chatRequest(t, testSvc.handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"Я иду по дороге. Тихо."}`)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST /api/turn: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -955,7 +956,7 @@ func TestChatHoroscopeTopicChange(t *testing.T) {
 
 	turn := func() {
 		t.Helper()
-		rr := chatRequest(t, handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"Я иду по дороге."}`)
+		rr := chatRequest(t, testSvc.handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"Я иду по дороге."}`)
 		if rr.Code != http.StatusOK {
 			t.Fatalf("POST /api/turn: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 		}
@@ -1029,7 +1030,7 @@ func axisBlob(dim, axis int) []byte {
 func TestChatSceneHoroscope(t *testing.T) {
 	worldPath := seedChatWorld(t)
 
-	litRaw, err := db.OpenWriter(litDBPath("alpha"))
+	litRaw, err := db.OpenWriter(testSvc.LitDB("alpha"))
 	if err != nil {
 		t.Fatalf("OpenWriter(literary): %v", err)
 	}
@@ -1042,7 +1043,7 @@ func TestChatSceneHoroscope(t *testing.T) {
 	}
 
 	const bankText = "Стражник преграждает путь."
-	lit, err := db.OpenWriterAs(litDBPath("alpha"), db.DBLiterary, db.WriterForge, nil)
+	lit, err := db.OpenWriterAs(testSvc.LitDB("alpha"), db.DBLiterary, db.WriterForge, nil)
 	if err != nil {
 		t.Fatalf("OpenWriterAs(literary): %v", err)
 	}
@@ -1096,18 +1097,18 @@ func TestChatSceneHoroscope(t *testing.T) {
 		t.Fatalf("INSERT scenes: %v", err)
 	}
 
-	litReader := openChatLiterary("alpha")
+	litReader := testSvc.openChatLiterary("alpha")
 	if litReader == nil {
 		t.Fatal("литературная база не открылась")
 	}
 	defer litReader.Close()
 
-	old := chatEmbedder
-	defer SetChatEmbedder(old)
+	old := testSvc.Embedder
+	defer func() { testSvc.Embedder = old }()
 
 	// Совпадение: реплика на оси пробы — отдана готовая запись банка, кандидата нет.
-	SetChatEmbedder(horoscopeEmbed{axis: 1})
-	branch, err := sceneHoroscopeReply(context.Background(), world, litReader, 5, 1, "герой отступает")
+	testSvc.Embedder = horoscopeEmbed{axis: 1}
+	branch, err := testSvc.sceneHoroscopeReply(context.Background(), world, litReader, 5, 1, "герой отступает")
 	if err != nil {
 		t.Fatalf("sceneHoroscopeReply (совпадение): %v", err)
 	}
@@ -1119,8 +1120,8 @@ func TestChatSceneHoroscope(t *testing.T) {
 	}
 
 	// Промах не форсируется: ветка вне прогноза уходит кандидатом в оседание.
-	SetChatEmbedder(horoscopeEmbed{axis: 0})
-	branch, err = sceneHoroscopeReply(context.Background(), world, litReader, 5, 1, "герой идёт вперёд")
+	testSvc.Embedder = horoscopeEmbed{axis: 0}
+	branch, err = testSvc.sceneHoroscopeReply(context.Background(), world, litReader, 5, 1, "герой идёт вперёд")
 	if err != nil {
 		t.Fatalf("sceneHoroscopeReply (промах): %v", err)
 	}
@@ -1206,9 +1207,9 @@ func seedChatBank(t *testing.T, entries ...struct{ text, tags string }) {
 	}
 	_ = lit.Close()
 
-	oldLit := litDBPath
-	litDBPath = func(string) string { return path }
-	t.Cleanup(func() { litDBPath = oldLit })
+	oldLit := testSvc.LitDB
+	testSvc.LitDB = func(string) string { return path }
+	t.Cleanup(func() { testSvc.LitDB = oldLit })
 }
 
 // TestChatStatePrologue — шаг 3.1: пролог мира приходит в GET /api/state и после
@@ -1217,7 +1218,7 @@ func seedChatBank(t *testing.T, entries ...struct{ text, tags string }) {
 func TestChatStatePrologue(t *testing.T) {
 	path := seedChatWorld(t)
 
-	rr := chatRequest(t, handleChatState, http.MethodGet, chatStatePath+"?world=alpha", "")
+	rr := chatRequest(t, testSvc.handleChatState, http.MethodGet, chatStatePath+"?world=alpha", "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET /api/state без пролога: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -1235,7 +1236,7 @@ func TestChatStatePrologue(t *testing.T) {
 	const prologue = "Тихое утро. Ты просыпаешься в доме у реки."
 	seedChatPrologue(t, path, prologue)
 
-	rr = chatRequest(t, handleChatState, http.MethodGet, chatStatePath+"?world=alpha", "")
+	rr = chatRequest(t, testSvc.handleChatState, http.MethodGet, chatStatePath+"?world=alpha", "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET /api/state: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -1251,11 +1252,11 @@ func TestChatStatePrologue(t *testing.T) {
 	}
 
 	// Пролог — первое сообщение и после хода он остаётся тем же в state.
-	rr = chatRequest(t, handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"Я выхожу к реке."}`)
+	rr = chatRequest(t, testSvc.handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"Я выхожу к реке."}`)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST /api/turn: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
-	rr = chatRequest(t, handleChatState, http.MethodGet, chatStatePath+"?world=alpha", "")
+	rr = chatRequest(t, testSvc.handleChatState, http.MethodGet, chatStatePath+"?world=alpha", "")
 	var after chatStateResponse
 	if err := json.Unmarshal(rr.Body.Bytes(), &after); err != nil {
 		t.Fatalf("bad JSON после хода: %v", err)
@@ -1277,7 +1278,7 @@ func TestChelnokBank(t *testing.T) {
 		struct{ text, tags string }{"Ты в постели. Всё тихо, утро бережёт сон.", "спокоен"},
 	)
 
-	rr := chatRequest(t, handleChelnok, http.MethodPost, chelnokPath, `{"world":"alpha"}`)
+	rr := chatRequest(t, testSvc.handleChelnok, http.MethodPost, chelnokPath, `{"world":"alpha"}`)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST /api/chelnok: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -1319,12 +1320,12 @@ func seedChatWakeup(t *testing.T, path string) (book.Chapter, string) {
 // текста не выдумывает; пустой слаг и чужой мир — отказ.
 func TestChelnokWakeup(t *testing.T) {
 	path := seedChatWorld(t)
-	oldLit := litDBPath
-	litDBPath = func(string) string { return filepath.Join(t.TempDir(), "missing.db") }
-	t.Cleanup(func() { litDBPath = oldLit })
+	oldLit := testSvc.LitDB
+	testSvc.LitDB = func(string) string { return filepath.Join(t.TempDir(), "missing.db") }
+	t.Cleanup(func() { testSvc.LitDB = oldLit })
 
 	// Заготовки главы нет: книга пробуждение не подаёт, пустой ответ без выдумки.
-	rr := chatRequest(t, handleChelnok, http.MethodPost, chelnokPath, `{"world":"alpha"}`)
+	rr := chatRequest(t, testSvc.handleChelnok, http.MethodPost, chelnokPath, `{"world":"alpha"}`)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST /api/chelnok: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -1341,7 +1342,7 @@ func TestChelnokWakeup(t *testing.T) {
 
 	// Пробуждение выковано: Челнок отдаёт его текст и помечает подачу.
 	ch, wake := seedChatWakeup(t, path)
-	rr = chatRequest(t, handleChelnok, http.MethodPost, chelnokPath, `{"world":"alpha"}`)
+	rr = chatRequest(t, testSvc.handleChelnok, http.MethodPost, chelnokPath, `{"world":"alpha"}`)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST /api/chelnok с пробуждением: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -1368,10 +1369,10 @@ func TestChelnokWakeup(t *testing.T) {
 		t.Fatal("подача пробуждения не помечена delivered_at — book.DeliverWakeup не вызван")
 	}
 
-	if rr = chatRequest(t, handleChelnok, http.MethodPost, chelnokPath, `{"world":""}`); rr.Code != http.StatusBadRequest {
+	if rr = chatRequest(t, testSvc.handleChelnok, http.MethodPost, chelnokPath, `{"world":""}`); rr.Code != http.StatusBadRequest {
 		t.Fatalf("POST /api/chelnok без мира: status = %d, want 400", rr.Code)
 	}
-	if rr = chatRequest(t, handleChelnok, http.MethodPost, chelnokPath, `{"world":"ghost"}`); rr.Code != http.StatusNotFound {
+	if rr = chatRequest(t, testSvc.handleChelnok, http.MethodPost, chelnokPath, `{"world":"ghost"}`); rr.Code != http.StatusNotFound {
 		t.Fatalf("POST /api/chelnok чужого мира: status = %d, want 404", rr.Code)
 	}
 }
@@ -1411,11 +1412,11 @@ func TestTurnWritesPsychotypeMatrix(t *testing.T) {
 	_ = core.Close()
 
 	// Бросок подстройки детерминирован: вопрос срабатывает наверняка.
-	oldDraw := chatDriftDraw
-	chatDriftDraw = func() float64 { return 0 }
-	t.Cleanup(func() { chatDriftDraw = oldDraw })
+	oldDraw := testSvc.DriftDraw
+	testSvc.DriftDraw = func() float64 { return 0 }
+	t.Cleanup(func() { testSvc.DriftDraw = oldDraw })
 
-	rr := chatRequest(t, handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"Куда идти?"}`)
+	rr := chatRequest(t, testSvc.handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"Куда идти?"}`)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST /api/turn: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -1459,7 +1460,7 @@ func TestChatWorldClock(t *testing.T) {
 			t.Fatalf("INSERT world_meta %s: %v", key, err)
 		}
 	}
-	clock := chatWorldClock(fh)
+	clock := testSvc.chatWorldClock(fh)
 	if clock == nil {
 		_ = fh.Close()
 		t.Fatal("часы мира не собраны из штампа рождения")
@@ -1475,7 +1476,7 @@ func TestChatWorldClock(t *testing.T) {
 		_ = fh.Close()
 		t.Fatalf("DELETE world_meta: %v", err)
 	}
-	if got := chatWorldClock(fh); got != nil {
+	if got := testSvc.chatWorldClock(fh); got != nil {
 		_ = fh.Close()
 		t.Fatalf("часы мира без штампа = %+v, want nil", got)
 	}

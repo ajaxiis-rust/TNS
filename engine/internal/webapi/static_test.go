@@ -162,7 +162,7 @@ func TestStaticDiskFirst(t *testing.T) {
 	dir := writeDiskWeb(t, nil)
 	pinDiskWebManifest(t, dir, nil)
 
-	h := NewHandler(Config{WebDir: dir, Logger: logger})
+	h := newTestHandler(Config{WebDir: dir, Logger: logger})
 	for _, tc := range []struct{ path, want string }{
 		{"/", diskWebDefaults["index.html"]},
 		{"/static/app.css", diskWebDefaults["static/app.css"]},
@@ -198,7 +198,7 @@ func TestStaticEmbedFallback(t *testing.T) {
 	logPath, logger := newStaticJournal(t)
 	missing := filepath.Join(t.TempDir(), "web")
 
-	h := NewHandler(Config{WebDir: missing, Logger: logger})
+	h := newTestHandler(Config{WebDir: missing, Logger: logger})
 
 	wantIndex, err := web.FS.ReadFile("index.html")
 	if err != nil {
@@ -240,7 +240,7 @@ func TestStaticIncompleteDirFallsBack(t *testing.T) {
 	dir := t.TempDir()
 	writeDiskWebFile(t, dir, "index.html", "<html>only index</html>")
 
-	h := NewHandler(Config{WebDir: dir, Logger: logger})
+	h := newTestHandler(Config{WebDir: dir, Logger: logger})
 
 	wantIndex, err := web.FS.ReadFile("index.html")
 	if err != nil {
@@ -277,7 +277,7 @@ func TestStaticManifestDrift(t *testing.T) {
 	edited := "body { color: red; }"
 	writeDiskWebFile(t, dir, "static/app.css", edited)
 
-	h := NewHandler(Config{WebDir: dir, Logger: logger})
+	h := newTestHandler(Config{WebDir: dir, Logger: logger})
 	rr := staticGet(t, h, "/static/app.css")
 	if rr.Code != http.StatusOK || rr.Body.String() != edited {
 		t.Fatalf("GET /static/app.css: status=%d body=%q, want правленый файл", rr.Code, rr.Body.String())

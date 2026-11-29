@@ -16,8 +16,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 
 	"tns65/internal/db"
@@ -75,15 +73,6 @@ var settingsSections = []string{
 	"Plugins",
 	"Advanced",
 }
-
-// Пути конфигурации и ключей; подменяются в тестах.
-var (
-	settingsConfigPath = "config.yaml"
-	settingsTOMLPath   = "settings.toml"
-)
-
-// modelsRoot — каталог моделей world_db/models/ (MD-09.5); подменяется в тестах.
-var modelsRoot = filepath.Join(db.WorldsRoot, "models")
 
 // slotBinding — привязка слота в model_bindings (T-02-11): роль, адрес модели и
 // пресет-провайдер. Температура, промпты и приоритет — состав слота роли
@@ -205,32 +194,16 @@ type channelSettings struct {
 // пришедшего; доступ получит любой, кто знает адрес.
 const channelWarning = "Публичный туннель не имеет аутентификации"
 
-// botRunning — запущен ли Telegram-бот. Флагом владеет задача W3 (цикл бота);
-// экран Настроек читает его через Channel.BotRunning.
-var botRunning atomic.Bool
-
-// botGeneration — поколение запущенного канала. StartTelegram увеличивает его на
-// старте; гасящая горутина снимает botRunning, только если она из текущего
-// поколения (иначе перезапуск канала перекрыл бы флаг у нового бота).
-var botGeneration atomic.Int64
-
-// channelRestartWarning — последнее предупреждение перезапуска Telegram-канала,
-// записанное PUT /api/settings/channel. Карточка Канал читает его в Warning.
-var (
-	channelRestartMu      sync.Mutex
-	channelRestartWarning string
-)
-
-func setChannelRestartWarning(msg string) {
-	channelRestartMu.Lock()
-	channelRestartWarning = msg
-	channelRestartMu.Unlock()
+func (sv *Service) setChannelRestartWarning(msg string) {
+	sv.channelRestartMu.Lock()
+	sv.channelRestartWarning = msg
+	sv.channelRestartMu.Unlock()
 }
 
-func getChannelRestartWarning() string {
-	channelRestartMu.Lock()
-	defer channelRestartMu.Unlock()
-	return channelRestartWarning
+func (sv *Service) getChannelRestartWarning() string {
+	sv.channelRestartMu.Lock()
+	defer sv.channelRestartMu.Unlock()
+	return sv.channelRestartWarning
 }
 
 type settingsPreset struct {
@@ -278,21 +251,21 @@ type advancedSettings struct {
 
 // handleSettingsScreen — GET /settings.html: экран Настроек из источника статики
 // (диск web/ или embed, IMP-12; F-11.3).
-func handleSettingsScreen(w http.ResponseWriter, _ *http.Request) {
-	serveScreen(w, "settings.html", "settings screen not found")
+func (sv *Service) handleSettingsScreen(w http.ResponseWriter, _ *http.Request) {
+	sv.serveScreen(w, "settings.html", "settings screen not found")
 }
 
 // handleSettingsGet — GET /api/settings?world=<slug>: чтение станочных настроек,
 // мировых переключателей, памяти NPC, удачи мира и привязок слотов.
-func handleSettingsGet(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleSettingsGet(w http.ResponseWriter, r *http.Request) {
 	slug := strings.TrimSpace(r.URL.Query().Get("world"))
-	keys := readSettingsKeys(settingsTOMLPath)
+	keys := readSettingsKeys(sv.SettingsTOMLPath)
 
 	meta := map[string]string{}
 	bindings := []slotBinding{}
 	var models []modelStatus
 	if slug != "" {
-		world, err := db.OpenReaderAs(worldDBPath(slug), db.DBWorld, db.WriterCore, nil)
+		world, err := db.OpenReaderAs(sv.WorldDB(slug), db.DBWorld, db.WriterCore, nil)
 		if err != nil {
 			writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 			return
@@ -311,28 +284,28 @@ func handleSettingsGet(w http.ResponseWriter, r *http.Request) {
 		}
 		bindings = enrichBindings(meta, bindings)
 	}
-	models = modelCardStatuses(readModelStatuses())
+	models = sv.modelCardStatuses(sv.readModelStatuses())
 	// Привязка, у которой нет файла или ключа, не показывается как рабочая:
 	// экран отвечает реальной картине, а не прежним записям в model_bindings.
 	bindings = validateBindings(bindings, models, keys)
 
 	webCfg := Config{Host: DefaultHost, Port: DefaultPort}
-	if cfg, err := LoadConfig(settingsConfigPath); err == nil {
+	if cfg, err := LoadConfig(sv.SettingsConfigPath); err == nil {
 		webCfg = cfg
 	}
 	pagCfg := paganel.DefaultPaganelConfig()
-	if cfg, err := paganel.LoadPaganelConfig(settingsConfigPath); err == nil {
+	if cfg, err := paganel.LoadPaganelConfig(sv.SettingsConfigPath); err == nil {
 		pagCfg = cfg
 	}
 	tunCfg := DefaultTunnelConfig()
-	if cfg, err := LoadTunnelConfig(settingsConfigPath); err == nil {
+	if cfg, err := LoadTunnelConfig(sv.SettingsConfigPath); err == nil {
 		tunCfg = cfg
 	}
 
-	presets, providers := buildSettingsPresets(keys)
-	llm := readLLMSettings(settingsConfigPath, keys)
-	channel := buildChannelSettings(tunCfg, keys)
-	embedder := readEmbedderStatus()
+	presets, providers := sv.buildSettingsPresets(keys)
+	llm := readLLMSettings(sv.SettingsConfigPath, keys)
+	channel := sv.buildChannelSettings(tunCfg, keys)
+	embedder := sv.readEmbedderStatus()
 
 	writeJSON(w, http.StatusOK, settingsResponse{
 		World:              slug,
@@ -359,27 +332,23 @@ func handleSettingsGet(w http.ResponseWriter, r *http.Request) {
 		Advanced:   buildAdvanced(meta),
 		Channel:    channel,
 		Bindings:   bindings,
-		Station:    buildStationState(r.Context(), slug, models, bindings, llm, embedder, channel, providers),
+		Station:    sv.buildStationState(r.Context(), slug, models, bindings, llm, embedder, channel, providers),
 		Presets:    presets,
 		Providers:  providers,
 		Models:     models,
 		RamGB:      hostRAMGB(),
 		Embedder:   embedder,
-		Supervisor: readSupervisorStatus(),
+		Supervisor: sv.readSupervisorStatus(),
 	})
 }
 
-// SupervisorStatus возвращает снимок надзирателя; устанавливается ядром в
-// main.go. Пока не установлено — пустой срез (статус надзирателя недоступен).
-var SupervisorStatus func() []supervisor.ChildStatus
-
 // readSupervisorStatus — снимок детей надзирателя для UI (T-12-19): запущен ли
 // ребёнок, здоров ли и сколько раз он падал.
-func readSupervisorStatus() []supervisor.ChildStatus {
-	if SupervisorStatus == nil {
+func (sv *Service) readSupervisorStatus() []supervisor.ChildStatus {
+	if sv.SupervisorStatus == nil {
 		return nil
 	}
-	return SupervisorStatus()
+	return sv.SupervisorStatus()
 }
 
 // embedStatusTimeout — потолок времени на опрос эмбеддера из UI. Отказ на
@@ -388,9 +357,9 @@ const embedStatusTimeout = 3 * time.Second
 
 // readEmbedderStatus — снимок состояния эмбеддера :5002 для UI (T-12-17):
 // здоров ли сервер и прошла ли косинус-проверка пулинга.
-func readEmbedderStatus() embedserver.Status {
-	keys := readSettingsKeys(settingsTOMLPath)
-	llm := readLLMSettings(settingsConfigPath, keys)
+func (sv *Service) readEmbedderStatus() embedserver.Status {
+	keys := readSettingsKeys(sv.SettingsTOMLPath)
+	llm := readLLMSettings(sv.SettingsConfigPath, keys)
 	addr := "http://" + normalizeAddr(llm.Embed.Addr)
 	ctx, cancel := context.WithTimeout(context.Background(), embedStatusTimeout)
 	defer cancel()
@@ -400,7 +369,7 @@ func readEmbedderStatus() embedserver.Status {
 // buildChannelSettings собирает карточку канала из секции tunnel config.yaml и
 // settings.toml. Токен читается из ключа telegram, при его отсутствии — из
 // прежнего tunnel.telegram_token; сам токен наружу не возвращается.
-func buildChannelSettings(tun TunnelConfig, keys map[string]string) channelSettings {
+func (sv *Service) buildChannelSettings(tun TunnelConfig, keys map[string]string) channelSettings {
 	token := keys["telegram"]
 	if token == "" {
 		token = tun.TelegramToken
@@ -413,16 +382,16 @@ func buildChannelSettings(tun TunnelConfig, keys map[string]string) channelSetti
 		TelegramChatID:     chatID,
 		TelegramTokenSet:   tokenSet,
 		TelegramConfigured: tokenSet && chatID != "",
-		BotRunning:         botRunning.Load(),
+		BotRunning:         sv.botRunning.Load(),
 		TunnelRunning:      tunnelProcessRunning(),
-		Warning:            channelWarningValue(),
+		Warning:            sv.channelWarningValue(),
 	}
 }
 
 // channelWarningValue — предупреждение карточки Канал: постоянное Q-1 плюс, если
 // есть, последнее предупреждение перезапуска канала.
-func channelWarningValue() string {
-	if w := getChannelRestartWarning(); w != "" {
+func (sv *Service) channelWarningValue() string {
+	if w := sv.getChannelRestartWarning(); w != "" {
 		return channelWarning + "; " + w
 	}
 	return channelWarning
@@ -431,8 +400,8 @@ func channelWarningValue() string {
 // buildSettingsPresets собирает пресеты слота из реестра providers.toml: local
 // всегда первый (запаска :5001), затем внешние провайдеры файла с признаком
 // «ключ введён» (сам ключ наружу не отдаётся).
-func buildSettingsPresets(keys map[string]string) ([]settingsPreset, []settingsProvider) {
-	cat := readProviderCatalog(providersTOMLPath)
+func (sv *Service) buildSettingsPresets(keys map[string]string) ([]settingsPreset, []settingsProvider) {
+	cat := readProviderCatalog(sv.ProvidersTOMLPath)
 	presets := []settingsPreset{{Provider: "local", GenAddr: ":5001", EmbedAddr: ":5002"}}
 	providers := make([]settingsProvider, 0, len(cat.Providers()))
 	for _, def := range cat.Providers() {
@@ -461,12 +430,12 @@ type providerRoutesResponse struct {
 // главнее config.yaml routes.<задача> (providerroute.LoadSettings). Список
 // отдаётся как записан, чтобы игрок видел и снял негодное имя; предупреждения
 // объясняют, что с ним сделает старт.
-func taskRoutesSnapshot() (map[string][]string, []string, error) {
-	cfg, err := providerroute.LoadSettings(settingsConfigPath, settingsTOMLPath)
+func (sv *Service) taskRoutesSnapshot() (map[string][]string, []string, error) {
+	cfg, err := providerroute.LoadSettings(sv.SettingsConfigPath, sv.SettingsTOMLPath)
 	if err != nil {
 		return nil, nil, err
 	}
-	cat := readProviderCatalog(providersTOMLPath)
+	cat := readProviderCatalog(sv.ProvidersTOMLPath)
 	routes := make(map[string][]string, len(providerroute.Tasks()))
 	warnings := []string{}
 	for _, task := range providerroute.Tasks() {
@@ -499,8 +468,8 @@ func taskRoutesSnapshot() (map[string][]string, []string, error) {
 
 // handleProviderRoutesGet — GET /api/providers/routes: списки провайдеров на
 // каждую задачу и предупреждения. Только чтение.
-func handleProviderRoutesGet(w http.ResponseWriter, _ *http.Request) {
-	routes, warnings, err := taskRoutesSnapshot()
+func (sv *Service) handleProviderRoutesGet(w http.ResponseWriter, _ *http.Request) {
+	routes, warnings, err := sv.taskRoutesSnapshot()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "routes unavailable")
 		return
@@ -550,7 +519,7 @@ func validateRoute(cat providercfg.Config, raw []string) ([]string, error) {
 // handleProviderRoutesPut — PUT /api/providers/routes: маршрут задачи пишется в
 // settings.toml ключом route_<задача>. Новый маршрут читается ядром на старте,
 // поэтому ответ помечает перезапуск.
-func handleProviderRoutesPut(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleProviderRoutesPut(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Task      string   `json:"task"`
 		Providers []string `json:"providers"`
@@ -564,14 +533,14 @@ func handleProviderRoutesPut(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "unknown route task")
 		return
 	}
-	list, err := validateRoute(readProviderCatalog(providersTOMLPath), req.Providers)
+	list, err := validateRoute(readProviderCatalog(sv.ProvidersTOMLPath), req.Providers)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, codeBadRequest, err.Error())
 		return
 	}
-	keys := readSettingsKeys(settingsTOMLPath)
+	keys := readSettingsKeys(sv.SettingsTOMLPath)
 	keys["route_"+string(task)] = strings.Join(list, ", ")
-	if err := writeSettingsKeys(settingsTOMLPath, keys); err != nil {
+	if err := writeSettingsKeys(sv.SettingsTOMLPath, keys); err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "settings write failed")
 		return
 	}
@@ -586,7 +555,7 @@ func handleProviderRoutesPut(w http.ResponseWriter, r *http.Request) {
 // handleSettingsBindings — PUT /api/settings/bindings: привязки слотов пишутся в
 // model_bindings хэндлом core (карта писателей T-01-07), а состав роли
 // (температура, промпты, приоритет) — в world_meta хэндлом forge.
-func handleSettingsBindings(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleSettingsBindings(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		World    string        `json:"world"`
 		Bindings []slotBinding `json:"bindings"`
@@ -611,14 +580,14 @@ func handleSettingsBindings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	h, err := db.OpenWriterAs(worldDBPath(slug), db.DBWorld, db.WriterCore, nil)
+	h, err := db.OpenWriterAs(sv.WorldDB(slug), db.DBWorld, db.WriterCore, nil)
 	if err != nil {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
 	}
 	defer h.Close()
 
-	forge, err := db.OpenWriterAs(worldDBPath(slug), db.DBWorld, db.WriterForge, nil)
+	forge, err := db.OpenWriterAs(sv.WorldDB(slug), db.DBWorld, db.WriterForge, nil)
 	if err != nil {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
@@ -634,7 +603,7 @@ func handleSettingsBindings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Сохранённый состав ролей применяется к генерации сразу, без перезапуска.
-	wireWorldRoleConfigs(slug)
+	sv.wireWorldRoleConfigs(slug)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
@@ -645,7 +614,7 @@ const eventBindingForget = "binding.forget"
 // handleSettingsBindingForget — POST /api/settings/bindings/forget: владелец
 // убирает привязку, у которой нет ни файла, ни ключа. Удаляется только строка
 // роли; каталог world_db/models/<роль>/ и манифест остаются как есть.
-func handleSettingsBindingForget(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleSettingsBindingForget(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		World string `json:"world"`
 		Role  string `json:"role"`
@@ -660,7 +629,7 @@ func handleSettingsBindingForget(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world and role required")
 		return
 	}
-	h, err := db.OpenWriterAs(worldDBPath(slug), db.DBWorld, db.WriterCore, nil)
+	h, err := db.OpenWriterAs(sv.WorldDB(slug), db.DBWorld, db.WriterCore, nil)
 	if err != nil {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
@@ -670,8 +639,8 @@ func handleSettingsBindingForget(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, codeInternal, "binding delete failed")
 		return
 	}
-	if modelLogger != nil {
-		_ = modelLogger.Event("settings", eventBindingForget, journal.Field{Key: "role", Value: role})
+	if sv.Log != nil {
+		_ = sv.Log.Event("settings", eventBindingForget, journal.Field{Key: "role", Value: role})
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "role": role})
 }
@@ -679,7 +648,7 @@ func handleSettingsBindingForget(w http.ResponseWriter, r *http.Request) {
 // handleSettingsConfig — PUT /api/settings/config: станочные настройки web,
 // переключатели Паганеля и LLM-слоты в config.yaml. Изменение порта требует
 // перезапуска — это сказано в UI, а не в контракте ответа.
-func handleSettingsConfig(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleSettingsConfig(w http.ResponseWriter, r *http.Request) {
 	var raw map[string]json.RawMessage
 	if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "bad config body")
@@ -694,7 +663,7 @@ func handleSettingsConfig(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "nothing to update")
 		return
 	}
-	if err := updateConfigScalars(settingsConfigPath, updates); err != nil {
+	if err := updateConfigScalars(sv.SettingsConfigPath, updates); err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "config write failed")
 		return
 	}
@@ -808,7 +777,7 @@ func validateSettingsConfig(raw map[string]json.RawMessage) (map[string]string, 
 // handleSettingsKeys — PUT /api/settings/keys: ключи внешних провайдеров и
 // слотов LLM в settings.toml (B-4). Живой контур settings.toml не читает
 // (F-03.4).
-func handleSettingsKeys(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleSettingsKeys(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Keys map[string]string `json:"keys"`
 	}
@@ -820,7 +789,7 @@ func handleSettingsKeys(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "keys required")
 		return
 	}
-	keys := readSettingsKeys(settingsTOMLPath)
+	keys := readSettingsKeys(sv.SettingsTOMLPath)
 	for k, v := range req.Keys {
 		k = strings.TrimSpace(k)
 		if k == "" || v == "" {
@@ -829,7 +798,7 @@ func handleSettingsKeys(w http.ResponseWriter, r *http.Request) {
 		}
 		keys[k] = v
 	}
-	if err := writeSettingsKeys(settingsTOMLPath, keys); err != nil {
+	if err := writeSettingsKeys(sv.SettingsTOMLPath, keys); err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "keys write failed")
 		return
 	}
@@ -850,7 +819,7 @@ type channelUpdateResponse struct {
 // стирает его. Токен наружу не возвращается. Изменение токена, chat_id или
 // clear_token перезапускает Telegram-канал; если канал после изменения не
 // настроен — бот останавливается.
-func handleSettingsChannel(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleSettingsChannel(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Edge           string `json:"edge"`
 		Local          string `json:"local"`
@@ -874,7 +843,7 @@ func handleSettingsChannel(w http.ResponseWriter, r *http.Request) {
 	}
 
 	oldChatID := ""
-	if oldCfg, err := LoadTunnelConfig(settingsConfigPath); err == nil {
+	if oldCfg, err := LoadTunnelConfig(sv.SettingsConfigPath); err == nil {
 		oldChatID = strings.TrimSpace(oldCfg.TelegramChatID)
 	}
 
@@ -883,11 +852,11 @@ func handleSettingsChannel(w http.ResponseWriter, r *http.Request) {
 		"tunnel.local":            tun.Local,
 		"tunnel.telegram_chat_id": req.TelegramChatID,
 	}
-	if err := updateConfigScalars(settingsConfigPath, updates); err != nil {
+	if err := updateConfigScalars(sv.SettingsConfigPath, updates); err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "channel config write failed")
 		return
 	}
-	keys := readSettingsKeys(settingsTOMLPath)
+	keys := readSettingsKeys(sv.SettingsTOMLPath)
 	oldToken := keys["telegram"]
 	newToken := oldToken
 	if req.ClearToken {
@@ -897,20 +866,20 @@ func handleSettingsChannel(w http.ResponseWriter, r *http.Request) {
 		keys["telegram"] = req.TelegramToken
 		newToken = req.TelegramToken
 	}
-	if err := writeSettingsKeys(settingsTOMLPath, keys); err != nil {
+	if err := writeSettingsKeys(sv.SettingsTOMLPath, keys); err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "token write failed")
 		return
 	}
 
 	newChatID := strings.TrimSpace(req.TelegramChatID)
 	if newToken == oldToken && newChatID == oldChatID {
-		writeJSON(w, http.StatusOK, channelUpdateResponse{Status: "ok", BotRunning: botRunning.Load()})
+		writeJSON(w, http.StatusOK, channelUpdateResponse{Status: "ok", BotRunning: sv.botRunning.Load()})
 		return
 	}
 
 	// Канал стал ненастроенным — гасим бота и честно сообщаем bot_running=false.
 	if strings.TrimSpace(newToken) == "" || newChatID == "" {
-		stopTelegramChannel()
+		sv.stopTelegramChannel()
 		writeJSON(w, http.StatusOK, channelUpdateResponse{Status: "ok", BotRunning: false})
 		return
 	}
@@ -918,46 +887,46 @@ func handleSettingsChannel(w http.ResponseWriter, r *http.Request) {
 	// Канал настроен — перезапуск в горутине, ответ не ждёт сеть дольше секунды.
 	writeJSON(w, http.StatusOK, channelUpdateResponse{
 		Status:     "ok",
-		Warning:    restartTelegramChannel(),
-		BotRunning: botRunning.Load(),
+		Warning:    sv.restartTelegramChannel(),
+		BotRunning: sv.botRunning.Load(),
 	})
 }
 
 // stopTelegramChannel гасит текущий канал и снимает флаг bot_running. Хук
 // StopTelegram пуст в тестах — тогда снимается только флаг.
-func stopTelegramChannel() {
-	if StopTelegram != nil {
-		StopTelegram()
+func (sv *Service) stopTelegramChannel() {
+	if sv.StopTelegram != nil {
+		sv.StopTelegram()
 	}
-	botRunning.Store(false)
-	setChannelRestartWarning("")
+	sv.botRunning.Store(false)
+	sv.setChannelRestartWarning("")
 }
 
 // restartTelegramChannel запускает TelegramRestart в горутине и ждёт результата
 // не дольше секунды, чтобы не блокировать HTTP-ответ. Ошибка хука возвращается
 // предупреждением и запоминается для карточки Канал; без хука (тесты) — пусто.
-func restartTelegramChannel() string {
-	if TelegramRestart == nil {
-		setChannelRestartWarning("")
+func (sv *Service) restartTelegramChannel() string {
+	if sv.TelegramRestart == nil {
+		sv.setChannelRestartWarning("")
 		return ""
 	}
 	done := make(chan error, 1)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		done <- TelegramRestart(ctx)
+		done <- sv.TelegramRestart(ctx)
 	}()
 	select {
 	case err := <-done:
 		if err == nil {
-			setChannelRestartWarning("")
+			sv.setChannelRestartWarning("")
 			return ""
 		}
 		msg := "перезапуск канала: " + err.Error()
-		setChannelRestartWarning(msg)
+		sv.setChannelRestartWarning(msg)
 		return msg
 	case <-time.After(time.Second):
-		setChannelRestartWarning("")
+		sv.setChannelRestartWarning("")
 		return ""
 	}
 }
@@ -1174,7 +1143,7 @@ const stationProbeTimeout = 400 * time.Millisecond
 
 // buildStationState собирает реальную картину станции для открытия Настроек:
 // модели на диске, живые привязки, локальные слоты, llama-server и каналы.
-func buildStationState(ctx context.Context, slug string, models []modelStatus, bindings []slotBinding, llm llmSettings,
+func (sv *Service) buildStationState(ctx context.Context, slug string, models []modelStatus, bindings []slotBinding, llm llmSettings,
 	embedder embedserver.Status, channel channelSettings, providers []settingsProvider) stationState {
 	st := stationState{World: slug, Checks: make([]stationCheck, 0, 7)}
 
@@ -1242,7 +1211,7 @@ func buildStationState(ctx context.Context, slug string, models []modelStatus, b
 	}
 	st.Checks = append(st.Checks, stationCheck{Key: "embed", OK: embedder.Healthy, Value: embedValue})
 
-	llama := llamaBinaryPath()
+	llama := sv.llamaBinaryPath()
 	llamaValue := "не найден"
 	if llama != "" {
 		llamaValue = llama
@@ -1299,10 +1268,10 @@ func portListens(ctx context.Context, addr string) bool {
 // llamaBinaryPath — наличие llama-server без запуска --version: решённый путь
 // конфига, bin/ экземпляра, bin/ рядом с бинарником и PATH. Версию для панели
 // станции не спрашиваем: открытие Настроек не должно ждать запуска процесса.
-func llamaBinaryPath() string {
-	candidates := []string{readLlamaServerPath(), filepath.Join(llamaBinDir, llamaServerName())}
+func (sv *Service) llamaBinaryPath() string {
+	candidates := []string{sv.readLlamaServerPath(), filepath.Join(sv.LlamaBinDir, llamaServerName())}
 	if exe, err := os.Executable(); err == nil {
-		candidates = append(candidates, filepath.Join(filepath.Dir(exe), llamaBinDir, llamaServerName()))
+		candidates = append(candidates, filepath.Join(filepath.Dir(exe), sv.LlamaBinDir, llamaServerName()))
 	}
 	for _, path := range candidates {
 		if path == "" {
@@ -1312,7 +1281,7 @@ func llamaBinaryPath() string {
 			return path
 		}
 	}
-	if path, err := llamaLookPath(llamaServerName()); err == nil {
+	if path, err := sv.LlamaLookPath(llamaServerName()); err == nil {
 		return path
 	}
 	return ""
@@ -1367,8 +1336,8 @@ func writeRoleConfigs(forge *db.Handle, bindings []slotBinding) error {
 // wireWorldRoleConfigs передаёт составы ролей мира (world_meta role.<роль>)
 // слою параметров генерации: температура роли главнее llm.gen_temperature.
 // Мир не открылся — снимок остаётся прежним.
-func wireWorldRoleConfigs(slug string) {
-	roles, err := llmparams.LoadRoleConfigs(worldDBPath(slug))
+func (sv *Service) wireWorldRoleConfigs(slug string) {
+	roles, err := llmparams.LoadRoleConfigs(sv.WorldDB(slug))
 	if err != nil {
 		return
 	}
@@ -1401,30 +1370,25 @@ type modelJobState struct {
 	Error    string  `json:"error,omitempty"`
 }
 
-var (
-	modelJobsMu sync.Mutex
-	modelJobs   = map[string]modelJobState{}
-)
-
-func setModelJob(role, modelRef, status string, progress float64, errMsg string) {
-	modelJobsMu.Lock()
-	defer modelJobsMu.Unlock()
-	modelJobs[role] = modelJobState{Role: role, ModelRef: modelRef, Status: status, Progress: progress, Error: errMsg}
+func (sv *Service) setModelJob(role, modelRef, status string, progress float64, errMsg string) {
+	sv.modelJobsMu.Lock()
+	defer sv.modelJobsMu.Unlock()
+	sv.modelJobs[role] = modelJobState{Role: role, ModelRef: modelRef, Status: status, Progress: progress, Error: errMsg}
 }
 
-func modelJob(role string) (modelJobState, bool) {
-	modelJobsMu.Lock()
-	defer modelJobsMu.Unlock()
-	j, ok := modelJobs[role]
+func (sv *Service) modelJob(role string) (modelJobState, bool) {
+	sv.modelJobsMu.Lock()
+	defer sv.modelJobsMu.Unlock()
+	j, ok := sv.modelJobs[role]
 	return j, ok
 }
 
 // modelCardStatuses — карточки статуса с поправкой на вариант: задание роли
 // несёт model_ref, и чужой вариант не перебивает статус установленной модели
 // другого варианта (T-13-11). Задание без ref (наследие) матчится по роли.
-func modelCardStatuses(models []modelStatus) []modelStatus {
+func (sv *Service) modelCardStatuses(models []modelStatus) []modelStatus {
 	for i := range models {
-		j, ok := modelJob(models[i].Role)
+		j, ok := sv.modelJob(models[i].Role)
 		if !ok || j.ModelRef == "" || j.ModelRef == models[i].ModelRef {
 			continue
 		}
@@ -1436,13 +1400,13 @@ func modelCardStatuses(models []modelStatus) []modelStatus {
 
 // beginModelJob занимает роль под загрузку: одна активная установка на роль,
 // вторая параллельная получает отказ (T-13-02, шаг 6).
-func beginModelJob(role, modelRef string) bool {
-	modelJobsMu.Lock()
-	defer modelJobsMu.Unlock()
-	if j, ok := modelJobs[role]; ok && j.Status == "downloading" {
+func (sv *Service) beginModelJob(role, modelRef string) bool {
+	sv.modelJobsMu.Lock()
+	defer sv.modelJobsMu.Unlock()
+	if j, ok := sv.modelJobs[role]; ok && j.Status == "downloading" {
 		return false
 	}
-	modelJobs[role] = modelJobState{Role: role, ModelRef: modelRef, Status: "downloading"}
+	sv.modelJobs[role] = modelJobState{Role: role, ModelRef: modelRef, Status: "downloading"}
 	return true
 }
 
@@ -1455,7 +1419,9 @@ func modelDirName(role string) string {
 	}, role)
 }
 
-func modelDir(role string) string { return filepath.Join(modelsRoot, modelDirName(role)) }
+func (sv *Service) modelDir(role string) string {
+	return filepath.Join(sv.ModelsRoot, modelDirName(role))
+}
 
 // Дети станции по установленным моделям (T-13-07): эмбеддер :5002 и генерация
 // :5001. Роль эмбеддинга фиксирована, роли генерации — в порядке приоритета
@@ -1524,27 +1490,14 @@ var generationModelRoles = []string{"weaver", "pythia", "editor", "analysis"}
 // modelChildCheckTimeout — потолок health и косинус-проверки после установки.
 const modelChildCheckTimeout = 30 * time.Second
 
-// modelChildSwitch — переключение или запуск ребёнка станции в рантайме;
-// устанавливается ядром в main.go (T-13-07, шаг 2).
-var modelChildSwitch func(supervisor.Config) error
-
-// SetModelChildSwitch подключает переключение детей станции: без хука
-// установка модели детей не трогает.
-func SetModelChildSwitch(f func(supervisor.Config) error) { modelChildSwitch = f }
-
-// genServedRole — роль, которую сейчас обслуживает единственный ребёнок
-// генерации; отмечается при каждой сборке его спеки (старт ядра, установка,
-// откат установки — все пути идут через buildModelChildSpec).
-var genServedRole atomic.Pointer[string]
-
 // ModelChildName — имя живого ребёнка роли для остановки при удалении
 // модели (T-13-03): «embed» для эмбеддера; «llama» — только когда ребёнок
 // генерации обслуживает эту роль; пустая строка — ребёнка у роли нет.
-func ModelChildName(role string) string {
+func (sv *Service) ModelChildName(role string) string {
 	if role == embedModelRole {
 		return (embedserver.Spec{}).Child().Name
 	}
-	if served := genServedRole.Load(); served != nil && *served == role {
+	if served := sv.genServedRole.Load(); served != nil && *served == role {
 		return genModelChild
 	}
 	return ""
@@ -1553,18 +1506,18 @@ func ModelChildName(role string) string {
 // ModelChildren — резиденты станции по манифестам world_db/models/ (T-13-07,
 // шаг 1): Spec.Bin — решённый обнаружением путь llama-server (T-13-06), не
 // зашитая строка bin/llama-server. Без найденного бинарника детей нет.
-func ModelChildren() []supervisor.Config {
-	bin := detectLlamaServer().Path
+func ModelChildren(svc *Service) []supervisor.Config {
+	bin := svc.detectLlamaServer().Path
 	if bin == "" {
 		return nil
 	}
-	llm := readLLMSettings(settingsConfigPath, readSettingsKeys(settingsTOMLPath))
+	llm := readLLMSettings(svc.SettingsConfigPath, readSettingsKeys(svc.SettingsTOMLPath))
 	children := make([]supervisor.Config, 0, 2)
-	if spec, ok := modelChildSpec(embedModelRole, bin, llm); ok {
+	if spec, ok := svc.modelChildSpec(embedModelRole, bin, llm); ok {
 		children = append(children, spec)
 	}
-	if role := generationModelRole(); role != "" {
-		if spec, ok := modelChildSpec(role, bin, llm); ok {
+	if role := svc.generationModelRole(); role != "" {
+		if spec, ok := svc.modelChildSpec(role, bin, llm); ok {
 			children = append(children, spec)
 		}
 	}
@@ -1572,18 +1525,18 @@ func ModelChildren() []supervisor.Config {
 }
 
 // modelCurrentFile — текущий файл роли по манифесту-указателю.
-func modelCurrentFile(role string) (string, bool) {
-	return modelManifestFile(role, func(m modelManifest) string { return m.File })
+func (sv *Service) modelCurrentFile(role string) (string, bool) {
+	return sv.modelManifestFile(role, func(m modelManifest) string { return m.File })
 }
 
 // modelPreviousFile — прежний файл роли из поля previous манифеста.
-func modelPreviousFile(role string) (string, bool) {
-	return modelManifestFile(role, func(m modelManifest) string { return m.Previous })
+func (sv *Service) modelPreviousFile(role string) (string, bool) {
+	return sv.modelManifestFile(role, func(m modelManifest) string { return m.Previous })
 }
 
 // modelManifestFile — существующий файл роли, выбранный из манифеста.
-func modelManifestFile(role string, pick func(modelManifest) string) (string, bool) {
-	dir := modelDir(role)
+func (sv *Service) modelManifestFile(role string, pick func(modelManifest) string) (string, bool) {
+	dir := sv.modelDir(role)
 	m, ok := readModelManifest(dir)
 	if !ok {
 		return "", false
@@ -1601,8 +1554,8 @@ func modelManifestFile(role string, pick func(modelManifest) string) (string, bo
 
 // generationModelRole — роль генерации для слота :5001: первая установленная
 // из приоритетного списка, иначе любая установленная роль кроме эмбеддинга.
-func generationModelRole() string {
-	entries, err := os.ReadDir(modelsRoot)
+func (sv *Service) generationModelRole() string {
+	entries, err := os.ReadDir(sv.ModelsRoot)
 	if err != nil {
 		return ""
 	}
@@ -1611,7 +1564,7 @@ func generationModelRole() string {
 		if !e.IsDir() {
 			continue
 		}
-		if _, ok := modelCurrentFile(e.Name()); ok {
+		if _, ok := sv.modelCurrentFile(e.Name()); ok {
 			installed[e.Name()] = true
 		}
 	}
@@ -1630,16 +1583,16 @@ func generationModelRole() string {
 
 // modelChildSpec — спецификация ребёнка роли: эмбеддер — через
 // embedserver.Spec.Child, генерация — флаги llama-server слота :5001.
-func modelChildSpec(role, bin string, llm llmSettings) (supervisor.Config, bool) {
-	file, ok := modelCurrentFile(role)
+func (sv *Service) modelChildSpec(role, bin string, llm llmSettings) (supervisor.Config, bool) {
+	file, ok := sv.modelCurrentFile(role)
 	if !ok {
 		return supervisor.Config{}, false
 	}
-	return buildModelChildSpec(role, file, bin, llm), true
+	return sv.buildModelChildSpec(role, file, bin, llm), true
 }
 
 // buildModelChildSpec собирает ребёнка роли над конкретным файлом модели.
-func buildModelChildSpec(role, file, bin string, llm llmSettings) supervisor.Config {
+func (sv *Service) buildModelChildSpec(role, file, bin string, llm llmSettings) supervisor.Config {
 	if role == embedModelRole {
 		host, port := slotHostPort(llm.Embed.Addr, embedserver.DefaultPort)
 		threads := llm.Embed.Threads
@@ -1649,7 +1602,7 @@ func buildModelChildSpec(role, file, bin string, llm llmSettings) supervisor.Con
 		return embedserver.Spec{Bin: bin, ModelPath: file, Host: host, Port: port, Threads: threads}.Child()
 	}
 	host, port := slotHostPort(llm.Gen.Addr, 5001)
-	genServedRole.Store(&role)
+	sv.genServedRole.Store(&role)
 	ctx := llm.Gen.Ctx
 	if ctx <= 0 {
 		ctx = defaultGenContext
@@ -1696,49 +1649,49 @@ func slotHostPort(addr string, defPort int) (string, int) {
 // без перезапуска ядра (T-13-07, шаг 2): health и, для эмбеддера, косинус
 // пулинга; провал проверки — откат на прежний файл манифеста. Возвращает
 // состояние ребёнка для ответа: started|rolled_back|failed, пусто — хука нет.
-func startInstalledModelChild(role string) string {
-	if modelChildSwitch == nil {
+func (sv *Service) startInstalledModelChild(role string) string {
+	if sv.ModelChildSwitch == nil {
 		return ""
 	}
-	bin := detectLlamaServer().Path
+	bin := sv.detectLlamaServer().Path
 	if bin == "" {
 		return ""
 	}
-	llm := readLLMSettings(settingsConfigPath, readSettingsKeys(settingsTOMLPath))
-	spec, ok := modelChildSpec(role, bin, llm)
+	llm := readLLMSettings(sv.SettingsConfigPath, readSettingsKeys(sv.SettingsTOMLPath))
+	spec, ok := sv.modelChildSpec(role, bin, llm)
 	if !ok {
 		return ""
 	}
-	err := modelChildSwitch(spec)
+	err := sv.ModelChildSwitch(spec)
 	if err == nil && role == embedModelRole {
-		err = checkEmbedChild(spec)
+		err = sv.checkEmbedChild(spec)
 	}
 	if err == nil {
-		logModelChild(role, "model.child.started", spec, "")
+		sv.logModelChild(role, "model.child.started", spec, "")
 		return "started"
 	}
-	logModelChild(role, "model.child.fail", spec, err.Error())
-	prev, ok := modelPreviousFile(role)
+	sv.logModelChild(role, "model.child.fail", spec, err.Error())
+	prev, ok := sv.modelPreviousFile(role)
 	if !ok {
 		return "failed"
 	}
-	prevSpec := buildModelChildSpec(role, prev, bin, llm)
-	if switchErr := modelChildSwitch(prevSpec); switchErr != nil {
-		logModelChild(role, "model.child.fail", prevSpec, switchErr.Error())
+	prevSpec := sv.buildModelChildSpec(role, prev, bin, llm)
+	if switchErr := sv.ModelChildSwitch(prevSpec); switchErr != nil {
+		sv.logModelChild(role, "model.child.fail", prevSpec, switchErr.Error())
 		return "failed"
 	}
 	if role == embedModelRole {
-		if checkErr := checkEmbedChild(prevSpec); checkErr != nil {
-			logModelChild(role, "model.child.fail", prevSpec, checkErr.Error())
+		if checkErr := sv.checkEmbedChild(prevSpec); checkErr != nil {
+			sv.logModelChild(role, "model.child.fail", prevSpec, checkErr.Error())
 			return "failed"
 		}
 	}
-	logModelChild(role, "model.child.rolled_back", prevSpec, err.Error())
+	sv.logModelChild(role, "model.child.rolled_back", prevSpec, err.Error())
 	return "rolled_back"
 }
 
 // checkEmbedChild — health и косинус-проверка пулинга запущенного эмбеддера.
-func checkEmbedChild(spec supervisor.Config) error {
+func (sv *Service) checkEmbedChild(spec supervisor.Config) error {
 	host := embedserver.DefaultHost
 	if len(spec.Args) > 0 {
 		for i := 0; i+1 < len(spec.Args); i++ {
@@ -1751,12 +1704,12 @@ func checkEmbedChild(spec supervisor.Config) error {
 	url := fmt.Sprintf("http://%s:%d", host, spec.Port)
 	ctx, cancel := context.WithTimeout(context.Background(), modelChildCheckTimeout)
 	defer cancel()
-	return embedserver.Check(ctx, url, modelLogger)
+	return embedserver.Check(ctx, url, sv.Log)
 }
 
 // logModelChild пишет событие запуска ребёнка модели в журнал движка.
-func logModelChild(role, event string, spec supervisor.Config, errMsg string) {
-	if modelLogger == nil {
+func (sv *Service) logModelChild(role, event string, spec supervisor.Config, errMsg string) {
+	if sv.Log == nil {
 		return
 	}
 	fields := []journal.Field{
@@ -1770,7 +1723,7 @@ func logModelChild(role, event string, spec supervisor.Config, errMsg string) {
 	if errMsg != "" {
 		fields = append(fields, journal.Field{Key: "error", Value: errMsg})
 	}
-	_ = modelLogger.Event("model", event, fields...)
+	_ = sv.Log.Event("model", event, fields...)
 }
 
 // handleSettingsModelStatus — GET /api/settings/models/status: карточки
@@ -1779,20 +1732,20 @@ func logModelChild(role, event string, spec supervisor.Config, errMsg string) {
 // role — необязательный фильтр; целостность полным sha256 — только по
 // ?verify=1 (кнопка «Проверить», T-13-04). dirs — абсолютные каталоги ролей
 // каталога моделей: подсказка, куда сохранить файл при скачивании браузером.
-func handleSettingsModelStatus(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleSettingsModelStatus(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	role := strings.TrimSpace(query.Get("role"))
 	verify := query.Get("verify") == "1"
-	modelJobsMu.Lock()
-	jobs := make([]modelJobState, 0, len(modelJobs))
-	for _, j := range modelJobs {
+	sv.modelJobsMu.Lock()
+	jobs := make([]modelJobState, 0, len(sv.modelJobs))
+	for _, j := range sv.modelJobs {
 		if role == "" || j.Role == role {
 			jobs = append(jobs, j)
 		}
 	}
-	modelJobsMu.Unlock()
+	sv.modelJobsMu.Unlock()
 	sort.Slice(jobs, func(i, j int) bool { return jobs[i].Role < jobs[j].Role })
-	models := modelCardStatuses(fillModelCardSizes(readModelStatusesVerify(verify)))
+	models := sv.modelCardStatuses(sv.fillModelCardSizes(sv.readModelStatusesVerify(verify)))
 	if role != "" {
 		kept := models[:0]
 		for _, m := range models {
@@ -1803,7 +1756,7 @@ func handleSettingsModelStatus(w http.ResponseWriter, r *http.Request) {
 		models = kept
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"jobs": jobs, "models": models, "dirs": modelRoleDirs(),
+		"jobs": jobs, "models": models, "dirs": sv.modelRoleDirs(),
 	})
 }
 
@@ -1811,7 +1764,7 @@ func handleSettingsModelStatus(w http.ResponseWriter, r *http.Request) {
 // замена модели роли из HF по явному запросу (MD-08.1, MD-09.3). Файл кладётся
 // в world_db/models/<роль>/ под исходным именем из URL; привязка роли — в
 // model_bindings хэндлом core.
-func handleSettingsModelInstall(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleSettingsModelInstall(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		World    string `json:"world"`
 		Role     string `json:"role"`
@@ -1844,7 +1797,7 @@ func handleSettingsModelInstall(w http.ResponseWriter, r *http.Request) {
 	// рождения мира. Привязка роли пишется только когда мир выбран.
 	var h *db.Handle
 	if slug != "" {
-		h, err = db.OpenWriterAs(worldDBPath(slug), db.DBWorld, db.WriterCore, nil)
+		h, err = db.OpenWriterAs(sv.WorldDB(slug), db.DBWorld, db.WriterCore, nil)
 		if err != nil {
 			writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 			return
@@ -1855,8 +1808,8 @@ func handleSettingsModelInstall(w http.ResponseWriter, r *http.Request) {
 	// Одна активная загрузка на роль: вторая параллельная установка не гоняется
 	// на файлах роли (T-13-02, шаг 6). Название скачиваемого варианта — в
 	// тексте отказа, чтобы визард показал, какой именно файл уже качается.
-	if !beginModelJob(role, modelRef) {
-		active, _ := modelJob(role)
+	if !sv.beginModelJob(role, modelRef) {
+		active, _ := sv.modelJob(role)
 		if active.ModelRef != "" {
 			writeError(w, http.StatusConflict, codeConflict, "already downloading "+active.ModelRef)
 			return
@@ -1864,30 +1817,30 @@ func handleSettingsModelInstall(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, codeConflict, "model download already running")
 		return
 	}
-	dir := modelDir(role)
+	dir := sv.modelDir(role)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		setModelJob(role, modelRef, "error", 0, err.Error())
+		sv.setModelJob(role, modelRef, "error", 0, err.Error())
 		writeError(w, http.StatusInternalServerError, codeInternal, "model dir create failed")
 		return
 	}
-	res, err := fetchModelToFile(r.Context(), models.DownloadSpec{
+	res, err := sv.FetchModelToFile(r.Context(), models.DownloadSpec{
 		URL:    source,
 		Dest:   filepath.Join(dir, file),
 		Client: modelDownloadClient(),
-		Logger: modelLogger,
+		Logger: sv.Log,
 		Progress: func(p models.DownloadProgress) {
 			if p.Total > 0 {
-				setModelJob(role, modelRef, "downloading", float64(p.Done)/float64(p.Total), "")
+				sv.setModelJob(role, modelRef, "downloading", float64(p.Done)/float64(p.Total), "")
 			}
 		},
 	})
 	if err != nil {
-		setModelJob(role, modelRef, "error", 0, err.Error())
+		sv.setModelJob(role, modelRef, "error", 0, err.Error())
 		writeError(w, http.StatusInternalServerError, codeInternal, "model download failed")
 		return
 	}
 	if res.Size == 0 {
-		setModelJob(role, modelRef, "error", 0, "empty model")
+		sv.setModelJob(role, modelRef, "error", 0, "empty model")
 		writeError(w, http.StatusInternalServerError, codeInternal, "empty model")
 		return
 	}
@@ -1895,25 +1848,25 @@ func handleSettingsModelInstall(w http.ResponseWriter, r *http.Request) {
 	// попадает в манифест, дальше статус-лист читает только размер.
 	if !modelIntegrityOK(dir, file, res.SHA256) {
 		_ = os.Remove(filepath.Join(dir, file))
-		setModelJob(role, modelRef, "error", 0, "model integrity check failed")
+		sv.setModelJob(role, modelRef, "error", 0, "model integrity check failed")
 		writeError(w, http.StatusInternalServerError, codeInternal, "model integrity check failed")
 		return
 	}
-	if err := installModelFile(role, modelRef, source, file, res.SHA256, res.Size); err != nil {
-		setModelJob(role, modelRef, "error", 0, err.Error())
+	if err := sv.installModelFile(role, modelRef, source, file, res.SHA256, res.Size); err != nil {
+		sv.setModelJob(role, modelRef, "error", 0, err.Error())
 		writeError(w, http.StatusInternalServerError, codeInternal, "model install failed")
 		return
 	}
 	if h != nil {
 		if err := writeSlotBindings(h, []slotBinding{{Role: role, ModelRef: modelRef, Provider: "local"}}); err != nil {
-			setModelJob(role, modelRef, "error", 0, err.Error())
+			sv.setModelJob(role, modelRef, "error", 0, err.Error())
 			writeError(w, http.StatusInternalServerError, codeInternal, "binding write failed")
 			return
 		}
 	}
 	// T-13-07, шаг 2: ребёнок роли поднимается сразу, без перезапуска ядра.
-	child := startInstalledModelChild(role)
-	setModelJob(role, modelRef, modelStatusInstalled, 1, "")
+	child := sv.startInstalledModelChild(role)
+	sv.setModelJob(role, modelRef, modelStatusInstalled, 1, "")
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status": "ok", "model_ref": modelRef, "file": file, "bound": h != nil, "child": child,
 	})
@@ -1929,8 +1882,8 @@ const (
 )
 
 // logModelAdopt пишет событие регистрации файла модели в журнал движка.
-func logModelAdopt(event, role, file, errMsg string) {
-	if modelLogger == nil {
+func (sv *Service) logModelAdopt(event, role, file, errMsg string) {
+	if sv.Log == nil {
 		return
 	}
 	fields := []journal.Field{
@@ -1940,7 +1893,7 @@ func logModelAdopt(event, role, file, errMsg string) {
 	if errMsg != "" {
 		fields = append(fields, journal.Field{Key: "error", Value: errMsg})
 	}
-	_ = modelLogger.Event("model", event, fields...)
+	_ = sv.Log.Event("model", event, fields...)
 }
 
 // modelFileDigest считает sha256 и размер файла потоком: файл модели —
@@ -1964,10 +1917,10 @@ func modelFileDigest(path string) (string, int64, error) {
 // modelDir, куда движок кладёт файлы, поэтому подсказка всегда совпадает с
 // местом установки (в том числе в развёрнутом экземпляре без go.mod, где
 // instanceRoot() пуст).
-func modelRoleDirs() map[string]string {
+func (sv *Service) modelRoleDirs() map[string]string {
 	dirs := make(map[string]string, len(generationModelRoles)+1)
 	put := func(role string) {
-		dir := modelDir(role)
+		dir := sv.modelDir(role)
 		if abs, err := filepath.Abs(dir); err == nil {
 			dir = abs
 		}
@@ -1980,22 +1933,12 @@ func modelRoleDirs() map[string]string {
 	return dirs
 }
 
-// modelDownloadDirs — куда браузер по умолчанию складывает скачанное: папки
-// загрузок пользователя (русская и английская локали). Подменяется в тестах.
-var modelDownloadDirs = func() []string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return nil
-	}
-	return []string{filepath.Join(home, "Загрузки"), filepath.Join(home, "Downloads")}
-}
-
 // findDownloadedModel ищет непустой файл роли: сначала каталог роли, затем
 // папки загрузок браузера. Второй результат — найденный нулевой файл: браузер
 // ещё пишет, и отказ должен сказать об этом отдельно.
-func findDownloadedModel(dir, file string) (path, empty string) {
+func (sv *Service) findDownloadedModel(dir, file string) (path, empty string) {
 	candidates := []string{filepath.Join(dir, file)}
-	for _, downloads := range modelDownloadDirs() {
+	for _, downloads := range sv.ModelDownloadDirs() {
 		candidates = append(candidates, filepath.Join(downloads, file))
 	}
 	for _, cand := range candidates {
@@ -2053,7 +1996,7 @@ func moveModelFile(src, dst string) error {
 // перекачивает гигабайты: браузер умеет докачку и видимый прогресс, движку
 // остаётся подключить готовый файл. Имя файла берётся только из source —
 // имя от клиента открыло бы путь наружу каталога роли (path traversal).
-func handleSettingsModelAdopt(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleSettingsModelAdopt(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		World    string `json:"world"`
 		Role     string `json:"role"`
@@ -2082,7 +2025,7 @@ func handleSettingsModelAdopt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	dir := modelDir(role)
+	dir := sv.modelDir(role)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "model dir create failed")
 		return
@@ -2094,7 +2037,7 @@ func handleSettingsModelAdopt(w http.ResponseWriter, r *http.Request) {
 	// Браузер сохраняет в свою папку загрузок — это второй адрес поиска.
 	// Файл из загрузок переносим в каталог роли, чтобы модель жила в одном
 	// месте; недокачанный (нулевой) файл отвергаем отдельным текстом.
-	src, empty := findDownloadedModel(dir, file)
+	src, empty := sv.findDownloadedModel(dir, file)
 	if src == "" {
 		if empty != "" {
 			writeError(w, http.StatusConflict, codeConflict, "model file is not fully downloaded yet: "+empty)
@@ -2107,8 +2050,8 @@ func handleSettingsModelAdopt(w http.ResponseWriter, r *http.Request) {
 
 	// Одна активная установка на роль (T-13-02, шаг 6): вторая параллельная
 	// регистрация той же роли не гоняется на файлах роли.
-	if !beginModelJob(role, modelRef) {
-		active, _ := modelJob(role)
+	if !sv.beginModelJob(role, modelRef) {
+		active, _ := sv.modelJob(role)
 		if active.ModelRef != "" {
 			writeError(w, http.StatusConflict, codeConflict, "already installing "+active.ModelRef)
 			return
@@ -2116,26 +2059,26 @@ func handleSettingsModelAdopt(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, codeConflict, "model install already running")
 		return
 	}
-	logModelAdopt(eventAdoptStart, role, file, "")
+	sv.logModelAdopt(eventAdoptStart, role, file, "")
 	// Файл из папки загрузок переносим в каталог роли: у модели одно место.
 	if filepath.Clean(src) != filepath.Clean(target) {
 		if err := moveModelFile(src, target); err != nil {
-			logModelAdopt(eventAdoptFail, role, file, err.Error())
-			setModelJob(role, modelRef, "error", 0, err.Error())
+			sv.logModelAdopt(eventAdoptFail, role, file, err.Error())
+			sv.setModelJob(role, modelRef, "error", 0, err.Error())
 			writeError(w, http.StatusInternalServerError, codeInternal, "model file move failed")
 			return
 		}
 	}
 	sha, size, err := modelFileDigest(target)
 	if err != nil {
-		logModelAdopt(eventAdoptFail, role, file, err.Error())
-		setModelJob(role, modelRef, "error", 0, err.Error())
+		sv.logModelAdopt(eventAdoptFail, role, file, err.Error())
+		sv.setModelJob(role, modelRef, "error", 0, err.Error())
 		writeError(w, http.StatusInternalServerError, codeInternal, "model read failed")
 		return
 	}
 	if size == 0 {
-		logModelAdopt(eventAdoptFail, role, file, "empty model")
-		setModelJob(role, modelRef, "error", 0, "empty model")
+		sv.logModelAdopt(eventAdoptFail, role, file, "empty model")
+		sv.setModelJob(role, modelRef, "error", 0, "empty model")
 		writeError(w, http.StatusInternalServerError, codeInternal, "empty model")
 		return
 	}
@@ -2143,34 +2086,34 @@ func handleSettingsModelAdopt(w http.ResponseWriter, r *http.Request) {
 	// Мир необязателен: привязка роли пишется только когда мир выбран.
 	var h *db.Handle
 	if slug != "" {
-		h, err = db.OpenWriterAs(worldDBPath(slug), db.DBWorld, db.WriterCore, nil)
+		h, err = db.OpenWriterAs(sv.WorldDB(slug), db.DBWorld, db.WriterCore, nil)
 		if err != nil {
-			logModelAdopt(eventAdoptFail, role, file, err.Error())
-			setModelJob(role, modelRef, "error", 0, err.Error())
+			sv.logModelAdopt(eventAdoptFail, role, file, err.Error())
+			sv.setModelJob(role, modelRef, "error", 0, err.Error())
 			writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 			return
 		}
 		defer h.Close()
 	}
 
-	if err := installModelFile(role, modelRef, source, file, sha, size); err != nil {
-		logModelAdopt(eventAdoptFail, role, file, err.Error())
-		setModelJob(role, modelRef, "error", 0, err.Error())
+	if err := sv.installModelFile(role, modelRef, source, file, sha, size); err != nil {
+		sv.logModelAdopt(eventAdoptFail, role, file, err.Error())
+		sv.setModelJob(role, modelRef, "error", 0, err.Error())
 		writeError(w, http.StatusInternalServerError, codeInternal, "model install failed")
 		return
 	}
 	if h != nil {
 		if err := writeSlotBindings(h, []slotBinding{{Role: role, ModelRef: modelRef, Provider: "local"}}); err != nil {
-			logModelAdopt(eventAdoptFail, role, file, err.Error())
-			setModelJob(role, modelRef, "error", 0, err.Error())
+			sv.logModelAdopt(eventAdoptFail, role, file, err.Error())
+			sv.setModelJob(role, modelRef, "error", 0, err.Error())
 			writeError(w, http.StatusInternalServerError, codeInternal, "binding write failed")
 			return
 		}
 	}
 	// T-13-07, шаг 2: ребёнок роли поднимается сразу, без перезапуска ядра.
-	child := startInstalledModelChild(role)
-	setModelJob(role, modelRef, modelStatusInstalled, 1, "")
-	logModelAdopt(eventAdoptDone, role, file, "")
+	child := sv.startInstalledModelChild(role)
+	sv.setModelJob(role, modelRef, modelStatusInstalled, 1, "")
+	sv.logModelAdopt(eventAdoptDone, role, file, "")
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status": "ok", "model_ref": modelRef, "file": file, "bound": h != nil, "child": child,
 	})
@@ -2179,7 +2122,7 @@ func handleSettingsModelAdopt(w http.ResponseWriter, r *http.Request) {
 // handleSettingsModelRollback — POST /api/settings/models/rollback: откат роли на
 // прежнюю версию модели с проверкой целостности (MD-08.3). Файлы не
 // переименовываются: меняется поле previous манифеста.
-func handleSettingsModelRollback(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleSettingsModelRollback(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		World string `json:"world"`
 		Role  string `json:"role"`
@@ -2195,14 +2138,14 @@ func handleSettingsModelRollback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h, err := db.OpenWriterAs(worldDBPath(slug), db.DBWorld, db.WriterCore, nil)
+	h, err := db.OpenWriterAs(sv.WorldDB(slug), db.DBWorld, db.WriterCore, nil)
 	if err != nil {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
 	}
 	defer h.Close()
 
-	m, err := rollbackModelFile(role)
+	m, err := sv.rollbackModelFile(role)
 	switch {
 	case errors.Is(err, errModelNoPrevious), errors.Is(err, errModelPreviousGone):
 		writeError(w, http.StatusConflict, codeConflict, "no previous model version")
@@ -2218,7 +2161,7 @@ func handleSettingsModelRollback(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, codeInternal, "binding write failed")
 		return
 	}
-	setModelJob(role, m.ModelRef, "rolled_back", 1, "")
+	sv.setModelJob(role, m.ModelRef, "rolled_back", 1, "")
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
@@ -2435,9 +2378,6 @@ const (
 	firstRunStepRoute = "/api/first-run/step"
 )
 
-// firstRunStatePath — путь состояния мастера; подменяется в тестах.
-var firstRunStatePath = "state/first-run.json"
-
 // firstRunStepSet — допустимые шаги мастера (0–4).
 var firstRunStepSet = map[string]bool{"0": true, "1": true, "2": true, "3": true, "4": true}
 
@@ -2475,8 +2415,8 @@ type stationChild struct {
 }
 
 // stationChildren — дети надзирателя для GET /api/first-run и «Настроек».
-func stationChildren() []stationChild {
-	statuses := readSupervisorStatus()
+func (sv *Service) stationChildren() []stationChild {
+	statuses := sv.readSupervisorStatus()
 	out := make([]stationChild, 0, len(statuses))
 	for _, s := range statuses {
 		out = append(out, stationChild{Name: s.Name, Port: s.Port, Ready: s.Running && s.Healthy})
@@ -2495,19 +2435,19 @@ type firstRunResponse struct {
 
 // handleWizardScreen — GET /wizard.html: экран мастера первого запуска из
 // источника статики (диск web/ или embed, IMP-12).
-func handleWizardScreen(w http.ResponseWriter, _ *http.Request) {
-	serveScreen(w, "wizard.html", "wizard screen not found")
+func (sv *Service) handleWizardScreen(w http.ResponseWriter, _ *http.Request) {
+	sv.serveScreen(w, "wizard.html", "wizard screen not found")
 }
 
 // handleFirstRunGet — GET /api/first-run: состояние мастера и проверка станции.
-func handleFirstRunGet(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, buildFirstRunResponse(readFirstRunState()))
+func (sv *Service) handleFirstRunGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, sv.buildFirstRunResponse(sv.readFirstRunState()))
 }
 
 // handleFirstRunStep — PUT /api/first-run/step: помечает шаг пройденным
 // (идемпотентно). Шаг 4 завершает мастера. Повторный вызов уже пройденного
 // шага — успех без изменений.
-func handleFirstRunStep(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleFirstRunStep(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Step string `json:"step"`
 	}
@@ -2521,7 +2461,7 @@ func handleFirstRunStep(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	st := readFirstRunState()
+	st := sv.readFirstRunState()
 	if st.Steps == nil {
 		st.Steps = map[string]firstRunStepState{}
 	}
@@ -2532,17 +2472,17 @@ func handleFirstRunStep(w http.ResponseWriter, r *http.Request) {
 		st.Complete = true
 	}
 	st.UpdatedAt = nowSettingsUTC()
-	if err := writeFirstRunState(st); err != nil {
+	if err := sv.writeFirstRunState(st); err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "first-run state write failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, buildFirstRunResponse(st))
+	writeJSON(w, http.StatusOK, sv.buildFirstRunResponse(st))
 }
 
 // readFirstRunState читает state/first-run.json; отсутствующий или битый файл —
 // пустое состояние (первый запуск).
-func readFirstRunState() firstRunState {
-	data, err := os.ReadFile(firstRunStatePath)
+func (sv *Service) readFirstRunState() firstRunState {
+	data, err := os.ReadFile(sv.FirstRunStatePath)
 	if err != nil {
 		return firstRunState{Steps: map[string]firstRunStepState{}}
 	}
@@ -2559,24 +2499,24 @@ func readFirstRunState() firstRunState {
 // writeFirstRunState пишет состояние атомарно, создавая каталог state/ при
 // необходимости (первый запуск до старта ядра каталог уже есть, но в тестах
 // путь указывает в t.TempDir()).
-func writeFirstRunState(st firstRunState) error {
+func (sv *Service) writeFirstRunState(st firstRunState) error {
 	data, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(firstRunStatePath), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(sv.FirstRunStatePath), 0o755); err != nil {
 		return err
 	}
-	return writeFileAtomic(firstRunStatePath, append(data, '\n'))
+	return writeFileAtomic(sv.FirstRunStatePath, append(data, '\n'))
 }
 
 // buildFirstRunResponse собирает ответ: состояние, проверка станции и карточки
 // моделей. Карточки берутся дешёвым статус-листом — экран мастера опрашивает
 // маршрут каждые 2 с, полный sha256 остаётся за ?verify=1 (T-13-04).
-func buildFirstRunResponse(st firstRunState) firstRunResponse {
+func (sv *Service) buildFirstRunResponse(st firstRunState) firstRunResponse {
 	return firstRunResponse{
 		Complete: st.Complete, Steps: st.Steps,
-		Station: probeFirstRunStation(), Models: modelCardStatuses(readModelStatuses()),
+		Station: sv.probeFirstRunStation(), Models: sv.modelCardStatuses(sv.readModelStatuses()),
 	}
 }
 
@@ -2584,13 +2524,13 @@ func buildFirstRunResponse(st firstRunState) firstRunResponse {
 // версия), свободны ли порты :5001/:5002, установлена ли модель эмбеддингов.
 // Ошибки проверок дают «ложь» — шаг 0 показывает игроку, чего не хватает, но не
 // блокирует экран.
-func probeFirstRunStation() firstRunStation {
+func (sv *Service) probeFirstRunStation() firstRunStation {
 	st := firstRunStation{RamGB: hostRAMGB()}
-	st.LlamaServer = llamaStationStatus()
+	st.LlamaServer = sv.llamaStationStatus()
 	st.GenPortFree = supervisor.CheckPortFree(5001) == nil
 	st.EmbedPortFree = supervisor.CheckPortFree(5002) == nil
-	st.Children = stationChildren()
-	for _, m := range modelCardStatuses(readModelStatuses()) {
+	st.Children = sv.stationChildren()
+	for _, m := range sv.modelCardStatuses(sv.readModelStatuses()) {
 		if m.Role == "embed" && m.Status == modelStatusInstalled {
 			st.EmbedModel = m.ModelRef
 			break

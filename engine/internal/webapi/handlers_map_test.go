@@ -57,11 +57,11 @@ func seedMapWorld(t *testing.T) {
 		}
 	}
 
-	oldPath := worldDBPath
-	worldDBPath = func(slug string) string {
+	oldPath := testSvc.WorldDB
+	testSvc.WorldDB = func(slug string) string {
 		return filepath.Join(dir, "worlds", slug, slug+".db")
 	}
-	t.Cleanup(func() { worldDBPath = oldPath })
+	t.Cleanup(func() { testSvc.WorldDB = oldPath })
 }
 
 // mapRequest выполняет GET к эндпоинту карты/графа напрямую (маршрут не
@@ -77,7 +77,7 @@ func mapRequest(t *testing.T, h http.HandlerFunc, path string) *httptest.Respons
 func TestMapViewport(t *testing.T) {
 	seedMapWorld(t)
 
-	rr := mapRequest(t, handleMapViewport, mapViewportPath+"?world=alpha")
+	rr := mapRequest(t, testSvc.handleMapViewport, mapViewportPath+"?world=alpha")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET %s: status = %d, want 200; body=%s", mapViewportPath, rr.Code, rr.Body.String())
 	}
@@ -134,11 +134,11 @@ func TestMapViewport(t *testing.T) {
 	}
 
 	// Пустой слаг — 400; мира нет — 404.
-	rr = mapRequest(t, handleMapViewport, mapViewportPath)
+	rr = mapRequest(t, testSvc.handleMapViewport, mapViewportPath)
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("GET без слага: status = %d, want 400", rr.Code)
 	}
-	rr = mapRequest(t, handleMapViewport, mapViewportPath+"?world=nope")
+	rr = mapRequest(t, testSvc.handleMapViewport, mapViewportPath+"?world=nope")
 	if rr.Code != http.StatusNotFound {
 		t.Fatalf("GET несуществующего мира: status = %d, want 404", rr.Code)
 	}
@@ -147,7 +147,7 @@ func TestMapViewport(t *testing.T) {
 func TestRelationGraph(t *testing.T) {
 	seedMapWorld(t)
 
-	rr := mapRequest(t, handleRelationGraph, relationGraphPath+"?world=alpha")
+	rr := mapRequest(t, testSvc.handleRelationGraph, relationGraphPath+"?world=alpha")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET %s: status = %d, want 200; body=%s", relationGraphPath, rr.Code, rr.Body.String())
 	}
@@ -174,11 +174,11 @@ func TestRelationGraph(t *testing.T) {
 	}
 
 	// Пустой слаг — 400; мира нет — 404.
-	rr = mapRequest(t, handleRelationGraph, relationGraphPath)
+	rr = mapRequest(t, testSvc.handleRelationGraph, relationGraphPath)
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("GET без слага: status = %d, want 400", rr.Code)
 	}
-	rr = mapRequest(t, handleRelationGraph, relationGraphPath+"?world=nope")
+	rr = mapRequest(t, testSvc.handleRelationGraph, relationGraphPath+"?world=nope")
 	if rr.Code != http.StatusNotFound {
 		t.Fatalf("GET несуществующего мира: status = %d, want 404", rr.Code)
 	}

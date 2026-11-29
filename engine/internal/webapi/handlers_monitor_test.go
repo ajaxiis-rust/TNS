@@ -22,15 +22,15 @@ func seedMonitor(t *testing.T, content string) string {
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	old := monitorJournalPath
-	monitorJournalPath = path
-	t.Cleanup(func() { monitorJournalPath = old })
+	old := testSvc.MonitorJournalPath
+	testSvc.MonitorJournalPath = path
+	t.Cleanup(func() { testSvc.MonitorJournalPath = old })
 	return path
 }
 
 func monitorRequest(t *testing.T, method, path string) *httptest.ResponseRecorder {
 	t.Helper()
-	h := NewHandler(Config{})
+	h := newTestHandler(Config{})
 	return mcpRequest(t, h.ServeHTTP, method, path, nil, "")
 }
 
@@ -94,7 +94,7 @@ func TestMonitorReadOnly(t *testing.T) {
 	}
 
 	var methods []string
-	for _, spec := range routeSpecs(NewHub()) {
+	for _, spec := range testSvc.routeSpecs() {
 		if spec.path == monitorPath {
 			methods = append(methods, spec.method)
 		}

@@ -83,6 +83,25 @@ func isE2ECoreFlag(arg string) bool {
 	return false
 }
 
+// e2eWebDeps — подмены e2e до сборки Deps: фейковые часы, слот, канал.
+var e2eWebDeps webapi.Deps
+
+// applyE2EWebDeps переносит e2e-подмены в Deps сервера до webapi.New.
+func applyE2EWebDeps(d *webapi.Deps) {
+	if e2eWebDeps.Clock != nil {
+		d.Clock = e2eWebDeps.Clock
+	}
+	if e2eWebDeps.Weaver != nil {
+		d.Weaver = e2eWebDeps.Weaver
+	}
+	if e2eWebDeps.Lemmatizer != nil {
+		d.Lemmatizer = e2eWebDeps.Lemmatizer
+	}
+	if e2eWebDeps.TelegramBaseURL != "" {
+		d.TelegramBaseURL = e2eWebDeps.TelegramBaseURL
+	}
+}
+
 // runE2ECore принимает хуки ядра и стартует его штатно. Фейковые часы
 // подключаются к серверу хода и контрольному эндпоинту /api/e2e/clock
 // (T-09-02): время движется только вызовом эндпоинта, реального ожидания нет.
@@ -98,10 +117,10 @@ func runE2ECore(args []string) int {
 		return 2
 	}
 	if *fakeClock {
-		webapi.SetE2EClock(testkit.NewClock())
+		e2eWebDeps.Clock = testkit.NewClock()
 	}
 	if *fakeTelegram != "" {
-		webapi.SetE2ETelegramBase(*fakeTelegram)
+		e2eWebDeps.TelegramBaseURL = *fakeTelegram
 	}
 	if *fakeSlot != "" {
 		weaver, err := models.NewWeaver(*fakeSlot)
@@ -109,8 +128,8 @@ func runE2ECore(args []string) int {
 			fmt.Fprintln(os.Stderr, err)
 			return 2
 		}
-		webapi.SetE2ESlot(weaver)
-		webapi.SetE2ELemmatizer()
+		e2eWebDeps.Weaver = weaver
+		e2eWebDeps.Lemmatizer = webapi.E2ELemmatizer()
 	}
 	return run()
 }

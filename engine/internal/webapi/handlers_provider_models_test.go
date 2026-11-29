@@ -19,20 +19,20 @@ import (
 func seedProviderModels(t *testing.T) {
 	t.Helper()
 	dir := t.TempDir()
-	oldTOML := settingsTOMLPath
-	oldConfig := settingsConfigPath
-	oldProviders := providersTOMLPath
-	oldList := listGeminiModels
-	settingsTOMLPath = filepath.Join(dir, "settings.toml")
-	settingsConfigPath = filepath.Join(dir, "config.yaml")
-	providersTOMLPath = filepath.Join(dir, "providers.toml")
+	oldTOML := testSvc.SettingsTOMLPath
+	oldConfig := testSvc.SettingsConfigPath
+	oldProviders := testSvc.ProvidersTOMLPath
+	oldList := testSvc.ListGeminiModels
+	testSvc.SettingsTOMLPath = filepath.Join(dir, "settings.toml")
+	testSvc.SettingsConfigPath = filepath.Join(dir, "config.yaml")
+	testSvc.ProvidersTOMLPath = filepath.Join(dir, "providers.toml")
 	t.Cleanup(func() {
-		settingsTOMLPath = oldTOML
-		settingsConfigPath = oldConfig
-		providersTOMLPath = oldProviders
-		listGeminiModels = oldList
+		testSvc.SettingsTOMLPath = oldTOML
+		testSvc.SettingsConfigPath = oldConfig
+		testSvc.ProvidersTOMLPath = oldProviders
+		testSvc.ListGeminiModels = oldList
 	})
-	if err := os.WriteFile(providersTOMLPath, []byte(`
+	if err := os.WriteFile(testSvc.ProvidersTOMLPath, []byte(`
 [defaults]
 "gemini-flash" = "gemini-3.8-flash"
 "gemini-pro" = "gemini-3.1-pro-preview"
@@ -49,10 +49,10 @@ output_usd_per_m = 7.50
 `), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(settingsTOMLPath, []byte("gemini-flash = \"sk-test\"\n"), 0o600); err != nil {
+	if err := os.WriteFile(testSvc.SettingsTOMLPath, []byte("gemini-flash = \"sk-test\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(settingsConfigPath,
+	if err := os.WriteFile(testSvc.SettingsConfigPath,
 		[]byte("slots:\n  default: local\n  gemini_host: generativelanguage.googleapis.com\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ output_usd_per_m = 7.50
 // провайдера, остаются текстовые модели, цены приходят из справочника.
 func TestProviderModelsList(t *testing.T) {
 	seedProviderModels(t)
-	listGeminiModels = func(_ context.Context, host, key string) ([]geminiModelInfo, error) {
+	testSvc.ListGeminiModels = func(_ context.Context, host, key string) ([]geminiModelInfo, error) {
 		if key != "sk-test" {
 			t.Errorf("ключ провайдера в запросе = %q, want sk-test", key)
 		}
@@ -91,7 +91,7 @@ func TestProviderModelsList(t *testing.T) {
 	}
 
 	rr := httptest.NewRecorder()
-	handleProviderModels(rr, httptest.NewRequest(http.MethodGet, "/api/providers/models?provider=gemini-flash", nil))
+	testSvc.handleProviderModels(rr, httptest.NewRequest(http.MethodGet, "/api/providers/models?provider=gemini-flash", nil))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -114,41 +114,41 @@ func TestProviderModelsList(t *testing.T) {
 	}
 
 	// Без ключа список не читается: конфликт, а не пустой ответ.
-	if err := os.WriteFile(settingsTOMLPath, nil, 0o600); err != nil {
+	if err := os.WriteFile(testSvc.SettingsTOMLPath, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	rr = httptest.NewRecorder()
-	handleProviderModels(rr, httptest.NewRequest(http.MethodGet, "/api/providers/models?provider=gemini-flash", nil))
+	testSvc.handleProviderModels(rr, httptest.NewRequest(http.MethodGet, "/api/providers/models?provider=gemini-flash", nil))
 	if rr.Code != http.StatusConflict {
 		t.Fatalf("без ключа status = %d, want 409", rr.Code)
 	}
 
 	// local и неизвестный провайдер — ошибка запроса.
 	rr = httptest.NewRecorder()
-	handleProviderModels(rr, httptest.NewRequest(http.MethodGet, "/api/providers/models?provider=local", nil))
+	testSvc.handleProviderModels(rr, httptest.NewRequest(http.MethodGet, "/api/providers/models?provider=local", nil))
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("local status = %d, want 400", rr.Code)
 	}
 
 	// Ключ есть, но провайдер его отклонил — отдельный конфликт.
-	if err := os.WriteFile(settingsTOMLPath, []byte("gemini-flash = \"bad\"\n"), 0o600); err != nil {
+	if err := os.WriteFile(testSvc.SettingsTOMLPath, []byte("gemini-flash = \"bad\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	listGeminiModels = func(context.Context, string, string) ([]geminiModelInfo, error) {
+	testSvc.ListGeminiModels = func(context.Context, string, string) ([]geminiModelInfo, error) {
 		return nil, errProviderKeyRejected
 	}
 	rr = httptest.NewRecorder()
-	handleProviderModels(rr, httptest.NewRequest(http.MethodGet, "/api/providers/models?provider=gemini-flash", nil))
+	testSvc.handleProviderModels(rr, httptest.NewRequest(http.MethodGet, "/api/providers/models?provider=gemini-flash", nil))
 	if rr.Code != http.StatusConflict || !strings.Contains(rr.Body.String(), "provider key rejected") {
 		t.Fatalf("отклонённый ключ: status = %d, body = %s", rr.Code, rr.Body.String())
 	}
 
 	// Ключ верный, но средства кончились (402) — свой конфликт, не 500.
-	listGeminiModels = func(context.Context, string, string) ([]geminiModelInfo, error) {
+	testSvc.ListGeminiModels = func(context.Context, string, string) ([]geminiModelInfo, error) {
 		return nil, fmt.Errorf("%w: status 402", models.ErrProviderOutOfCredit)
 	}
 	rr = httptest.NewRecorder()
-	handleProviderModels(rr, httptest.NewRequest(http.MethodGet, "/api/providers/models?provider=gemini-flash", nil))
+	testSvc.handleProviderModels(rr, httptest.NewRequest(http.MethodGet, "/api/providers/models?provider=gemini-flash", nil))
 	if rr.Code != http.StatusConflict || !strings.Contains(rr.Body.String(), "provider out of credit") {
 		t.Fatalf("402: status = %d, body = %s", rr.Code, rr.Body.String())
 	}
@@ -162,7 +162,7 @@ func TestProviderModelSave(t *testing.T) {
 	rr := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPut, "/api/providers/model",
 		strings.NewReader(`{"provider":"gemini-flash","model":"gemini-4-hydrogen"}`))
-	handleProviderModelSave(rr, req)
+	testSvc.handleProviderModelSave(rr, req)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -182,7 +182,7 @@ func TestProviderModelSave(t *testing.T) {
 		t.Fatalf("цена = %+v, want 1.50", resp.Price)
 	}
 
-	data, err := os.ReadFile(settingsTOMLPath)
+	data, err := os.ReadFile(testSvc.SettingsTOMLPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +200,7 @@ func TestProviderModelSave(t *testing.T) {
 	} {
 		rr = httptest.NewRecorder()
 		req = httptest.NewRequest(http.MethodPut, "/api/providers/model", strings.NewReader(body))
-		handleProviderModelSave(rr, req)
+		testSvc.handleProviderModelSave(rr, req)
 		if rr.Code != http.StatusBadRequest {
 			t.Fatalf("body %s: status = %d, want 400", body, rr.Code)
 		}
@@ -211,7 +211,7 @@ func TestProviderModelSave(t *testing.T) {
 // /models, служебные модели отсеиваются, цена — из providers.toml.
 func TestProviderModelsOpenAI(t *testing.T) {
 	seedProviderModels(t)
-	if err := os.WriteFile(providersTOMLPath, []byte(`
+	if err := os.WriteFile(testSvc.ProvidersTOMLPath, []byte(`
 [[providers]]
 name = "deepseek"
 protocol = "openai"
@@ -225,20 +225,20 @@ output_usd_per_m = 0.42
 `), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(settingsTOMLPath, []byte("deepseek = \"sk-test\"\n"), 0o600); err != nil {
+	if err := os.WriteFile(testSvc.SettingsTOMLPath, []byte("deepseek = \"sk-test\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	oldList := listOpenAIModels
-	listOpenAIModels = func(_ context.Context, baseURL, key string) ([]string, error) {
+	oldList := testSvc.ListOpenAIModels
+	testSvc.ListOpenAIModels = func(_ context.Context, baseURL, key string) ([]string, error) {
 		if baseURL != "https://api.deepseek.com/v1" || key != "sk-test" {
 			t.Errorf("base/key = %q/%q", baseURL, key)
 		}
 		return []string{"deepseek-chat", "whisper-1", "deepseek-embedding"}, nil
 	}
-	t.Cleanup(func() { listOpenAIModels = oldList })
+	t.Cleanup(func() { testSvc.ListOpenAIModels = oldList })
 
 	rr := httptest.NewRecorder()
-	handleProviderModels(rr, httptest.NewRequest(http.MethodGet, "/api/providers/models?provider=deepseek", nil))
+	testSvc.handleProviderModels(rr, httptest.NewRequest(http.MethodGet, "/api/providers/models?provider=deepseek", nil))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d; body=%s", rr.Code, rr.Body.String())
 	}
@@ -256,11 +256,11 @@ output_usd_per_m = 0.42
 		t.Fatalf("цена = %+v", resp.Models[0].Price)
 	}
 
-	listOpenAIModels = func(context.Context, string, string) ([]string, error) {
+	testSvc.ListOpenAIModels = func(context.Context, string, string) ([]string, error) {
 		return nil, models.ErrProviderKeyRejected
 	}
 	rr = httptest.NewRecorder()
-	handleProviderModels(rr, httptest.NewRequest(http.MethodGet, "/api/providers/models?provider=deepseek", nil))
+	testSvc.handleProviderModels(rr, httptest.NewRequest(http.MethodGet, "/api/providers/models?provider=deepseek", nil))
 	if rr.Code != http.StatusConflict {
 		t.Fatalf("отклонённый ключ: status = %d, want 409", rr.Code)
 	}
@@ -270,7 +270,7 @@ output_usd_per_m = 0.42
 // отдаётся без ключа и без сети.
 func TestProviderModelsCuratedList(t *testing.T) {
 	seedProviderModels(t)
-	if err := os.WriteFile(providersTOMLPath, []byte(`
+	if err := os.WriteFile(testSvc.ProvidersTOMLPath, []byte(`
 [[providers]]
 name = "cloudflare"
 protocol = "openai"
@@ -288,11 +288,11 @@ id = "@cf/qwen/qwen2.5-coder-32b-instruct"
 `), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(settingsTOMLPath, nil, 0o600); err != nil {
+	if err := os.WriteFile(testSvc.SettingsTOMLPath, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	rr := httptest.NewRecorder()
-	handleProviderModels(rr, httptest.NewRequest(http.MethodGet, "/api/providers/models?provider=cloudflare", nil))
+	testSvc.handleProviderModels(rr, httptest.NewRequest(http.MethodGet, "/api/providers/models?provider=cloudflare", nil))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d; body=%s", rr.Code, rr.Body.String())
 	}

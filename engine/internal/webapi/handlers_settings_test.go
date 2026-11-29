@@ -27,8 +27,8 @@ func seedSettingsWorld(t *testing.T) {
 	t.Helper()
 	seedMcpWorld(t)
 
-	oldCfg := settingsConfigPath
-	oldTOML := settingsTOMLPath
+	oldCfg := testSvc.SettingsConfigPath
+	oldTOML := testSvc.SettingsTOMLPath
 	dir := t.TempDir()
 	cfg := filepath.Join(dir, "config.yaml")
 	toml := filepath.Join(dir, "settings.toml")
@@ -44,11 +44,11 @@ func seedSettingsWorld(t *testing.T) {
 	if err := os.WriteFile(cfg, []byte(cfgBody), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	settingsConfigPath = cfg
-	settingsTOMLPath = toml
+	testSvc.SettingsConfigPath = cfg
+	testSvc.SettingsTOMLPath = toml
 	t.Cleanup(func() {
-		settingsConfigPath = oldCfg
-		settingsTOMLPath = oldTOML
+		testSvc.SettingsConfigPath = oldCfg
+		testSvc.SettingsTOMLPath = oldTOML
 	})
 }
 
@@ -57,13 +57,13 @@ func seedSettingsWorld(t *testing.T) {
 func TestSettingsSupervisorStatus(t *testing.T) {
 	seedSettingsWorld(t)
 
-	old := SupervisorStatus
-	SupervisorStatus = func() []supervisor.ChildStatus {
+	old := testSvc.SupervisorStatus
+	testSvc.SupervisorStatus = func() []supervisor.ChildStatus {
 		return []supervisor.ChildStatus{{Name: "llama", Running: true, Healthy: true, Degraded: 1, Port: 5001}}
 	}
-	t.Cleanup(func() { SupervisorStatus = old })
+	t.Cleanup(func() { testSvc.SupervisorStatus = old })
 
-	rr := mcpRequest(t, handleSettingsGet, http.MethodGet, settingsPath, nil, "")
+	rr := mcpRequest(t, testSvc.handleSettingsGet, http.MethodGet, settingsPath, nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET %s: status = %d, want 200", settingsPath, rr.Code)
 	}
@@ -81,7 +81,7 @@ func TestSettingsSupervisorStatus(t *testing.T) {
 func TestSettingsSections(t *testing.T) {
 	rr := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, settingsScreenPath, nil)
-	handleSettingsScreen(rr, req)
+	testSvc.handleSettingsScreen(rr, req)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET %s: status = %d, want 200", settingsScreenPath, rr.Code)
 	}
@@ -102,12 +102,12 @@ func TestSlotBindings(t *testing.T) {
 		{"role":"analysis","model_ref":":5001","provider":"local"},
 		{"role":"pythia","model_ref":"","provider":"gemini-flash"}
 	]}`)
-	rr := mcpRequest(t, handleSettingsBindings, http.MethodPut, settingsBindingsPath, body, "application/json")
+	rr := mcpRequest(t, testSvc.handleSettingsBindings, http.MethodPut, settingsBindingsPath, body, "application/json")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("PUT %s: status = %d, want 200; body=%s", settingsBindingsPath, rr.Code, rr.Body.String())
 	}
 
-	rr = mcpRequest(t, handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
+	rr = mcpRequest(t, testSvc.handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET %s: status = %d, want 200; body=%s", settingsPath, rr.Code, rr.Body.String())
 	}
@@ -131,11 +131,11 @@ func TestSlotBindings(t *testing.T) {
 
 	// Повторная запись не дублирует строку, а обновляет привязку.
 	body = []byte(`{"world":"alpha","bindings":[{"role":"analysis","model_ref":":5002","provider":"local"}]}`)
-	rr = mcpRequest(t, handleSettingsBindings, http.MethodPut, settingsBindingsPath, body, "application/json")
+	rr = mcpRequest(t, testSvc.handleSettingsBindings, http.MethodPut, settingsBindingsPath, body, "application/json")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("PUT повторной привязки: status = %d, want 200", rr.Code)
 	}
-	world, err := db.OpenReaderAs(worldDBPath("alpha"), db.DBWorld, db.WriterCore, nil)
+	world, err := db.OpenReaderAs(testSvc.WorldDB("alpha"), db.DBWorld, db.WriterCore, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestSlotBindings(t *testing.T) {
 func TestEmbedDim1024(t *testing.T) {
 	seedSettingsWorld(t)
 
-	rr := mcpRequest(t, handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
+	rr := mcpRequest(t, testSvc.handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET %s: status = %d, want 200", settingsPath, rr.Code)
 	}
@@ -170,14 +170,14 @@ func TestEmbedDim1024(t *testing.T) {
 	}
 
 	// Маршрутов записи размерности нет.
-	for _, s := range routeSpecs(NewHub()) {
+	for _, s := range testSvc.routeSpecs() {
 		if strings.Contains(s.path, "embedding") || strings.Contains(s.path, "dimension") {
 			t.Fatalf("unexpected dimension write route %s %s", s.method, s.path)
 		}
 	}
 
 	// Писатель config.yaml отвергает embeddingDimension как неизвестный ключ.
-	rr = mcpRequest(t, handleSettingsConfig, http.MethodPut, settingsConfigRoutePath,
+	rr = mcpRequest(t, testSvc.handleSettingsConfig, http.MethodPut, settingsConfigRoutePath,
 		[]byte(`{"embedding_dimension":2048}`), "application/json")
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("PUT config embedding_dimension: status = %d, want 400", rr.Code)
@@ -200,7 +200,7 @@ func TestLLMSettingsUnquotesAddr(t *testing.T) {
 	}
 
 	// Адрес из текущего config.yaml (seedSettingsWorld) читается без кавычек.
-	rr := mcpRequest(t, handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
+	rr := mcpRequest(t, testSvc.handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET settings: status = %d", rr.Code)
 	}
@@ -213,12 +213,12 @@ func TestLLMSettingsUnquotesAddr(t *testing.T) {
 	}
 
 	// Round-trip: PUT принимает адрес и GET возвращает его без кавычек.
-	rr = mcpRequest(t, handleSettingsConfig, http.MethodPut, settingsConfigRoutePath,
+	rr = mcpRequest(t, testSvc.handleSettingsConfig, http.MethodPut, settingsConfigRoutePath,
 		[]byte(`{"gen_addr":":5007"}`), "application/json")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("PUT config gen_addr: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
-	rr = mcpRequest(t, handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
+	rr = mcpRequest(t, testSvc.handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET settings после PUT: status = %d", rr.Code)
 	}
@@ -242,12 +242,12 @@ func TestTunablesWrite(t *testing.T) {
 		"similarityThreshold":0.7,
 		"halfLifeDays":14
 	}}`)
-	rr := mcpRequest(t, handleWorldTunables, http.MethodPut, worldTunablesPath, body, "application/json")
+	rr := mcpRequest(t, testSvc.handleWorldTunables, http.MethodPut, worldTunablesPath, body, "application/json")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("PUT %s: status = %d, want 200; body=%s", worldTunablesPath, rr.Code, rr.Body.String())
 	}
 
-	got := readWorldMetaValues(t, worldDBPath("alpha"))
+	got := readWorldMetaValues(t, testSvc.WorldDB("alpha"))
 	for key, want := range map[string]string{
 		"globalLuck":          "0.9",
 		"maxMemoryEntries":    "120",
@@ -260,7 +260,7 @@ func TestTunablesWrite(t *testing.T) {
 	}
 
 	// world_meta пишет только forge: хэндл core отклоняется картой писателей.
-	core, err := db.OpenWriterAs(worldDBPath("alpha"), db.DBWorld, db.WriterCore, nil)
+	core, err := db.OpenWriterAs(testSvc.WorldDB("alpha"), db.DBWorld, db.WriterCore, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,18 +283,18 @@ func TestLLMSettingsConfig(t *testing.T) {
 		"embed_addr":":5004","embed_model":"bge-m3","embed_timeout":"20s",
 		"local":false,"sampling":"top_p"
 	}`)
-	rr := mcpRequest(t, handleSettingsConfig, http.MethodPut, settingsConfigRoutePath, body, "application/json")
+	rr := mcpRequest(t, testSvc.handleSettingsConfig, http.MethodPut, settingsConfigRoutePath, body, "application/json")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("PUT %s: status = %d, want 200; body=%s", settingsConfigRoutePath, rr.Code, rr.Body.String())
 	}
 
-	rr = mcpRequest(t, handleSettingsKeys, http.MethodPut, settingsKeysPath,
+	rr = mcpRequest(t, testSvc.handleSettingsKeys, http.MethodPut, settingsKeysPath,
 		[]byte(`{"keys":{"llm_gen":"slot-key-1"}}`), "application/json")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("PUT keys: status = %d, want 200", rr.Code)
 	}
 
-	rr = mcpRequest(t, handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
+	rr = mcpRequest(t, testSvc.handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET settings: status = %d", rr.Code)
 	}
@@ -325,7 +325,7 @@ func TestLLMSettingsConfig(t *testing.T) {
 	}
 
 	// Семплирование вне фиксированного набора отвергается.
-	rr = mcpRequest(t, handleSettingsConfig, http.MethodPut, settingsConfigRoutePath,
+	rr = mcpRequest(t, testSvc.handleSettingsConfig, http.MethodPut, settingsConfigRoutePath,
 		[]byte(`{"sampling":"temperature"}`), "application/json")
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("PUT config sampling=temperature: status = %d, want 400", rr.Code)
@@ -333,7 +333,7 @@ func TestLLMSettingsConfig(t *testing.T) {
 
 	// gen_reasoning меньше -1 и top_p вне [0,1] отвергаются.
 	for _, body := range []string{`{"gen_reasoning":-2}`, `{"gen_top_p":1.5}`} {
-		rr = mcpRequest(t, handleSettingsConfig, http.MethodPut, settingsConfigRoutePath,
+		rr = mcpRequest(t, testSvc.handleSettingsConfig, http.MethodPut, settingsConfigRoutePath,
 			[]byte(body), "application/json")
 		if rr.Code != http.StatusBadRequest {
 			t.Fatalf("PUT config %s: status = %d, want 400", body, rr.Code)
@@ -350,12 +350,12 @@ func TestRolePromptsPersisted(t *testing.T) {
 		"role":"editor","model_ref":"gemini-flash","provider":"gemini-flash",
 		"temperature":0.8,"prompts":"пиши коротко","priority":3
 	}]}`)
-	rr := mcpRequest(t, handleSettingsBindings, http.MethodPut, settingsBindingsPath, body, "application/json")
+	rr := mcpRequest(t, testSvc.handleSettingsBindings, http.MethodPut, settingsBindingsPath, body, "application/json")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("PUT bindings: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
 
-	rr = mcpRequest(t, handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
+	rr = mcpRequest(t, testSvc.handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET settings: status = %d", rr.Code)
 	}
@@ -376,7 +376,7 @@ func TestRolePromptsPersisted(t *testing.T) {
 		t.Fatalf("editor = %+v, want temperature=0.8 prompts=«пиши коротко» priority=3", got)
 	}
 
-	meta := readWorldMetaValues(t, worldDBPath("alpha"))
+	meta := readWorldMetaValues(t, testSvc.WorldDB("alpha"))
 	if !strings.Contains(meta["role.editor"], "пиши коротко") {
 		t.Fatalf("world_meta role.editor = %q, want промпт", meta["role.editor"])
 	}
@@ -386,11 +386,11 @@ func TestRolePromptsPersisted(t *testing.T) {
 // прогресс, целостность, откат и загрузка только из HF в world_db/models/.
 func TestModelInstallRollback(t *testing.T) {
 	seedSettingsWorld(t)
-	oldRoot := modelsRoot
-	modelsRoot = filepath.Join(t.TempDir(), "models")
+	oldRoot := testSvc.ModelsRoot
+	testSvc.ModelsRoot = filepath.Join(t.TempDir(), "models")
 	content := "model-v1"
 	stubModelDownload(t, func() string { return content })
-	t.Cleanup(func() { modelsRoot = oldRoot })
+	t.Cleanup(func() { testSvc.ModelsRoot = oldRoot })
 
 	install := func(source, modelRef string) *httptest.ResponseRecorder {
 		body, _ := json.Marshal(map[string]string{
@@ -399,7 +399,7 @@ func TestModelInstallRollback(t *testing.T) {
 			"source":    source,
 			"model_ref": modelRef,
 		})
-		return mcpRequest(t, handleSettingsModelInstall, http.MethodPost, settingsModelsInstallPath, body, "application/json")
+		return mcpRequest(t, testSvc.handleSettingsModelInstall, http.MethodPost, settingsModelsInstallPath, body, "application/json")
 	}
 
 	if rr := install("https://huggingface.co/org/model-v1.gguf", "org/model"); rr.Code != http.StatusOK {
@@ -410,7 +410,7 @@ func TestModelInstallRollback(t *testing.T) {
 		t.Fatalf("replace: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
 
-	rr := mcpRequest(t, handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
+	rr := mcpRequest(t, testSvc.handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET settings: status = %d", rr.Code)
 	}
@@ -435,12 +435,12 @@ func TestModelInstallRollback(t *testing.T) {
 	}
 
 	body, _ := json.Marshal(map[string]string{"world": "alpha", "role": "weaver"})
-	rr = mcpRequest(t, handleSettingsModelRollback, http.MethodPost, settingsModelsRollbackPath, body, "application/json")
+	rr = mcpRequest(t, testSvc.handleSettingsModelRollback, http.MethodPost, settingsModelsRollbackPath, body, "application/json")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("rollback: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
 
-	world, err := db.OpenReaderAs(worldDBPath("alpha"), db.DBWorld, db.WriterCore, nil)
+	world, err := db.OpenReaderAs(testSvc.WorldDB("alpha"), db.DBWorld, db.WriterCore, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -458,7 +458,7 @@ func TestModelInstallRollback(t *testing.T) {
 		"world": "alpha", "role": "weaver",
 		"source": "https://example.com/model", "model_ref": "org/model",
 	})
-	rr = mcpRequest(t, handleSettingsModelInstall, http.MethodPost, settingsModelsInstallPath, bad, "application/json")
+	rr = mcpRequest(t, testSvc.handleSettingsModelInstall, http.MethodPost, settingsModelsInstallPath, bad, "application/json")
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("install не-HF: status = %d, want 400", rr.Code)
 	}
@@ -467,17 +467,17 @@ func TestModelInstallRollback(t *testing.T) {
 // TestModelInstallWithoutWorld — файл модели скачивается до рождения мира:
 // каталог общий, привязка роли не пишется, ответ помечает bound=false.
 func TestModelInstallWithoutWorld(t *testing.T) {
-	oldRoot := modelsRoot
-	modelsRoot = filepath.Join(t.TempDir(), "models")
+	oldRoot := testSvc.ModelsRoot
+	testSvc.ModelsRoot = filepath.Join(t.TempDir(), "models")
 	stubModelDownload(t, func() string { return "model-v1" })
-	t.Cleanup(func() { modelsRoot = oldRoot })
+	t.Cleanup(func() { testSvc.ModelsRoot = oldRoot })
 
 	body, _ := json.Marshal(map[string]string{
 		"role":      "weaver",
 		"source":    "https://huggingface.co/org/model",
 		"model_ref": "org/model",
 	})
-	rr := mcpRequest(t, handleSettingsModelInstall, http.MethodPost, settingsModelsInstallPath, body, "application/json")
+	rr := mcpRequest(t, testSvc.handleSettingsModelInstall, http.MethodPost, settingsModelsInstallPath, body, "application/json")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("install без мира: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -491,7 +491,7 @@ func TestModelInstallWithoutWorld(t *testing.T) {
 	if out.Status != "ok" || out.Bound {
 		t.Fatalf("install без мира = %+v, want ok/bound=false", out)
 	}
-	if _, err := os.Stat(modelManifestPath(modelDir("weaver"))); err != nil {
+	if _, err := os.Stat(modelManifestPath(testSvc.modelDir("weaver"))); err != nil {
 		t.Fatalf("манифест модели не создан: %v", err)
 	}
 }
@@ -499,21 +499,21 @@ func TestModelInstallWithoutWorld(t *testing.T) {
 // TestEmbedModelInstallsIntoEmbedDir — «Проверка» T-12-16: карточка BGE-M3
 // ставит эмбеддинг-модель в world_db/models/embed/.
 func TestEmbedModelInstallsIntoEmbedDir(t *testing.T) {
-	oldRoot := modelsRoot
-	modelsRoot = filepath.Join(t.TempDir(), "models")
+	oldRoot := testSvc.ModelsRoot
+	testSvc.ModelsRoot = filepath.Join(t.TempDir(), "models")
 	stubModelDownload(t, func() string { return "bge-m3" })
-	t.Cleanup(func() { modelsRoot = oldRoot })
+	t.Cleanup(func() { testSvc.ModelsRoot = oldRoot })
 
 	body, _ := json.Marshal(map[string]string{
 		"role":      "embed",
 		"source":    "https://huggingface.co/gpustack/bge-m3-GGUF/resolve/main/bge-m3-Q8_0.gguf",
 		"model_ref": "bge-m3-Q8_0",
 	})
-	rr := mcpRequest(t, handleSettingsModelInstall, http.MethodPost, settingsModelsInstallPath, body, "application/json")
+	rr := mcpRequest(t, testSvc.handleSettingsModelInstall, http.MethodPost, settingsModelsInstallPath, body, "application/json")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("install embed: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
-	manifestPath := modelManifestPath(modelDir("embed"))
+	manifestPath := modelManifestPath(testSvc.modelDir("embed"))
 	raw, err := os.ReadFile(manifestPath)
 	if err != nil {
 		t.Fatalf("эмбеддинг-модель не легла в world_db/models/embed/: %v", err)
@@ -531,30 +531,30 @@ func TestEmbedModelInstallsIntoEmbedDir(t *testing.T) {
 // заданий: регистрация файла не видит установок соседних тестов.
 func seedModelAdoptEnv(t *testing.T) string {
 	t.Helper()
-	oldRoot, oldJobs, oldDownloads := modelsRoot, modelJobs, modelDownloadDirs
-	modelsRoot = filepath.Join(t.TempDir(), "models")
-	downloads := filepath.Join(filepath.Dir(modelsRoot), "downloads")
+	oldRoot, oldJobs, oldDownloads := testSvc.ModelsRoot, testSvc.modelJobs, testSvc.ModelDownloadDirs
+	testSvc.ModelsRoot = filepath.Join(t.TempDir(), "models")
+	downloads := filepath.Join(filepath.Dir(testSvc.ModelsRoot), "downloads")
 	if err := os.MkdirAll(downloads, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	modelDownloadDirs = func() []string { return []string{downloads} }
-	modelJobsMu.Lock()
-	modelJobs = map[string]modelJobState{}
-	modelJobsMu.Unlock()
+	testSvc.ModelDownloadDirs = func() []string { return []string{downloads} }
+	testSvc.modelJobsMu.Lock()
+	testSvc.modelJobs = map[string]modelJobState{}
+	testSvc.modelJobsMu.Unlock()
 	t.Cleanup(func() {
-		modelsRoot = oldRoot
-		modelDownloadDirs = oldDownloads
-		modelJobsMu.Lock()
-		modelJobs = oldJobs
-		modelJobsMu.Unlock()
+		testSvc.ModelsRoot = oldRoot
+		testSvc.ModelDownloadDirs = oldDownloads
+		testSvc.modelJobsMu.Lock()
+		testSvc.modelJobs = oldJobs
+		testSvc.modelJobsMu.Unlock()
 	})
-	return modelsRoot
+	return testSvc.ModelsRoot
 }
 
 // adoptDownloadsDir — «папка загрузок браузера» текущего теста adopt.
 func adoptDownloadsDir(t *testing.T) string {
 	t.Helper()
-	dir := filepath.Join(filepath.Dir(modelsRoot), "downloads")
+	dir := filepath.Join(filepath.Dir(testSvc.ModelsRoot), "downloads")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -564,7 +564,7 @@ func adoptDownloadsDir(t *testing.T) string {
 // putAdoptedFile кладёт файл «скачанный браузером» в каталог роли.
 func putAdoptedFile(t *testing.T, role, name, content string) string {
 	t.Helper()
-	dir := modelDir(role)
+	dir := testSvc.modelDir(role)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -593,7 +593,7 @@ func postAdopt(t *testing.T, body map[string]string) *httptest.ResponseRecorder 
 	if err != nil {
 		t.Fatal(err)
 	}
-	return mcpRequest(t, handleSettingsModelAdopt, http.MethodPost, settingsModelsAdoptPath, raw, "application/json")
+	return mcpRequest(t, testSvc.handleSettingsModelAdopt, http.MethodPost, settingsModelsAdoptPath, raw, "application/json")
 }
 
 // TestModelAdoptFile — регистрация файла, скачанного браузером: манифест,
@@ -601,12 +601,12 @@ func postAdopt(t *testing.T, body map[string]string) *httptest.ResponseRecorder 
 func TestModelAdoptFile(t *testing.T) {
 	seedSettingsWorld(t)
 	seedModelAdoptEnv(t)
-	oldFetch := fetchModelToFile
-	fetchModelToFile = func(_ context.Context, _ models.DownloadSpec) (models.DownloadResult, error) {
+	oldFetch := testSvc.FetchModelToFile
+	testSvc.FetchModelToFile = func(_ context.Context, _ models.DownloadSpec) (models.DownloadResult, error) {
 		t.Fatal("adopt не должен качать файл заново")
 		return models.DownloadResult{}, nil
 	}
-	t.Cleanup(func() { fetchModelToFile = oldFetch })
+	t.Cleanup(func() { testSvc.FetchModelToFile = oldFetch })
 
 	content := "adopted-model"
 	path := putAdoptedFile(t, "weaver", "weaver-Q4_K_M.gguf", content)
@@ -633,7 +633,7 @@ func TestModelAdoptFile(t *testing.T) {
 		t.Fatalf("adopt = %+v, want ok/org/weaver/weaver-Q4_K_M.gguf/bound", out)
 	}
 
-	m, ok := readModelManifest(modelDir("weaver"))
+	m, ok := readModelManifest(testSvc.modelDir("weaver"))
 	if !ok {
 		t.Fatal("манифест роли не записан")
 	}
@@ -645,7 +645,7 @@ func TestModelAdoptFile(t *testing.T) {
 		t.Fatalf("файл модели пропал: %v", err)
 	}
 
-	status := mcpRequest(t, handleSettingsModelStatus, http.MethodGet,
+	status := mcpRequest(t, testSvc.handleSettingsModelStatus, http.MethodGet,
 		settingsModelsStatusPath+"?role=weaver", nil, "")
 	if status.Code != http.StatusOK {
 		t.Fatalf("status: %d, want 200; body=%s", status.Code, status.Body.String())
@@ -660,7 +660,7 @@ func TestModelAdoptFile(t *testing.T) {
 		t.Fatalf("статус weaver = %+v, want installed с целым файлом", st.Models)
 	}
 
-	world, err := db.OpenReaderAs(worldDBPath("alpha"), db.DBWorld, db.WriterCore, nil)
+	world, err := db.OpenReaderAs(testSvc.WorldDB("alpha"), db.DBWorld, db.WriterCore, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -690,7 +690,7 @@ func TestModelAdoptMissingFile(t *testing.T) {
 	if !strings.Contains(rr.Body.String(), want) {
 		t.Fatalf("текст отказа = %s, want путь %s", rr.Body.String(), want)
 	}
-	if _, ok := readModelManifest(modelDir("pythia")); ok {
+	if _, ok := readModelManifest(testSvc.modelDir("pythia")); ok {
 		t.Fatal("манифест записан без файла модели")
 	}
 }
@@ -715,11 +715,11 @@ func TestModelAdoptFromDownloads(t *testing.T) {
 	if _, err := os.Stat(src); !os.IsNotExist(err) {
 		t.Fatalf("исходник в загрузках не перенесён: %v", err)
 	}
-	target := filepath.Join(modelDir("weaver"), "weaver-Q4_K_M.gguf")
+	target := filepath.Join(testSvc.modelDir("weaver"), "weaver-Q4_K_M.gguf")
 	if _, err := os.Stat(target); err != nil {
 		t.Fatalf("файл не перенесён в каталог роли: %v", err)
 	}
-	if _, ok := readModelManifest(modelDir("weaver")); !ok {
+	if _, ok := readModelManifest(testSvc.modelDir("weaver")); !ok {
 		t.Fatal("манифест роли не записан после переноса")
 	}
 }
@@ -737,7 +737,7 @@ func TestModelAdoptZeroByteInDownloads(t *testing.T) {
 	if rr.Code != http.StatusConflict || !strings.Contains(rr.Body.String(), "not fully downloaded") {
 		t.Fatalf("нулевой файл: status = %d body=%s, want 409 not fully downloaded", rr.Code, rr.Body.String())
 	}
-	if _, ok := readModelManifest(modelDir("pythia")); ok {
+	if _, ok := readModelManifest(testSvc.modelDir("pythia")); ok {
 		t.Fatal("недокачанный файл попал в манифест роли")
 	}
 }
@@ -755,7 +755,7 @@ func TestModelAdoptBadRequests(t *testing.T) {
 		t.Fatalf("не-HF source: status = %d, want 400; body=%s", rr.Code, rr.Body.String())
 	}
 
-	rr := mcpRequest(t, handleSettingsModelAdopt, http.MethodPost,
+	rr := mcpRequest(t, testSvc.handleSettingsModelAdopt, http.MethodPost,
 		settingsModelsAdoptPath, []byte("{"), "application/json")
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("битое тело: status = %d, want 400; body=%s", rr.Code, rr.Body.String())
@@ -770,7 +770,7 @@ func TestModelAdoptBadRequests(t *testing.T) {
 	if rr.Code != http.StatusConflict || !strings.Contains(rr.Body.String(), "not fully downloaded") {
 		t.Fatalf("пустой файл: status = %d body=%s, want 409 not fully downloaded", rr.Code, rr.Body.String())
 	}
-	if _, ok := readModelManifest(modelDir("analysis")); ok {
+	if _, ok := readModelManifest(testSvc.modelDir("analysis")); ok {
 		t.Fatal("пустой файл попал в манифест роли")
 	}
 }
@@ -781,9 +781,9 @@ func TestModelAdoptBusyRole(t *testing.T) {
 	seedModelAdoptEnv(t)
 	putAdoptedFile(t, "editor", "editor-Q4_K_M.gguf", "editor")
 
-	modelJobsMu.Lock()
-	modelJobs["editor"] = modelJobState{Role: "editor", ModelRef: "org/busy", Status: "downloading"}
-	modelJobsMu.Unlock()
+	testSvc.modelJobsMu.Lock()
+	testSvc.modelJobs["editor"] = modelJobState{Role: "editor", ModelRef: "org/busy", Status: "downloading"}
+	testSvc.modelJobsMu.Unlock()
 
 	rr := postAdopt(t, map[string]string{
 		"role":      "editor",
@@ -793,7 +793,7 @@ func TestModelAdoptBusyRole(t *testing.T) {
 	if rr.Code != http.StatusConflict {
 		t.Fatalf("занятая роль: status = %d, want 409; body=%s", rr.Code, rr.Body.String())
 	}
-	if _, ok := readModelManifest(modelDir("editor")); ok {
+	if _, ok := readModelManifest(testSvc.modelDir("editor")); ok {
 		t.Fatal("манифест записан при занятой роли")
 	}
 }
@@ -802,7 +802,7 @@ func TestModelAdoptBusyRole(t *testing.T) {
 // каталога: по ним браузерная карточка показывает, куда сохранить файл.
 func TestModelStatusDirs(t *testing.T) {
 	root := seedModelAdoptEnv(t)
-	rr := mcpRequest(t, handleSettingsModelStatus, http.MethodGet, settingsModelsStatusPath, nil, "")
+	rr := mcpRequest(t, testSvc.handleSettingsModelStatus, http.MethodGet, settingsModelsStatusPath, nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status: %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -830,7 +830,7 @@ func TestModelStatusDirs(t *testing.T) {
 // отдаёт объём памяти станка для подсветки подходящего варианта BGE-M3.
 func TestSettingsReportsRamGB(t *testing.T) {
 	seedSettingsWorld(t)
-	rr := mcpRequest(t, handleSettingsGet, http.MethodGet, settingsPath, nil, "")
+	rr := mcpRequest(t, testSvc.handleSettingsGet, http.MethodGet, settingsPath, nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET settings: status = %d", rr.Code)
 	}
@@ -865,20 +865,20 @@ func TestParseMemTotalKB(t *testing.T) {
 // TestModelStatusEndpoint — карточка модели читает прогресс загрузки отдельным
 // маршрутом, пока POST установки ещё не вернулся.
 func TestModelStatusEndpoint(t *testing.T) {
-	modelJobsMu.Lock()
-	oldJobs := modelJobs
-	modelJobs = map[string]modelJobState{}
-	modelJobsMu.Unlock()
+	testSvc.modelJobsMu.Lock()
+	oldJobs := testSvc.modelJobs
+	testSvc.modelJobs = map[string]modelJobState{}
+	testSvc.modelJobsMu.Unlock()
 	t.Cleanup(func() {
-		modelJobsMu.Lock()
-		modelJobs = oldJobs
-		modelJobsMu.Unlock()
+		testSvc.modelJobsMu.Lock()
+		testSvc.modelJobs = oldJobs
+		testSvc.modelJobsMu.Unlock()
 	})
 
-	setModelJob("weaver", "Llama-3.2-3B-Instruct-Q4_K_M", "downloading", 0.42, "")
-	setModelJob("editor", "", "error", 0, "boom")
+	testSvc.setModelJob("weaver", "Llama-3.2-3B-Instruct-Q4_K_M", "downloading", 0.42, "")
+	testSvc.setModelJob("editor", "", "error", 0, "boom")
 
-	rr := mcpRequest(t, handleSettingsModelStatus, http.MethodGet, settingsModelsStatusPath, nil, "")
+	rr := mcpRequest(t, testSvc.handleSettingsModelStatus, http.MethodGet, settingsModelsStatusPath, nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status: %d, want 200", rr.Code)
 	}
@@ -898,7 +898,7 @@ func TestModelStatusEndpoint(t *testing.T) {
 		t.Fatalf("jobs[1].model_ref = %q, want вариант модели", out.Jobs[1].ModelRef)
 	}
 
-	rr = mcpRequest(t, handleSettingsModelStatus, http.MethodGet, settingsModelsStatusPath+"?role=weaver", nil, "")
+	rr = mcpRequest(t, testSvc.handleSettingsModelStatus, http.MethodGet, settingsModelsStatusPath+"?role=weaver", nil, "")
 	if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
 		t.Fatal(err)
 	}
@@ -917,7 +917,7 @@ func TestModelStatusJobVariant(t *testing.T) {
 		refQ8 = "bge-m3-Q8_0"
 		file  = "bge-m3-Q4_K_M.gguf"
 	)
-	dir := modelDir("embed")
+	dir := testSvc.modelDir("embed")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -936,7 +936,7 @@ func TestModelStatusJobVariant(t *testing.T) {
 	// readStatus читает статус-маршрут: одно задание с wantJobRef и карточка embed.
 	readStatus := func(wantJobRef string) (modelJobState, modelStatus) {
 		t.Helper()
-		rr := mcpRequest(t, handleSettingsModelStatus, http.MethodGet, settingsModelsStatusPath, nil, "")
+		rr := mcpRequest(t, testSvc.handleSettingsModelStatus, http.MethodGet, settingsModelsStatusPath, nil, "")
 		if rr.Code != http.StatusOK {
 			t.Fatalf("status: %d, want 200", rr.Code)
 		}
@@ -960,7 +960,7 @@ func TestModelStatusJobVariant(t *testing.T) {
 	}
 
 	// Задание чужого варианта: карточка Q4_K_M остаётся установленной.
-	setModelJob("embed", refQ8, "downloading", 0.5, "")
+	testSvc.setModelJob("embed", refQ8, "downloading", 0.5, "")
 	job, card := readStatus(refQ8)
 	if job.Progress != 0.5 {
 		t.Fatalf("job = %+v, want прогресс 0.5", job)
@@ -970,14 +970,14 @@ func TestModelStatusJobVariant(t *testing.T) {
 	}
 
 	// Задание своего варианта: статус и прогресс карточки — от задания.
-	setModelJob("embed", refQ4, "downloading", 0.25, "")
+	testSvc.setModelJob("embed", refQ4, "downloading", 0.25, "")
 	_, card = readStatus(refQ4)
 	if card.Status != "downloading" || card.Progress != 0.25 {
 		t.Fatalf("карточка %s = %+v, want downloading/0.25", refQ4, card)
 	}
 
 	// Наследие: задание без ref матчится по роли.
-	setModelJob("embed", "", "downloading", 0.75, "")
+	testSvc.setModelJob("embed", "", "downloading", 0.75, "")
 	_, card = readStatus("")
 	if card.Status != "downloading" || card.Progress != 0.75 {
 		t.Fatalf("карточка при задании без ref = %+v", card)
@@ -987,17 +987,17 @@ func TestModelStatusJobVariant(t *testing.T) {
 // TestModelRollbackIntegrity — откат на повреждённую прежнюю версию отвергается.
 func TestModelRollbackIntegrity(t *testing.T) {
 	seedSettingsWorld(t)
-	oldRoot := modelsRoot
-	modelsRoot = filepath.Join(t.TempDir(), "models")
+	oldRoot := testSvc.ModelsRoot
+	testSvc.ModelsRoot = filepath.Join(t.TempDir(), "models")
 	stubModelDownload(t, func() string { return "model-v1" })
-	t.Cleanup(func() { modelsRoot = oldRoot })
+	t.Cleanup(func() { testSvc.ModelsRoot = oldRoot })
 
 	install := func(source, modelRef string) *httptest.ResponseRecorder {
 		body, _ := json.Marshal(map[string]string{
 			"world": "alpha", "role": "weaver",
 			"source": source, "model_ref": modelRef,
 		})
-		return mcpRequest(t, handleSettingsModelInstall, http.MethodPost, settingsModelsInstallPath, body, "application/json")
+		return mcpRequest(t, testSvc.handleSettingsModelInstall, http.MethodPost, settingsModelsInstallPath, body, "application/json")
 	}
 
 	if rr := install("https://huggingface.co/org/model-v1.gguf", "org/model"); rr.Code != http.StatusOK {
@@ -1007,7 +1007,7 @@ func TestModelRollbackIntegrity(t *testing.T) {
 		t.Fatalf("replace: status = %d", rr.Code)
 	}
 
-	dir := modelDir("weaver")
+	dir := testSvc.modelDir("weaver")
 	m, ok := readModelManifest(dir)
 	if !ok || m.Previous == "" {
 		t.Fatalf("манифест = %+v, want прежнюю версию", m)
@@ -1017,7 +1017,7 @@ func TestModelRollbackIntegrity(t *testing.T) {
 	}
 
 	body, _ := json.Marshal(map[string]string{"world": "alpha", "role": "weaver"})
-	rr := mcpRequest(t, handleSettingsModelRollback, http.MethodPost, settingsModelsRollbackPath, body, "application/json")
+	rr := mcpRequest(t, testSvc.handleSettingsModelRollback, http.MethodPost, settingsModelsRollbackPath, body, "application/json")
 	if rr.Code != http.StatusConflict {
 		t.Fatalf("rollback повреждённой версии: status = %d, want 409", rr.Code)
 	}
@@ -1029,7 +1029,7 @@ func TestModelRollbackIntegrity(t *testing.T) {
 func TestSettingsGetWithoutWorld(t *testing.T) {
 	seedSettingsWorld(t)
 
-	rr := mcpRequest(t, handleSettingsGet, http.MethodGet, settingsPath, nil, "")
+	rr := mcpRequest(t, testSvc.handleSettingsGet, http.MethodGet, settingsPath, nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET %s без мира: status = %d, want 200; body=%s", settingsPath, rr.Code, rr.Body.String())
 	}
@@ -1057,7 +1057,7 @@ func TestSettingsGetWithoutWorld(t *testing.T) {
 	}
 
 	// Непустой несуществующий мир — по-прежнему 404.
-	rr = mcpRequest(t, handleSettingsGet, http.MethodGet, settingsPath+"?world=nope", nil, "")
+	rr = mcpRequest(t, testSvc.handleSettingsGet, http.MethodGet, settingsPath+"?world=nope", nil, "")
 	if rr.Code != http.StatusNotFound {
 		t.Fatalf("GET %s?world=nope: status = %d, want 404", settingsPath, rr.Code)
 	}
@@ -1068,7 +1068,7 @@ func TestSettingsGetWithoutWorld(t *testing.T) {
 func TestDayNormKmTunable(t *testing.T) {
 	seedSettingsWorld(t)
 
-	rr := mcpRequest(t, handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
+	rr := mcpRequest(t, testSvc.handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET settings: status = %d", rr.Code)
 	}
@@ -1081,15 +1081,15 @@ func TestDayNormKmTunable(t *testing.T) {
 	}
 
 	body := []byte(`{"world":"alpha","tunables":{"dayNormKm":30}}`)
-	rr = mcpRequest(t, handleWorldTunables, http.MethodPut, worldTunablesPath, body, "application/json")
+	rr = mcpRequest(t, testSvc.handleWorldTunables, http.MethodPut, worldTunablesPath, body, "application/json")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("PUT tunables dayNormKm: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
-	if got := readWorldMetaValues(t, worldDBPath("alpha")); got["dayNormKm"] != "30" {
+	if got := readWorldMetaValues(t, testSvc.WorldDB("alpha")); got["dayNormKm"] != "30" {
 		t.Fatalf("world_meta dayNormKm = %q, want 30", got["dayNormKm"])
 	}
 
-	rr = mcpRequest(t, handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
+	rr = mcpRequest(t, testSvc.handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET settings после записи: status = %d", rr.Code)
 	}
@@ -1108,22 +1108,22 @@ func TestDayNormKmTunable(t *testing.T) {
 // installed; ?verify=1 на той же роли отвечает integrity_ok=false.
 func TestFirstRunNoFileHashing(t *testing.T) {
 	seedFirstRun(t)
-	oldRoot := modelsRoot
-	modelsRoot = filepath.Join(t.TempDir(), "models")
-	oldJobs := modelJobs
-	modelJobs = map[string]modelJobState{}
+	oldRoot := testSvc.ModelsRoot
+	testSvc.ModelsRoot = filepath.Join(t.TempDir(), "models")
+	oldJobs := testSvc.modelJobs
+	testSvc.modelJobs = map[string]modelJobState{}
 	t.Cleanup(func() {
-		modelsRoot = oldRoot
-		modelJobsMu.Lock()
-		modelJobs = oldJobs
-		modelJobsMu.Unlock()
+		testSvc.ModelsRoot = oldRoot
+		testSvc.modelJobsMu.Lock()
+		testSvc.modelJobs = oldJobs
+		testSvc.modelJobsMu.Unlock()
 	})
 
 	// seedModel кладёт манифест роли и её файл (asDir — файл заменён каталогом);
 	// sha256 в манифесте считается от shaOf, размер — от size.
 	seedModel := func(role, file string, content, shaOf []byte, size int64, asDir bool) {
 		t.Helper()
-		dir := modelDir(role)
+		dir := testSvc.modelDir(role)
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -1169,7 +1169,7 @@ func TestFirstRunNoFileHashing(t *testing.T) {
 
 	readStatus := func(query string) map[string]modelStatus {
 		t.Helper()
-		rr := mcpRequest(t, handleSettingsModelStatus, http.MethodGet, settingsModelsStatusPath+query, nil, "")
+		rr := mcpRequest(t, testSvc.handleSettingsModelStatus, http.MethodGet, settingsModelsStatusPath+query, nil, "")
 		if rr.Code != http.StatusOK {
 			t.Fatalf("GET %s%s: status = %d, want 200; body=%s", settingsModelsStatusPath, query, rr.Code, rr.Body.String())
 		}
@@ -1201,8 +1201,8 @@ func TestFirstRunNoFileHashing(t *testing.T) {
 
 	// Полная сверка идёт сразу после скачивания: файл с чужим sha256 не
 	// попадает в манифест роли.
-	oldFetch := fetchModelToFile
-	fetchModelToFile = func(_ context.Context, spec models.DownloadSpec) (models.DownloadResult, error) {
+	oldFetch := testSvc.FetchModelToFile
+	testSvc.FetchModelToFile = func(_ context.Context, spec models.DownloadSpec) (models.DownloadResult, error) {
 		if err := os.MkdirAll(filepath.Dir(spec.Dest), 0o755); err != nil {
 			return models.DownloadResult{}, err
 		}
@@ -1214,18 +1214,18 @@ func TestFirstRunNoFileHashing(t *testing.T) {
 			Path: spec.Dest, Size: int64(len(data)), SHA256: strings.Repeat("0", 64),
 		}, nil
 	}
-	t.Cleanup(func() { fetchModelToFile = oldFetch })
+	t.Cleanup(func() { testSvc.FetchModelToFile = oldFetch })
 
 	body, _ := json.Marshal(map[string]string{
 		"role":      "editor",
 		"source":    "https://huggingface.co/org/m/resolve/main/editor-Q4_K_M.gguf",
 		"model_ref": "org/editor",
 	})
-	rr := mcpRequest(t, handleSettingsModelInstall, http.MethodPost, settingsModelsInstallPath, body, "application/json")
+	rr := mcpRequest(t, testSvc.handleSettingsModelInstall, http.MethodPost, settingsModelsInstallPath, body, "application/json")
 	if rr.Code != http.StatusInternalServerError {
 		t.Fatalf("установка битого файла: status = %d, want 500; body=%s", rr.Code, rr.Body.String())
 	}
-	if _, ok := readModelManifest(modelDir("editor")); ok {
+	if _, ok := readModelManifest(testSvc.modelDir("editor")); ok {
 		t.Fatal("битый файл попал в манифест роли")
 	}
 }
@@ -1248,7 +1248,7 @@ func writeChildConfig(t *testing.T, llamaPath, genAddr, embedAddr string) string
 // writeChildModel кладёт файл модели и манифест-указатель роли.
 func writeChildModel(t *testing.T, role, file, previous string) string {
 	t.Helper()
-	dir := modelDir(role)
+	dir := testSvc.modelDir(role)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -1333,11 +1333,11 @@ func childBagVector(text string) []float64 {
 // seedChildEnv подменяет каталог моделей и пути config.yaml на временные.
 func seedChildEnv(t *testing.T, cfg string) {
 	t.Helper()
-	oldRoot, oldCfg, oldLlama := modelsRoot, settingsConfigPath, llamaConfigPath
-	modelsRoot = filepath.Join(t.TempDir(), "models")
-	settingsConfigPath, llamaConfigPath = cfg, cfg
+	oldRoot, oldCfg, oldLlama := testSvc.ModelsRoot, testSvc.SettingsConfigPath, testSvc.LlamaConfigPath
+	testSvc.ModelsRoot = filepath.Join(t.TempDir(), "models")
+	testSvc.SettingsConfigPath, testSvc.LlamaConfigPath = cfg, cfg
 	t.Cleanup(func() {
-		modelsRoot, settingsConfigPath, llamaConfigPath = oldRoot, oldCfg, oldLlama
+		testSvc.ModelsRoot, testSvc.SettingsConfigPath, testSvc.LlamaConfigPath = oldRoot, oldCfg, oldLlama
 	})
 }
 
@@ -1351,7 +1351,7 @@ func TestChildModelSpecs(t *testing.T) {
 	embedFile := writeChildModel(t, "embed", "bge-m3-Q8_0.gguf", "")
 	genFile := writeChildModel(t, "weaver", "Llama-3.2-3B-Instruct-Q4_K_M.gguf", "")
 
-	children := ModelChildren()
+	children := ModelChildren(testSvc)
 	if len(children) != 2 {
 		t.Fatalf("ModelChildren = %d детей, want 2: %+v", len(children), children)
 	}
@@ -1392,7 +1392,7 @@ func TestChildModelLLMFlags(t *testing.T) {
 	writeChildModel(t, "embed", "bge-m3-Q8_0.gguf", "")
 	writeChildModel(t, "weaver", "Llama-3.2-3B-Instruct-Q4_K_M.gguf", "")
 
-	children := ModelChildren()
+	children := ModelChildren(testSvc)
 	if len(children) != 2 {
 		t.Fatalf("ModelChildren = %d детей, want 2", len(children))
 	}
@@ -1445,14 +1445,14 @@ func TestChildStartAfterInstall(t *testing.T) {
 	genFile := writeChildModel(t, "weaver", "Llama-3.2-3B-Instruct-Q4_K_M.gguf", "")
 
 	var switched []supervisor.Config
-	oldSwitch := modelChildSwitch
-	modelChildSwitch = func(spec supervisor.Config) error {
+	oldSwitch := testSvc.ModelChildSwitch
+	testSvc.ModelChildSwitch = func(spec supervisor.Config) error {
 		switched = append(switched, spec)
 		return nil
 	}
-	t.Cleanup(func() { modelChildSwitch = oldSwitch })
+	t.Cleanup(func() { testSvc.ModelChildSwitch = oldSwitch })
 
-	if got := startInstalledModelChild("weaver"); got != "started" {
+	if got := testSvc.startInstalledModelChild("weaver"); got != "started" {
 		t.Fatalf("старт ребёнка = %q, want started", got)
 	}
 	if len(switched) != 1 {
@@ -1477,17 +1477,17 @@ func TestChildEmbedRollback(t *testing.T) {
 	seedChildEnv(t, writeChildConfig(t, bin, ":5001", addr))
 
 	newFile := writeChildModel(t, "embed", "bge-m3-Q8_0.gguf", "bge-m3-Q4_K_M.gguf")
-	oldFile := filepath.Join(modelDir("embed"), "bge-m3-Q4_K_M.gguf")
+	oldFile := filepath.Join(testSvc.modelDir("embed"), "bge-m3-Q4_K_M.gguf")
 
 	var switched []supervisor.Config
-	oldSwitch := modelChildSwitch
-	modelChildSwitch = func(spec supervisor.Config) error {
+	oldSwitch := testSvc.ModelChildSwitch
+	testSvc.ModelChildSwitch = func(spec supervisor.Config) error {
 		switched = append(switched, spec)
 		return nil
 	}
-	t.Cleanup(func() { modelChildSwitch = oldSwitch })
+	t.Cleanup(func() { testSvc.ModelChildSwitch = oldSwitch })
 
-	if got := startInstalledModelChild("embed"); got != "rolled_back" {
+	if got := testSvc.startInstalledModelChild("embed"); got != "rolled_back" {
 		t.Fatalf("старт эмбеддера = %q, want rolled_back", got)
 	}
 	if len(switched) != 2 {
@@ -1506,12 +1506,12 @@ func TestChildEmbedRollback(t *testing.T) {
 func TestSettingsBindingsValidated(t *testing.T) {
 	seedSettingsWorld(t)
 	seedModelAdoptEnv(t)
-	if err := os.WriteFile(settingsTOMLPath, []byte("openai = \"sk-test\"\n"), 0o644); err != nil {
+	if err := os.WriteFile(testSvc.SettingsTOMLPath, []byte("openai = \"sk-test\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
 	content := "weaver-model"
-	dir := modelDir("weaver")
+	dir := testSvc.modelDir("weaver")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -1519,7 +1519,7 @@ func TestSettingsBindingsValidated(t *testing.T) {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256([]byte(content))
-	if err := installModelFile("weaver", "org/weaver", "https://huggingface.co/org/repo/resolve/main/weaver-Q4_K_M.gguf",
+	if err := testSvc.installModelFile("weaver", "org/weaver", "https://huggingface.co/org/repo/resolve/main/weaver-Q4_K_M.gguf",
 		"weaver-Q4_K_M.gguf", hex.EncodeToString(sum[:]), int64(len(content))); err != nil {
 		t.Fatal(err)
 	}
@@ -1530,11 +1530,11 @@ func TestSettingsBindingsValidated(t *testing.T) {
 		{"role":"analysis","model_ref":"gpt-4o-mini","provider":"openai"},
 		{"role":"editor","model_ref":"claude","provider":"anthropic"}
 	]}`)
-	if rr := mcpRequest(t, handleSettingsBindings, http.MethodPut, settingsBindingsPath, body, "application/json"); rr.Code != http.StatusOK {
+	if rr := mcpRequest(t, testSvc.handleSettingsBindings, http.MethodPut, settingsBindingsPath, body, "application/json"); rr.Code != http.StatusOK {
 		t.Fatalf("PUT bindings: status = %d; body=%s", rr.Code, rr.Body.String())
 	}
 
-	rr := mcpRequest(t, handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
+	rr := mcpRequest(t, testSvc.handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET settings: status = %d; body=%s", rr.Code, rr.Body.String())
 	}
@@ -1577,7 +1577,7 @@ func TestSettingsBindingsValidated(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, "weaver-Q4_K_M.gguf")); err != nil {
 		t.Fatal(err)
 	}
-	rr = mcpRequest(t, handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
+	rr = mcpRequest(t, testSvc.handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
 	if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
 		t.Fatal(err)
 	}
@@ -1596,16 +1596,16 @@ func TestSettingsBindingForget(t *testing.T) {
 	putAdoptedFile(t, "pythia", "pythia.gguf", "data")
 
 	body := []byte(`{"world":"alpha","bindings":[{"role":"pythia","model_ref":"org/pythia","provider":"local"}]}`)
-	if rr := mcpRequest(t, handleSettingsBindings, http.MethodPut, settingsBindingsPath, body, "application/json"); rr.Code != http.StatusOK {
+	if rr := mcpRequest(t, testSvc.handleSettingsBindings, http.MethodPut, settingsBindingsPath, body, "application/json"); rr.Code != http.StatusOK {
 		t.Fatalf("PUT bindings: status = %d", rr.Code)
 	}
 
-	rr := mcpRequest(t, handleSettingsBindingForget, http.MethodPost, "/api/settings/bindings/forget",
+	rr := mcpRequest(t, testSvc.handleSettingsBindingForget, http.MethodPost, "/api/settings/bindings/forget",
 		[]byte(`{"world":"alpha","role":"pythia"}`), "application/json")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("forget: status = %d; body=%s", rr.Code, rr.Body.String())
 	}
-	world, err := db.OpenReaderAs(worldDBPath("alpha"), db.DBWorld, db.WriterCore, nil)
+	world, err := db.OpenReaderAs(testSvc.WorldDB("alpha"), db.DBWorld, db.WriterCore, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1617,15 +1617,15 @@ func TestSettingsBindingForget(t *testing.T) {
 	if n != 0 {
 		t.Fatalf("привязок после forget = %d, want 0", n)
 	}
-	if _, err := os.Stat(filepath.Join(modelDir("pythia"), "pythia.gguf")); err != nil {
+	if _, err := os.Stat(filepath.Join(testSvc.modelDir("pythia"), "pythia.gguf")); err != nil {
 		t.Fatalf("файл модели удалён вместе с привязкой: %v", err)
 	}
 
-	if rr := mcpRequest(t, handleSettingsBindingForget, http.MethodPost, "/api/settings/bindings/forget",
+	if rr := mcpRequest(t, testSvc.handleSettingsBindingForget, http.MethodPost, "/api/settings/bindings/forget",
 		[]byte(`{"world":"alpha"}`), "application/json"); rr.Code != http.StatusBadRequest {
 		t.Fatalf("forget без роли: status = %d, want 400", rr.Code)
 	}
-	if rr := mcpRequest(t, handleSettingsBindingForget, http.MethodPost, "/api/settings/bindings/forget",
+	if rr := mcpRequest(t, testSvc.handleSettingsBindingForget, http.MethodPost, "/api/settings/bindings/forget",
 		[]byte(`{"world":"nope","role":"pythia"}`), "application/json"); rr.Code != http.StatusNotFound {
 		t.Fatalf("forget неизвестного мира: status = %d, want 404", rr.Code)
 	}

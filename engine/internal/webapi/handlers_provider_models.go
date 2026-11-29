@@ -77,15 +77,8 @@ type geminiModelsPage struct {
 	NextPageToken string            `json:"nextPageToken"`
 }
 
-// listGeminiModels — подменяемая в тестах функция чтения списка моделей.
-var listGeminiModels = fetchGeminiModels
-
 // errProviderKeyRejected — провайдер не принял ключ (400/401/403).
 var errProviderKeyRejected = models.ErrProviderKeyRejected
-
-// listOpenAIModels — подменяемая в тестах функция чтения списка моделей
-// OpenAI-совместимого провайдера.
-var listOpenAIModels = models.ListOpenAIModels
 
 // fetchGeminiModels читает список моделей Gemini ключом провайдера. Ключ идёт
 // заголовком x-goog-api-key, чтобы не попасть в URL, журналы и тексты ошибок.
@@ -224,11 +217,11 @@ func supportsGenerateContent(methods []string) bool {
 }
 
 // geminiHost достаёт хост Gemini из base_url реестра; пусто — хост из конфига.
-func geminiHost(def providercfg.Provider) string {
+func (sv *Service) geminiHost(def providercfg.Provider) string {
 	if u, err := url.Parse(def.BaseURL); err == nil && u.Host != "" {
 		return u.Host
 	}
-	if cfg, err := models.LoadSlotsConfig(settingsConfigPath); err == nil {
+	if cfg, err := models.LoadSlotsConfig(sv.SettingsConfigPath); err == nil {
 		return cfg.GeminiHost
 	}
 	return models.DefaultSlotsConfig().GeminiHost
@@ -238,14 +231,14 @@ func geminiHost(def providercfg.Provider) string {
 // моделей внешнего провайдера. Курируемый список из providers.toml отдаётся без
 // сети; иначе список читается у провайдера сохранённым ключом (Gemini ListModels
 // или OpenAI-совместимый /models). Только чтение.
-func handleProviderModels(w http.ResponseWriter, r *http.Request) {
-	cat := readProviderCatalog(providersTOMLPath)
+func (sv *Service) handleProviderModels(w http.ResponseWriter, r *http.Request) {
+	cat := readProviderCatalog(sv.ProvidersTOMLPath)
 	def, ok := externalProvider(cat, r.URL.Query().Get("provider"))
 	if !ok {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "unknown external provider")
 		return
 	}
-	keys := readSettingsKeys(settingsTOMLPath)
+	keys := readSettingsKeys(sv.SettingsTOMLPath)
 	resp := providerModelsResponse{
 		Provider: def.Name,
 		Model:    selectedProviderModel(keys, cat, def.Name),
@@ -267,14 +260,14 @@ func handleProviderModels(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "local provider has no remote model list")
 		return
 	case providercfg.ProtocolGemini:
-		raw, err := listGeminiModels(ctx, geminiHost(def), key)
+		raw, err := sv.ListGeminiModels(ctx, sv.geminiHost(def), key)
 		if err != nil {
 			writeProviderModelsError(w, err)
 			return
 		}
 		resp.Models = providerModelCards(raw, cat)
 	case providercfg.ProtocolOpenAI:
-		ids, err := listOpenAIModels(ctx, def.BaseURL, key)
+		ids, err := sv.ListOpenAIModels(ctx, def.BaseURL, key)
 		if err != nil {
 			writeProviderModelsError(w, err)
 			return
@@ -304,7 +297,7 @@ func writeProviderModelsError(w http.ResponseWriter, err error) {
 // handleProviderModelSave — PUT /api/providers/model: выбранная модель
 // провайдера пишется в settings.toml рядом с ключом. Новый слот Ткача
 // собирается при старте ядра, поэтому ответ помечает перезапуск.
-func handleProviderModelSave(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleProviderModelSave(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Provider string `json:"provider"`
 		Model    string `json:"model"`
@@ -313,7 +306,7 @@ func handleProviderModelSave(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "bad provider model body")
 		return
 	}
-	cat := readProviderCatalog(providersTOMLPath)
+	cat := readProviderCatalog(sv.ProvidersTOMLPath)
 	def, ok := externalProvider(cat, req.Provider)
 	if !ok {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "unknown external provider")
@@ -324,9 +317,9 @@ func handleProviderModelSave(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "bad model id")
 		return
 	}
-	keys := readSettingsKeys(settingsTOMLPath)
+	keys := readSettingsKeys(sv.SettingsTOMLPath)
 	keys[models.ModelSettingsKey(models.Provider(def.Name))] = model
-	if err := writeSettingsKeys(settingsTOMLPath, keys); err != nil {
+	if err := writeSettingsKeys(sv.SettingsTOMLPath, keys); err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "settings write failed")
 		return
 	}

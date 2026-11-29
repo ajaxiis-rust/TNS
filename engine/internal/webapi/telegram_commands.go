@@ -197,7 +197,7 @@ func (b *TelegramBot) cmdWorld(ctx context.Context, arg string) (string, error) 
 // cmdStats — /stats: состояние героя из GET /api/state. Здоровье печатается
 // одним словом семибалльной шкалы, проценты не показываются.
 func (b *TelegramBot) cmdStats(ctx context.Context) (string, error) {
-	slug := getActiveSlug()
+	slug := b.worldSlug()
 	if slug == "" {
 		return commandNoWorldText, nil
 	}
@@ -283,7 +283,7 @@ func (b *TelegramBot) cmdModel(ctx context.Context, arg string) (string, error) 
 // modelList — /model: карточки провайдеров из GET /api/providers с пометкой,
 // какие роли использует каждый провайдер (из GET /api/settings bindings).
 func (b *TelegramBot) modelList(ctx context.Context) (string, error) {
-	slug := getActiveSlug()
+	slug := b.worldSlug()
 	if slug == "" {
 		return commandNoWorldText, nil
 	}
@@ -325,7 +325,7 @@ func (b *TelegramBot) modelList(ctx context.Context) (string, error) {
 // PUT /api/settings/bindings с model_ref провайдера из /api/providers.
 // Неизвестные роль или провайдер — понятное русское сообщение, ничего не меняется.
 func (b *TelegramBot) modelSwitch(ctx context.Context, role, provider string) (string, error) {
-	slug := getActiveSlug()
+	slug := b.worldSlug()
 	if slug == "" {
 		return commandNoWorldText, nil
 	}

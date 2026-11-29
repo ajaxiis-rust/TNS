@@ -17,11 +17,11 @@ import (
 // пути не участвует.
 func TestLitDBPathShared(t *testing.T) {
 	want := filepath.Join(db.WorldsRoot, "literary.db")
-	if got := litDBPath("alpha"); got != want {
-		t.Fatalf("litDBPath(alpha) = %q, want %q", got, want)
+	if got := testSvc.LitDB("alpha"); got != want {
+		t.Fatalf("testSvc.LitDB(alpha) = %q, want %q", got, want)
 	}
-	if litDBPath("alpha") != litDBPath("beta") {
-		t.Fatalf("миры открывают разные литературные базы: %q и %q", litDBPath("alpha"), litDBPath("beta"))
+	if testSvc.LitDB("alpha") != testSvc.LitDB("beta") {
+		t.Fatalf("миры открывают разные литературные базы: %q и %q", testSvc.LitDB("alpha"), testSvc.LitDB("beta"))
 	}
 }
 
@@ -31,12 +31,12 @@ func TestAtlasDeleteKeepsSharedLiterary(t *testing.T) {
 	dir := setupAtlas(t)
 	seedWorld(t, dir, "alpha-world", "Альфа-мир")
 
-	oldLit := litDBPath
-	litDBPath = func(string) string { return filepath.Join(dir, "literary.db") }
-	t.Cleanup(func() { litDBPath = oldLit })
+	oldLit := testSvc.LitDB
+	testSvc.LitDB = func(string) string { return filepath.Join(dir, "literary.db") }
+	t.Cleanup(func() { testSvc.LitDB = oldLit })
 
 	// Книга с героем в общей базе инстанса и имя героя в общем пуле.
-	lit, err := db.OpenWriterAs(litDBPath("alpha-world"), db.DBLiterary, db.WriterForge, nil)
+	lit, err := db.OpenWriterAs(testSvc.LitDB("alpha-world"), db.DBLiterary, db.WriterForge, nil)
 	if err != nil {
 		t.Fatalf("OpenWriterAs(literary): %v", err)
 	}
@@ -63,7 +63,7 @@ func TestAtlasDeleteKeepsSharedLiterary(t *testing.T) {
 		t.Fatalf("Close(literary): %v", err)
 	}
 
-	h := NewHandler(Config{})
+	h := newTestHandler(Config{})
 	rr := atlasRequest(t, h, http.MethodDelete, atlasDeletePath+"?world=alpha-world&confirm=alpha-world", "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("DELETE мира: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
@@ -72,7 +72,7 @@ func TestAtlasDeleteKeepsSharedLiterary(t *testing.T) {
 		t.Fatalf("каталог мира не удалён: %v", err)
 	}
 
-	shared, err := db.OpenReader(litDBPath("beta-world"))
+	shared, err := db.OpenReader(testSvc.LitDB("beta-world"))
 	if err != nil {
 		t.Fatalf("OpenReader(общая литературная база): %v", err)
 	}

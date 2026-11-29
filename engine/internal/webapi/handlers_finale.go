@@ -33,7 +33,7 @@ type finaleResponse struct {
 
 // handleFinale — POST /api/turn/finale: принять финал (эпилог книги и метка
 // пика), переиграть или открыть новый мир. Пишет тем же хэндлом core, что и ход.
-func handleFinale(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleFinale(w http.ResponseWriter, r *http.Request) {
 	var req finaleRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "bad finale body")
@@ -51,12 +51,12 @@ func handleFinale(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "path must be accept, replay or new_world")
 		return
 	}
-	if !resolveWorld(slug) {
+	if !sv.resolveWorld(slug) {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
 	}
 
-	h, err := openChatWriter(slug)
+	h, err := sv.openChatWriter(slug)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "world open failed")
 		return

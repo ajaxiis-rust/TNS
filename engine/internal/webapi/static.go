@@ -42,9 +42,6 @@ type staticWeb struct {
 	static http.Handler
 }
 
-// currentStatic — действующий источник статики; до старта сервера — embed.
-var currentStatic = embedStatic()
-
 // embedStatic собирает источник из встроенного фронта.
 func embedStatic() *staticWeb {
 	sub, err := fs.Sub(web.FS, "static")
@@ -168,15 +165,15 @@ func fsSHA256(fsys fs.FS, name string) string {
 // no-cache на обоих путях: у embed.FS нет валидаторов (mtime пустой), а копия на
 // диске правится руками при живом движке — без заголовка браузер может годами
 // держать старый app.css.
-func staticServe(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) staticServe(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
-	currentStatic.static.ServeHTTP(w, r)
+	sv.Static.static.ServeHTTP(w, r)
 }
 
 // serveScreen отдаёт html-экран фронта из источника статики (диск или embed)
 // с no-cache; notFound — текст ошибки по контракту для этого экрана.
-func serveScreen(w http.ResponseWriter, name, notFound string) {
-	data, err := fs.ReadFile(currentStatic.fsys, name)
+func (sv *Service) serveScreen(w http.ResponseWriter, name, notFound string) {
+	data, err := fs.ReadFile(sv.Static.fsys, name)
 	if err != nil {
 		writeError(w, http.StatusNotFound, codeNotFound, notFound)
 		return
@@ -188,12 +185,12 @@ func serveScreen(w http.ResponseWriter, name, notFound string) {
 }
 
 // serveIndex отдаёт index.html (маршрут GET /).
-func serveIndex(w http.ResponseWriter, _ *http.Request) {
-	serveScreen(w, "index.html", "index not found")
+func (sv *Service) serveIndex(w http.ResponseWriter, _ *http.Request) {
+	sv.serveScreen(w, "index.html", "index not found")
 }
 
 // handleHistoryScreen — GET /history.html: экран окна «Моя книга».
 // app.js загружает вкладку через fetch("/history.html").
-func handleHistoryScreen(w http.ResponseWriter, _ *http.Request) {
-	serveScreen(w, "history.html", "history screen not found")
+func (sv *Service) handleHistoryScreen(w http.ResponseWriter, _ *http.Request) {
+	sv.serveScreen(w, "history.html", "history screen not found")
 }

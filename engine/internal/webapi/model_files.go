@@ -15,7 +15,6 @@ import (
 	"sort"
 	"strings"
 
-	"tns65/internal/journal"
 	"tns65/internal/models"
 	"tns65/internal/netgate"
 )
@@ -62,20 +61,8 @@ type modelVersion struct {
 	InstalledAt string `json:"installed_at"`
 }
 
-// modelLogger — журнал движка для событий загрузчика моделей
-// (model.download.start|done|fail, T-13-01).
-var modelLogger *journal.Logger
-
-// SetModelLogger подключает журнал движка к загрузчику моделей; вызывает
-// main при старте (без этого события model.download.* не пишутся).
-func SetModelLogger(l *journal.Logger) { modelLogger = l }
-
 // modelDownloadFunc — загрузка файла модели Range-чанками в каталог роли.
 type modelDownloadFunc func(ctx context.Context, spec models.DownloadSpec) (models.DownloadResult, error)
-
-// fetchModelToFile — точка подмены загрузчика в тестах; в производстве —
-// models.DownloadFile (T-13-01).
-var fetchModelToFile modelDownloadFunc = models.DownloadFile
 
 // Ошибки отката: разделены, чтобы хэндл отдал 409 на любую из них и 500 на
 // сбой записи манифеста.
@@ -195,8 +182,8 @@ func legacyModelFileName(m modelManifest) string { return m.ModelRef + ".bin" }
 // запись версии и манифест-указатель. Прежний файл остаётся под своим именем
 // копией отката; файлы роли, на которые не указывают ни file, ни previous,
 // удаляются (T-13-02, шаги 1, 3, 5).
-func installModelFile(role, modelRef, source, file, sha string, size int64) error {
-	dir := modelDir(role)
+func (sv *Service) installModelFile(role, modelRef, source, file, sha string, size int64) error {
+	dir := sv.modelDir(role)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -254,8 +241,8 @@ func pruneModelDir(dir, file, previous string) {
 // rollbackModelFile переключает манифест на прежнюю версию с проверкой
 // целостности её файла: файлы не переименовываются, previous становится
 // текущим файлом — откат обратим (MD-08.3).
-func rollbackModelFile(role string) (modelManifest, error) {
-	dir := modelDir(role)
+func (sv *Service) rollbackModelFile(role string) (modelManifest, error) {
+	dir := sv.modelDir(role)
 	m, ok := readModelManifest(dir)
 	if !ok || m.Previous == "" {
 		return modelManifest{}, errModelNoPrevious
@@ -284,13 +271,13 @@ func rollbackModelFile(role string) (modelManifest, error) {
 // readModelStatuses читает карточки установленных моделей из world_db/models/.
 // Целостность здесь дешёвая — манифест и размер файла: полный sha256 в
 // горячем пути не считается (T-13-04).
-func readModelStatuses() []modelStatus { return readModelStatusesVerify(false) }
+func (sv *Service) readModelStatuses() []modelStatus { return sv.readModelStatusesVerify(false) }
 
 // readModelStatusesVerify — тот же статус-лист; verify=true дочитывает файл
 // роли и сверяет полный sha256 с манифестом (кнопка «Проверить» и проверка
 // сразу после скачивания, T-13-04).
-func readModelStatusesVerify(verify bool) []modelStatus {
-	entries, err := os.ReadDir(modelsRoot)
+func (sv *Service) readModelStatusesVerify(verify bool) []modelStatus {
+	entries, err := os.ReadDir(sv.ModelsRoot)
 	if err != nil {
 		return nil
 	}
@@ -299,14 +286,14 @@ func readModelStatusesVerify(verify bool) []modelStatus {
 		if !e.IsDir() {
 			continue
 		}
-		st, ok := modelStatusIn(filepath.Join(modelsRoot, e.Name()), verify)
+		st, ok := modelStatusIn(filepath.Join(sv.ModelsRoot, e.Name()), verify)
 		if !ok {
 			continue
 		}
 		if st.Role == "" {
 			st.Role = e.Name()
 		}
-		if j, ok := modelJob(st.Role); ok {
+		if j, ok := sv.modelJob(st.Role); ok {
 			st.Status = j.Status
 			st.Progress = j.Progress
 		}

@@ -64,15 +64,15 @@ func seedBookWorld(t *testing.T) string {
 	}
 	t.Cleanup(func() { _ = core.Close() })
 
-	oldPath := worldDBPath
-	worldDBPath = func(slug string) string {
+	oldPath := testSvc.WorldDB
+	testSvc.WorldDB = func(slug string) string {
 		return filepath.Join(root, "worlds", slug, slug+".db")
 	}
-	oldRoot := bookRoot
-	bookRoot = root
+	oldRoot := testSvc.BookRoot
+	testSvc.BookRoot = root
 	t.Cleanup(func() {
-		worldDBPath = oldPath
-		bookRoot = oldRoot
+		testSvc.WorldDB = oldPath
+		testSvc.BookRoot = oldRoot
 	})
 	return path
 }
@@ -135,7 +135,7 @@ func TestBookWindow(t *testing.T) {
 	seedBookChapter(t, path, 1, "Глава 1", "Текст первой главы.", "Дайджест 1.")
 	seedBookChapter(t, path, 2, "Глава 2", "Текст второй главы.", "Дайджест 2.")
 
-	rr := bookRequest(t, handleBookWindow, bookWindowPath+"?world=alpha")
+	rr := bookRequest(t, testSvc.handleBookWindow, bookWindowPath+"?world=alpha")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET %s: status = %d, want 200; body=%s", bookWindowPath, rr.Code, rr.Body.String())
 	}
@@ -165,7 +165,7 @@ func TestBookWindow(t *testing.T) {
 func TestBookDigest(t *testing.T) {
 	path := seedBookWorld(t)
 
-	rr := bookRequest(t, handleBookDigest, bookDigestPath+"?world=alpha")
+	rr := bookRequest(t, testSvc.handleBookDigest, bookDigestPath+"?world=alpha")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET %s: status = %d, want 200; body=%s", bookDigestPath, rr.Code, rr.Body.String())
 	}
@@ -186,7 +186,7 @@ func TestBookDigest(t *testing.T) {
 	digest := "Первое предложение. Второе предложение. Третье предложение. Четвёртое предложение. Пятое предложение. Шестое предложение."
 	seedBookChapter(t, path, 1, "Глава 1", "Текст первой главы.", digest)
 
-	rr = bookRequest(t, handleBookDigest, bookDigestPath+"?world=alpha")
+	rr = bookRequest(t, testSvc.handleBookDigest, bookDigestPath+"?world=alpha")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET %s: status = %d, want 200; body=%s", bookDigestPath, rr.Code, rr.Body.String())
 	}
@@ -202,10 +202,10 @@ func TestBookDigest(t *testing.T) {
 	}
 
 	// Пустой слаг — 400; мира нет — 404.
-	if rr := bookRequest(t, handleBookDigest, bookDigestPath); rr.Code != http.StatusBadRequest {
+	if rr := bookRequest(t, testSvc.handleBookDigest, bookDigestPath); rr.Code != http.StatusBadRequest {
 		t.Fatalf("GET без слага: status = %d, want 400", rr.Code)
 	}
-	if rr := bookRequest(t, handleBookDigest, bookDigestPath+"?world=nope"); rr.Code != http.StatusNotFound {
+	if rr := bookRequest(t, testSvc.handleBookDigest, bookDigestPath+"?world=nope"); rr.Code != http.StatusNotFound {
 		t.Fatalf("GET несуществующего мира: status = %d, want 404", rr.Code)
 	}
 }
@@ -218,7 +218,7 @@ func TestCensorCuts(t *testing.T) {
 	seedBookCut(t, path, ch, "ёлку. → ёлку…", "пунктуация", "applied")
 	seedBookCut(t, path, ch, "красный быстрый автомобиль", "замена или перестановка слова", "rejected")
 
-	rr := bookRequest(t, handleBookCuts, bookCutsPath+"?world=alpha")
+	rr := bookRequest(t, testSvc.handleBookCuts, bookCutsPath+"?world=alpha")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET %s: status = %d, want 200; body=%s", bookCutsPath, rr.Code, rr.Body.String())
 	}
@@ -241,10 +241,10 @@ func TestCensorCuts(t *testing.T) {
 	}
 
 	// Пустой слаг — 400; мира нет — 404.
-	if rr := bookRequest(t, handleBookCuts, bookCutsPath); rr.Code != http.StatusBadRequest {
+	if rr := bookRequest(t, testSvc.handleBookCuts, bookCutsPath); rr.Code != http.StatusBadRequest {
 		t.Fatalf("GET без слага: status = %d, want 400", rr.Code)
 	}
-	if rr := bookRequest(t, handleBookCuts, bookCutsPath+"?world=nope"); rr.Code != http.StatusNotFound {
+	if rr := bookRequest(t, testSvc.handleBookCuts, bookCutsPath+"?world=nope"); rr.Code != http.StatusNotFound {
 		t.Fatalf("GET несуществующего мира: status = %d, want 404", rr.Code)
 	}
 }
@@ -256,7 +256,7 @@ func TestBookExport(t *testing.T) {
 	seedBookChapter(t, path, 1, "Глава 1", "Текст первой главы.", "Дайджест 1.")
 	seedBookChapter(t, path, 2, "Глава 2", "Текст второй главы.", "Дайджест 2.")
 
-	rr := bookRequest(t, handleBookExport, bookExportPath+"?world=alpha&format=md&scope=chapter&chapter=1")
+	rr := bookRequest(t, testSvc.handleBookExport, bookExportPath+"?world=alpha&format=md&scope=chapter&chapter=1")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET %s (chapter): status = %d, want 200; body=%s", bookExportPath, rr.Code, rr.Body.String())
 	}
@@ -267,7 +267,7 @@ func TestBookExport(t *testing.T) {
 	if chRes.Path != "alpha-chapter-1.md" {
 		t.Fatalf("path = %q, want alpha-chapter-1.md", chRes.Path)
 	}
-	chFile := filepath.Join(bookRoot, "worlds", "alpha", "export", "alpha-chapter-1.md")
+	chFile := filepath.Join(testSvc.BookRoot, "worlds", "alpha", "export", "alpha-chapter-1.md")
 	data, err := os.ReadFile(chFile)
 	if err != nil {
 		t.Fatalf("ReadFile главы: %v", err)
@@ -276,7 +276,7 @@ func TestBookExport(t *testing.T) {
 		t.Fatalf("файл главы без заголовка: %q", data)
 	}
 
-	rr = bookRequest(t, handleBookExport, bookExportPath+"?world=alpha&format=md&scope=book")
+	rr = bookRequest(t, testSvc.handleBookExport, bookExportPath+"?world=alpha&format=md&scope=book")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET %s (book): status = %d, want 200; body=%s", bookExportPath, rr.Code, rr.Body.String())
 	}
@@ -287,7 +287,7 @@ func TestBookExport(t *testing.T) {
 	if bookRes.Path != "alpha-book.md" {
 		t.Fatalf("path = %q, want alpha-book.md", bookRes.Path)
 	}
-	bookFile := filepath.Join(bookRoot, "worlds", "alpha", "export", "alpha-book.md")
+	bookFile := filepath.Join(testSvc.BookRoot, "worlds", "alpha", "export", "alpha-book.md")
 	data, err = os.ReadFile(bookFile)
 	if err != nil {
 		t.Fatalf("ReadFile книги: %v", err)
@@ -299,13 +299,13 @@ func TestBookExport(t *testing.T) {
 	}
 
 	// Другой формат и неверная гранулярность — 400.
-	if rr := bookRequest(t, handleBookExport, bookExportPath+"?world=alpha&format=docx&scope=book"); rr.Code != http.StatusBadRequest {
+	if rr := bookRequest(t, testSvc.handleBookExport, bookExportPath+"?world=alpha&format=docx&scope=book"); rr.Code != http.StatusBadRequest {
 		t.Fatalf("GET docx: status = %d, want 400", rr.Code)
 	}
-	if rr := bookRequest(t, handleBookExport, bookExportPath+"?world=alpha&format=md&scope=nope"); rr.Code != http.StatusBadRequest {
+	if rr := bookRequest(t, testSvc.handleBookExport, bookExportPath+"?world=alpha&format=md&scope=nope"); rr.Code != http.StatusBadRequest {
 		t.Fatalf("GET scope=nope: status = %d, want 400", rr.Code)
 	}
-	if rr := bookRequest(t, handleBookExport, bookExportPath+"?world=alpha&format=md&scope=chapter"); rr.Code != http.StatusBadRequest {
+	if rr := bookRequest(t, testSvc.handleBookExport, bookExportPath+"?world=alpha&format=md&scope=chapter"); rr.Code != http.StatusBadRequest {
 		t.Fatalf("GET chapter без номера: status = %d, want 400", rr.Code)
 	}
 }
@@ -356,7 +356,7 @@ func TestBookEditsApply(t *testing.T) {
 		"Иван пришёл. превед олдбанский. Ночь опустилась на город.", "Глава закрыта сном.")
 
 	body := fmt.Sprintf(`{"world":"alpha","chapter_id":%d,"edits":[{"before":"олдбанский","after":"олбанский"}]}`, ch)
-	rr := bookPost(t, handleBookEdits, bookEditsPath, body)
+	rr := bookPost(t, testSvc.handleBookEdits, bookEditsPath, body)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST %s: status = %d, want 200; body=%s", bookEditsPath, rr.Code, rr.Body.String())
 	}
@@ -404,7 +404,7 @@ func TestBookEditsRejected(t *testing.T) {
 	ch := seedBookChapter(t, path, 1, "Глава 1", "Иван пришёл домой. Ночь тиха.", "Дайджест.")
 
 	body := fmt.Sprintf(`{"world":"alpha","chapter_id":%d,"edits":[{"before":"Иван пришёл","after":"Гастон пришёл"}]}`, ch)
-	rr := bookPost(t, handleBookEdits, bookEditsPath, body)
+	rr := bookPost(t, testSvc.handleBookEdits, bookEditsPath, body)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST %s: status = %d, want 200; body=%s", bookEditsPath, rr.Code, rr.Body.String())
 	}
@@ -433,7 +433,7 @@ func TestBookEditsPublishBridge(t *testing.T) {
 	ch := seedBookEditorChapter(t, path, 1, "Глава 1", "Иван пришёл домой.", "Дайджест.")
 
 	body := fmt.Sprintf(`{"world":"alpha","chapter_id":%d,"edits":[{"before":"Иван пришёл","after":"Гастон пришёл"}]}`, ch)
-	rr := bookPost(t, handleBookEdits, bookEditsPath, body)
+	rr := bookPost(t, testSvc.handleBookEdits, bookEditsPath, body)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST %s: status = %d, want 200 без ErrNoPublished; body=%s", bookEditsPath, rr.Code, rr.Body.String())
 	}
@@ -478,7 +478,7 @@ func TestBookEditsBadRequest(t *testing.T) {
 		{"no world file", `{"world":"nope","chapter_id":1,"edits":[{"before":"а","after":"б"}]}`, http.StatusNotFound},
 	}
 	for _, c := range cases {
-		if rr := bookPost(t, handleBookEdits, bookEditsPath, c.body); rr.Code != c.want {
+		if rr := bookPost(t, testSvc.handleBookEdits, bookEditsPath, c.body); rr.Code != c.want {
 			t.Errorf("%s: status = %d, want %d; body=%s", c.name, rr.Code, c.want, rr.Body.String())
 		}
 	}
@@ -499,7 +499,7 @@ func TestBookEditsBadRequest(t *testing.T) {
 		t.Fatalf("LastInsertId: %v", err)
 	}
 	body := fmt.Sprintf(`{"world":"alpha","chapter_id":%d,"edits":[{"before":"а","after":"б"}]}`, emptyID)
-	if rr := bookPost(t, handleBookEdits, bookEditsPath, body); rr.Code != http.StatusConflict {
+	if rr := bookPost(t, testSvc.handleBookEdits, bookEditsPath, body); rr.Code != http.StatusConflict {
 		t.Fatalf("глава без версии: status = %d, want 409; body=%s", rr.Code, rr.Body.String())
 	}
 }

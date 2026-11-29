@@ -16,11 +16,11 @@ import (
 func TestChannelGetHidesToken(t *testing.T) {
 	seedSettingsWorld(t)
 
-	if err := writeSettingsKeys(settingsTOMLPath, map[string]string{"telegram": "secret-token"}); err != nil {
+	if err := writeSettingsKeys(testSvc.SettingsTOMLPath, map[string]string{"telegram": "secret-token"}); err != nil {
 		t.Fatal(err)
 	}
 
-	rr := mcpRequest(t, handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
+	rr := mcpRequest(t, testSvc.handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET settings: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -45,12 +45,12 @@ func TestChannelPutRoundTrip(t *testing.T) {
 	seedSettingsWorld(t)
 
 	body := []byte(`{"edge":"region2.v2.argotunnel.com","local":"http://127.0.0.1:8721","telegram_chat_id":"42","telegram_token":"tok-123"}`)
-	rr := mcpRequest(t, handleSettingsChannel, http.MethodPut, settingsChannelPath, body, "application/json")
+	rr := mcpRequest(t, testSvc.handleSettingsChannel, http.MethodPut, settingsChannelPath, body, "application/json")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("PUT channel: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
 
-	cfgData, err := os.ReadFile(settingsConfigPath)
+	cfgData, err := os.ReadFile(testSvc.SettingsConfigPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,12 +65,12 @@ func TestChannelPutRoundTrip(t *testing.T) {
 		}
 	}
 
-	keys := readSettingsKeys(settingsTOMLPath)
+	keys := readSettingsKeys(testSvc.SettingsTOMLPath)
 	if keys["telegram"] != "tok-123" {
 		t.Fatalf("settings.toml telegram = %q, want tok-123", keys["telegram"])
 	}
 
-	rr = mcpRequest(t, handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
+	rr = mcpRequest(t, testSvc.handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET settings: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -105,7 +105,7 @@ func TestChannelRejectsBadInput(t *testing.T) {
 		`{"edge":"region1.v2.argotunnel.com/path","local":"http://127.0.0.1:8720"}`,
 	}
 	for _, body := range bad {
-		rr := mcpRequest(t, handleSettingsChannel, http.MethodPut, settingsChannelPath, []byte(body), "application/json")
+		rr := mcpRequest(t, testSvc.handleSettingsChannel, http.MethodPut, settingsChannelPath, []byte(body), "application/json")
 		if rr.Code != http.StatusBadRequest {
 			t.Fatalf("PUT channel %s: status = %d, want 400; body=%s", body, rr.Code, rr.Body.String())
 		}
@@ -117,17 +117,17 @@ func TestChannelRejectsBadInput(t *testing.T) {
 func TestChannelQuotedEmptyToken(t *testing.T) {
 	seedSettingsWorld(t)
 
-	if err := writeSettingsKeys(settingsTOMLPath, map[string]string{"telegram": ""}); err != nil {
+	if err := writeSettingsKeys(testSvc.SettingsTOMLPath, map[string]string{"telegram": ""}); err != nil {
 		t.Fatal(err)
 	}
 
 	body := []byte(`{"edge":"region1.v2.argotunnel.com","local":"http://127.0.0.1:8720","telegram_chat_id":"42"}`)
-	rr := mcpRequest(t, handleSettingsChannel, http.MethodPut, settingsChannelPath, body, "application/json")
+	rr := mcpRequest(t, testSvc.handleSettingsChannel, http.MethodPut, settingsChannelPath, body, "application/json")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("PUT channel: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
 
-	rr = mcpRequest(t, handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
+	rr = mcpRequest(t, testSvc.handleSettingsGet, http.MethodGet, settingsPath+"?world=alpha", nil, "")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET settings: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -163,15 +163,15 @@ func TestWriteSettingsKeysMode(t *testing.T) {
 // один раз; повторный PUT с теми же значениями хука не вызывает.
 func TestChannelPutRestartsBotOnce(t *testing.T) {
 	seedSettingsWorld(t)
-	oldRestart, oldStop := TelegramRestart, StopTelegram
-	t.Cleanup(func() { TelegramRestart, StopTelegram = oldRestart, oldStop })
+	oldRestart, oldStop := testSvc.TelegramRestart, testSvc.StopTelegram
+	t.Cleanup(func() { testSvc.TelegramRestart, testSvc.StopTelegram = oldRestart, oldStop })
 
 	calls := 0
-	TelegramRestart = func(context.Context) error { calls++; return nil }
-	StopTelegram = func() {}
+	testSvc.TelegramRestart = func(context.Context) error { calls++; return nil }
+	testSvc.StopTelegram = func() {}
 
 	body := []byte(`{"edge":"region1.v2.argotunnel.com","local":"http://127.0.0.1:8720","telegram_chat_id":"42","telegram_token":"tok-1"}`)
-	rr := mcpRequest(t, handleSettingsChannel, http.MethodPut, settingsChannelPath, body, "application/json")
+	rr := mcpRequest(t, testSvc.handleSettingsChannel, http.MethodPut, settingsChannelPath, body, "application/json")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("PUT channel: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -179,7 +179,7 @@ func TestChannelPutRestartsBotOnce(t *testing.T) {
 		t.Fatalf("restart hook calls = %d, want 1", calls)
 	}
 
-	rr = mcpRequest(t, handleSettingsChannel, http.MethodPut, settingsChannelPath, body, "application/json")
+	rr = mcpRequest(t, testSvc.handleSettingsChannel, http.MethodPut, settingsChannelPath, body, "application/json")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("PUT channel (same values): status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -192,14 +192,14 @@ func TestChannelPutRestartsBotOnce(t *testing.T) {
 // предупреждением, а не 500.
 func TestChannelPutRestartErrorWarning(t *testing.T) {
 	seedSettingsWorld(t)
-	oldRestart, oldStop := TelegramRestart, StopTelegram
-	t.Cleanup(func() { TelegramRestart, StopTelegram = oldRestart, oldStop })
+	oldRestart, oldStop := testSvc.TelegramRestart, testSvc.StopTelegram
+	t.Cleanup(func() { testSvc.TelegramRestart, testSvc.StopTelegram = oldRestart, oldStop })
 
-	TelegramRestart = func(context.Context) error { return errors.New("restart boom") }
-	StopTelegram = func() {}
+	testSvc.TelegramRestart = func(context.Context) error { return errors.New("restart boom") }
+	testSvc.StopTelegram = func() {}
 
 	body := []byte(`{"edge":"region1.v2.argotunnel.com","local":"http://127.0.0.1:8720","telegram_chat_id":"42","telegram_token":"tok-1"}`)
-	rr := mcpRequest(t, handleSettingsChannel, http.MethodPut, settingsChannelPath, body, "application/json")
+	rr := mcpRequest(t, testSvc.handleSettingsChannel, http.MethodPut, settingsChannelPath, body, "application/json")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("PUT channel: status = %d, want 200 (not 500); body=%s", rr.Code, rr.Body.String())
 	}
@@ -212,16 +212,16 @@ func TestChannelPutRestartErrorWarning(t *testing.T) {
 // bot_running=false, не вызывая перезапуск.
 func TestChannelPutClearTokenStopsBot(t *testing.T) {
 	seedSettingsWorld(t)
-	oldRestart, oldStop := TelegramRestart, StopTelegram
-	t.Cleanup(func() { TelegramRestart, StopTelegram = oldRestart, oldStop })
+	oldRestart, oldStop := testSvc.TelegramRestart, testSvc.StopTelegram
+	t.Cleanup(func() { testSvc.TelegramRestart, testSvc.StopTelegram = oldRestart, oldStop })
 
 	restarts := 0
-	TelegramRestart = func(context.Context) error { restarts++; return nil }
+	testSvc.TelegramRestart = func(context.Context) error { restarts++; return nil }
 	stopped := false
-	StopTelegram = func() { stopped = true }
+	testSvc.StopTelegram = func() { stopped = true }
 
 	cfg := []byte(`{"edge":"region1.v2.argotunnel.com","local":"http://127.0.0.1:8720","telegram_chat_id":"42","telegram_token":"tok-1"}`)
-	if rr := mcpRequest(t, handleSettingsChannel, http.MethodPut, settingsChannelPath, cfg, "application/json"); rr.Code != http.StatusOK {
+	if rr := mcpRequest(t, testSvc.handleSettingsChannel, http.MethodPut, settingsChannelPath, cfg, "application/json"); rr.Code != http.StatusOK {
 		t.Fatalf("PUT channel: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
 	if restarts != 1 {
@@ -229,7 +229,7 @@ func TestChannelPutClearTokenStopsBot(t *testing.T) {
 	}
 
 	clear := []byte(`{"edge":"region1.v2.argotunnel.com","local":"http://127.0.0.1:8720","telegram_chat_id":"42","clear_token":true}`)
-	rr := mcpRequest(t, handleSettingsChannel, http.MethodPut, settingsChannelPath, clear, "application/json")
+	rr := mcpRequest(t, testSvc.handleSettingsChannel, http.MethodPut, settingsChannelPath, clear, "application/json")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("PUT clear_token: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}

@@ -7,13 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 
 	"tns65/internal/birth"
 	"tns65/internal/cast"
 	"tns65/internal/db"
 	"tns65/internal/journal"
-	"tns65/internal/models"
 	"tns65/internal/workshop"
 )
 
@@ -44,53 +42,25 @@ const eventWorldRestored = "world.restored"
 // atlasFieldWorld — ключ поля «мир» в событиях журнала станка.
 const atlasFieldWorld = "world"
 
-// Точки подмены для тестов: корень миров, база языка, эмбеддер и журнал.
-var (
-	atlasRoot   = db.WorldsRoot
-	atlasBaseDB = "" // пусто — db.BaseRoot/base.<lang>.db (поставка, T-10-02)
-	atlasEmbed  models.Embedder
-	atlasLogger *journal.Logger
-)
-
-// SetAtlasEmbed подключает эмбеддер к рождению мира (T-20-01): адрес, модель и
-// тайм-аут приходят из llm: config.yaml через llmparams.EmbedClient. nil —
-// эмбеддер не подключён, рождение деградирует без падения.
-func SetAtlasEmbed(emb models.Embedder) {
-	atlasEmbed = emb
-}
-
-// activeSlug — активный мир интерфейса (выбор игрока). Хранится в памяти
-// webapi и переживает перезапуск через файл состояния activeStatePath; список
-// миров помечает карточку активного мира.
-var (
-	activeMu   sync.Mutex
-	activeSlug string
-)
-
-// activeStatePath — файл состояния выбора игрока рядом с журналом станка
-// (state/active_world). Это машинное состояние, не конфиг; путь подменяется в
-// тестах.
-var activeStatePath = filepath.Join("state", "active_world")
-
 // setActiveSlug ставит активный мир и сразу сохраняет выбор на диск: после
 // перезапуска движка игрок возвращается в тот же мир.
-func setActiveSlug(s string) {
-	activeMu.Lock()
-	activeSlug = s
-	activeMu.Unlock()
-	saveActiveSlug(s)
+func (sv *Service) setActiveSlug(s string) {
+	sv.activeMu.Lock()
+	sv.activeSlug = s
+	sv.activeMu.Unlock()
+	sv.saveActiveSlug(s)
 }
 
 // saveActiveSlug пишет слаг в state/active_world атомарно (временный файл и
 // rename). Пустой слаг — файл удаляется: «мир не выбран» — это отсутствие
 // записи, а не пустая строка, поэтому битый и пустой файл читаются одинаково.
 // Ошибки записи не отменяют выбор в памяти: чат продолжает работать.
-func saveActiveSlug(s string) {
+func (sv *Service) saveActiveSlug(s string) {
 	if s == "" {
-		_ = os.Remove(activeStatePath)
+		_ = os.Remove(sv.ActiveStatePath)
 		return
 	}
-	dir := filepath.Dir(activeStatePath)
+	dir := filepath.Dir(sv.ActiveStatePath)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return
 	}
@@ -108,15 +78,15 @@ func saveActiveSlug(s string) {
 		_ = os.Remove(name)
 		return
 	}
-	if err := os.Rename(name, activeStatePath); err != nil {
+	if err := os.Rename(name, sv.ActiveStatePath); err != nil {
 		_ = os.Remove(name)
 	}
 }
 
 // readActiveSlug читает сохранённый выбор игрока. Нет файла или ошибка чтения
 // (в том числе битый файл) — пусто: ошибки не всплывают, мир просто не выбран.
-func readActiveSlug() string {
-	data, err := os.ReadFile(activeStatePath)
+func (sv *Service) readActiveSlug() string {
+	data, err := os.ReadFile(sv.ActiveStatePath)
 	if err != nil {
 		return ""
 	}
@@ -128,16 +98,16 @@ func readActiveSlug() string {
 // дают пусто, запись при этом убирается. Если выбора нет, а мир ровно один —
 // он становится активным сам: так свежий инстанс и прод с одним миром играют
 // сразу после перезапуска.
-func restoreActiveWorld() {
-	if getActiveSlug() != "" {
+func (sv *Service) restoreActiveWorld() {
+	if sv.getActiveSlug() != "" {
 		// Выбор уже в памяти: файл не перебивает его (повторная сборка обработчика).
 		return
 	}
-	worlds, err := birth.List(atlasRootDir())
+	worlds, err := birth.List(sv.atlasRootDir())
 	if err != nil {
 		return
 	}
-	saved := readActiveSlug()
+	saved := sv.readActiveSlug()
 	slug := ""
 	for _, w := range worlds {
 		if saved != "" && w.Slug == saved {
@@ -151,35 +121,35 @@ func restoreActiveWorld() {
 	if slug == "" {
 		if saved != "" {
 			// Мира из файла больше нет — тихо убираем запись.
-			setActiveSlug("")
+			sv.setActiveSlug("")
 		}
 		return
 	}
-	setActiveSlug(slug)
-	wireWorldRoleConfigs(slug)
-	if atlasLogger != nil {
-		_ = atlasLogger.Event("webapi", eventWorldRestored,
+	sv.setActiveSlug(slug)
+	sv.wireWorldRoleConfigs(slug)
+	if sv.Log != nil {
+		_ = sv.Log.Event("webapi", eventWorldRestored,
 			journal.Field{Key: atlasFieldWorld, Value: slug})
 	}
 }
 
-func getActiveSlug() string {
-	activeMu.Lock()
-	defer activeMu.Unlock()
-	return activeSlug
+func (sv *Service) getActiveSlug() string {
+	sv.activeMu.Lock()
+	defer sv.activeMu.Unlock()
+	return sv.activeSlug
 }
 
-func atlasRootDir() string {
-	if atlasRoot == "" {
+func (sv *Service) atlasRootDir() string {
+	if sv.AtlasRoot == "" {
 		return db.WorldsRoot
 	}
-	return atlasRoot
+	return sv.AtlasRoot
 }
 
 // handleAtlasScreen — GET /atlas.html: экран Атласа из источника статики
 // (диск web/ или embed, IMP-12; T-08-05).
-func handleAtlasScreen(w http.ResponseWriter, _ *http.Request) {
-	serveScreen(w, "atlas.html", "atlas not found")
+func (sv *Service) handleAtlasScreen(w http.ResponseWriter, _ *http.Request) {
+	sv.serveScreen(w, "atlas.html", "atlas not found")
 }
 
 // atlasWorldCard — карточка мира в списке (UI-05.1): имя мира, счётчики
@@ -214,20 +184,20 @@ func handleAtlasBirthOptions(w http.ResponseWriter, _ *http.Request) {
 }
 
 // handleAtlasList — GET /api/atlas/worlds: готовые миры карточками.
-func handleAtlasList(w http.ResponseWriter, _ *http.Request) {
-	worlds, err := birth.List(atlasRootDir())
+func (sv *Service) handleAtlasList(w http.ResponseWriter, _ *http.Request) {
+	worlds, err := birth.List(sv.atlasRootDir())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "world list failed")
 		return
 	}
 
-	active := getActiveSlug()
+	active := sv.getActiveSlug()
 	out := atlasListResponse{Active: active, Worlds: make([]atlasWorldCard, 0, len(worlds))}
 	for _, wd := range worlds {
 		card := atlasWorldCard{Slug: wd.Slug, Title: wd.Title, Active: wd.Slug == active}
 		card.Characters, card.Places, card.Paths, card.Sessions = countWorld(wd)
 		card.Entities = card.Characters + card.Places + card.Paths
-		card.LanguageReady = worldLanguageReady(wd.Slug)
+		card.LanguageReady = sv.worldLanguageReady(wd.Slug)
 		out.Worlds = append(out.Worlds, card)
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -251,21 +221,21 @@ func countWorld(w birth.World) (characters, places, paths, sessions int) {
 // atlasBirthConfig собирает конфигурацию рождения для webapi. База — языка
 // анкеты (base.<lang>.db) из каталога поставки db.BaseRoot (T-10-02). Эмбеддер
 // в тестах подменяется фейком testkit (T-08-05, шаг 5).
-func atlasBirthConfig(a birth.Ancketa, isekai bool) birth.Config {
-	root := atlasRootDir()
-	base := atlasBaseDB
+func (sv *Service) atlasBirthConfig(a birth.Ancketa, isekai bool) birth.Config {
+	root := sv.atlasRootDir()
+	base := sv.AtlasBaseDB
 	if base == "" {
 		base = filepath.Join(db.BaseRoot, "base."+a.Lang+".db")
 	}
-	cfg := birth.DefaultConfig(atlasLogger, DefaultPackLemmatizer(atlasLogger))
+	cfg := birth.DefaultConfig(sv.Log, DefaultPackLemmatizer(sv.Log))
 	cfg.WorldsRoot = root
 	cfg.BaseDBPath = base
-	cfg.LibraryDir = libraryDir()
-	cfg.Embed = atlasEmbed
+	cfg.LibraryDir = sv.libraryDir()
+	cfg.Embed = sv.AtlasEmbed
 	cfg.Isekai = isekai
-	cfg.Scout = atlasDeepScout()
+	cfg.Scout = sv.atlasDeepScout()
 	// Потолок описания мира — из секции limits (IMP-7).
-	cfg.MaxDescriptionTokens = inputLimits.WorldDescription
+	cfg.MaxDescriptionTokens = sv.Limits.WorldDescription
 	return cfg
 }
 
@@ -281,19 +251,19 @@ func decodeAncketa(w http.ResponseWriter, r *http.Request) (birth.Ancketa, bool)
 
 // handleAtlasBirth — POST /api/atlas/worlds/birth: рождение нового мира по
 // анкете (T-02-03). Ветка нового мира: повторного создания баз нет.
-func handleAtlasBirth(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleAtlasBirth(w http.ResponseWriter, r *http.Request) {
 	a, ok := decodeAncketa(w, r)
 	if !ok {
 		return
 	}
-	res, err := birth.Birth(&a, atlasBirthConfig(a, false))
+	res, err := birth.Birth(&a, sv.atlasBirthConfig(a, false))
 	if err != nil {
 		writeBirthError(w, err)
 		return
 	}
 	// Только что рождённый мир сразу становится активным: фронт после рождения
 	// отдельным запросом активный мир не ставит.
-	setActiveSlug(res.Slug)
+	sv.setActiveSlug(res.Slug)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status": "ok",
 		"world":  map[string]string{"slug": res.Slug, "title": a.Title},
@@ -302,12 +272,12 @@ func handleAtlasBirth(w http.ResponseWriter, r *http.Request) {
 
 // handleAtlasReplay — POST /api/atlas/worlds/replay: переигровка isekai в
 // существующем мире (T-02-12). Папка и базы не пересоздаются.
-func handleAtlasReplay(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleAtlasReplay(w http.ResponseWriter, r *http.Request) {
 	a, ok := decodeAncketa(w, r)
 	if !ok {
 		return
 	}
-	res, err := birth.Birth(&a, atlasBirthConfig(a, true))
+	res, err := birth.Birth(&a, sv.atlasBirthConfig(a, true))
 	if err != nil {
 		writeBirthError(w, err)
 		return
@@ -325,7 +295,7 @@ type atlasSwitchRequest struct {
 
 // handleAtlasSwitch — POST /api/atlas/worlds/active: переключение активного
 // мира.
-func handleAtlasSwitch(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleAtlasSwitch(w http.ResponseWriter, r *http.Request) {
 	var req atlasSwitchRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "bad switch body")
@@ -336,21 +306,21 @@ func handleAtlasSwitch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
 		return
 	}
-	if !worldReady(slug) {
+	if !sv.worldReady(slug) {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world not found")
 		return
 	}
-	setActiveSlug(slug)
-	wireWorldRating(slug)
-	wireWorldRoleConfigs(slug)
+	sv.setActiveSlug(slug)
+	sv.wireWorldRating(slug)
+	sv.wireWorldRoleConfigs(slug)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "active": slug})
 }
 
 // wireWorldRating читает рейтинг цензуры мира и передаёт его мастерской при
 // открытии мира (T-12-07): 18+ — только локальный слот, 16+ — расширенный
 // словарь. Отказ чтения не отменяет открытие — рейтинг остаётся прежним.
-func wireWorldRating(slug string) {
-	d, err := db.OpenReader(worldDBPath(slug))
+func (sv *Service) wireWorldRating(slug string) {
+	d, err := db.OpenReader(sv.WorldDB(slug))
 	if err != nil {
 		return
 	}
@@ -375,14 +345,14 @@ const fanficPromoteLimit = 16
 // promoteFanficCast — промоушен топ-16 подтверждённых героев книги-источника в
 // characters мира-фанфика (T-12-25). Психотип и сословие — по правилам пачки,
 // описание — из книги; подтверждённых нет — ничего не добавляется.
-func promoteFanficCast(slug string, bookID int64) error {
-	world, err := db.OpenWriterAs(worldDBPath(slug), db.DBWorld, db.WriterCore, atlasLogger)
+func (sv *Service) promoteFanficCast(slug string, bookID int64) error {
+	world, err := db.OpenWriterAs(sv.WorldDB(slug), db.DBWorld, db.WriterCore, sv.Log)
 	if err != nil {
 		return err
 	}
 	defer world.Close()
 
-	lit, err := db.OpenWriterAs(litDBPath(slug), db.DBLiterary, db.WriterForge, atlasLogger)
+	lit, err := db.OpenWriterAs(sv.LitDB(slug), db.DBLiterary, db.WriterForge, sv.Log)
 	if err != nil {
 		return err
 	}
@@ -450,7 +420,7 @@ func promotedCard(slug string, c cast.BookCharacter, i int, codes []birth.Code, 
 // world.deleted пишется в журнал. Общая литературная база инстанса
 // world_db/literary.db лежит вне папки мира и не трогается (МК-6): книги, герои
 // и пул имён переживают удаление мира.
-func handleAtlasDelete(w http.ResponseWriter, r *http.Request) {
+func (sv *Service) handleAtlasDelete(w http.ResponseWriter, r *http.Request) {
 	slug := strings.TrimSpace(r.URL.Query().Get("world"))
 	confirm := strings.TrimSpace(r.URL.Query().Get("confirm"))
 	if slug == "" {
@@ -461,20 +431,20 @@ func handleAtlasDelete(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "confirmation required")
 		return
 	}
-	if !worldReady(slug) {
+	if !sv.worldReady(slug) {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
 	}
 
-	if err := os.RemoveAll(filepath.Join(atlasRootDir(), "worlds", slug)); err != nil {
+	if err := os.RemoveAll(filepath.Join(sv.atlasRootDir(), "worlds", slug)); err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "world delete failed")
 		return
 	}
-	if getActiveSlug() == slug {
-		setActiveSlug("")
+	if sv.getActiveSlug() == slug {
+		sv.setActiveSlug("")
 	}
-	if atlasLogger != nil {
-		_ = atlasLogger.Event("webapi", eventWorldDeleted,
+	if sv.Log != nil {
+		_ = sv.Log.Event("webapi", eventWorldDeleted,
 			journal.Field{Key: atlasFieldWorld, Value: slug})
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -482,8 +452,8 @@ func handleAtlasDelete(w http.ResponseWriter, r *http.Request) {
 
 // worldReady сообщает, существует ли готовый мир с таким слагом. Критерий
 // один для всех хэндлеров — resolveWorld; обёртка оставлена для handlers_forge.
-func worldReady(slug string) bool {
-	return resolveWorld(slug)
+func (sv *Service) worldReady(slug string) bool {
+	return sv.resolveWorld(slug)
 }
 
 // writeBirthError переводит ошибки рождения в контракт ошибок webapi: невалидная

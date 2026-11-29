@@ -63,30 +63,25 @@ func Listen(host string, port int) (net.Listener, error) {
 // JSON/WS-эндпоинты.
 type Server struct {
 	cfg     Config
-	hub     *Hub
+	svc     *Service
 	httpSrv *http.Server
 	ln      net.Listener
 }
 
-// New собирает сервер: роутер и WS-хаб с журналом доступа.
-func New(cfg Config) *Server {
+// New собирает сервер: сервис с явными зависимостями, роутер и WS-хаб.
+func New(cfg Config, deps Deps) *Server {
 	cfg = cfg.withDefaults()
-	atlasLogger = cfg.Logger
-	mcpLogger = cfg.Logger
-	coeffLogger = cfg.Logger
-	chatLogger = cfg.Logger
-	inputLimits = loadInputLimits(settingsConfigPath)
-	currentStatic = resolveStatic(cfg.WebDir, cfg.Logger)
-	hub := NewHub()
-	router := newRouter(hub)
-	bindMonitorJournal(cfg.Logger)
+	if cfg.Logger != nil {
+		deps.Log = cfg.Logger
+	}
+	svc := NewService(deps)
+	// D-062: медленный клиент не держит соединение; WriteTimeout не ставим —
+	// долгие генерации и WS живут дольше любого разумного потолка.
 	return &Server{
 		cfg: cfg,
-		hub: hub,
-		// D-062: медленный клиент не держит соединение; WriteTimeout не ставим —
-		// долгие генерации и WS живут дольше любого разумного потолка.
+		svc: svc,
 		httpSrv: &http.Server{
-			Handler:           accessLog(router, cfg.Logger),
+			Handler:           svc.httpHandler(cfg),
 			ReadHeaderTimeout: 10 * time.Second,
 			IdleTimeout:       90 * time.Second,
 		},
@@ -94,22 +89,23 @@ func New(cfg Config) *Server {
 }
 
 // NewHandler возвращает HTTP-обработчик без слушателя (для тестов).
-func NewHandler(cfg Config) http.Handler {
+func NewHandler(cfg Config, deps Deps) http.Handler {
 	cfg = cfg.withDefaults()
-	atlasLogger = cfg.Logger
-	mcpLogger = cfg.Logger
-	coeffLogger = cfg.Logger
-	chatLogger = cfg.Logger
-	inputLimits = loadInputLimits(settingsConfigPath)
-	currentStatic = resolveStatic(cfg.WebDir, cfg.Logger)
-	hub := NewHub()
-	router := newRouter(hub)
-	bindMonitorJournal(cfg.Logger)
-	return accessLog(router, cfg.Logger)
+	if cfg.Logger != nil {
+		deps.Log = cfg.Logger
+	}
+	return NewService(deps).httpHandler(cfg)
 }
 
+// httpHandler пересобирает статику и лимиты под конфигурацию и заворачивает
+// роутер в журнал доступа.
+func (s *Server) httpHandler() http.Handler { return s.svc.httpHandler(s.cfg) }
+
+// Service возвращает сервис сервера: зависимости и состояние процесса.
+func (s *Server) Service() *Service { return s.svc }
+
 // Hub возвращает WS-хаб сервера: подписка на топики экранов и рассылка.
-func (s *Server) Hub() *Hub { return s.hub }
+func (s *Server) Hub() *Hub { return s.svc.Hub }
 
 // Listen поднимает слушающий сокет конфигурации.
 func (s *Server) Listen() error {
@@ -131,7 +127,7 @@ func (s *Server) Serve() error {
 
 // Close закрывает слушатель, WS-хаб и http.Server.
 func (s *Server) Close() error {
-	s.hub.Close()
+	s.svc.Hub.Close()
 	if s.ln != nil {
 		_ = s.ln.Close()
 	}

@@ -10,9 +10,9 @@ import (
 // B-14.4) из конфигурации экземпляра: config.yaml (секция paganel),
 // providers.toml и settings.toml. nil — разведка выключена или провайдер/ключ не
 // заданы: рождение от этого не зависит (B-14.3).
-func atlasDeepScout() birth.DeepScout {
-	scout := paganel.LoadDeepScout(settingsConfigPath, providersTOMLPath, settingsTOMLPath,
-		models.CallJournalPath, atlasLogger)
+func (sv *Service) atlasDeepScout() birth.DeepScout {
+	scout := paganel.LoadDeepScout(sv.SettingsConfigPath, sv.ProvidersTOMLPath, sv.SettingsTOMLPath,
+		models.CallJournalPath, sv.Log)
 	if scout == nil {
 		return nil
 	}
