@@ -8,6 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"tns65/internal/censor"
 	"tns65/internal/lemmarpc"
 )
 
@@ -245,7 +246,7 @@ func Scan(chunks []Chunk, opts ScanOptions) ([]Candidate, error) {
 			// имени собственного: у нарицательного лемматизатор даёт пол слова
 			// («роба» — femn), а не человека, и склейка «Роб»/«Роба» сорвалась бы
 			// (T-14-27).
-			if a.cand.Gender == "" && hasNameTag(tok.Tags) && !hasTag(tok.Tags, "Patr") {
+			if a.cand.Gender == "" && censor.HasNameTag(tok.Tags) && !hasTag(tok.Tags, "Patr") {
 				a.cand.Gender = tokenGender(tok.Tags)
 			}
 			a.cand.Mentions++
@@ -738,7 +739,7 @@ func candidateLemma(tok lemmarpc.Token, set profileSet, atSentenceStart, namesBy
 	if _, bad := set.common[lemma]; bad {
 		return "", false
 	}
-	if hasNameTag(tok.Tags) {
+	if censor.HasNameTag(tok.Tags) {
 		return lemma, true
 	}
 	if namesByTag && isLatinWord(cleanForm(tok.Form)) {
@@ -856,18 +857,6 @@ func shareChunk(a, b Candidate) bool {
 	}
 	for ord, n := range a.ByChunk {
 		if n > 0 && b.ByChunk[ord] > 0 {
-			return true
-		}
-	}
-	return false
-}
-
-// hasNameTag сообщает, помечено ли слово лемматизатором как имя собственное
-// (те же теги OpenCorpora, что в editcensor.hasNameTag).
-func hasNameTag(tags []string) bool {
-	for _, t := range tags {
-		switch t {
-		case "Name", "Surn", "Patr", "Geox", "Orgn", "Init":
 			return true
 		}
 	}

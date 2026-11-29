@@ -11,6 +11,7 @@ import (
 	"sync"
 	"unicode"
 
+	"tns65/internal/censor"
 	"tns65/internal/db"
 	"tns65/internal/lemmarpc"
 )
@@ -200,21 +201,10 @@ func analyzeWord(form string, lem Lemmatizer) analyzedWord {
 		w.kind = kindNumber
 		return w
 	}
-	if hasUpperFirst(form) && (tok.Pos == "NOUN" || hasNameTag(tok.Tags)) {
+	if hasUpperFirst(form) && (tok.Pos == "NOUN" || censor.HasNameTag(tok.Tags)) {
 		w.kind = kindName
 	}
 	return w
-}
-
-// hasNameTag сообщает, помечено ли слово лемматизатором как имя собственное.
-func hasNameTag(tags []string) bool {
-	for _, t := range tags {
-		switch t {
-		case "Name", "Surn", "Patr", "Geox", "Orgn", "Init":
-			return true
-		}
-	}
-	return false
 }
 
 // allDigits сообщает, состоит ли слово только из цифр.

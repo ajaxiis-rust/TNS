@@ -9,6 +9,7 @@ import (
 
 	"tns65/internal/cast"
 	"tns65/internal/db"
+	"tns65/internal/journal"
 )
 
 func TestTroupe(t *testing.T) {
@@ -177,11 +178,46 @@ func TestTroupeBookDescription(t *testing.T) {
 		t.Errorf("внешность пустой карточки = %q, want «мастер зелий»", npc.Group)
 	}
 
-	if d, ok := tr.BookDescription("снейп"); !ok || d != "мастер зелий" {
-		t.Errorf("BookDescription(снейп) = (%q, %v), want («мастер зелий», true)", d, ok)
+	if d, ok, err := tr.BookDescription("снейп"); err != nil || !ok || d != "мастер зелий" {
+		t.Errorf("BookDescription(снейп) = (%q, %v, %v), want («мастер зелий», true, nil)", d, ok, err)
 	}
-	if _, ok := tr.BookDescription("Гарри"); ok {
-		t.Errorf("BookDescription(Гарри) нашёл отсутствующего героя")
+	if _, ok, err := tr.BookDescription("Гарри"); err != nil || ok {
+		t.Errorf("BookDescription(Гарри) = (_, %v, %v), want (false, nil): героя нет", ok, err)
+	}
+}
+
+// TestTroupeBookDescriptionReadError — «Проверка» T-24-04 (D-034): сбой чтения
+// справки виден в журнале станка и не валит ход, а «героя нет» — тихий случай.
+func TestTroupeBookDescriptionReadError(t *testing.T) {
+	p, logPath := newTestPipeline(t)
+	lit := newTestLiterary(t)
+	tr := NewTroupe(p.DB).WithLiterary(lit).WithJournal(p.Logger)
+
+	cardJSON, err := json.Marshal(card{})
+	if err != nil {
+		t.Fatalf("marshal card: %v", err)
+	}
+	if _, err := p.DB.Exec("characters",
+		`INSERT INTO characters (id, name, psychotype, estate, card_json) VALUES (11, 'Снейп', 'ENTJ', 'купец', ?)`,
+		string(cardJSON)); err != nil {
+		t.Fatalf("insert characters: %v", err)
+	}
+	if err := lit.Close(); err != nil {
+		t.Fatalf("Close(literary): %v", err)
+	}
+
+	npc, err := tr.Spawn(11)
+	if err != nil {
+		t.Fatalf("Spawn при сбое справки упал: %v (подстановка декоративная)", err)
+	}
+	if npc.Group != "" {
+		t.Errorf("внешность при сбое справки = %q, want пусто", npc.Group)
+	}
+	if !eventNames(t, logPath)[journal.EventTurnTroupeLookup] {
+		t.Fatalf("сбой чтения справки не виден в журнале событием %s", journal.EventTurnTroupeLookup)
+	}
+	if e := fieldValue(t, logPath, journal.EventTurnTroupeLookup, "error"); e == "" {
+		t.Errorf("событие %s без причины", journal.EventTurnTroupeLookup)
 	}
 }
 

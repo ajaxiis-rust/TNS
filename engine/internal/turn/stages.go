@@ -147,7 +147,7 @@ func (p *Pipeline) stages() []Stage {
 	return []Stage{
 		&returnStage{db: p.DB, clock: p.Clock, lastActive: p.LastActive},
 		&cutStage{logger: p.Logger},
-		&troupeStage{db: p.DB, lit: p.LitDB},
+		&troupeStage{db: p.DB, lit: p.LitDB, logger: p.Logger},
 		&secretStage{db: p.DB},
 		&toolsStage{db: p.DB},
 		&prepathStage{db: p.DB},
@@ -281,8 +281,9 @@ func (s *cutStage) degrade(st *TurnState, err error) {
 // встречу фиксируется предпутём по названным именам (память реакций — в
 // memory_topics).
 type troupeStage struct {
-	db  *db.Handle
-	lit *db.Handle
+	db     *db.Handle
+	lit    *db.Handle
+	logger *journal.Logger
 }
 
 func (*troupeStage) Name() string { return "troupe" }
@@ -293,6 +294,9 @@ func (s *troupeStage) Run(_ context.Context, st *TurnState) error {
 	}
 	if s.lit != nil {
 		st.Troupe = st.Troupe.WithLiterary(s.lit)
+	}
+	if s.logger != nil {
+		st.Troupe = st.Troupe.WithJournal(s.logger)
 	}
 	if s.db == nil {
 		return nil

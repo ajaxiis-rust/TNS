@@ -9,6 +9,7 @@ import (
 
 	"tns65/internal/cast"
 	"tns65/internal/db"
+	"tns65/internal/journal"
 	"tns65/internal/namepool"
 	"tns65/internal/prompts"
 )
@@ -238,6 +239,9 @@ type Troupe struct {
 	// sourceBook — у мира есть книга-источник (фанфик): имена героев приходят из
 	// книги, общий пул имён книг не используется (МК-5).
 	sourceBook bool
+	// logger — журнал станка: сбой чтения справки по имени виден в журнале, но
+	// ход не валит (D-034).
+	logger *journal.Logger
 }
 
 // NewTroupe возвращает Труппу над оперативной базой мира h (писатель core).
@@ -259,6 +263,13 @@ func (t *Troupe) WithNamePool(baseDBPath, lang string) *Troupe {
 // п.7). nil — описания не подставляются.
 func (t *Troupe) WithLiterary(lit *db.Handle) *Troupe {
 	t.litDB = lit
+	return t
+}
+
+// WithJournal подключает журнал станка (D-034): ошибка чтения справки по имени
+// пишется событием turn.troupe_lookup, но подстановка остаётся декоративной.
+func (t *Troupe) WithJournal(logger *journal.Logger) *Troupe {
+	t.logger = logger
 	return t
 }
 
@@ -329,8 +340,11 @@ func (t *Troupe) Spawn(characterID int64) (NPC, error) {
 	appearance := c.Appearance
 	if appearance == "" && name != "" {
 		// Пустая карточка по имени (T-12-25): описания в карточке нет —
-		// подставляется описание героя из книги (LT-06.2).
-		if desc, ok := t.BookDescription(name); ok {
+		// подставляется описание героя из книги (LT-06.2). Ошибка чтения
+		// справки в журнал, но ход не валится (D-034).
+		if desc, ok, err := t.BookDescription(name); err != nil {
+			t.logLookupError(name, err)
+		} else if ok {
 			appearance = desc
 		}
 	}
@@ -345,10 +359,23 @@ func (t *Troupe) Spawn(characterID int64) (NPC, error) {
 }
 
 // BookDescription возвращает описание героя книги по имени (регистронезависимо)
-// из общей литературной базы инстанса; литература не подключена или героя нет —
-// ("", false). Подстановка декоративная: ошибка чтения гасится в false (LT-06.2).
-func (t *Troupe) BookDescription(name string) (string, bool) {
-	return cast.DescriptionByName(t.litDB, name)
+// из общей литературной базы инстанса; мир привязан к книге-источнику
+// (source_book_id) — читается только она (D-034). Литература не подключена или
+// героя нет — ("", false, nil); сбой чтения — ("", false, err): ошибка не
+// выглядит как «героя нет», а вызывающий решает, что с ней делать (LT-06.2).
+func (t *Troupe) BookDescription(name string) (string, bool, error) {
+	return cast.DescriptionByName(t.litDB, readSourceBookID(t.db), name)
+}
+
+// logLookupError пишет сбой чтения справки в журнал станка: подстановка
+// декоративная, событие нужно для отладки, а не для отказа хода (D-034).
+func (t *Troupe) logLookupError(name string, err error) {
+	if t.logger == nil {
+		return
+	}
+	_ = t.logger.Event("turn", journal.EventTurnTroupeLookup,
+		journal.Field{Key: "name", Value: name},
+		journal.Field{Key: "error", Value: err.Error()})
 }
 
 // assignPoolName назначает пустое имя карточки и пишет его в characters

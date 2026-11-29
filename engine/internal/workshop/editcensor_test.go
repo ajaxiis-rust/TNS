@@ -163,3 +163,28 @@ func TestEditCensor(t *testing.T) {
 		}
 	})
 }
+
+// TestEditCensorNameTags — «Проверка» T-24-04 (D-038): Цензор правок считает
+// имя по общему разбору тегов OpenCorpora (censor.HasNameTag): PROPN с тегом
+// Name или Surn — несущее имя, замена отклоняется как правка имени.
+func TestEditCensorNameTags(t *testing.T) {
+	workshop.SetLemmatizer(fakeEditLemmatizer{forms: map[string]fakeEditLex{
+		"Бран":   {lemma: "бран", pos: "PROPN", tags: []string{"Name"}},
+		"Гастон": {lemma: "гастон", pos: "PROPN", tags: []string{"Surn"}},
+		"шёл":    {lemma: "идти", pos: "VERB"},
+	}})
+	defer workshop.SetLemmatizer(nil)
+
+	for _, tc := range []struct{ before, after string }{
+		{"Бран шёл", "Гастон шёл"}, // Name → Surn
+		{"Гастон шёл", "Бран шёл"}, // Surn → Name
+	} {
+		ok, reason := workshop.Validate(nil, tc.before, tc.after)
+		if ok {
+			t.Errorf("%q → %q прошла, want отклонена (несущее имя)", tc.before, tc.after)
+		}
+		if !strings.Contains(reason, "несущее имя") {
+			t.Errorf("%q → %q: reason = %q, want несущее имя", tc.before, tc.after, reason)
+		}
+	}
+}

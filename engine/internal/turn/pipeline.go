@@ -153,7 +153,7 @@ func (p *Pipeline) troupeFor() *Troupe {
 	}
 	culture, sourceBook := worldNaming(world)
 	return NewTroupe(p.DB).WithNamePool(p.BaseDBPath, p.Lang).WithLiterary(p.LitDB).
-		WithWorldCulture(culture, sourceBook)
+		WithJournal(p.Logger).WithWorldCulture(culture, sourceBook)
 }
 
 // worldNaming определяет культуру мира и признак книги-источника по world_meta

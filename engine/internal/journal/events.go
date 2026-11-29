@@ -27,7 +27,10 @@ const (
 	EventTurnDegraded          = "turn.degraded"
 	EventTurnFallback          = "turn.fallback"
 	EventTurnComposition       = "turn.composition"
-	EventDeepreadCall          = "deepread.call"
+	// Справка по имени для пустой карточки (T-24-04, D-034): сбой чтения
+	// литературной базы виден в журнале, а не притворяется «героя нет».
+	EventTurnTroupeLookup = "turn.troupe_lookup"
+	EventDeepreadCall     = "deepread.call"
 	// Слот Редактора и Цензор правок (FIX-5): вызов, принятый ответ и отказ
 	// модельного шага видны в журнале станка.
 	EventEditorDigestCall   = "editor.digest.call"
