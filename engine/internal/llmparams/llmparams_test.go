@@ -58,6 +58,24 @@ func TestParseSettingsKeys(t *testing.T) {
 	}
 }
 
+// TestParseSettingsScalars — общие правила скаляров: кавычки снимаются,
+// встроенный комментарий отбрасывается, «#» внутри кавычек остаётся.
+func TestParseSettingsScalars(t *testing.T) {
+	cfg := ParseSettings("llm:\n" +
+		"  gen_timeout: \"30s\"   # тайм-аут\n" +
+		"  gen_temperature: 0.5  # температура\n" +
+		"  embed_addr: \"http://embed#1\"\n")
+	if cfg.Timeout.Seconds() != 30 {
+		t.Fatalf("gen_timeout = %v, want 30s", cfg.Timeout)
+	}
+	if cfg.Temperature == nil || *cfg.Temperature != 0.5 {
+		t.Fatalf("gen_temperature = %v, want 0.5", cfg.Temperature)
+	}
+	if cfg.EmbedAddr != "http://embed#1" {
+		t.Fatalf("embed_addr = %q, want http://embed#1", cfg.EmbedAddr)
+	}
+}
+
 // TestResolvePriority — температура роли главнее станковой; прочие параметры
 // берутся из config.yaml; пустые оба источника дают пустые params.
 func TestResolvePriority(t *testing.T) {

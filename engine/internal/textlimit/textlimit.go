@@ -6,11 +6,10 @@
 package textlimit
 
 import (
-	"bufio"
 	"fmt"
-	"os"
 	"strconv"
-	"strings"
+
+	"tns65/internal/configyaml"
 )
 
 const (
@@ -93,54 +92,21 @@ func DefaultLimits() Limits {
 	return Limits{PlayerMessage: DefaultLimit, WorldDescription: DefaultLimit}
 }
 
-// LoadConfig читает секцию limits из файла конфигурации.
+// LoadConfig читает секцию limits из файла конфигурации. Поля
+// player_message_tokens и world_description_tokens приводятся к int; нет
+// секции или ключа, нечисловое значение — умолчание.
 func LoadConfig(path string) (Limits, error) {
-	data, err := os.ReadFile(path)
+	sec, err := configyaml.Load(path, "limits")
 	if err != nil {
 		return Limits{}, err
 	}
-	return parseLimits(string(data)), nil
-}
 
-// parseLimits разбирает топ-ключ `limits:` с целыми полями
-// player_message_tokens и world_description_tokens; нет секции или ключа —
-// умолчание, нечисловое значение пропускается.
-func parseLimits(data string) Limits {
 	cfg := DefaultLimits()
-
-	inLimits := false
-	sc := bufio.NewScanner(strings.NewReader(data))
-	for sc.Scan() {
-		raw := sc.Text()
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-
-		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
-		if indent == 0 {
-			inLimits = trimmed == "limits:"
-			continue
-		}
-		if !inLimits {
-			continue
-		}
-
-		key, value, ok := strings.Cut(trimmed, ":")
-		if !ok {
-			continue
-		}
-		value = strings.TrimSpace(strings.SplitN(value, "#", 2)[0])
-		n, err := strconv.Atoi(value)
-		if err != nil || n <= 0 {
-			continue
-		}
-		switch strings.TrimSpace(key) {
-		case "player_message_tokens":
-			cfg.PlayerMessage = n
-		case "world_description_tokens":
-			cfg.WorldDescription = n
-		}
+	if n, err := strconv.Atoi(sec.Field("player_message_tokens")); err == nil && n > 0 {
+		cfg.PlayerMessage = n
 	}
-	return cfg
+	if n, err := strconv.Atoi(sec.Field("world_description_tokens")); err == nil && n > 0 {
+		cfg.WorldDescription = n
+	}
+	return cfg, nil
 }

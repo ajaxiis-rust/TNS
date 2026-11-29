@@ -73,6 +73,24 @@ func TestCheckCustomLimit(t *testing.T) {
 	}
 }
 
+// TestLoadConfigScalars — кавычки и встроенные комментарии в значениях.
+func TestLoadConfigScalars(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "scalars.yaml")
+	body := "limits:\n" +
+		"  player_message_tokens: \"1200\"  # реплика\n" +
+		"  world_description_tokens: 800    # описание\n"
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadConfig(path)
+	if err != nil {
+		t.Fatalf("LoadConfig: %v", err)
+	}
+	if cfg.PlayerMessage != 1200 || cfg.WorldDescription != 800 {
+		t.Fatalf("limits = %+v, want 1200/800", cfg)
+	}
+}
+
 // TestLoadConfig — секция limits, её отсутствие и нечисловые значения.
 func TestLoadConfig(t *testing.T) {
 	dir := t.TempDir()

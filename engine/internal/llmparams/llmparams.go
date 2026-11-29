@@ -5,7 +5,6 @@
 package llmparams
 
 import (
-	"bufio"
 	"encoding/json"
 	"os"
 	"strconv"
@@ -13,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"tns65/internal/configyaml"
 	"tns65/internal/db"
 	"tns65/internal/journal"
 	"tns65/internal/models"
@@ -107,28 +107,12 @@ func LoadSettings(path string) Config {
 // ParseSettings разбирает топ-ключ `llm:` в config.yaml.
 func ParseSettings(data string) Config {
 	var cfg Config
-	inLLM := false
-	sc := bufio.NewScanner(strings.NewReader(data))
-	for sc.Scan() {
-		raw := sc.Text()
-		line := strings.TrimSpace(raw)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
-		if indent == 0 {
-			inLLM = line == "llm:"
-			continue
-		}
-		if !inLLM {
-			continue
-		}
-		key, value, ok := strings.Cut(line, ":")
-		if !ok {
-			continue
-		}
-		value = scalar(value)
-		switch strings.TrimSpace(key) {
+	sec, err := configyaml.Parse(data, "llm")
+	if err != nil {
+		return cfg
+	}
+	for key, value := range sec.Fields {
+		switch key {
 		case "gen_timeout":
 			if d, err := time.ParseDuration(value); err == nil && d > 0 {
 				cfg.Timeout = d
@@ -178,15 +162,6 @@ func EmbedClient(cfg Config, logger *journal.Logger) (models.Embedder, error) {
 		addr = "http://127.0.0.1" + addr
 	}
 	return models.NewClientTimeout(addr, logger, cfg.EmbedTimeout, cfg.EmbedModel)
-}
-
-// scalar обрезает комментарий и кавычки у значения YAML.
-func scalar(v string) string {
-	v = strings.TrimSpace(strings.SplitN(v, "#", 2)[0])
-	if len(v) >= 2 && (v[0] == '"' || v[0] == '\'') && v[len(v)-1] == v[0] {
-		return v[1 : len(v)-1]
-	}
-	return v
 }
 
 // Resolve собирает параметры запроса: состав роли главнее config.yaml, пустое —

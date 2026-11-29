@@ -17,12 +17,14 @@ var infraPackages = []string{
 }
 
 // allowedInternal — разрешённый набор импортов под префиксом tns65/internal/.
+// configyaml — низлежащий лист без внутренних зависимостей, как version.
 var allowedInternal = map[string]bool{
-	"tns65/internal/db":       true,
-	"tns65/internal/journal":  true,
-	"tns65/internal/netgate":  true,
-	"tns65/internal/portgate": true,
-	"tns65/internal/version":  true,
+	"tns65/internal/configyaml": true,
+	"tns65/internal/db":         true,
+	"tns65/internal/journal":    true,
+	"tns65/internal/netgate":    true,
+	"tns65/internal/portgate":   true,
+	"tns65/internal/version":    true,
 }
 
 func TestNoImportCycles(t *testing.T) {

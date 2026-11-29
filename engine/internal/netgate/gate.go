@@ -1,18 +1,17 @@
 package netgate
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"net"
 	"net/http"
 	"net/netip"
-	"os"
 	"runtime"
 	"strings"
 	"sync"
 	"time"
 
+	"tns65/internal/configyaml"
 	"tns65/internal/journal"
 )
 
@@ -214,53 +213,14 @@ func callerName(skip int) string {
 // readAllowedHosts разбирает секцию netgate.allowed_hosts из YAML-файла
 // конфигурации: топ-ключ `netgate:`, внутри — список `allowed_hosts:`.
 func readAllowedHosts(path string) (hostSet, error) {
-	data, err := os.ReadFile(path)
+	sec, err := configyaml.Load(path, "netgate")
 	if err != nil {
 		return hostSet{}, err
 	}
 
 	hs := newHostSet()
-	inNetgate := false
-	inAllowedHosts := false
-
-	sc := bufio.NewScanner(strings.NewReader(string(data)))
-	for sc.Scan() {
-		raw := sc.Text()
-		line := strings.TrimSpace(raw)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-
-		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
-		if indent == 0 {
-			inNetgate = line == "netgate:"
-			inAllowedHosts = false
-			continue
-		}
-		if !inNetgate {
-			continue
-		}
-		if line == "allowed_hosts:" && !inAllowedHosts {
-			inAllowedHosts = true
-			continue
-		}
-		if !inAllowedHosts {
-			continue
-		}
-		if !strings.HasPrefix(line, "-") {
-			inAllowedHosts = false
-			continue
-		}
-		item := strings.TrimSpace(strings.TrimPrefix(line, "-"))
-		if i := strings.IndexByte(item, '#'); i >= 0 {
-			item = strings.TrimSpace(item[:i])
-		}
-		// YAML допускает кавычки вокруг значений с «*»: "*.hf.co".
-		item = strings.Trim(item, "\"'")
-		hs.add(item)
-	}
-	if err := sc.Err(); err != nil {
-		return hostSet{}, err
+	for _, entry := range sec.List("allowed_hosts") {
+		hs.add(entry)
 	}
 	return hs, nil
 }
