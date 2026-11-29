@@ -42,6 +42,7 @@
   "importers": [
     "cmd/tns65/main.go",
     "internal/webapi/handlers_mcp.go",
+    "internal/webapi/service.go",
     "internal/workshop/forge.go"
   ],
   "importers_test": [

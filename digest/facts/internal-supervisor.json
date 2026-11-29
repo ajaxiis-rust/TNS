@@ -97,7 +97,8 @@
   "importers": [
     "cmd/tns65/main.go",
     "internal/embedserver/embedserver.go",
-    "internal/webapi/handlers_settings.go"
+    "internal/webapi/handlers_settings.go",
+    "internal/webapi/service.go"
   ],
   "importers_test": [
     "internal/cast/local_test.go",

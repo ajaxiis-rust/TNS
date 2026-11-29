@@ -105,7 +105,7 @@
     "OpenReader": 15,
     "OpenReaderAs": 12,
     "OpenWriter": 1,
-    "OpenWriterAs": 40
+    "OpenWriterAs": 41
   },
   "internal_imports": [
     "tns65/internal/journal"
@@ -202,6 +202,7 @@
     "internal/webapi/handlers_map.go",
     "internal/webapi/handlers_mcp.go",
     "internal/webapi/handlers_settings.go",
+    "internal/webapi/service.go",
     "internal/webapi/world_readonly.go",
     "internal/workshop/bank_tags.go",
     "internal/workshop/birth_orders.go",

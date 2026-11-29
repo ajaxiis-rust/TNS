@@ -10,8 +10,9 @@
 - HTTP только на loopback: таблица хостов, единый контракт ошибок, строка
   доступа в журнал.
 - Фронт: страницы с диска, если каталог фронта полон, иначе встроенная копия.
-- Чат: реплика уходит в конвейер хода, ответ идёт по топикам WebSocket,
-  панель мир/герой/система, лайк/дизлайк, Челнок по тишине.
+- Чат: реплика уходит в конвейер хода, ответ стримится порциями по топикам
+  WebSocket (OnChunk), панель мир/герой/система, лайк/дизлайк,
+  Челнок по тишине.
 - Атлас: список миров, рождение и переигровка через birth, выбор и удаление
   мира; карта и граф — только чтение.
 - Станок: слоты, файлы моделей и дети-процессы, llama-server, провайдеры,
@@ -26,6 +27,7 @@
 | Файл | Назначение |
 |---|---|
 | `internal/webapi/routes.go` | таблица маршрутов, коды ошибок, 404/405 |
+| `internal/webapi/service.go` | сервис: Deps вместо глобусов пакета |
 | `internal/webapi/server.go` | сборка сервера, loopback-слушатель, журнал доступа, разбор секции web |
 | `internal/webapi/static.go`, `internal/webapi/ws.go` | фронт с диска или встроенный; самописный WebSocket-хаб |
 | `internal/webapi/handlers_chat.go` | ход, состояние, сигналы сцены, Челнок, активность |
@@ -44,7 +46,7 @@
 
 Точки подмены и проводка: `internal/webapi/chatclock.go`,
 `internal/webapi/scout_wiring.go`, `internal/webapi/chat_lemmatizer.go`,
-файлы `e2e_*.go`.
+файлы `e2e_*.go`; e2e-подмены — полями Deps до New (P24).
 
 ## Инварианты (что проверяет ревью)
 
@@ -69,21 +71,18 @@
 
 ## Подключение к живому контуру
 
-Из 28 экспортированных функций продакшн вне пакета зовёт 19
-(`digest/facts/internal-webapi.json`): `New`, `LoadConfig` — сборка сервера;
-`StartTelegram`, `LoadBotConfig`, `LogTelegramConnect`, `LogTunnelConnect` —
-канал; `DefaultPackLemmatizer`, `SetChatLemmatizer`, `SetChatWeaver`,
-`SetChatEmbedder` — конвейер хода; `SetAtlasEmbed`, `ChatLastActive`,
-`SetWorkshopScheduler` — рождение и мастерская; `ModelChildren`,
-`SetModelChildSwitch`, `SetModelChildStop`, `SetModelLogger` — станок;
-`SetForgeProgress`, `SetForgeSlotStats` — карточка ковки.
+Из 20 экспортированных функций продакшн зовёт 11
+(`digest/facts/internal-webapi.json`): `New` (из Deps), `LoadConfig` —
+сервер; `LoadBotConfig`, `LogTelegramConnect`, `LogTunnelConnect` —
+канал; `DefaultPackLemmatizer` — словари; `ChatLastActive` — пауза;
+`ModelChildren` — станок; `SetForgeProgress`, `SetForgeStage`,
+`SetForgeSlotStats` — карточка ковки (манифест-API пакетный).
 
-Семь нулей wiring живут внутри пакета: `DefaultTunnelConfig`,
-`LoadTunnelConfig`, `Listen`, `NewHub`, `NewTelegramBot`, `ModelChildName`,
-`NewHandler` (только тесты). Тёмные: `SetForgeStage` — фаза карточки нигде не
-пишется; `LoadBookWindow`; маршруты `/api/book/*` не внесены в таблицу
-маршрутов, хотя фронт их зовёт (`web/static/app.js`), — окно книги в живом
-контуре отдаёт 404.
+Девять нулей — внутри пакета: `DefaultTunnelConfig`,
+`LoadTunnelConfig`, `Listen`, `NewHub`, `NewService`, `NewTelegramBot`,
+`NewTelegramBotAt`, `NewHandler` (только тесты). Тёмная: `LoadBookWindow`
+(окно собирается из book.OpenWindow). Маршруты `/api/book/*` в таблице
+(T-26-09, T-27-01).
 
 ## Данные
 
@@ -104,10 +103,11 @@ scenes, events, а в литературной базе — book, bank_pool, for
 library, llmparams, models, netgate, paganel, providercfg, providerroute,
 sediment, structural, supervisor, swarm, textlimit, turn, version, workshop,
 web. Потребители: `cmd/tns65/main.go`, `cmd/tns65/hooks_e2e.go`; фронт
-`web/static/app.js` — через HTTP. История: 98 коммитов, волны T-08, T-13,
-T-20…T-23.
+`web/static/app.js` — через HTTP. История: 113 коммитов, волны T-08, T-13,
+T-20…T-27.
 
 ## Долг модуля
 
-Записи, найденные при чтении: D-060…D-069; общий реестр —
-`digest/90-DEBT.md`. Факты — `digest/facts/internal-webapi.json`.
+Записи D-060…D-069 закрыты (P21–P24; D-061 — T-27-02, D-065 — T-27-03);
+открытых записей модуля нет. Реестр — `digest/90-DEBT.md`. Факты —
+`digest/facts/internal-webapi.json`.

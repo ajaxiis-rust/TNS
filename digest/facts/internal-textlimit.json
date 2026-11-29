@@ -32,7 +32,7 @@
     "RuneWeight"
   ],
   "wiring_external_callers": {
-    "Check": 2,
+    "Check": 3,
     "DefaultLimits": 2,
     "Estimate": 0,
     "Hint": 0,
@@ -44,8 +44,10 @@
   ],
   "importers": [
     "internal/birth/ancketa.go",
+    "internal/webapi/handlers_book.go",
     "internal/webapi/handlers_chat.go",
     "internal/webapi/server.go",
+    "internal/webapi/service.go",
     "internal/webapi/tunnel.go"
   ],
   "importers_test": [

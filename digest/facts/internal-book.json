@@ -223,7 +223,7 @@
   "wiring_external_callers": {
     "ActiveDeepReadConfig": 0,
     "ActiveWakeConfig": 0,
-    "ApplyPlayerEdits": 0,
+    "ApplyPlayerEdits": 1,
     "ApproveClaim": 0,
     "AssembleChapter": 0,
     "AutoClose": 2,
@@ -264,7 +264,7 @@
     "Process": 0,
     "PrologueText": 1,
     "ProposeClaim": 1,
-    "Publish": 0,
+    "Publish": 1,
     "ReadyDir": 0,
     "RunEditOrder": 2,
     "RunWakeupOrder": 1,

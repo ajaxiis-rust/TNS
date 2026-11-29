@@ -29,7 +29,7 @@ ID модуля — M-38, пакет `engine/internal/turn` (`internal/turn`). �
 | `internal/turn/composition.go` | выбор драматической композиции и счётчики дрейфа семей |
 | `internal/turn/confirm.go` | двухголосое подтверждение смысла |
 | `internal/turn/stopcrane.go` | запись хода одной транзакцией |
-| `internal/turn/stream.go`, `internal/turn/weaver_path.go` | потоковая доставка сцены, порог тишины 60 с |
+| `internal/turn/stream.go`, `internal/turn/weaver_path.go` | потоковая доставка сцены, порции ответа, порог тишины 60 с |
 | `internal/turn/timejump.go`, `internal/turn/absence.go`, `internal/turn/fate.go` | детектор времени, пауза, векторы судьбы дальнего круга |
 | `internal/turn/digest.go`, `internal/turn/news_scene.go` | сводка возврата и вести, в том числе сценой с НПС |
 | `internal/turn/position.go`, `internal/turn/tools.go`, `internal/turn/secrets.go` | положение героя, инструменты, тайны, порог смерти |
@@ -102,7 +102,6 @@ workshop. Потребители: `internal/webapi` (`internal/webapi/handlers_c
 
 ## Долг модуля
 
-Двенадцать записей — D-048…D-059; реестр
-общего долга — `digest/90-DEBT.md`. Факты (файлы, строки, вызовы, история) —
-`digest/facts/internal-turn.json`. История задач: волны T-03, T-10, T-19,
-T-20–T-23 — 53 коммита.
+Записи D-048…D-059 закрыты волнами P21–P23. Открыты: D-092, D-093, D-101
+(день 0, packs/ru, ружья). Реестр — `digest/90-DEBT.md`. Факты —
+`digest/facts/internal-turn.json`. История: T-03…T-27, 64 коммита.

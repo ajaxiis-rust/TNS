@@ -3,18 +3,18 @@
   "import_path": "tns65/internal/deepread",
   "is_main": false,
   "loc": {
-    "code": 7847,
-    "test": 6995
+    "code": 7811,
+    "test": 6996
   },
   "files": [
     {
       "file": "internal/deepread/bookmap.go",
-      "loc": 425,
+      "loc": 389,
       "test": 0
     },
     {
       "file": "internal/deepread/bookmap_test.go",
-      "loc": 300,
+      "loc": 301,
       "test": 1
     },
     {
@@ -206,7 +206,6 @@
     "DramaScore",
     "FindRun",
     "IDF",
-    "LoadBookMap",
     "LoadCharacterCandidates",
     "LoadCharacterConfig",
     "LoadDeepreadConfig",
@@ -281,7 +280,6 @@
     "DramaScore": 0,
     "FindRun": 0,
     "IDF": 0,
-    "LoadBookMap": 0,
     "LoadCharacterCandidates": 0,
     "LoadCharacterConfig": 0,
     "LoadDeepreadConfig": 0,
@@ -352,8 +350,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 24,
+    "commits": 25,
     "recent_subjects": [
+      "T-27-01 Книга: маршрут правок игрока, форма, карта",
       "T-26-03 Deepread: готовность слоёв по ключу",
       "T-25-06 Deepread: профиль эмоций, дедлайны, единый разбор, векторы по карте, кэш провалов, готовность профилей",
       "T-24-05 Deepread: таблица промптов без переписывания глобальной",
@@ -367,8 +366,7 @@
       "IMP-10 Мультиразбор лемма-слоя: словарные ключи с частью речи",
       "IMP-9 Словари разбора: покрытие золотых якорей, синоним-группа violence, словарь частей тела",
       "Э6 Карта книги-источника — проход картографа под sources_map",
-      "T-14-13 Связка с варкой и сводка прогона",
-      "T-14-12 Staging кандидатов словарей"
+      "T-14-13 Связка с варкой и сводка прогона"
     ]
   }
 }

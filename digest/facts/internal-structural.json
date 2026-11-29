@@ -90,7 +90,7 @@
     "internal/book/wake.go",
     "internal/turn/composition.go",
     "internal/turn/stages.go",
-    "internal/webapi/handlers_forge.go",
+    "internal/webapi/service.go",
     "internal/workshop/compose.go",
     "internal/workshop/forge_book.go",
     "internal/workshop/forge_pipeline.go",

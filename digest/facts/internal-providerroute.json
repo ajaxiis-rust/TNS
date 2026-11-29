@@ -85,8 +85,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 5,
+    "commits": 6,
     "recent_subjects": [
+      "T-27-03 WebAPI: сервис с явными зависимостями",
       "T-23-01 402 выводит провайдера из маршрута",
       "fix(llm): gen_timeout в HTTP-клиентах слота + новые ключи llm:",
       "fix(llm): параметры запроса генерации — temperature/reasoning/max_tokens/top_p/top_k",

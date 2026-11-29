@@ -4,7 +4,7 @@
   "is_main": false,
   "loc": {
     "code": 7916,
-    "test": 8140
+    "test": 8144
   },
   "files": [
     {
@@ -39,7 +39,7 @@
     },
     {
       "file": "internal/workshop/bookmap_route_test.go",
-      "loc": 253,
+      "loc": 257,
       "test": 1
     },
     {
@@ -604,6 +604,7 @@
     "internal/webapi/handlers_chat.go",
     "internal/webapi/handlers_forge.go",
     "internal/webapi/handlers_mcp.go",
+    "internal/webapi/service.go",
     "internal/webapi/telegram_commands.go"
   ],
   "importers_test": [
@@ -633,8 +634,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 77,
+    "commits": 78,
     "recent_subjects": [
+      "T-27-01 Книга: маршрут правок игрока, форма, карта",
       "T-26-08 Публикация глав в продакшне",
       "T-26-06 Один путь отложенных событий",
       "T-26-05 Мастерская: карточка, постановка, дедлайны",
@@ -648,8 +650,7 @@
       "T-23-09 Закрытый список pattern_secondary",
       "T-22-14 workshop/birth_orders: исполнитель заказов рождения",
       "T-22-12 Проводка карты в RunForgeBook + фазы прогресса",
-      "T-22-07 Проводка пула: ковка заполняет, труппа выбирает",
-      "T-22-04 workshop/recorder: телеметрия слота и карточка MCP"
+      "T-22-07 Проводка пула: ковка заполняет, труппа выбирает"
     ]
   }
 }

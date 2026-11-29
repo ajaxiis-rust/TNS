@@ -273,7 +273,7 @@ if [ "$MODE" = "self-test" ]; then
   # 3. Пропавший термин Росетки.
   sed -i '/^| Якорь |/d' "$DIGEST/01-ROSETTA.md"
   # 4. Запись долга без свидетельства (открытая запись D-022).
-  sed -i '/^- Свидетельство: `engine\/internal\/book\/edits.go:42`/d' "$DIGEST/90-DEBT.md"
+  sed -i '/^- Свидетельство: `engine\/internal\/workshop\/scheduler.go:250`/d' "$DIGEST/90-DEBT.md"
   # 5. Превышение бюджета слов.
   printf '\n%s\n' "$(printf 'слово %.0s' $(seq 1 800))" >>"$DIGEST/modules/M-24-internal-paganel.md"
 

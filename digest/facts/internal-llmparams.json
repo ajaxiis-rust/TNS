@@ -34,7 +34,7 @@
     "Timeout"
   ],
   "wiring_external_callers": {
-    "EmbedClient": 4,
+    "EmbedClient": 3,
     "LoadRoleConfigs": 2,
     "LoadSettings": 7,
     "Params": 1,

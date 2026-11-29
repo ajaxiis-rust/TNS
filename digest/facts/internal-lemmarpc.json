@@ -84,6 +84,7 @@
     "internal/turn/cut_test.go",
     "internal/turn/scenetags_test.go",
     "internal/turn/stopcrane_test.go",
+    "internal/webapi/handlers_chat_test.go",
     "internal/workshop/editcensor_test.go"
   ],
   "markers": [],

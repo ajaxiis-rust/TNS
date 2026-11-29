@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/webapi",
   "is_main": false,
   "loc": {
-    "code": 11853,
-    "test": 11198
+    "code": 12120,
+    "test": 11563
   },
   "files": [
     {
@@ -14,7 +14,7 @@
     },
     {
       "file": "internal/webapi/chat_lemmatizer.go",
-      "loc": 60,
+      "loc": 49,
       "test": 0
     },
     {
@@ -29,7 +29,7 @@
     },
     {
       "file": "internal/webapi/chatclock.go",
-      "loc": 37,
+      "loc": 35,
       "test": 0
     },
     {
@@ -44,7 +44,7 @@
     },
     {
       "file": "internal/webapi/e2e_clock.go",
-      "loc": 92,
+      "loc": 84,
       "test": 0
     },
     {
@@ -54,12 +54,7 @@
     },
     {
       "file": "internal/webapi/e2e_slot.go",
-      "loc": 55,
-      "test": 0
-    },
-    {
-      "file": "internal/webapi/e2e_telegram.go",
-      "loc": 12,
+      "loc": 47,
       "test": 0
     },
     {
@@ -69,7 +64,7 @@
     },
     {
       "file": "internal/webapi/handlers_atlas.go",
-      "loc": 518,
+      "loc": 488,
       "test": 0
     },
     {
@@ -79,12 +74,12 @@
     },
     {
       "file": "internal/webapi/handlers_book.go",
-      "loc": 298,
+      "loc": 462,
       "test": 0
     },
     {
       "file": "internal/webapi/handlers_book_test.go",
-      "loc": 310,
+      "loc": 505,
       "test": 1
     },
     {
@@ -94,17 +89,17 @@
     },
     {
       "file": "internal/webapi/handlers_chat.go",
-      "loc": 881,
+      "loc": 845,
       "test": 0
     },
     {
       "file": "internal/webapi/handlers_chat_test.go",
-      "loc": 1340,
+      "loc": 1486,
       "test": 1
     },
     {
       "file": "internal/webapi/handlers_coeffs.go",
-      "loc": 446,
+      "loc": 434,
       "test": 0
     },
     {
@@ -124,7 +119,7 @@
     },
     {
       "file": "internal/webapi/handlers_forge.go",
-      "loc": 246,
+      "loc": 233,
       "test": 0
     },
     {
@@ -134,7 +129,7 @@
     },
     {
       "file": "internal/webapi/handlers_library.go",
-      "loc": 207,
+      "loc": 205,
       "test": 0
     },
     {
@@ -144,7 +139,7 @@
     },
     {
       "file": "internal/webapi/handlers_llama_install.go",
-      "loc": 630,
+      "loc": 608,
       "test": 0
     },
     {
@@ -164,7 +159,7 @@
     },
     {
       "file": "internal/webapi/handlers_mcp.go",
-      "loc": 1332,
+      "loc": 1312,
       "test": 0
     },
     {
@@ -174,7 +169,7 @@
     },
     {
       "file": "internal/webapi/handlers_models_delete.go",
-      "loc": 156,
+      "loc": 147,
       "test": 0
     },
     {
@@ -184,7 +179,7 @@
     },
     {
       "file": "internal/webapi/handlers_monitor.go",
-      "loc": 314,
+      "loc": 307,
       "test": 0
     },
     {
@@ -194,7 +189,7 @@
     },
     {
       "file": "internal/webapi/handlers_provider_models.go",
-      "loc": 359,
+      "loc": 352,
       "test": 0
     },
     {
@@ -204,7 +199,7 @@
     },
     {
       "file": "internal/webapi/handlers_providers.go",
-      "loc": 115,
+      "loc": 110,
       "test": 0
     },
     {
@@ -219,7 +214,7 @@
     },
     {
       "file": "internal/webapi/handlers_settings.go",
-      "loc": 2600,
+      "loc": 2540,
       "test": 0
     },
     {
@@ -229,7 +224,7 @@
     },
     {
       "file": "internal/webapi/model_files.go",
-      "loc": 370,
+      "loc": 357,
       "test": 0
     },
     {
@@ -239,7 +234,7 @@
     },
     {
       "file": "internal/webapi/providers_catalog.go",
-      "loc": 73,
+      "loc": 68,
       "test": 0
     },
     {
@@ -259,7 +254,7 @@
     },
     {
       "file": "internal/webapi/routes.go",
-      "loc": 197,
+      "loc": 192,
       "test": 0
     },
     {
@@ -274,7 +269,7 @@
     },
     {
       "file": "internal/webapi/server.go",
-      "loc": 239,
+      "loc": 235,
       "test": 0
     },
     {
@@ -283,13 +278,18 @@
       "test": 1
     },
     {
+      "file": "internal/webapi/service.go",
+      "loc": 408,
+      "test": 0
+    },
+    {
       "file": "internal/webapi/shared_literary_test.go",
       "loc": 89,
       "test": 1
     },
     {
       "file": "internal/webapi/static.go",
-      "loc": 199,
+      "loc": 196,
       "test": 0
     },
     {
@@ -309,12 +309,17 @@
     },
     {
       "file": "internal/webapi/telegram_runtime_test.go",
-      "loc": 143,
+      "loc": 142,
+      "test": 1
+    },
+    {
+      "file": "internal/webapi/test_service_test.go",
+      "loc": 23,
       "test": 1
     },
     {
       "file": "internal/webapi/tunnel.go",
-      "loc": 925,
+      "loc": 927,
       "test": 0
     },
     {
@@ -329,7 +334,7 @@
     },
     {
       "file": "internal/webapi/tunnel_test.go",
-      "loc": 1008,
+      "loc": 1010,
       "test": 1
     },
     {
@@ -339,7 +344,7 @@
     },
     {
       "file": "internal/webapi/world_readonly.go",
-      "loc": 195,
+      "loc": 182,
       "test": 0
     },
     {
@@ -374,24 +379,16 @@
     "LoadTunnelConfig",
     "LogTelegramConnect",
     "LogTunnelConnect",
-    "ModelChildName",
     "ModelChildren",
     "New",
     "NewHandler",
     "NewHub",
+    "NewService",
     "NewTelegramBot",
-    "SetAtlasEmbed",
-    "SetChatEmbedder",
-    "SetChatLemmatizer",
-    "SetChatWeaver",
+    "NewTelegramBotAt",
     "SetForgeProgress",
     "SetForgeSlotStats",
-    "SetForgeStage",
-    "SetModelChildStop",
-    "SetModelChildSwitch",
-    "SetModelLogger",
-    "SetWorkshopScheduler",
-    "StartTelegram"
+    "SetForgeStage"
   ],
   "wiring_external_callers": {
     "ChatLastActive": 1,
@@ -404,24 +401,16 @@
     "LoadTunnelConfig": 0,
     "LogTelegramConnect": 1,
     "LogTunnelConnect": 1,
-    "ModelChildName": 0,
     "ModelChildren": 1,
-    "New": 1,
+    "New": 3,
     "NewHandler": 0,
     "NewHub": 0,
+    "NewService": 0,
     "NewTelegramBot": 0,
-    "SetAtlasEmbed": 1,
-    "SetChatEmbedder": 1,
-    "SetChatLemmatizer": 1,
-    "SetChatWeaver": 1,
+    "NewTelegramBotAt": 0,
     "SetForgeProgress": 2,
     "SetForgeSlotStats": 1,
-    "SetForgeStage": 1,
-    "SetModelChildStop": 1,
-    "SetModelChildSwitch": 1,
-    "SetModelLogger": 1,
-    "SetWorkshopScheduler": 2,
-    "StartTelegram": 1
+    "SetForgeStage": 1
   },
   "internal_imports": [
     "tns65/internal/bank",
@@ -453,13 +442,17 @@
   ],
   "importers": [
     "cmd/tns65/hooks_e2e.go",
+    "cmd/tns65/hooks_release.go",
     "cmd/tns65/main.go"
   ],
   "importers_test": [],
   "markers": [],
   "git": {
-    "commits": 110,
+    "commits": 113,
     "recent_subjects": [
+      "T-27-03 WebAPI: сервис с явными зависимостями",
+      "T-27-02 Ход: порции ответа по ходу генерации",
+      "T-27-01 Книга: маршрут правок игрока, форма, карта",
       "T-26-09 Маршруты окна книги и выбор финала",
       "T-26-07 Пробуждение: глава и ковка в реплике",
       "T-26-06 Один путь отложенных событий",
@@ -471,10 +464,7 @@
       "T-25-02 Рождение: отчёт разведки, метка состояния, arcs.json, пути, лемматизатор веба",
       "T-24-09 Мастерская: один разбор конфигурации, теги переплавки",
       "T-24-08 WebAPI: общий слой кадров WS, один resolve мира, честные заглушки",
-      "T-24-06 Ход: удалить nearEdge, писать матрицу психотипа, записи в транзакции",
-      "T-23-08 МК-3: повторная обработка готовой книги",
-      "T-23-06 Пролог в чате и «Челнок» при молчании",
-      "T-23-03 Кнопка стопа ковки и reasoning_effort"
+      "T-24-06 Ход: удалить nearEdge, писать матрицу психотипа, записи в транзакции"
     ]
   }
 }
