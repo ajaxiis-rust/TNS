@@ -362,6 +362,8 @@
 - Проверка: `cd engine && go test ./internal/workshop ./internal/birth -count=1`
   — PASS (заказ queued→running→done, отказ растит attempts, без слота — queued).
 
+> ✅ закрыт 2026-11-29 — коммит d0de2fa (исполнитель заказов рождения в реестре T-21-04, ответ в world_meta; ревью 1/3).
+
 ### T-22-15. `turn/psychotype_drift`: пассивная подстройка психотипа
 
 - Суть: механика №39: после commit-стадии реплика игрока с шансом 0.15 двигает
