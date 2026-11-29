@@ -12,6 +12,7 @@ import (
 
 	"tns65/internal/db"
 	"tns65/internal/journal"
+	"tns65/internal/lemmarpc"
 	"tns65/internal/library"
 	"tns65/internal/models"
 	"tns65/internal/structural"
@@ -56,6 +57,13 @@ type Config struct {
 	DayNormKm            float64         // норма дня пути в км; 0 — 25 (T-06-02).
 	MaxDescriptionTokens int             // потолок описания мира в токенах; 0 — textlimit.DefaultLimit (IMP-7).
 	Scout                DeepScout       // фоновая глубокая разведка при рождении; nil — выключена (B-14.4).
+	Lemmatizer           Lemmatizer      // лемматизатор синопсиса; nil — лемм нет, якорь по косинусу (шаг 2).
+}
+
+// Lemmatizer — контракт лемматизации синопсиса (шаг 2): тот же, что у резки
+// реплики (turn.Lemmatizer). nil или ошибка — рождения без лемм-сигнала.
+type Lemmatizer interface {
+	Lemmatize(text string) ([]lemmarpc.Token, error)
 }
 
 // Result — созданный мир.
@@ -211,6 +219,7 @@ func Birth(a *Ancketa, cfg Config) (*Result, error) {
 		gazetteerPath:  gazetteerPath,
 		geoRadiusDays:  geoRadiusDays,
 		dayNormKm:      dayNormKm,
+		lemmatizer:     cfg.Lemmatizer,
 	}
 
 	if err := b.run(cfg); err != nil {
@@ -256,6 +265,7 @@ type builder struct {
 	gazetteerPath  string
 	geoRadiusDays  float64
 	dayNormKm      float64
+	lemmatizer     Lemmatizer
 }
 
 type birthStep struct {

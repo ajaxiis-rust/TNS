@@ -588,6 +588,9 @@ func runWorldBirth(args []string) error {
 		models.CallJournalPath, nil); scout != nil {
 		cfg.Scout = scout
 	}
+	// Лемматизатор синопсиса (шаг 2) — клиент языкового пакета по умолчанию:
+	// леммы участвуют в подборе якоря. Пакета нет — nil, якорь по косинусу.
+	cfg.Lemmatizer = webapi.DefaultPackLemmatizer(cfg.Logger)
 	res, err := birth.Birth(&a, cfg)
 	if err != nil {
 		return err
