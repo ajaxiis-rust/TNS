@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -202,6 +203,12 @@ func OpenChapter(h *db.Handle, day int64, now string) (Chapter, error) {
 	if err != nil {
 		return Chapter{}, err
 	}
+	// Ковка пробуждения ставится при открытии новой главы (D-020, CB-01.2).
+	// Мастерская без слота (тесты книги) — тихий no-op: очередь не засоряется,
+	// пробуждение остаётся живому запасному пути serveWakeup.
+	if workshop.GenerationSlot() != nil {
+		_ = EnqueueWakeForge(h, newID)
+	}
 	return Chapter{ID: newID, Day: day, Title: title, Status: StatusOpen, Kind: KindChapter, SessionID: sessionID}, nil
 }
 
@@ -365,6 +372,62 @@ func wakePrompt(ch Chapter) string {
 		"chapter": ch.ID,
 		"day":     ch.Day,
 	})
+}
+
+// RunWakeupOrder — исполнитель заказа wakeup в мастерской (D-020, D-076):
+// ковка пробуждения главы слотом генерации и узкая запись результата —
+// ForgeWakeup (гейт HasHooks) и отметка delivered_at. Заказ исполняет реестр
+// планировщика; без мира или слота — отказ, заказ уходит failed.
+func RunWakeupOrder(ctx context.Context, deps workshop.RunnerDeps, o *workshop.Order) (string, error) {
+	if deps.World == nil || deps.Slot == nil {
+		return "", errors.New("book: заказ wakeup без мира и слота мастерской")
+	}
+	var p WakeForgePayload
+	if strings.TrimSpace(o.Payload) != "" {
+		if err := json.Unmarshal([]byte(o.Payload), &p); err != nil {
+			return "", fmt.Errorf("book: payload заказа wakeup: %w", err)
+		}
+	}
+	if p.ChapterID <= 0 {
+		return "", errors.New("book: заказ wakeup без id главы")
+	}
+	ch, err := loadWakeChapter(deps.World, p.ChapterID)
+	if err != nil {
+		return "", err
+	}
+
+	ctx, cancel := slotContext(ctx)
+	defer cancel()
+	text, err := deps.Slot.Generate(ctx, "wakeup", wakePrompt(ch))
+	if err != nil {
+		return "", err
+	}
+	if err := ForgeWakeup(deps.World, ch.ID, text, nowUTC()); err != nil {
+		return "", err
+	}
+	// Пробуждение подано игроку воркером: delivered_at закрывает ожидание.
+	if _, err := deps.World.Exec("wakeups",
+		`UPDATE wakeups SET delivered_at = ? WHERE chapter_id = ?`, nowUTC(), ch.ID); err != nil {
+		return "", err
+	}
+	return strconv.FormatInt(ch.ID, 10), nil
+}
+
+// loadWakeChapter читает главу заказа wakeup: промпт ковки несёт её день.
+func loadWakeChapter(h *db.Handle, chapterID int64) (Chapter, error) {
+	var ch Chapter
+	var status, kind string
+	err := h.QueryRow(`SELECT id, day, title, status, kind FROM book_chapters WHERE id = ?`, chapterID).
+		Scan(&ch.ID, &ch.Day, &ch.Title, &status, &kind)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Chapter{}, fmt.Errorf("book: глава %d для пробуждения не найдена", chapterID)
+	}
+	if err != nil {
+		return Chapter{}, err
+	}
+	ch.Status = ChapterStatus(status)
+	ch.Kind = ChapterKind(kind)
+	return ch, nil
 }
 
 func nowUTC() string {

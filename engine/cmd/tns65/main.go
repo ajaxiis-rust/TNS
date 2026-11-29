@@ -950,7 +950,9 @@ func (w *workshopWorker) openWorld(slug string) error {
 	// Пауза набегает от последней активности мира, а не от запуска ядра
 	// (T-21-05): до первой реплики игрока ступень уже соответствует простою.
 	sched.SetLastActive(lastWorldActive(slug, world))
-	sched.SetOrderRunners(workshop.NewOrderRunners(),
+	runners := workshop.NewOrderRunners()
+	runners[workshop.KindWakeup] = book.RunWakeupOrder
+	sched.SetOrderRunners(runners,
 		workshop.RunnerDeps{World: world, Literary: lit, Forge: forge, Slot: w.slot,
 			// Анализ после исполнителя доходит до профиля и банка (D-008):
 			// разбор нужен хуку только ошибкой, Analysis отбрасывается.

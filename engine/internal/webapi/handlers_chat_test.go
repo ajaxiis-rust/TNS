@@ -276,6 +276,32 @@ func TestTurnEndpoint(t *testing.T) {
 	}
 }
 
+// TestTurnOpensChapter — «Проверка» T-26-07 (D-018): реплика игрока открывает
+// главу книги без Челнока — книга растёт с первого хода.
+func TestTurnOpensChapter(t *testing.T) {
+	path := seedChatWorld(t)
+
+	rr := chatRequest(t, handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"Я открываю глаза."}`)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("POST /api/turn: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
+	}
+
+	reader, err := db.OpenReader(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	var id, day int64
+	var status, kind string
+	if err := reader.QueryRow(`SELECT id, day, status, kind FROM book_chapters`).
+		Scan(&id, &day, &status, &kind); err != nil {
+		t.Fatalf("SELECT book_chapters: %v", err)
+	}
+	if status != "open" || day < 1 {
+		t.Fatalf("глава после реплики = day %d, status %q, want открытую главу дня", day, status)
+	}
+}
+
 // TestTurnEndpointTooLong — реплика длиннее лимита отвергается до конвейера
 // (IMP-7): 400 с подсказкой, строка хода не появляется.
 func TestTurnEndpointTooLong(t *testing.T) {

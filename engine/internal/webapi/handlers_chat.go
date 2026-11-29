@@ -229,6 +229,13 @@ func handleChatTurn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Глава книги открывается репликой игрока (D-018, CB-01.1): без Челнока
+	// книга не росла — глава ждала тишины. Сбой открытия ход не валит.
+	if _, err := chatOpenChapter(h); err != nil && chatLogger != nil {
+		_ = chatLogger.Event("book", "book.chapter_open",
+			journal.Field{Key: "error", Value: err.Error()})
+	}
+
 	lang := chatWorldLang(h)
 	baseDBPath := ""
 	if lang != "" {
@@ -357,7 +364,7 @@ func chelnokWakeup(slug string) string {
 	if err != nil {
 		return ""
 	}
-	text, err := book.DeliverWakeup(h, ch, book.DefaultWakeConfig(), chelnokClock{}, nil, "")
+	text, err := book.DeliverWakeup(h, ch, book.DefaultWakeConfig(), chelnokClock{}, workshop.GenerationSlot(), "")
 	if err != nil {
 		return ""
 	}

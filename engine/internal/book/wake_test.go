@@ -1,14 +1,18 @@
 package book
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
 	"tns65/internal/db"
 	"tns65/internal/structural"
 	"tns65/internal/testkit"
+	"tns65/internal/workshop"
 )
 
 // newWakeWorld — оперативная база мира с миграциями и полем «Пролог» в
@@ -315,5 +319,95 @@ func TestOpenChapterWorldDay(t *testing.T) {
 	}
 	if stored != 3 {
 		t.Fatalf("book_chapters.day = %d, want 3", stored)
+	}
+}
+
+// TestOpenChapterEnqueuesWakeForge — «Проверка» T-26-07 (D-020): открытие новой
+// главы ставит заказ wakeup при подключённом слоте мастерской; повторный вход
+// главу не открывает и дубля в очереди не создаёт.
+func TestOpenChapterEnqueuesWakeForge(t *testing.T) {
+	slot := testkit.NewFakeSlot()
+	workshop.SetSlot(slot)
+	t.Cleanup(func() { workshop.SetSlot(nil) })
+
+	world := newWakeWorld(t, "Раннее утро в порту.")
+	now := "2026-10-27T07:00:00Z"
+	ch, err := OpenChapter(world, 1, now)
+	if err != nil {
+		t.Fatalf("OpenChapter: %v", err)
+	}
+
+	w, err := LoadWakeup(world, ch.ID)
+	if err != nil {
+		t.Fatalf("LoadWakeup: %v", err)
+	}
+	if w.Status != WakeForging {
+		t.Fatalf("статус пробуждения = %q, want forging", w.Status)
+	}
+	var rawPayload string
+	if err := world.QueryRow(`SELECT payload_json FROM workshop_queue WHERE kind = 'wakeup'`).Scan(&rawPayload); err != nil {
+		t.Fatalf("SELECT workshop_queue wakeup: %v", err)
+	}
+	var payload WakeForgePayload
+	if err := json.Unmarshal([]byte(rawPayload), &payload); err != nil {
+		t.Fatalf("payload заказа wakeup: %v", err)
+	}
+	if payload.ChapterID != ch.ID {
+		t.Fatalf("payload.ChapterID = %d, want %d", payload.ChapterID, ch.ID)
+	}
+
+	// Повторный вход возвращает ту же главу: новой строки wakeups и нового
+	// заказа нет.
+	if _, err := OpenChapter(world, 1, now); err != nil {
+		t.Fatalf("повторный вход: %v", err)
+	}
+	var orders int
+	if err := world.QueryRow(`SELECT COUNT(*) FROM workshop_queue WHERE kind = 'wakeup'`).Scan(&orders); err != nil {
+		t.Fatalf("SELECT COUNT(workshop_queue): %v", err)
+	}
+	if orders != 1 {
+		t.Fatalf("заказов wakeup = %d, want 1", orders)
+	}
+}
+
+// TestRunWakeupOrder — «Проверка» T-26-07 (D-076): исполнитель wakeup пишет
+// пробуждение и delivered_at; текст с крючком отклоняется гейтом HasHooks;
+// мир и слот обязательны.
+func TestRunWakeupOrder(t *testing.T) {
+	world := newWakeWorld(t, "Раннее утро в порту.")
+	ch, err := OpenChapter(world, 1, "2026-10-27T07:00:00Z")
+	if err != nil {
+		t.Fatalf("OpenChapter: %v", err)
+	}
+	order := &workshop.Order{Kind: workshop.KindWakeup, Payload: `{"chapter_id":` + strconv.FormatInt(ch.ID, 10) + `}`}
+	slot := testkit.NewFakeSlot()
+	text := "Утро встаёт над тихим портом."
+	slot.SetResponse("wakeup", text)
+
+	if _, err := RunWakeupOrder(context.Background(), workshop.RunnerDeps{}, order); err == nil {
+		t.Fatal("RunWakeupOrder без мира и слота: want ошибку")
+	}
+	got, err := RunWakeupOrder(context.Background(), workshop.RunnerDeps{World: world, Slot: slot}, order)
+	if err != nil {
+		t.Fatalf("RunWakeupOrder: %v", err)
+	}
+	if got != strconv.FormatInt(ch.ID, 10) {
+		t.Fatalf("чекпойнт = %q, want id главы %d", got, ch.ID)
+	}
+	w, err := LoadWakeup(world, ch.ID)
+	if err != nil {
+		t.Fatalf("LoadWakeup: %v", err)
+	}
+	if w.Status != WakeReady || w.Text != text || w.DeliveredAt == "" {
+		t.Fatalf("пробуждение = %+v, want ready с текстом и delivered_at", w)
+	}
+
+	// Крючок в тексте — отказ гейта, запись остаётся ready прежней.
+	slot.SetResponse("wakeup", "Тебя ждёт неожиданность?")
+	if _, err := RunWakeupOrder(context.Background(), workshop.RunnerDeps{World: world, Slot: slot}, order); !errors.Is(err, ErrWakeHooks) {
+		t.Fatalf("RunWakeupOrder(крючок) = %v, want ErrWakeHooks", err)
+	}
+	if w, err := LoadWakeup(world, ch.ID); err != nil || w.Text != text {
+		t.Fatalf("пробуждение после крючка = %+v (%v), want прежний текст", w, err)
 	}
 }
