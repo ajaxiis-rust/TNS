@@ -1,0 +1,286 @@
+package workshop_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"tns65/internal/db"
+	"tns65/internal/testkit"
+	"tns65/internal/workshop"
+)
+
+// birthSlot — слот заказов рождения: запоминает роль, промпт и статус заказа в
+// момент вызова. Промпт обязан быть собран из world_meta, а статус — running:
+// жизненный цикл заказа ведёт воркер (T-21-03), а не исполнитель.
+type birthSlot struct {
+	mu       sync.Mutex
+	world    *db.Handle
+	answers  map[string]string
+	prompts  map[string]string
+	statuses map[string]string
+	calls    int
+}
+
+func (s *birthSlot) Generate(_ context.Context, role, prompt string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls++
+	s.prompts[role] = prompt
+	var status string
+	if err := s.world.QueryRow(`SELECT status FROM workshop_queue WHERE kind = ?`, role).Scan(&status); err != nil {
+		return "", err
+	}
+	s.statuses[role] = status
+	return s.answers[role], nil
+}
+
+func (s *birthSlot) prompt(role string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.prompts[role]
+}
+
+// newBirthWorld создаёт базу мира с тремя ключами анкеты, из которых
+// собираются промпты заказов рождения; возвращает хэндлы core и forge.
+func newBirthWorld(t *testing.T) (*db.Handle, *db.Handle) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "world(a).db")
+	newDB(t, path, "world", "shared")
+
+	core, err := db.OpenWriterAs(path, db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(core): %v", err)
+	}
+	t.Cleanup(func() { _ = core.Close() })
+	forge, err := db.OpenWriterAs(path, db.DBWorld, db.WriterForge, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(forge): %v", err)
+	}
+	t.Cleanup(func() { _ = forge.Close() })
+
+	for key, value := range map[string]string{
+		"prologue":    "Ты просыпаешься в доме на краю гавани.",
+		"description": "Портовый город на краю холодного моря.",
+		"synopsis":    "Герой ищет пропавшего брата.",
+	} {
+		encoded, err := json.Marshal(value)
+		if err != nil {
+			t.Fatalf("Marshal %s: %v", key, err)
+		}
+		if _, err := forge.Exec("world_meta",
+			`INSERT INTO world_meta ("key", value) VALUES (?, ?)`, key, string(encoded)); err != nil {
+			t.Fatalf("INSERT world_meta.%s: %v", key, err)
+		}
+	}
+	return core, forge
+}
+
+// worldMetaValue читает world_meta по ключу; ключа нет — пустая строка.
+func worldMetaValue(t *testing.T, h *db.Handle, key string) string {
+	t.Helper()
+	var value string
+	if err := h.QueryRow(`SELECT value FROM world_meta WHERE "key" = ?`, key).Scan(&value); err != nil {
+		t.Fatalf("world_meta.%s: %v", key, err)
+	}
+	return value
+}
+
+// birthOrdersQueued — число заказов рождения в статусе queued.
+func birthOrdersQueued(t *testing.T, h *db.Handle) int {
+	t.Helper()
+	var n int
+	if err := h.QueryRow(
+		`SELECT COUNT(*) FROM workshop_queue WHERE status = ? AND kind IN (?, ?)`,
+		string(workshop.StatusQueued), string(workshop.KindAnalysis), string(workshop.KindForgePlan)).Scan(&n); err != nil {
+		t.Fatalf("workshop_queue count: %v", err)
+	}
+	return n
+}
+
+// TestExecuteBirthOrders — заказы рождения в реестре T-21-04 исполняются
+// воркером: queued → running → done, промпт собран из world_meta, ответ лёг в
+// checkpoint_json заказа и в world_meta ключами analysis/forge_plan.
+func TestExecuteBirthOrders(t *testing.T) {
+	core, forge := newBirthWorld(t)
+	defer workshop.SetSlot(nil)
+
+	// Постановка при рождении заказ не исполняет: слот не вызывается, статусы
+	// остаются queued (T-22-14: исполняет воркер, а не рождение).
+	enqueueProbe := testkit.NewFakeSlot()
+	workshop.SetSlot(enqueueProbe)
+	if err := workshop.EnqueueBirthOrders(core); err != nil {
+		t.Fatalf("EnqueueBirthOrders: %v", err)
+	}
+	if got := enqueueProbe.Calls(); got != 0 {
+		t.Fatalf("слот вызван при постановке %d раз, want 0", got)
+	}
+	if got := birthOrdersQueued(t, core); got != 2 {
+		t.Fatalf("заказов queued после постановки: %d, want 2", got)
+	}
+
+	analysisAnswer := `{"psychotype": {"code": "ENTJ", "axes": {}, "metrics": {}}, "voice": {}}`
+	planAnswer := `{"premise": "пропавший брат"}`
+	slot := &birthSlot{
+		world:    core,
+		answers:  map[string]string{"analysis": analysisAnswer, "forge_plan": planAnswer},
+		prompts:  map[string]string{},
+		statuses: map[string]string{},
+	}
+	clk := testkit.NewClock()
+	s := workshop.NewScheduler(core, clk, slot, nil)
+	s.SetOrderRunners(workshop.NewOrderRunners(),
+		workshop.RunnerDeps{World: core, Forge: forge, Slot: slot})
+	clk.Advance(4 * time.Hour)
+
+	if err := s.Run(context.Background()); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	for _, role := range []string{"analysis", "forge_plan"} {
+		prompt := slot.prompt(role)
+		if !strings.Contains(prompt, "Ты просыпаешься в доме на краю гавани.") {
+			t.Errorf("промпт %s без пролога мира: %q", role, prompt)
+		}
+		if !strings.Contains(prompt, "Портовый город на краю холодного моря.") {
+			t.Errorf("промпт %s без описания мира: %q", role, prompt)
+		}
+		if !strings.Contains(prompt, "Герой ищет пропавшего брата.") {
+			t.Errorf("промпт %s без синопсиса: %q", role, prompt)
+		}
+		if got := slot.statuses[role]; got != string(workshop.StatusRunning) {
+			t.Errorf("статус заказа %s в момент вызова слота = %q, want running", role, got)
+		}
+	}
+	if !strings.Contains(slot.prompt("analysis"), "extraversion") {
+		t.Errorf("промпт analysis без метрик психотипа: %q", slot.prompt("analysis"))
+	}
+
+	checks := map[string]struct {
+		metaKey string
+		answer  string
+	}{
+		"analysis":   {workshop.MetaKeyAnalysis, analysisAnswer},
+		"forge_plan": {workshop.MetaKeyForgePlan, planAnswer},
+	}
+	for kind, want := range checks {
+		if got := worldMetaValue(t, forge, want.metaKey); got != want.answer {
+			t.Errorf("world_meta.%s = %q, want %q", want.metaKey, got, want.answer)
+		}
+		var id int64
+		if err := core.QueryRow(`SELECT id FROM workshop_queue WHERE kind = ?`, kind).Scan(&id); err != nil {
+			t.Fatalf("workshop_queue %s: %v", kind, err)
+		}
+		status, attempts, checkpoint := orderLifecycle(t, core, id)
+		if status != string(workshop.StatusDone) {
+			t.Errorf("статус заказа %s: %q, want done", kind, status)
+		}
+		if attempts != 1 {
+			t.Errorf("attempts заказа %s: %d, want 1", kind, attempts)
+		}
+		if checkpoint != want.answer {
+			t.Errorf("checkpoint_json заказа %s = %q, want %q", kind, checkpoint, want.answer)
+		}
+	}
+}
+
+// TestExecuteBirthOrdersSlotFailure — отказ слота закрывает заказ failed,
+// attempts растёт, ключи world_meta не пишутся; второй заказ при этом исполняется.
+func TestExecuteBirthOrdersSlotFailure(t *testing.T) {
+	core, forge := newBirthWorld(t)
+	if err := workshop.EnqueueBirthOrders(core); err != nil {
+		t.Fatalf("EnqueueBirthOrders: %v", err)
+	}
+
+	slot := testkit.NewFakeSlot()
+	slot.FailWith(errors.New("slot down"))
+	clk := testkit.NewClock()
+	s := workshop.NewScheduler(core, clk, slot, nil)
+	s.SetOrderRunners(workshop.NewOrderRunners(),
+		workshop.RunnerDeps{World: core, Forge: forge, Slot: slot})
+	clk.Advance(4 * time.Hour)
+
+	if err := s.Run(context.Background()); err != nil {
+		t.Fatalf("Run при отказе слота: %v", err)
+	}
+	if got := slot.Calls(); got != 2 {
+		t.Fatalf("вызовов слота: %d, want 2 (analysis и forge_plan)", got)
+	}
+
+	rows, err := core.Query(`SELECT id, status, attempts FROM workshop_queue ORDER BY kind`)
+	if err != nil {
+		t.Fatalf("workshop_queue: %v", err)
+	}
+	defer rows.Close()
+	var seen int
+	for rows.Next() {
+		var id int64
+		var status string
+		var attempts int
+		if err := rows.Scan(&id, &status, &attempts); err != nil {
+			t.Fatalf("workshop_queue scan: %v", err)
+		}
+		seen++
+		if status != string(workshop.StatusFailed) {
+			t.Errorf("статус заказа %d: %q, want failed", id, status)
+		}
+		if attempts == 0 {
+			t.Errorf("attempts заказа %d: 0, want > 0", id)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("workshop_queue rows: %v", err)
+	}
+	if seen != 2 {
+		t.Fatalf("заказов в очереди: %d, want 2", seen)
+	}
+	for _, key := range []string{workshop.MetaKeyAnalysis, workshop.MetaKeyForgePlan} {
+		var n int
+		if err := forge.QueryRow(`SELECT COUNT(*) FROM world_meta WHERE "key" = ?`, key).Scan(&n); err != nil {
+			t.Fatalf("world_meta count: %v", err)
+		}
+		if n != 0 {
+			t.Errorf("ключ world_meta.%s при отказе слота записан (%d строк)", key, n)
+		}
+	}
+}
+
+// TestExecuteBirthOrdersNoSlot — слот не подключён: заказы остаются queued,
+// воркер их не трогает, ключи world_meta не пишутся (B-14).
+func TestExecuteBirthOrdersNoSlot(t *testing.T) {
+	core, forge := newBirthWorld(t)
+	workshop.SetSlot(nil)
+	defer workshop.SetSlot(nil)
+	if err := workshop.EnqueueBirthOrders(core); err != nil {
+		t.Fatalf("EnqueueBirthOrders: %v", err)
+	}
+	if got := birthOrdersQueued(t, core); got != 2 {
+		t.Fatalf("заказов queued: %d, want 2", got)
+	}
+
+	// Без слота исполнять нечем: воркер проходит мимо, заказ остаётся queued.
+	clk := testkit.NewClock()
+	s := workshop.NewScheduler(core, clk, nil, nil)
+	clk.Advance(4 * time.Hour)
+	if err := s.Run(context.Background()); err != nil {
+		t.Fatalf("Run без слота: %v", err)
+	}
+	if got := birthOrdersQueued(t, core); got != 2 {
+		t.Fatalf("заказов queued после прогона: %d, want 2", got)
+	}
+
+	for _, key := range []string{workshop.MetaKeyAnalysis, workshop.MetaKeyForgePlan} {
+		var n int
+		if err := forge.QueryRow(`SELECT COUNT(*) FROM world_meta WHERE "key" = ?`, key).Scan(&n); err != nil {
+			t.Fatalf("world_meta count: %v", err)
+		}
+		if n != 0 {
+			t.Errorf("ключ world_meta.%s без слота записан (%d строк)", key, n)
+		}
+	}
+}

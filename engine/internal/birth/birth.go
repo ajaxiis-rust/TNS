@@ -497,8 +497,9 @@ func (b *builder) markReady() error {
 }
 
 // enqueueOrders — постановка двух заказов мастерской при рождении (T-02-11,
-// шаг 2): analysis и forge_plan хэндлом core. До исполнителя очереди (P4) заказы
-// живут со статусом queued.
+// шаг 2): analysis и forge_plan хэндлом core. Заказы живут со статусом queued:
+// исполняет их воркер планировщика через ExecuteBirthOrders (T-22-14), при
+// рождении слот не вызывается.
 func (b *builder) enqueueOrders() error {
 	h, err := db.OpenWriterAs(b.worldDB, db.DBWorld, db.WriterCore, b.logger)
 	if err != nil {

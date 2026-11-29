@@ -47,12 +47,13 @@ func TestBirthLocalPreset(t *testing.T) {
 		t.Fatalf("мир не создан: %v", err)
 	}
 
-	// Шаг 1: оба заказа ушли через локальный слот — по одному вызову на заказ.
-	if got := slot.Calls(); got != 2 {
-		t.Fatalf("вызовов локального слота: %d, want 2 (analysis и forge_plan)", got)
+	// Шаг 1: при рождении слот не вызывается — заказы исполняет воркер
+	// планировщика (T-22-14), а не рождение.
+	if got := slot.Calls(); got != 0 {
+		t.Fatalf("вызовов локального слота при рождении: %d, want 0", got)
 	}
 
-	// Шаг 2: заказы остались в очереди со статусом queued и растущим attempts.
+	// Шаг 2: заказы остались в очереди со статусом queued, попыток ещё нет.
 	worldDB := openReader(t, res.WorldDB)
 	type order struct {
 		kind     string
@@ -82,8 +83,8 @@ func TestBirthLocalPreset(t *testing.T) {
 		if o.status != string(workshop.StatusQueued) {
 			t.Errorf("статус заказа %s: %q, want queued", o.kind, o.status)
 		}
-		if o.attempts == 0 {
-			t.Errorf("attempts заказа %s: 0, want > 0 (отказ локального слота)", o.kind)
+		if o.attempts != 0 {
+			t.Errorf("attempts заказа %s: %d, want 0 до воркера", o.kind, o.attempts)
 		}
 	}
 

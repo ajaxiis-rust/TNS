@@ -774,6 +774,7 @@ type workshopWorker struct {
 	slug  string
 	world *db.Handle
 	lit   *db.Handle
+	forge *db.Handle
 	sched *workshop.Scheduler
 }
 
@@ -858,6 +859,15 @@ func (w *workshopWorker) openWorld(slug string) error {
 		_ = world.Close()
 		return err
 	}
+	// Хэндл forge пишет world_meta (D-09.7): заказы рождения кладут ответ
+	// analysis/forge_plan ключами world_meta (T-22-14).
+	forge, err := db.OpenWriterAs(filepath.Join(db.WorldsRoot, "worlds", slug, slug+".db"),
+		db.DBWorld, db.WriterForge, w.logger)
+	if err != nil {
+		_ = world.Close()
+		_ = lit.Close()
+		return err
+	}
 	// nil-часы планировщика — системные (workshop.realPauseClock); эмбеддер —
 	// клиент T-20-01, без него оседание деградирует, заказ закрывается отказом.
 	sched := workshop.NewScheduler(world, nil, w.slot, w.logger)
@@ -865,11 +875,11 @@ func (w *workshopWorker) openWorld(slug string) error {
 	// (T-21-05): до первой реплики игрока ступень уже соответствует простою.
 	sched.SetLastActive(lastWorldActive(slug, world))
 	sched.SetOrderRunners(workshop.NewOrderRunners(),
-		workshop.RunnerDeps{World: world, Literary: lit, Slot: w.slot})
+		workshop.RunnerDeps{World: world, Literary: lit, Forge: forge, Slot: w.slot})
 	pipeline := sediment.NewPipeline(w.embedder, w.slot, packCensor{lang: worldLang(world)}, w.logger)
 	sched.SetSedimentRunner(workshop.NewSedimentRunner(lit, pipeline))
 
-	w.slug, w.world, w.lit, w.sched = slug, world, lit, sched
+	w.slug, w.world, w.lit, w.forge, w.sched = slug, world, lit, forge, sched
 	webapi.SetWorkshopScheduler(sched)
 	return nil
 }
@@ -882,7 +892,10 @@ func (w *workshopWorker) closeWorld() {
 	if w.lit != nil {
 		_ = w.lit.Close()
 	}
-	w.slug, w.world, w.lit, w.sched = "", nil, nil, nil
+	if w.forge != nil {
+		_ = w.forge.Close()
+	}
+	w.slug, w.world, w.lit, w.forge, w.sched = "", nil, nil, nil, nil
 	webapi.SetWorkshopScheduler(nil)
 }
 

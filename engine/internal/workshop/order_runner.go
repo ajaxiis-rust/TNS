@@ -11,11 +11,13 @@ import (
 	"tns65/internal/db"
 )
 
-// RunnerDeps — зависимости исполнителей заказов (T-21-04): хэндлы мира и
-// литературной базы, слот мастерской и источник материала эпохи.
+// RunnerDeps — зависимости исполнителей заказов (T-21-04): хэндлы мира,
+// литературной базы и forge (world_meta), слот мастерской и источник материала
+// эпохи.
 type RunnerDeps struct {
 	World    *db.Handle
 	Literary *db.Handle
+	Forge    *db.Handle
 	Slot     Slot
 	Source   ResearchSource
 }
@@ -24,10 +26,13 @@ type RunnerDeps struct {
 // заказа; ошибка закрывает заказ failed.
 type OrderRunner func(ctx context.Context, deps RunnerDeps, o *Order) (string, error)
 
-// NewOrderRunners — реестр исполнителей по виду заказа (T-21-04). Виды вне
-// реестра (analysis, forge_plan) исполняет слот мастерской.
+// NewOrderRunners — реестр исполнителей по виду заказа (T-21-04). Заказы
+// рождения (analysis, forge_plan) исполняет ExecuteBirthOrders (T-22-14),
+// остальные виды вне реестра — слот мастерской.
 func NewOrderRunners() map[Kind]OrderRunner {
 	return map[Kind]OrderRunner{
+		KindAnalysis:   ExecuteBirthOrders,
+		KindForgePlan:  ExecuteBirthOrders,
 		KindHoroscope:  RunHoroscopeOrder,
 		KindPythia:     RunPythiaOrder,
 		KindEpoch:      RunEpochOrder,

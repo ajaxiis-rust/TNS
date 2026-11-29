@@ -235,11 +235,14 @@ func TestSchedulerOrderFailure(t *testing.T) {
 }
 
 // TestOrderRunnerRegistry — реестр исполнителей по виду заказа (T-21-04): каждый
-// вид волны диспетчера отдан своему runner'у, analysis и forge_plan в реестр не
-// входят и уходят в слот. Без зависимостей каждый runner отвечает своей ошибкой.
+// вид отдан своему runner'у, заказы рождения (analysis, forge_plan) — общему
+// ExecuteBirthOrders (T-22-14). Без зависимостей каждый runner отвечает своей
+// ошибкой.
 func TestOrderRunnerRegistry(t *testing.T) {
 	runners := workshop.NewOrderRunners()
 	want := map[workshop.Kind]string{
+		workshop.KindAnalysis:   "workshop: заказ рождения без хэндлов мира, forge и слота мастерской",
+		workshop.KindForgePlan:  "workshop: заказ рождения без хэндлов мира, forge и слота мастерской",
 		workshop.KindHoroscope:  "workshop: заказ horoscope без хэндлов мира и литературной базы",
 		workshop.KindPythia:     "workshop: заказ pythia без хэндлов мира и литературной базы",
 		workshop.KindEpoch:      "workshop: заказ epoch без хэндлов мира и литературной базы",
@@ -261,11 +264,6 @@ func TestOrderRunnerRegistry(t *testing.T) {
 		}
 		if err.Error() != msg {
 			t.Fatalf("исполнитель вида %s ответил %q, want %q (вид ушёл не в свой runner)", kind, err, msg)
-		}
-	}
-	for _, kind := range []workshop.Kind{workshop.KindAnalysis, workshop.KindForgePlan} {
-		if _, ok := runners[kind]; ok {
-			t.Fatalf("вид %s попал в реестр исполнителей, want слот мастерской", kind)
 		}
 	}
 }

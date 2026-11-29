@@ -201,6 +201,13 @@ func GenerationSlot() Slot {
 // выполнить через слот (T-02-14). Статус заказа меняет только ядро; снаружи заказ
 // создаётся только queued.
 func Enqueue(h *db.Handle, kind Kind, step Step, provider Provider, payload any) error {
+	return enqueue(h, kind, step, provider, payload, true)
+}
+
+// enqueue — общая постановка заказа; attemptNow=false — заказ не гоняется через
+// слот сразу: заказы рождения исполняет ExecuteBirthOrders своим промптом из
+// world_meta (шаг 4.1), payload такого заказа промптом не является.
+func enqueue(h *db.Handle, kind Kind, step Step, provider Provider, payload any, attemptNow bool) error {
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return fmt.Errorf("workshop: payload заказа %s: %w", kind, err)
@@ -218,7 +225,9 @@ func Enqueue(h *db.Handle, kind Kind, step Step, provider Provider, payload any)
 	if err != nil {
 		return err
 	}
-	attempt(h, id, kind, provider, string(raw))
+	if attemptNow {
+		attempt(h, id, kind, provider, string(raw))
+	}
 	return nil
 }
 
@@ -257,10 +266,11 @@ func attempt(h *db.Handle, id int64, kind Kind, provider Provider, prompt string
 
 // EnqueueBirthOrders — постановка двух заказов рождения (шаг 2): analysis
 // (анализ данных первичного этапа) и forge_plan (план ковки всей книги), оба
-// через слот мастерской, пресет по умолчанию local. До исполнителя очереди (P4)
-// заказы живут со статусом queued. Повторная постановка того же заказа для того
-// же мира не создаёт дубль (шаг 4). Данные первичного анализа несут любимые
-// книги героя (T-19-06): психотип выводится по ним один раз и не пересчитывается
+// через слот мастерской, пресет по умолчанию local. Заказы ставятся только
+// queued: исполняет их ExecuteBirthOrders (шаг 4.1) воркером планировщика.
+// Повторная постановка того же заказа для того же мира не создаёт дубль (шаг 4).
+// Данные первичного анализа несут любимые книги героя (T-19-06): психотип
+// выводится по ним один раз и не пересчитывается
 // (W-12.4).
 func EnqueueBirthOrders(h *db.Handle) error {
 	for _, o := range []struct {
@@ -311,6 +321,7 @@ func favoriteBooks(h *db.Handle) (string, error) {
 }
 
 // enqueueOnce ставит заказ, если заказа того же вида для этого мира ещё нет.
+// Через слот заказ здесь не гоняется: его исполняет ExecuteBirthOrders (шаг 4.1).
 func enqueueOnce(h *db.Handle, kind Kind, step Step, payload map[string]string) error {
 	var n int
 	if err := h.QueryRow(`SELECT COUNT(*) FROM workshop_queue WHERE kind = ?`, string(kind)).Scan(&n); err != nil {
@@ -319,7 +330,7 @@ func enqueueOnce(h *db.Handle, kind Kind, step Step, payload map[string]string) 
 	if n > 0 {
 		return nil
 	}
-	return Enqueue(h, kind, step, DefaultProvider, payload)
+	return enqueue(h, kind, step, DefaultProvider, payload, false)
 }
 
 // bindSlot привязывает вид заказа к слоту: строка model_bindings role=kind,
