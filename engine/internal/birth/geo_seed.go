@@ -2,10 +2,10 @@ package birth
 
 import (
 	"fmt"
-	"math"
 	"strings"
 
 	"tns65/internal/db"
+	"tns65/internal/geo"
 )
 
 // Режимы походов из data/ancketa.json (B-01.6, W-07.1): реальная, вымышленная,
@@ -142,7 +142,7 @@ func (b *builder) startRegionFromGazetteer() ([]gazetteerPlace, []geoPath, int, 
 	radiusKm := b.geoRadiusDays * b.dayNormKm
 	places := []gazetteerPlace{start}
 	for _, p := range all[1:] {
-		if haversineKm(start, p) <= radiusKm {
+		if geo.Distance(start.geoPlace(), p.geoPlace()) <= radiusKm {
 			places = append(places, p)
 		}
 	}
@@ -150,7 +150,7 @@ func (b *builder) startRegionFromGazetteer() ([]gazetteerPlace, []geoPath, int, 
 	var paths []geoPath
 	for i := 0; i < len(places); i++ {
 		for j := i + 1; j < len(places); j++ {
-			d := haversineKm(places[i], places[j])
+			d := geo.Distance(places[i].geoPlace(), places[j].geoPlace())
 			if d <= radiusKm {
 				paths = append(paths, geoPath{from: i, to: j, lengthKm: d})
 			}
@@ -170,15 +170,8 @@ func (b *builder) fictionStartRegion() []gazetteerPlace {
 	return []gazetteerPlace{{Name: name, Kind: "city", X: 0, Y: 0}}
 }
 
-// haversineKm — расстояние между двумя местами по координатам в километрах.
-// Дни вычисляются на лету из этой длины и нормы дня, в базу не пишутся (W-06.2).
-func haversineKm(a, b gazetteerPlace) float64 {
-	const earthRadiusKm = 6371.0
-	lat1 := a.Y * math.Pi / 180
-	lat2 := b.Y * math.Pi / 180
-	dLat := (b.Y - a.Y) * math.Pi / 180
-	dLon := (b.X - a.X) * math.Pi / 180
-	s := math.Sin(dLat/2)*math.Sin(dLat/2) +
-		math.Cos(lat1)*math.Cos(lat2)*math.Sin(dLon/2)*math.Sin(dLon/2)
-	return 2 * earthRadiusKm * math.Asin(math.Sqrt(s))
+// geoPlace переводит место газетира в общий тип geo.Place; расстояние считает
+// общий пакет geo (D-014), чтобы формула длины пути была одна на весь мир.
+func (p gazetteerPlace) geoPlace() geo.Place {
+	return geo.Place{X: p.X, Y: p.Y}
 }

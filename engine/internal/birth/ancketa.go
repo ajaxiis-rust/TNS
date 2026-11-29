@@ -141,6 +141,16 @@ func Validate(a *Ancketa) error {
 // потолок описания мира по токенам. Нулевые настройки оставляют описание
 // рождению: у него собственный потолок из конфигурации (birth.go).
 func validateForConfig(a *Ancketa, cfg Config) error {
+	// Таблица «поле → потребители» сверяется с перечнем анкеты в рантайме
+	// (D-015): расхождение перечня и потребителей не проходит молча.
+	consumers, err := LoadConsumers()
+	if err != nil {
+		return err
+	}
+	if err := CheckConsumers(consumers, Fields); err != nil {
+		return err
+	}
+
 	fields, err := validateFields(a)
 	if err != nil {
 		return err

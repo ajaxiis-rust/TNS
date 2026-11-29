@@ -2,12 +2,14 @@ package birth
 
 import (
 	"database/sql"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"tns65/internal/geo"
 	"tns65/internal/testkit"
 )
 
@@ -90,6 +92,54 @@ func TestGeoSeedReal(t *testing.T) {
 	// В схеме нет поля дней.
 	assertNoDaysColumn(t, d, "places")
 	assertNoDaysColumn(t, d, "paths")
+}
+
+// TestGeoSeedDistanceGeo — длина пути в paths совпадает с общим geo.Distance
+// (D-014): радиус региона и длины рёбер считает один пакет, не локальная копия.
+func TestGeoSeedDistanceGeo(t *testing.T) {
+	dir := t.TempDir()
+	a := validAncketa()
+	a.TravelMode = travelReal
+
+	res, err := Birth(a, Config{
+		WorldsRoot:    dir,
+		BaseDBPath:    testBaseDB(t, dir),
+		Embed:         testkit.NewFakeEmbed(),
+		GazetteerPath: realGazetteer(t),
+		GeoRadiusDays: 7,
+	})
+	if err != nil {
+		t.Fatalf("Birth: %v", err)
+	}
+
+	d := openReader(t, res.WorldDB)
+	rows, err := d.Query(`SELECT f.x, f.y, t.x, t.y, p.length_km
+		FROM paths p
+		JOIN places f ON f.id = p.from_place_id
+		JOIN places t ON t.id = p.to_place_id`)
+	if err != nil {
+		t.Fatalf("paths query: %v", err)
+	}
+	defer rows.Close()
+
+	n := 0
+	for rows.Next() {
+		var fx, fy, tx, ty, length float64
+		if err := rows.Scan(&fx, &fy, &tx, &ty, &length); err != nil {
+			t.Fatalf("paths scan: %v", err)
+		}
+		want := geo.Distance(geo.Place{X: fx, Y: fy}, geo.Place{X: tx, Y: ty})
+		if math.Abs(length-want) > 1e-9 {
+			t.Errorf("length_km = %v, geo.Distance = %v", length, want)
+		}
+		n++
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("paths rows: %v", err)
+	}
+	if n == 0 {
+		t.Fatal("в стартовом регионе нет путей")
+	}
 }
 
 func TestGeoSeedFiction(t *testing.T) {

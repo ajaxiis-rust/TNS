@@ -9,6 +9,42 @@ import (
 	"tns65/internal/testkit"
 )
 
+// TestWorldListBrokenWorld — повреждённая база одного мира не обрывает весь
+// список: битый мир пропускается, остальные карточки на месте (D-016).
+func TestWorldListBrokenWorld(t *testing.T) {
+	dir := t.TempDir()
+
+	a := validAncketa()
+	a.Slug = "alpha-world"
+	a.Title = "Альфа-мир"
+	if _, err := Birth(a, Config{WorldsRoot: dir, BaseDBPath: testBaseDB(t, dir), Embed: testkit.NewFakeEmbed()}); err != nil {
+		t.Fatalf("Birth(alpha): %v", err)
+	}
+
+	// Каталог с меткой ready, но база мира не читается.
+	broken := filepath.Join(dir, "worlds", "broken-world")
+	if err := os.MkdirAll(broken, 0o755); err != nil {
+		t.Fatalf("MkdirAll broken: %v", err)
+	}
+	if err := writeState(broken, stateReady); err != nil {
+		t.Fatalf("writeState broken: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(broken, "broken-world.db"), []byte("не база"), 0o644); err != nil {
+		t.Fatalf("WriteFile broken: %v", err)
+	}
+
+	worlds, err := List(dir)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(worlds) != 1 || worlds[0].Slug != "alpha-world" {
+		t.Fatalf("список миров = %+v, want только alpha-world", worlds)
+	}
+	if worlds[0].Title != "Альфа-мир" {
+		t.Fatalf("заголовок мира = %q, want Альфа-мир", worlds[0].Title)
+	}
+}
+
 func TestWorldList(t *testing.T) {
 	dir := t.TempDir()
 

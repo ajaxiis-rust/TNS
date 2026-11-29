@@ -22,7 +22,8 @@ type World struct {
 
 // List возвращает готовые миры из корня миров root (worlds/<slug>/), сортировка
 // по слагу. Остатки прерванного рождения (состояние отлично от ready) в список
-// не попадают. Пустой root означает db.WorldsRoot.
+// не попадают. Мир с нечитаемой базой пропускается, а не обрывает список.
+// Пустой root означает db.WorldsRoot.
 func List(root string) ([]World, error) {
 	if root == "" {
 		root = db.WorldsRoot
@@ -60,11 +61,13 @@ func List(root string) ([]World, error) {
 		}
 
 		// Заголовок — имя мира в списке (B-02.1); слаг — часть имени файла
-		// базы <slug>.db (B-01.1, шаг 2).
-		w.Title, err = readMetaTitle(filepath.Join(dir, slug+".db"))
+		// базы <slug>.db (B-01.1, шаг 2). Битая база одного мира не обрывает
+		// весь атлас: мир пропускается, как нулевые счётчики countWorld (D-016).
+		title, err := readMetaTitle(filepath.Join(dir, slug+".db"))
 		if err != nil {
-			return nil, err
+			continue
 		}
+		w.Title = title
 
 		out = append(out, w)
 	}

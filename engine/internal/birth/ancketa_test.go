@@ -84,6 +84,22 @@ func TestAncketa(t *testing.T) {
 	}
 }
 
+// TestValidateConsumersTable — перечень анкеты сверяется с таблицей
+// потребителей внутри Validate (D-015): поле вне таблицы роняет проверку.
+func TestValidateConsumersTable(t *testing.T) {
+	orig := Fields
+	Fields = append(append([]string{}, orig...), "novyj-kljuch")
+	t.Cleanup(func() { Fields = orig })
+
+	err := Validate(validAncketa())
+	if err == nil {
+		t.Fatal("поле анкеты вне таблицы потребителей не уронило Validate")
+	}
+	if !strings.Contains(err.Error(), "novyj-kljuch") {
+		t.Fatalf("ошибка не указывает на новое поле: %v", err)
+	}
+}
+
 func TestAncketaData(t *testing.T) {
 	d, err := LoadData()
 	if err != nil {
