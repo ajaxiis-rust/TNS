@@ -105,8 +105,10 @@
   ],
   "markers": [],
   "git": {
-    "commits": 7,
+    "commits": 9,
     "recent_subjects": [
+      "fix(structural,docs): user_version 17 и реестр 0017_workshop_queue_drop (хвост T-28-04)",
+      "T-28-01 Схема: key, not_before и частичная уникальность живых строк",
       "fix(structural): user_version 15 после миграции 0015 (пропуск T-24-01)",
       "T-22-13 birth/analysis + миграция world 0014_book_claim_kind",
       "T-17-04 Профиль игрока: психотип и привычки",

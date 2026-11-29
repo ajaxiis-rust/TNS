@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/workshop",
   "is_main": false,
   "loc": {
-    "code": 7916,
-    "test": 8144
+    "code": 7811,
+    "test": 8317
   },
   "files": [
     {
@@ -24,7 +24,7 @@
     },
     {
       "file": "internal/workshop/birth_orders_test.go",
-      "loc": 415,
+      "loc": 420,
       "test": 1
     },
     {
@@ -179,7 +179,7 @@
     },
     {
       "file": "internal/workshop/forge_plan_test.go",
-      "loc": 228,
+      "loc": 229,
       "test": 1
     },
     {
@@ -244,12 +244,12 @@
     },
     {
       "file": "internal/workshop/pause.go",
-      "loc": 152,
+      "loc": 91,
       "test": 0
     },
     {
       "file": "internal/workshop/pause_test.go",
-      "loc": 189,
+      "loc": 217,
       "test": 1
     },
     {
@@ -274,12 +274,12 @@
     },
     {
       "file": "internal/workshop/queue.go",
-      "loc": 352,
+      "loc": 365,
       "test": 0
     },
     {
       "file": "internal/workshop/queue_test.go",
-      "loc": 278,
+      "loc": 400,
       "test": 1
     },
     {
@@ -314,22 +314,22 @@
     },
     {
       "file": "internal/workshop/scheduler.go",
-      "loc": 298,
+      "loc": 315,
       "test": 0
     },
     {
       "file": "internal/workshop/scheduler_test.go",
-      "loc": 463,
+      "loc": 556,
       "test": 1
     },
     {
       "file": "internal/workshop/sediment_run.go",
-      "loc": 343,
+      "loc": 269,
       "test": 0
     },
     {
       "file": "internal/workshop/sediment_run_test.go",
-      "loc": 409,
+      "loc": 333,
       "test": 1
     },
     {
@@ -347,7 +347,6 @@
     "ActiveRating",
     "ApplyForgePlan",
     "BookByID",
-    "CanRun",
     "Cancel",
     "ClassifyFamily",
     "CollectSamples",
@@ -387,11 +386,10 @@
     "GenerationSlot",
     "HasHoroscope",
     "HasMoralBlock",
+    "HeavyWindow",
     "HoroscopePrompt",
     "InsertBook",
     "JSONContract",
-    "KindHasProse",
-    "KindPriority",
     "LiveHoroscopeTopic",
     "LoadArcs",
     "LoadHoroscopeMatchConfig",
@@ -407,10 +405,10 @@
     "NewScheduler",
     "NewSedimentRunner",
     "NewSlotRecorder",
+    "NightWindow",
     "NormalizeBookFile",
     "ParseBookInput",
     "ParseJSONOutput",
-    "PauseStepFor",
     "PlanForge",
     "Presets",
     "ProviderForRating",
@@ -444,7 +442,6 @@
     "SetScheduler",
     "SetSlot",
     "SplitDigestSentences",
-    "StepAllowed",
     "StyleBlock",
     "StylePrompt",
     "StylizeClassic",
@@ -460,7 +457,6 @@
     "ActiveRating": 0,
     "ApplyForgePlan": 1,
     "BookByID": 1,
-    "CanRun": 0,
     "Cancel": 0,
     "ClassifyFamily": 0,
     "CollectSamples": 0,
@@ -500,11 +496,10 @@
     "GenerationSlot": 5,
     "HasHoroscope": 1,
     "HasMoralBlock": 0,
+    "HeavyWindow": 1,
     "HoroscopePrompt": 0,
     "InsertBook": 1,
     "JSONContract": 0,
-    "KindHasProse": 0,
-    "KindPriority": 1,
     "LiveHoroscopeTopic": 1,
     "LoadArcs": 1,
     "LoadHoroscopeMatchConfig": 0,
@@ -520,10 +515,10 @@
     "NewScheduler": 1,
     "NewSedimentRunner": 1,
     "NewSlotRecorder": 1,
+    "NightWindow": 1,
     "NormalizeBookFile": 1,
     "ParseBookInput": 4,
     "ParseJSONOutput": 1,
-    "PauseStepFor": 0,
     "PlanForge": 0,
     "Presets": 0,
     "ProviderForRating": 0,
@@ -557,7 +552,6 @@
     "SetScheduler": 0,
     "SetSlot": 1,
     "SplitDigestSentences": 1,
-    "StepAllowed": 0,
     "StyleBlock": 0,
     "StylePrompt": 0,
     "StylizeClassic": 0,
@@ -634,8 +628,11 @@
   ],
   "markers": [],
   "git": {
-    "commits": 78,
+    "commits": 81,
     "recent_subjects": [
+      "T-28-04 Финал: удаление priority/step, единая постановка и чистка тестов",
+      "T-28-03 Планировщик: min_idle/not_before вместо ступеней и priority",
+      "T-28-02 Очередь: дедуп через key, строки получают not_before",
       "T-27-01 Книга: маршрут правок игрока, форма, карта",
       "T-26-08 Публикация глав в продакшне",
       "T-26-06 Один путь отложенных событий",
@@ -647,10 +644,7 @@
       "T-25-02 Рождение: отчёт разведки, метка состояния, arcs.json, пути, лемматизатор веба",
       "T-24-04 Каст: узкий запрос справки, словоформы, общий разбор тегов имени",
       "T-24-09 Мастерская: один разбор конфигурации, теги переплавки",
-      "T-23-09 Закрытый список pattern_secondary",
-      "T-22-14 workshop/birth_orders: исполнитель заказов рождения",
-      "T-22-12 Проводка карты в RunForgeBook + фазы прогресса",
-      "T-22-07 Проводка пула: ковка заполняет, труппа выбирает"
+      "T-23-09 Закрытый список pattern_secondary"
     ]
   }
 }

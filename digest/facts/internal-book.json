@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/book",
   "is_main": false,
   "loc": {
-    "code": 3698,
-    "test": 3263
+    "code": 3677,
+    "test": 3236
   },
   "files": [
     {
@@ -14,7 +14,7 @@
     },
     {
       "file": "internal/book/chapter_test.go",
-      "loc": 566,
+      "loc": 565,
       "test": 1
     },
     {
@@ -79,12 +79,12 @@
     },
     {
       "file": "internal/book/epilogue.go",
-      "loc": 179,
+      "loc": 158,
       "test": 0
     },
     {
       "file": "internal/book/epilogue_test.go",
-      "loc": 188,
+      "loc": 162,
       "test": 1
     },
     {
@@ -209,7 +209,6 @@
     "SaveClaim",
     "SaveEpilogue",
     "ScenePeaks",
-    "SedimentPriority",
     "SetDeepReadConfig",
     "SetWakeConfig",
     "SplitDigestSentences",
@@ -271,7 +270,6 @@
     "SaveClaim": 0,
     "SaveEpilogue": 1,
     "ScenePeaks": 0,
-    "SedimentPriority": 2,
     "SetDeepReadConfig": 1,
     "SetWakeConfig": 1,
     "SplitDigestSentences": 0,
@@ -319,8 +317,10 @@
   ],
   "markers": [],
   "git": {
-    "commits": 24,
+    "commits": 26,
     "recent_subjects": [
+      "T-28-04 Финал: удаление priority/step, единая постановка и чистка тестов",
+      "T-28-03 Планировщик: min_idle/not_before вместо ступеней и priority",
       "T-26-08 Публикация глав в продакшне",
       "T-26-07 Пробуждение: глава и ковка в реплике",
       "T-25-08 Turn: одни мировые часы, день мира, пути пакета от конфигурации",
@@ -333,9 +333,7 @@
       "T-10-10 Миграция world 0012: счётчики дрейфа family_usage",
       "T-07-13 Эпилог и метки пиков",
       "T-07-12 Экспорт Markdown",
-      "T-07-11 Триггер работы с книгой",
-      "T-07-10 Окно «Моя книга»",
-      "T-07-09 Заявка книги"
+      "T-07-11 Триггер работы с книгой"
     ]
   }
 }

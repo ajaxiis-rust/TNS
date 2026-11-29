@@ -104,4 +104,4 @@ workshop. Потребители: `internal/webapi` (`internal/webapi/handlers_c
 
 Записи D-048…D-059 закрыты волнами P21–P23. Открыты: D-092, D-093, D-101
 (день 0, packs/ru, ружья). Реестр — `digest/90-DEBT.md`. Факты —
-`digest/facts/internal-turn.json`. История: T-03…T-27, 64 коммита.
+`digest/facts/internal-turn.json`. История: T-03…T-28, 65 коммитов.
