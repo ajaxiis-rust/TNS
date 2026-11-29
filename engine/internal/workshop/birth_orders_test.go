@@ -383,12 +383,13 @@ func TestExecuteBirthOrdersSlotFailure(t *testing.T) {
 	}
 }
 
-// TestExecuteBirthOrdersNoSlot — слот не подключён: заказы остаются queued,
-// воркер их не трогает, ключи world_meta не пишутся (B-14).
+// TestExecuteBirthOrdersNoSlot — слот не подключён: воркер закрывает заказы
+// failed (T-29-03), ключи world_meta не пишутся (B-14).
 func TestExecuteBirthOrdersNoSlot(t *testing.T) {
 	core, forge := newBirthWorld(t)
 	workshop.SetSlot(nil)
 	defer workshop.SetSlot(nil)
+	workshop.SetFallbackSlot(nil)
 	if err := workshop.EnqueueBirthOrders(core); err != nil {
 		t.Fatalf("EnqueueBirthOrders: %v", err)
 	}
@@ -396,7 +397,8 @@ func TestExecuteBirthOrdersNoSlot(t *testing.T) {
 		t.Fatalf("заказов queued: %d, want 2", got)
 	}
 
-	// Без слота исполнять нечем: воркер проходит мимо, заказ остаётся queued.
+	// Без раннера и тестовой шины исполнять нечем: воркер закрывает заказы
+	// failed, слот не зовётся.
 	clk := testkit.NewClock()
 	startClock(clk)
 	s := workshop.NewScheduler(core, clk, nil, nil)
@@ -404,8 +406,16 @@ func TestExecuteBirthOrdersNoSlot(t *testing.T) {
 	if err := s.Run(context.Background(), false); err != nil {
 		t.Fatalf("Run без слота: %v", err)
 	}
-	if got := birthOrdersQueued(t, core); got != 2 {
-		t.Fatalf("заказов queued после прогона: %d, want 2", got)
+	if got := birthOrdersQueued(t, core); got != 0 {
+		t.Fatalf("заказов queued после прогона: %d, want 0", got)
+	}
+	var failed int
+	if err := core.QueryRow(`SELECT COUNT(*) FROM workshop_queue WHERE status = ?`,
+		string(workshop.StatusFailed)).Scan(&failed); err != nil {
+		t.Fatalf("workshop_queue failed: %v", err)
+	}
+	if failed != 2 {
+		t.Fatalf("заказов failed после прогона: %d, want 2", failed)
 	}
 
 	for _, key := range []string{workshop.MetaKeyAnalysis, workshop.MetaKeyForgePlan} {

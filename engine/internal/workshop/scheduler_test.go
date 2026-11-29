@@ -216,6 +216,8 @@ func TestSchedulerOrderLifecycle(t *testing.T) {
 	clk := testkit.NewClock()
 	startClock(clk)
 	s := workshop.NewScheduler(world, clk, slot, nil)
+	workshop.SetFallbackSlot(slot)
+	t.Cleanup(func() { workshop.SetFallbackSlot(nil) })
 	clk.Advance(10 * time.Minute)
 
 	if err := s.Run(context.Background(), false); err != nil {
@@ -265,6 +267,8 @@ func TestSchedulerOrderFailure(t *testing.T) {
 	clk := testkit.NewClock()
 	startClock(clk)
 	s := workshop.NewScheduler(world, clk, slot, nil)
+	workshop.SetFallbackSlot(slot)
+	t.Cleanup(func() { workshop.SetFallbackSlot(nil) })
 	clk.Advance(10 * time.Minute)
 
 	if err := s.Run(context.Background(), false); err != nil {
@@ -369,6 +373,8 @@ func TestSchedulerKindDispatch(t *testing.T) {
 	startClock(clk)
 	s := workshop.NewScheduler(world, clk, slot, nil)
 	s.SetOrderRunners(runners, workshop.RunnerDeps{World: world})
+	workshop.SetFallbackSlot(slot)
+	t.Cleanup(func() { workshop.SetFallbackSlot(nil) })
 	// Простой выше всех порогов видов: прозаические и тяжёлые виды допустимы.
 	clk.Advance(4 * time.Hour)
 
@@ -398,6 +404,41 @@ func TestSchedulerKindDispatch(t *testing.T) {
 		if status, _, _ := orderLifecycle(t, world, orders[kind]); status != string(workshop.StatusDone) {
 			t.Fatalf("статус заказа %s = %q, want done", kind, status)
 		}
+	}
+}
+
+// TestSchedulerUnregisteredKindFails — вид без раннера и без тестовой шины
+// закрывается failed (T-29-03): сырой слот запасным путём не зовётся.
+func TestSchedulerUnregisteredKindFails(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "world(a).db")
+	newDB(t, path, "world", "shared")
+
+	world, err := db.OpenWriterAs(path, db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(world): %v", err)
+	}
+	defer world.Close()
+
+	order := insertQueueOrder(t, world, workshop.KindAnalysis, "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z")
+
+	slot := testkit.NewFakeSlot()
+	clk := testkit.NewClock()
+	startClock(clk)
+	s := workshop.NewScheduler(world, clk, slot, nil)
+	clk.Advance(4 * time.Hour)
+
+	if err := s.Run(context.Background(), false); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if got := slot.Calls(); got != 0 {
+		t.Fatalf("слот без тестовой шины вызван %d раз, want 0", got)
+	}
+	status, attempts, _ := orderLifecycle(t, world, order)
+	if status != string(workshop.StatusFailed) {
+		t.Fatalf("статус заказа без исполнителя = %q, want failed", status)
+	}
+	if attempts != 1 {
+		t.Fatalf("attempts = %d, want 1", attempts)
 	}
 }
 

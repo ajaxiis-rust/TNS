@@ -3,6 +3,7 @@ package workshop
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"strconv"
 	"sync"
 	"time"
@@ -225,8 +226,30 @@ func (s *Scheduler) runOne(ctx context.Context, o *Order) error {
 	return err
 }
 
+// fallbackSlot — тестовая шина исполнения видов вне реестра (T-29-03): в проде
+// все виды с раннером, поэтому сырой слот запасным путём нужен только тестам.
+var (
+	fallbackMu   sync.RWMutex
+	fallbackSlot Slot
+)
+
+// SetFallbackSlot подменяет тестовую шину видов вне реестра (T-29-03); nil —
+// шины нет, заказ закрывается отказом.
+func SetFallbackSlot(s Slot) {
+	fallbackMu.Lock()
+	fallbackSlot = s
+	fallbackMu.Unlock()
+}
+
+// currentFallbackSlot возвращает текущую тестовую шину; nil — шины нет.
+func currentFallbackSlot() Slot {
+	fallbackMu.RLock()
+	defer fallbackMu.RUnlock()
+	return fallbackSlot
+}
+
 // executor — исполнение заказа: конвейер оседания (T-05-16), исполнитель вида из
-// реестра (T-21-04) или слот мастерской; nil — исполнять нечем.
+// реестра (T-21-04) или тестовая шина; отказ — исполнять нечем.
 func (s *Scheduler) executor(o *Order) func(context.Context) (string, error) {
 	if o.Kind == KindSediment {
 		s.mu.Lock()
@@ -259,12 +282,15 @@ func (s *Scheduler) executor(o *Order) func(context.Context) (string, error) {
 			return run(ctx, deps, o)
 		}
 	}
-	slot := s.slot
-	if slot == nil {
-		return nil
+	// Вид вне реестра в проде не встречается: без тестовой шины заказ
+	// закрывается отказом, слот не зовётся (T-29-03).
+	if slot := currentFallbackSlot(); slot != nil {
+		return func(ctx context.Context) (string, error) {
+			return slot.Generate(ctx, string(o.Kind), o.Payload)
+		}
 	}
-	return func(ctx context.Context) (string, error) {
-		return slot.Generate(ctx, string(o.Kind), o.Payload)
+	return func(context.Context) (string, error) {
+		return "", fmt.Errorf("workshop: вид %s без исполнителя", o.Kind)
 	}
 }
 

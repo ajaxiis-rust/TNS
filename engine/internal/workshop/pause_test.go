@@ -187,6 +187,8 @@ func TestSchedulerOrder(t *testing.T) {
 
 	slot := &recordSlot{}
 	s := workshop.NewScheduler(h, clk, slot, nil)
+	workshop.SetFallbackSlot(slot)
+	t.Cleanup(func() { workshop.SetFallbackSlot(nil) })
 	clk.Advance(4 * time.Hour) // простой выше всех порогов видов
 
 	// Раньше всех по (not_before, created_at) — гороскоп.
