@@ -60,6 +60,20 @@
     fanficProgress: "fanfic-progress",
     atlasSynopsisCount: "atlas-synopsis-count",
     atlasDescriptionCount: "atlas-description-count",
+    atlasPrologueCount: "atlas-prologue-count",
+    atlasDescriptionPreview: "atlas-description-preview",
+    atlasProloguePreview: "atlas-prologue-preview",
+    atlasDescriptionEdit: "atlas-description-edit",
+    atlasPrologueEdit: "atlas-prologue-edit",
+    atlasTextEditor: "atlas-text-editor",
+    atlasTextEditorTitle: "atlas-text-editor-title",
+    atlasTextEditorHint: "atlas-text-editor-hint",
+    atlasTextEditorInput: "atlas-text-editor-input",
+    atlasTextEditorCount: "atlas-text-editor-count",
+    atlasTextEditorError: "atlas-text-editor-error",
+    atlasTextEditorClose: "atlas-text-editor-close",
+    atlasTextEditorCancel: "atlas-text-editor-cancel",
+    atlasTextEditorSave: "atlas-text-editor-save",
     atlasGenres: "atlas-birth-genres",
     atlasGenresFrequent: "atlas-birth-genres-frequent",
     atlasGenresGroups: "atlas-birth-genres-groups",
@@ -962,6 +976,8 @@
           slug.dataset.manual = "";
         }
         updateSynopsisCount();
+        updateTextFieldSummary(TEXT_FIELDS.description);
+        updateTextFieldSummary(TEXT_FIELDS.prologue);
       });
     }
     bindSlugAutofill(IDS.atlasBirthTitle, IDS.atlasBirthSlug);
@@ -1012,10 +1028,8 @@
     if (synopsis) {
       synopsis.addEventListener("input", updateSynopsisCount);
     }
-    var description = byId(IDS.atlasBirthDescription);
-    if (description) {
-      description.addEventListener("input", updateDescriptionCount);
-    }
+    setupTextField(TEXT_FIELDS.description);
+    setupTextField(TEXT_FIELDS.prologue);
     var start = byId(IDS.atlasWizardStart);
     if (start) {
       start.addEventListener("click", startAtlasWizard);
@@ -1049,7 +1063,8 @@
     });
     document.addEventListener("keydown", onAtlasModalKeydown);
     updateSynopsisCount();
-    updateDescriptionCount();
+    updateTextFieldSummary(TEXT_FIELDS.description);
+    updateTextFieldSummary(TEXT_FIELDS.prologue);
   }
 
   // Окна Атласа: анкета нового мира и мастер новой жизни. Клик по фону и Esc
@@ -1090,12 +1105,13 @@
       cancelFanficModal();
       return;
     }
-    var open = viewAtlas.querySelector(".atlas-modal:not([hidden])");
-    if (!open) {
+    // Закрывается верхнее окно: редактор текста открыт поверх анкеты.
+    var open = viewAtlas.querySelectorAll(".atlas-modal:not([hidden])");
+    if (open.length === 0) {
       return;
     }
     event.preventDefault();
-    closeAtlasModal(open.id);
+    closeAtlasModal(open[open.length - 1].id);
   }
 
   // Слаг заполняется из названия, пока игрок не поправил его руками.
@@ -1134,23 +1150,31 @@
     }).join("").trim().replace(/\s+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
   }
 
-  function countSentences(text) {
-    var trimmed = String(text || "").trim();
-    if (!trimmed) {
-      return 0;
-    }
-    var matches = trimmed.match(/[.!?…]+(?=\s|$)/g);
-    return matches ? matches.length : 1;
+  // Синопсис ограничен 350 знаками: считаются руны, а не байты и не
+  // предложения; ту же границу проверяет рождение мира.
+  var SYNOPSIS_LIMIT = 350;
+
+  function runeCount(text) {
+    return Array.from(String(text || "")).length;
   }
 
   function updateSynopsisCount() {
     var box = byId(IDS.atlasSynopsisCount);
+    var field = byId(IDS.atlasBirthSynopsis);
+    var count = runeCount(field ? field.value : "");
+    var over = count > SYNOPSIS_LIMIT;
     if (box) {
-      box.textContent = String(countSentences(fieldValue(IDS.atlasBirthSynopsis)));
+      box.classList.add("token-count");
+      box.textContent = count + " / " + SYNOPSIS_LIMIT;
+      box.classList.toggle("is-over", over);
+    }
+    if (field) {
+      field.classList.toggle("is-invalid", over);
+      field.setAttribute("aria-invalid", over ? "true" : "false");
     }
   }
 
-  // Лимит описания мира (IMP-7): формула и лимит — в tokenlimit.js, те же
+  // Лимит вводимых текстов (IMP-7): формула и лимит — в tokenlimit.js, те же
   // числа проверяет рождение мира.
   function tokenLimit() {
     return (window.TokenLimit && window.TokenLimit.DEFAULT_LIMIT) || 2000;
@@ -1164,23 +1188,228 @@
     if (window.TokenLimit) {
       return window.TokenLimit.hint(kind, tokens, limit);
     }
-    return "Описание мира длиннее " + limit + " токенов: сократите текст";
+    return (kind || "Текст") + " длиннее " + limit + " токенов: сократите текст";
   }
 
-  function updateDescriptionCount() {
-    var box = byId(IDS.atlasDescriptionCount);
-    var field = byId(IDS.atlasBirthDescription);
-    var tokens = tokenEstimate(field ? field.value : "");
+  // Длинные поля анкеты (описание мира, пролог) правятся в окне: в форме
+  // остаются сводка значения, счётчик и кнопка «Редактировать», а само значение
+  // лежит в скрытом поле с name — сабмит формы не меняется.
+  var TEXT_FIELDS = {
+    description: {
+      name: "description",
+      input: IDS.atlasBirthDescription,
+      preview: IDS.atlasDescriptionPreview,
+      edit: IDS.atlasDescriptionEdit,
+      count: IDS.atlasDescriptionCount,
+      title: "atlas.description",
+      hint: "atlas.description_hint",
+      kind: "worldDescription"
+    },
+    prologue: {
+      name: "prologue",
+      input: IDS.atlasBirthPrologue,
+      preview: IDS.atlasProloguePreview,
+      edit: IDS.atlasPrologueEdit,
+      count: IDS.atlasPrologueCount,
+      title: "atlas.prologue",
+      hint: "atlas.prologue_hint",
+      kind: "prologue"
+    }
+  };
+
+  var textEditorField = "";
+
+  function dictText(key, fallback) {
+    var dict = window.I18N || {};
+    return Object.prototype.hasOwnProperty.call(dict, key) ? dict[key] : fallback;
+  }
+
+  function tokenKindName(kind) {
+    var kinds = window.TokenLimit && window.TokenLimit.KINDS;
+    return (kinds && kinds[kind]) || "";
+  }
+
+  function shortenText(text, max) {
+    var value = String(text || "");
+    return value.length > max ? value.slice(0, max - 1).trim() + "…" : value;
+  }
+
+  // ensureTextEditor создаёт общее окно редактора один раз на загруженную анкету.
+  function ensureTextEditor() {
+    var modal = byId(IDS.atlasTextEditor);
+    if (modal) {
+      return modal;
+    }
+    var holder = document.createElement("div");
+    holder.innerHTML = '<div class="atlas-modal" id="atlas-text-editor" hidden>' +
+      '<div class="atlas-modal__backdrop" data-atlas-close="atlas-text-editor"></div>' +
+      '<div class="atlas-modal__panel atlas-modal__panel--narrow" role="dialog" aria-modal="true" aria-labelledby="atlas-text-editor-title">' +
+      '<header class="atlas-modal__head"><div class="atlas-modal__titles">' +
+      '<h2 id="atlas-text-editor-title"></h2>' +
+      '<p class="atlas-section__hint" id="atlas-text-editor-hint"></p></div>' +
+      '<button type="button" class="atlas-modal__close" id="atlas-text-editor-close" aria-label="Закрыть окно">×</button></header>' +
+      '<div class="atlas-modal__body atlas-text-editor">' +
+      '<label class="atlas-field atlas-field--wide"><span data-i18n="atlas.text_editor.label">Текст</span>' +
+      '<textarea class="atlas-text-editor__input" id="atlas-text-editor-input" rows="12"></textarea>' +
+      '<small class="atlas-field__hint"><span class="token-count" id="atlas-text-editor-count">0 / 2000</span></small></label>' +
+      '<p class="atlas-field__error" id="atlas-text-editor-error" role="alert" hidden></p>' +
+      '<div class="atlas-modal__actions">' +
+      '<button type="button" id="atlas-text-editor-cancel" data-i18n="atlas.cancel">Отмена</button>' +
+      '<button type="button" id="atlas-text-editor-save" data-i18n="atlas.save">Сохранить</button>' +
+      '</div></div></div></div>';
+    modal = holder.firstChild;
+    viewAtlas.appendChild(modal);
+    translate(modal);
+    var input = byId(IDS.atlasTextEditorInput);
+    if (input) {
+      input.addEventListener("input", updateTextEditor);
+    }
+    var save = byId(IDS.atlasTextEditorSave);
+    if (save) {
+      save.addEventListener("click", saveTextEditor);
+    }
+    var cancel = byId(IDS.atlasTextEditorCancel);
+    if (cancel) {
+      cancel.addEventListener("click", function () {
+        closeAtlasModal(IDS.atlasTextEditor);
+      });
+    }
+    var close = byId(IDS.atlasTextEditorClose);
+    if (close) {
+      close.addEventListener("click", function () {
+        closeAtlasModal(IDS.atlasTextEditor);
+      });
+    }
+    return modal;
+  }
+
+  // setupTextField превращает поле анкеты в сводку: значение, счётчик и кнопку
+  // редактора; исходное поле с name остаётся в форме скрытым.
+  function setupTextField(cfg) {
+    var source = byId(cfg.input);
+    if (!source || byId(cfg.edit)) {
+      return;
+    }
+    var row = document.createElement("div");
+    row.className = "atlas-text";
+    var preview = document.createElement("p");
+    preview.className = "atlas-text__value";
+    preview.id = cfg.preview;
+    var edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "atlas-text__edit";
+    edit.id = cfg.edit;
+    edit.setAttribute("aria-haspopup", "dialog");
+    edit.textContent = dictText("atlas.edit", "Редактировать");
+    row.appendChild(preview);
+    row.appendChild(edit);
+    source.parentNode.insertBefore(row, source);
+    source.hidden = true;
+    if (!byId(cfg.count)) {
+      var hint = document.createElement("small");
+      hint.className = "atlas-field__hint";
+      var count = document.createElement("span");
+      count.className = "token-count";
+      count.id = cfg.count;
+      hint.appendChild(count);
+      hint.appendChild(document.createTextNode(" "));
+      var label = document.createElement("span");
+      label.setAttribute("data-i18n", cfg.hint);
+      label.textContent = dictText(cfg.hint, "");
+      hint.appendChild(label);
+      source.parentNode.insertBefore(hint, source);
+    }
+    if (!document.querySelector('#atlas-birth-form [data-field-error="' + cfg.name + '"]')) {
+      var error = document.createElement("small");
+      error.className = "atlas-field__error";
+      error.setAttribute("data-field-error", cfg.name);
+      source.parentNode.insertBefore(error, source.nextSibling);
+    }
+    edit.addEventListener("click", function () {
+      openTextEditor(cfg.name);
+    });
+    ensureTextEditor();
+  }
+
+  function updateTextFieldSummary(cfg) {
+    var source = byId(cfg.input);
+    var preview = byId(cfg.preview);
+    var count = byId(cfg.count);
+    var text = source ? source.value.trim() : "";
+    var tokens = tokenEstimate(text);
+    var limit = tokenLimit();
+    var over = tokens > limit;
+    if (preview) {
+      preview.textContent = text ? shortenText(text, 120) : dictText("atlas.text.empty", "Не заполнено");
+      preview.classList.toggle("is-empty", !text);
+      preview.classList.toggle("is-invalid", over);
+    }
+    if (count) {
+      count.textContent = tokens + " / " + limit;
+      count.classList.toggle("is-over", over);
+    }
+  }
+
+  function updateTextEditor() {
+    var cfg = TEXT_FIELDS[textEditorField];
+    var input = byId(IDS.atlasTextEditorInput);
+    var box = byId(IDS.atlasTextEditorCount);
+    var save = byId(IDS.atlasTextEditorSave);
+    var error = byId(IDS.atlasTextEditorError);
+    if (!cfg) {
+      return;
+    }
+    var tokens = tokenEstimate(input ? input.value : "");
     var limit = tokenLimit();
     var over = tokens > limit;
     if (box) {
       box.textContent = tokens + " / " + limit;
       box.classList.toggle("is-over", over);
     }
-    if (field) {
-      field.classList.toggle("is-invalid", over);
-      field.setAttribute("aria-invalid", over ? "true" : "false");
+    if (save) {
+      save.disabled = over;
     }
+    if (error) {
+      error.textContent = over ? tokenHint(tokenKindName(cfg.kind), tokens, limit) : "";
+      error.hidden = !over;
+    }
+  }
+
+  function openTextEditor(field) {
+    var cfg = TEXT_FIELDS[field];
+    if (!cfg || !byId(IDS.atlasTextEditor)) {
+      return;
+    }
+    textEditorField = field;
+    var source = byId(cfg.input);
+    var input = byId(IDS.atlasTextEditorInput);
+    var title = byId(IDS.atlasTextEditorTitle);
+    var hint = byId(IDS.atlasTextEditorHint);
+    if (input) {
+      input.value = source ? source.value : "";
+    }
+    if (title) {
+      title.textContent = dictText(cfg.title, "");
+    }
+    if (hint) {
+      hint.textContent = dictText(cfg.hint, "");
+    }
+    updateTextEditor();
+    openAtlasModal(IDS.atlasTextEditor);
+  }
+
+  function saveTextEditor() {
+    var cfg = TEXT_FIELDS[textEditorField];
+    var input = byId(IDS.atlasTextEditorInput);
+    if (!cfg || !input) {
+      return;
+    }
+    var target = byId(cfg.input);
+    if (target) {
+      target.value = input.value;
+    }
+    updateTextFieldSummary(cfg);
+    closeAtlasModal(IDS.atlasTextEditor);
   }
 
   function showAtlasBirthError(text) {
@@ -1230,17 +1459,19 @@
     } else if (!/^[a-z0-9-]+$/.test(body.slug)) {
       fail("slug", "Только латиница, цифры и дефис.");
     }
-    var sentences = countSentences(body.synopsis);
-    if (sentences === 0) {
-      fail("synopsis", "Расскажите, о чём история: 1–3 предложения.");
-    } else if (sentences > 3) {
-      fail("synopsis", "Слишком длинно: нужно 1–3 предложения.");
+    var synopsisChars = runeCount(body.synopsis);
+    if (synopsisChars === 0) {
+      fail("synopsis", "Расскажите коротко, о чём история.");
+    } else if (synopsisChars > SYNOPSIS_LIMIT) {
+      fail("synopsis", "Слишком длинно: до " + SYNOPSIS_LIMIT + " знаков, сейчас " + synopsisChars + ".");
     }
     var descriptionTokens = tokenEstimate(body.description);
     if (descriptionTokens > tokenLimit()) {
-      fail("description", tokenHint(
-        window.TokenLimit ? window.TokenLimit.KINDS.worldDescription : "Описание мира",
-        descriptionTokens, tokenLimit()));
+      fail("description", tokenHint(tokenKindName("worldDescription"), descriptionTokens, tokenLimit()));
+    }
+    var prologueTokens = tokenEstimate(body.prologue);
+    if (prologueTokens > tokenLimit()) {
+      fail("prologue", tokenHint(tokenKindName("prologue"), prologueTokens, tokenLimit()));
     }
     if (body.genres.length === 0) {
       fail("genres", "Выберите хотя бы один жанр.");

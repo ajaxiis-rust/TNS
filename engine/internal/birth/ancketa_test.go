@@ -162,11 +162,34 @@ func TestAncketaWorldRules(t *testing.T) {
 	}
 }
 
-func TestAncketaSynopsisSentences(t *testing.T) {
+// TestAncketaSynopsisLength — синопсис ограничен 350 знаками, а не числом
+// предложений: пустота отвергается, 350 рун проходят, 351 — нет; два коротких
+// предложения допустимы.
+func TestAncketaSynopsisLength(t *testing.T) {
 	a := validAncketa()
-	a.Synopsis = "Одно. Два. Три. Четыре."
-	if err := Validate(a); err == nil {
-		t.Fatal("синопсис из четырёх предложений не отвергнут")
+	a.Synopsis = ""
+	if err := Validate(a); err == nil || !hasFieldError(err, "synopsis") {
+		t.Fatalf("пустой синопсис: ожидалась ошибка поля synopsis, получено %v", err)
+	}
+
+	a = validAncketa()
+	a.Synopsis = strings.Repeat("я", 350)
+	if err := Validate(a); err != nil {
+		t.Fatalf("синопсис из 350 знаков отвергнут: %v", err)
+	}
+
+	a.Synopsis = strings.Repeat("я", 351)
+	err := Validate(a)
+	if err == nil || !hasFieldError(err, "synopsis") {
+		t.Fatalf("синопсис из 351 знака: ожидалась ошибка поля synopsis, получено %v", err)
+	}
+	if !strings.Contains(err.Error(), "до 350 знаков") || !strings.Contains(err.Error(), "351") {
+		t.Fatalf("причина отказа = %v, want подсказку про 350 знаков и полученные 351", err)
+	}
+
+	a.Synopsis = "Герой приходит в мир. Он ищет свет."
+	if err := Validate(a); err != nil {
+		t.Fatalf("синопсис из двух предложений отвергнут: %v", err)
 	}
 }
 
@@ -267,6 +290,21 @@ func sameSet(a, b []string) bool {
 // TestBirthDescriptionTokens — описание мира ограничено 2000 токенов (IMP-7):
 // длинное отвергается полем description до создания каталога, ровно 2000
 // проходит проверку, явный лимит настроек главнее умолчания.
+// TestValidateForConfigDescription — настройки рождения дают validateForConfig
+// потолок описания; Validate без настроек описание не отсекает, его проверяет
+// рождение мира по конфигурации.
+func TestValidateForConfigDescription(t *testing.T) {
+	a := validAncketa()
+	a.Description = strings.Repeat("я", 400)
+	if err := Validate(a); err != nil {
+		t.Fatalf("Validate отверг описание без настроек: %v", err)
+	}
+	err := validateForConfig(a, Config{MaxDescriptionTokens: 100})
+	if err == nil || !hasFieldError(err, "description") {
+		t.Fatalf("validateForConfig с лимитом 100: ожидалась ошибка поля description, получено %v", err)
+	}
+}
+
 func TestBirthDescriptionTokens(t *testing.T) {
 	a := validAncketa()
 	a.Description = strings.Repeat("я", 4000) // 8000 единиц → ровно 2000 токенов
