@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"tns65/internal/bank"
@@ -254,7 +255,10 @@ func handleChatTurn(w http.ResponseWriter, r *http.Request) {
 		defer forge.Close()
 	}
 
-	out, err := (&turn.Pipeline{
+	// Черновые порции генерации (D-061) уходят по ходу: строки turns ещё нет,
+	// поэтому идентификатор потока — stream_id, а не turn_id.
+	streamID := newTurnStreamID()
+	_, err = (&turn.Pipeline{
 		Logger:     chatLogger,
 		DB:         h,
 		LitDB:      lit,
@@ -269,6 +273,9 @@ func handleChatTurn(w http.ResponseWriter, r *http.Request) {
 		Lemmatizer: chatLemmatizer,
 		Embedder:   chatEmbedder,
 		Draw:       chatDriftDraw,
+		OnChunk: func(text string) {
+			broadcastTurnDraft(streamID, text)
+		},
 	}).Run(context.WithoutCancel(r.Context()), turn.TurnInput{
 		SessionID:  sessionID,
 		PlayerText: text,
@@ -280,9 +287,6 @@ func handleChatTurn(w http.ResponseWriter, r *http.Request) {
 	}
 
 	turnID := lastTurnID(h, sessionID)
-	for _, chunk := range chatChunks(out.ReplyText) {
-		broadcastTurnChunk(turnID, chunk)
-	}
 	// T-21-08: ранние векторы набора сверяются с гороскопом сцены (W-13.7);
 	// совпавшая bank_ref-ветка отдаётся готовой записью банка, промах ставит
 	// ветку кандидатом в оседание (W-13.6). Сбой сверки ход не валит.
@@ -741,6 +745,30 @@ func broadcastTurnChunk(turnID int64, text string) {
 		return
 	}
 	payload, err := json.Marshal(map[string]any{"turn_id": turnID, "text": text})
+	if err != nil {
+		return
+	}
+	chatHub.Broadcast(WSMessage{Topic: turnStreamTopic, EventType: turnChunkEvent, Payload: payload})
+}
+
+// turnStreamSeq нумерует черновые потоки хода в пределах процесса.
+var turnStreamSeq atomic.Uint64
+
+// newTurnStreamID — черновой идентификатор потока хода (D-061): строка turns
+// пишется только в коммит-стадии, поэтому порции генерации несут stream_id.
+func newTurnStreamID() string {
+	return strconv.FormatInt(time.Now().UnixMilli(), 36) + "-" +
+		strconv.FormatUint(turnStreamSeq.Add(1), 36)
+}
+
+// broadcastTurnDraft рассылает черновую порцию генерации Ткача по ходу хода
+// (D-061): идентификатор черновой, авторитетный текст — ответ хода и
+// rebuildLog из GET /api/state.
+func broadcastTurnDraft(streamID, text string) {
+	if chatHub == nil || streamID == "" || text == "" {
+		return
+	}
+	payload, err := json.Marshal(map[string]any{"stream_id": streamID, "text": text})
 	if err != nil {
 		return
 	}

@@ -71,10 +71,11 @@ type wallClock struct{}
 func (wallClock) After(d time.Duration) <-chan time.Time { return time.After(d) }
 
 // streamWeaver стримит чанки слота и применяет порог тишины: select по чанку и
-// clock.After(SilenceThreshold). При молчании или отказе слота возвращает запасную
-// запись fallback — ход не прерван; degraded помечает деградацию слота (молчание,
-// отказ или пустой ответ).
-func streamWeaver(ctx context.Context, slot ProseSlot, prompt string, clock Clock, fallback string) (string, bool) {
+// clock.After(SilenceThreshold). Каждый чанк уходит в onChunk до накопления
+// (D-061): ответ доставляется по ходу генерации, а не после возврата конвейера.
+// При молчании или отказе слота возвращает запасную запись fallback — ход не
+// прерван; degraded помечает деградацию слота (молчание, отказ или пустой ответ).
+func streamWeaver(ctx context.Context, slot ProseSlot, prompt string, clock Clock, fallback string, onChunk func(string)) (string, bool) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -95,6 +96,9 @@ func streamWeaver(ctx context.Context, slot ProseSlot, prompt string, clock Cloc
 					return fallback, true
 				}
 				return b.String(), false
+			}
+			if onChunk != nil {
+				onChunk(chunk)
 			}
 			b.WriteString(chunk)
 			// Порог отсчитывается от момента последнего чанка.

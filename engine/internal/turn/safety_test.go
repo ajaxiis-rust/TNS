@@ -75,7 +75,7 @@ func TestSilenceThreshold(t *testing.T) {
 
 		done := make(chan weaverResult, 1)
 		go func() {
-			reply, degraded := streamWeaver(ctx, slot, "промпт", clk, fallbackReply)
+			reply, degraded := streamWeaver(ctx, slot, "промпт", clk, fallbackReply, nil)
 			done <- weaverResult{reply: reply, degraded: degraded}
 		}()
 
@@ -100,7 +100,7 @@ func TestSilenceThreshold(t *testing.T) {
 
 		done := make(chan weaverResult, 1)
 		go func() {
-			reply, degraded := streamWeaver(ctx, slot, "промпт", clk, fallbackReply)
+			reply, degraded := streamWeaver(ctx, slot, "промпт", clk, fallbackReply, nil)
 			done <- weaverResult{reply: reply, degraded: degraded}
 		}()
 
@@ -171,7 +171,7 @@ func TestSilenceThreshold(t *testing.T) {
 		close(ch)
 		slot := &fakeProseSlot{ch: ch}
 
-		reply, degraded := streamWeaver(ctx, slot, "промпт", clk, fallbackReply)
+		reply, degraded := streamWeaver(ctx, slot, "промпт", clk, fallbackReply, nil)
 		if reply != "Смотрит на тебя." {
 			t.Fatalf("ответ = %q, ожидался %q", reply, "Смотрит на тебя.")
 		}

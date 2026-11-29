@@ -168,7 +168,7 @@ func (p *Pipeline) stages() []Stage {
 		&confirmStage{configPath: "config.yaml"},
 		&selectStage{db: p.DB, weaver: p.Weaver, bank: shuttle, logger: p.Logger},
 		&feedbackStage{db: p.DB, logger: p.Logger},
-		&executeStage{weaver: p.Weaver, bank: shuttle, logger: p.Logger},
+		&executeStage{weaver: p.Weaver, onChunk: p.OnChunk, bank: shuttle, logger: p.Logger},
 		&timejumpStage{db: p.DB},
 		&safetyStage{},
 		&digestStage{db: p.DB, scene: workshop.GenerationSlot(), sceneCfg: DefaultNewsSceneConfig()},
@@ -750,10 +750,11 @@ func isRepeatable(st *TurnState) bool {
 // тишины (T-03-08). До путей и при пустом банке — нейтральная запись fallback;
 // reply_text непуст с первого дня.
 type executeStage struct {
-	bank   *bank.Bank      // Челнок (T-03-07); nil — банк не подключён, ответ заглушкой.
-	weaver ProseSlot       // Ткач (T-03-08); nil — слот не подключён, ответ заглушкой.
-	clock  Clock           // часы порога тишины Ткача; nil — реальное время.
-	logger *journal.Logger // журнал станка; nil — события деградации не пишутся.
+	bank    *bank.Bank      // Челнок (T-03-07); nil — банк не подключён, ответ заглушкой.
+	weaver  ProseSlot       // Ткач (T-03-08); nil — слот не подключён, ответ заглушкой.
+	clock   Clock           // часы порога тишины Ткача; nil — реальное время.
+	logger  *journal.Logger // журнал станка; nil — события деградации не пишутся.
+	onChunk func(string)    // получатель чанков Ткача по ходу (D-061); nil — без рассылки.
 }
 
 func (*executeStage) Name() string { return "execute" }
@@ -873,7 +874,7 @@ func (s *executeStage) weaverReply(ctx context.Context, st *TurnState) (string, 
 	started := time.Now()
 	var underlay, reply string
 	degraded := false
-	for p := range streamScene(ctx, st, s.weaver, prompt, clock) {
+	for p := range streamScene(ctx, st, s.weaver, prompt, clock, s.onChunk) {
 		switch p.Kind {
 		case portionUnderlay:
 			underlay += p.Text

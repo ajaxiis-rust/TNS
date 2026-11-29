@@ -62,8 +62,9 @@ func firstSentence(s string) string {
 
 // streamScene — инкрементальная доставка сцены (шаг 1): подкладка выходит первой
 // порцией до завершения генерации Ткача, следом — живой поток с порогом тишины
-// (streamWeaver). Канал закрывается по завершении потока.
-func streamScene(ctx context.Context, st *TurnState, slot ProseSlot, prompt string, clock Clock) <-chan Portion {
+// (streamWeaver). Каждый чанк слота уходит в onChunk до накопления (D-061).
+// Канал закрывается по завершении потока.
+func streamScene(ctx context.Context, st *TurnState, slot ProseSlot, prompt string, clock Clock, onChunk func(string)) <-chan Portion {
 	ch := make(chan Portion)
 	go func() {
 		defer close(ch)
@@ -74,7 +75,7 @@ func streamScene(ctx context.Context, st *TurnState, slot ProseSlot, prompt stri
 				return
 			}
 		}
-		reply, degraded := streamWeaver(ctx, slot, prompt, clock, fallbackReply)
+		reply, degraded := streamWeaver(ctx, slot, prompt, clock, fallbackReply, onChunk)
 		select {
 		case ch <- Portion{Kind: portionWeaver, Text: reply, Degraded: degraded}:
 		case <-ctx.Done():

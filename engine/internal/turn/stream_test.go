@@ -35,7 +35,7 @@ func TestStream(t *testing.T) {
 		slot := &gatedSlot{started: make(chan struct{}), ch: make(chan string)}
 		st := &TurnState{Prepath: Prepath{Prompt: "Иван смотрит, как ты входишь в город. Судьба молчит."}}
 
-		portions := streamScene(context.Background(), st, slot, "промпт", clk)
+		portions := streamScene(context.Background(), st, slot, "промпт", clk, nil)
 
 		// Первые порции — мгновенная подкладка, без единого чанка Ткача.
 		var underlays []Portion
@@ -95,7 +95,7 @@ func TestStream(t *testing.T) {
 		st := &TurnState{Prepath: Prepath{Prompt: "Иван смотрит, как ты входишь в город. Судьба молчит."}}
 
 		var parts []string
-		for p := range streamScene(context.Background(), st, slot, "промпт", clk) {
+		for p := range streamScene(context.Background(), st, slot, "промпт", clk, nil) {
 			parts = append(parts, p.Text)
 		}
 		reply := strings.Join(parts, "")
@@ -194,6 +194,62 @@ func TestStream(t *testing.T) {
 			t.Fatalf("теги кандидата = %v, ожидалось намерение перемещение", c.Tags)
 		}
 	})
+}
+
+// TestStreamOnChunk — доставка по ходу (D-061): каждый чанк слота уходит в
+// колбэк до накопления; nil-колбэк оставляет ответ прежним.
+func TestStreamOnChunk(t *testing.T) {
+	clk := testkit.NewClock()
+	chunks := []string{"Он смотрит ", "в твою сторону."}
+	newSlot := func() *fakeProseSlot {
+		ch := make(chan string, len(chunks))
+		for _, c := range chunks {
+			ch <- c
+		}
+		close(ch)
+		return &fakeProseSlot{ch: ch}
+	}
+
+	var got []string
+	reply, degraded := streamWeaver(context.Background(), newSlot(), "промпт", clk, fallbackReply,
+		func(text string) { got = append(got, text) })
+	if degraded {
+		t.Fatalf("успешная генерация помечена деградацией")
+	}
+	if want := strings.Join(chunks, ""); reply != want {
+		t.Fatalf("ответ = %q, want %q", reply, want)
+	}
+	if !slices.Equal(got, chunks) {
+		t.Fatalf("колбэк получил чанки %v, want %v", got, chunks)
+	}
+
+	// nil-колбэк: собирается тот же ответ, доставки нет.
+	plain, plainDegraded := streamWeaver(context.Background(), newSlot(), "промпт", clk, fallbackReply, nil)
+	if plain != reply || plainDegraded != degraded {
+		t.Fatalf("без колбэка ответ = %q/%v, want %q/%v", plain, plainDegraded, reply, degraded)
+	}
+}
+
+// TestStreamSceneOnChunk — streamScene зовёт колбэк только на живых чанках
+// Ткача: подкладка в него не попадает.
+func TestStreamSceneOnChunk(t *testing.T) {
+	clk := testkit.NewClock()
+	chunks := []string{"Иван кивает. ", "Дорога зовёт."}
+	ch := make(chan string, len(chunks))
+	for _, c := range chunks {
+		ch <- c
+	}
+	close(ch)
+	slot := &fakeProseSlot{ch: ch}
+	st := &TurnState{Prepath: Prepath{Prompt: "Иван смотрит на тебя у ворот. Судьба молчит."}}
+
+	var got []string
+	for range streamScene(context.Background(), st, slot, "промпт", clk,
+		func(text string) { got = append(got, text) }) {
+	}
+	if !slices.Equal(got, chunks) {
+		t.Fatalf("колбэк получил чанки %v, want %v", got, chunks)
+	}
 }
 
 // passSedimentCensor — Цензор оседания в тесте живой цепочки: пропускает текст.

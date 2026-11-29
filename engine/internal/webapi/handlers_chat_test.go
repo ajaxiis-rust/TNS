@@ -17,9 +17,11 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode"
 
 	"tns65/internal/book"
 	"tns65/internal/db"
+	"tns65/internal/lemmarpc"
 	"tns65/internal/models"
 	"tns65/internal/psychotype"
 	"tns65/internal/turn"
@@ -117,10 +119,12 @@ func chatRequest(t *testing.T, h http.HandlerFunc, method, path, body string) *h
 	return rr
 }
 
-// chatChunk — порция сцены из WS-топика turn.stream.
+// chatChunk — порция сцены из WS-топика turn.stream. Черновые порции генерации
+// несут stream_id (строки хода ещё нет), turn_id — порции по готовой сцене.
 type chatChunk struct {
-	TurnID int64  `json:"turn_id"`
-	Text   string `json:"text"`
+	StreamID string `json:"stream_id"`
+	TurnID   int64  `json:"turn_id"`
+	Text     string `json:"text"`
 }
 
 // dialTestWS поднимает клиентское WS-подключение к серверу и подписывается на
@@ -627,10 +631,114 @@ func TestSceneSignal(t *testing.T) {
 	}
 }
 
-// TestTurnStream — ответ мира доставляется порциями по WS turn.stream; обрыв WS
-// не теряет ход.
+// readTurnChunk читает одну порцию топика turn.stream до тайм-аута.
+func readTurnChunk(t *testing.T, conn net.Conn, br *bufio.Reader) chatChunk {
+	t.Helper()
+	if err := conn.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		op, data, err := readWSFrame(br, false)
+		if err != nil {
+			t.Fatalf("порция по WS turn.stream не пришла: %v", err)
+		}
+		if op != opText {
+			continue
+		}
+		var msg WSMessage
+		if err := json.Unmarshal(data, &msg); err != nil {
+			continue
+		}
+		if msg.Topic != turnStreamTopic || msg.EventType != turnChunkEvent {
+			continue
+		}
+		var c chatChunk
+		if err := json.Unmarshal(msg.Payload, &c); err != nil {
+			t.Fatalf("payload порции не JSON: %v", err)
+		}
+		return c
+	}
+}
+
+// gatedChunkSlot — слот Ткача с управляемой отдачей: первый чанк уходит сразу,
+// остальные — после release. Тест видит доставку до возврата хода.
+type gatedChunkSlot struct {
+	first   string
+	rest    []string
+	release chan struct{}
+}
+
+func (s *gatedChunkSlot) Stream(_ context.Context, _ string) (<-chan string, error) {
+	ch := make(chan string)
+	go func() {
+		defer close(ch)
+		ch <- s.first
+		<-s.release
+		for _, c := range s.rest {
+			ch <- c
+		}
+	}()
+	return ch, nil
+}
+
+// generation — склеенная генерация слота без финальных правок конвейера.
+func (s *gatedChunkSlot) generation() string {
+	return s.first + strings.Join(s.rest, "")
+}
+
+// chatTestLemmatizer — лемматизатор теста потока: словоформы движения сводятся
+// к леммам лексикона, прочие слова — к нижнему регистру.
+type chatTestLemmatizer struct{}
+
+// chatTestLemmas — словоформы движения для гипотезы намерения «перемещение».
+var chatTestLemmas = map[string]string{
+	"иду": "идти", "идти": "идти", "идёт": "идти", "идет": "идти", "шёл": "идти", "шел": "идти",
+	"еду": "ехать", "ехать": "ехать", "плыву": "плыть", "плыть": "плыть",
+	"бегу": "бежать", "бежать": "бежать",
+}
+
+func (chatTestLemmatizer) Lemmatize(text string) ([]lemmarpc.Token, error) {
+	var toks []lemmarpc.Token
+	for _, w := range strings.Fields(text) {
+		key := strings.Map(func(r rune) rune {
+			if unicode.IsPunct(r) {
+				return -1
+			}
+			return r
+		}, strings.ToLower(w))
+		if key == "" {
+			continue
+		}
+		lemma := chatTestLemmas[key]
+		if lemma == "" {
+			lemma = key
+		}
+		toks = append(toks, lemmarpc.Token{Form: w, Lemma: lemma})
+	}
+	return toks, nil
+}
+
+// TestTurnStream — ответ мира доставляется черновыми порциями по ходу хода
+// (D-061): чанки приходят до завершения POST, несут stream_id, а финальный
+// текст берётся из ответа/состояния; обрыв WS не теряет ход.
 func TestTurnStream(t *testing.T) {
 	path := seedChatWorld(t)
+
+	// Словари пакета и config.yaml лежат в корне движка: путь Ткача выбирается по
+	// намерению реплики, и без лексикона ход уходит на переспрос.
+	t.Chdir("../..")
+	oldLemmatizer := chatLemmatizer
+	chatLemmatizer = chatTestLemmatizer{}
+	t.Cleanup(func() { chatLemmatizer = oldLemmatizer })
+
+	slot := &gatedChunkSlot{
+		first:   "Он смотрит ",
+		rest:    []string{"в твою сторону."},
+		release: make(chan struct{}),
+	}
+	oldSlot := chatWeaver
+	chatWeaver = slot
+	t.Cleanup(func() { chatWeaver = oldSlot })
 
 	h := NewHandler(Config{})
 	srv := httptest.NewServer(h)
@@ -648,36 +756,70 @@ func TestTurnStream(t *testing.T) {
 		time.Sleep(2 * time.Millisecond)
 	}
 
-	resp, err := srv.Client().Post(srv.URL+chatTurnPath, "application/json",
-		strings.NewReader(`{"world":"alpha","text":"Он идёт. Ветер стих. Дорога пуста."}`))
-	if err != nil {
-		t.Fatal(err)
+	type turnResponse struct {
+		resp *http.Response
+		body []byte
+		err  error
 	}
-	body, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("POST /api/turn: status = %d, want 200; body=%s", resp.StatusCode, body)
+	done := make(chan turnResponse, 1)
+	go func() {
+		resp, err := srv.Client().Post(srv.URL+chatTurnPath, "application/json",
+			strings.NewReader(`{"world":"alpha","text":"Он идёт. Ветер стих. Дорога пуста."}`))
+		if err != nil {
+			done <- turnResponse{err: err}
+			return
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		done <- turnResponse{resp: resp, body: body}
+	}()
+
+	// Первая порция — ещё до завершения хода: POST ждёт release слота.
+	first := readTurnChunk(t, conn, br)
+	if first.StreamID == "" {
+		t.Fatalf("у черновой порции нет stream_id: %+v", first)
+	}
+	if first.TurnID != 0 {
+		t.Fatalf("черновая порция несёт turn_id = %d, want 0", first.TurnID)
+	}
+	if first.Text != slot.first {
+		t.Fatalf("первая порция = %q, want %q", first.Text, slot.first)
+	}
+	select {
+	case <-done:
+		t.Fatal("ход завершился до доставки чанков")
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	close(slot.release)
+	chunks := []chatChunk{first}
+	chunks = append(chunks, collectTurnChunks(t, conn, br)...)
+	var joined string
+	for _, c := range chunks {
+		if c.StreamID != first.StreamID {
+			t.Errorf("stream_id порции = %q, want %q", c.StreamID, first.StreamID)
+		}
+		joined += c.Text
+	}
+	if joined != slot.generation() {
+		t.Fatalf("склеенный поток = %q, want генерацию %q", joined, slot.generation())
+	}
+
+	res := <-done
+	if res.err != nil {
+		t.Fatal(res.err)
+	}
+	if res.resp.StatusCode != http.StatusOK {
+		t.Fatalf("POST /api/turn: status = %d, want 200; body=%s", res.resp.StatusCode, res.body)
 	}
 	var turnRes struct {
 		TurnID int64 `json:"turn_id"`
 	}
-	if err := json.Unmarshal(body, &turnRes); err != nil {
+	if err := json.Unmarshal(res.body, &turnRes); err != nil {
 		t.Fatalf("bad JSON: %v", err)
 	}
 	if turnRes.TurnID <= 0 {
 		t.Fatalf("turn_id = %d, want > 0", turnRes.TurnID)
-	}
-
-	chunks := collectTurnChunks(t, conn, br)
-	if len(chunks) == 0 {
-		t.Fatal("нет порций по WS turn.stream")
-	}
-	var joined string
-	for _, c := range chunks {
-		if c.TurnID != turnRes.TurnID {
-			t.Errorf("chunk turn_id = %d, want %d", c.TurnID, turnRes.TurnID)
-		}
-		joined += c.Text
 	}
 
 	reader, err := db.OpenReader(path)
@@ -690,8 +832,8 @@ func TestTurnStream(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = reader.Close()
-	if joined != reply {
-		t.Fatalf("порции по WS = %q, want reply %q", joined, reply)
+	if reply == "" {
+		t.Fatal("финальный reply_text пуст")
 	}
 
 	// Обрыв WS не теряет ход: переподключение получает текущее состояние.
@@ -706,6 +848,9 @@ func TestTurnStream(t *testing.T) {
 	}
 	if len(st.Turns) != 1 || st.Turns[0].TurnID != turnRes.TurnID {
 		t.Fatalf("turns = %+v, want ход %d", st.Turns, turnRes.TurnID)
+	}
+	if st.Turns[0].ReplyText != reply {
+		t.Fatalf("reply_text состояния = %q, want %q", st.Turns[0].ReplyText, reply)
 	}
 }
 

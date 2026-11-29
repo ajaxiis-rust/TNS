@@ -323,17 +323,21 @@
     }
   }
 
-  // Живая доставка: порции WS дорисовывают пузырь ответа, пока ход ещё идёт.
+  // Живая доставка: черновые чанки генерации дорисовывают пузырь по stream_id
+  // (строки хода ещё нет); после хода rebuildLog пересобирает лист, и
+  // авторитетным остаётся текст ответа хода из /api/state.
   function onChunk(payload) {
+    var streamID = payload.stream_id;
     var turnID = payload.turn_id;
-    if (committedTurns[turnID]) {
+    if (!streamID && committedTurns[turnID]) {
       return;
     }
-    var msg = chatLog.querySelector('[data-turn-id="' + turnID + '"]');
+    var key = streamID ? "stream:" + streamID : "turn:" + turnID;
+    var msg = chatLog.querySelector('[data-turn-id="' + key + '"]');
     if (!msg) {
       msg = document.createElement("div");
       msg.className = "chat-msg chat-msg--world";
-      msg.setAttribute("data-turn-id", String(turnID));
+      msg.setAttribute("data-turn-id", key);
       var body = document.createElement("div");
       body.className = "chat-msg__text";
       msg.appendChild(body);

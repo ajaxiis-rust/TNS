@@ -100,6 +100,57 @@ func TestPipelineDelivers(t *testing.T) {
 	}
 }
 
+// TestPipelineOnChunk — поле OnChunk (D-061) доходит из реестра стадий до
+// слота Ткача: колбэк получает все чанки генерации, nil-колбэк ответ не меняет.
+func TestPipelineOnChunk(t *testing.T) {
+	chunks := []string{"Он смотрит ", "в твою сторону."}
+	newSlot := func() *fakeProseSlot {
+		ch := make(chan string, len(chunks))
+		for _, c := range chunks {
+			ch <- c
+		}
+		close(ch)
+		return &fakeProseSlot{ch: ch}
+	}
+	// executeStage — стадия исполнения пути из реестра конвейера.
+	executeStageOf := func(t *testing.T, p *Pipeline) *executeStage {
+		t.Helper()
+		for _, s := range p.stages() {
+			if e, ok := s.(*executeStage); ok {
+				return e
+			}
+		}
+		t.Fatal("стадия execute не найдена в реестре")
+		return nil
+	}
+	st := func() *TurnState {
+		return &TurnState{Path: pathWeaver, Prepath: Prepath{Prompt: "Иван ждёт у ворот."}}
+	}
+
+	p, _ := newTestPipeline(t)
+	p.Weaver = newSlot()
+	var got []string
+	p.OnChunk = func(text string) { got = append(got, text) }
+	withChunk := st()
+	if err := executeStageOf(t, p).Run(context.Background(), withChunk); err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	if !slices.Equal(got, chunks) {
+		t.Fatalf("колбэк получил чанки %v, want %v", got, chunks)
+	}
+
+	plain, _ := newTestPipeline(t)
+	plain.Weaver = newSlot()
+	plainState := st()
+	if err := executeStageOf(t, plain).Run(context.Background(), plainState); err != nil {
+		t.Fatalf("execute без колбэка: %v", err)
+	}
+	if plainState.Reply != withChunk.Reply || plainState.Degraded != withChunk.Degraded {
+		t.Fatalf("без колбэка ответ = %q/%v, want %q/%v",
+			plainState.Reply, plainState.Degraded, withChunk.Reply, withChunk.Degraded)
+	}
+}
+
 func TestSlashCommands(t *testing.T) {
 	p, logPath := newTestPipeline(t)
 
