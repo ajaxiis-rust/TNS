@@ -104,11 +104,13 @@ func (l *Logger) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	if l.f != nil {
-		if info, err := l.f.Stat(); err == nil && info.Size()+int64(len(p)) > l.maxBytes {
-			if err := l.rotateLocked(); err != nil {
-				return 0, err
-			}
+	if l.closed || l.f == nil {
+		return 0, ErrClosed
+	}
+
+	if info, err := l.f.Stat(); err == nil && info.Size()+int64(len(p)) > l.maxBytes {
+		if err := l.rotateLocked(); err != nil {
+			return 0, err
 		}
 	}
 

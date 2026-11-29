@@ -229,24 +229,18 @@ func shelfBookByID(id string) (library.Book, error) {
 }
 
 // updateShelfForge обновляет статус и прогресс книги полки (library.json);
-// ошибка записи ковку не гасит — прогресс вторичен.
+// ошибка записи ковку не гасит — прогресс вторичен. Правка идёт через
+// library.Update, чтобы не потерять параллельный импорт.
 func updateShelfForge(id, status string, progress float64) error {
-	books, err := library.Load(libraryDir())
-	if err != nil {
-		return err
-	}
-	changed := false
-	for i := range books {
-		if books[i].ID != id {
-			continue
+	return library.Update(libraryDir(), func(books []library.Book) ([]library.Book, error) {
+		for i := range books {
+			if books[i].ID != id {
+				continue
+			}
+			books[i].Status = status
+			books[i].Progress = progress
+			break
 		}
-		books[i].Status = status
-		books[i].Progress = progress
-		changed = true
-		break
-	}
-	if !changed {
-		return nil
-	}
-	return library.Save(libraryDir(), books)
+		return books, nil
+	})
 }

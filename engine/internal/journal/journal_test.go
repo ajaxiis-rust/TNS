@@ -193,6 +193,103 @@ func archivePaths(path string, n int) []string {
 	return out
 }
 
+// TestRegistrySharedAndClose — один путь в процессе обслуживает один Logger:
+// повторный New возвращает тот же экземпляр, Close считает ссылки, а после
+// последней файл закрывается и открывается заново.
+func TestRegistrySharedAndClose(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shared.log")
+
+	first, err := New(path)
+	if err != nil {
+		t.Fatalf("New(first): %v", err)
+	}
+	second, err := New(path)
+	if err != nil {
+		t.Fatalf("New(second): %v", err)
+	}
+	if first != second {
+		t.Fatalf("New на тот же путь вернул разные экземпляры")
+	}
+	if err := first.Event("core", EventWebAccess); err != nil {
+		t.Fatalf("Event(first): %v", err)
+	}
+
+	// Одна ссылка отпущена — журнал ещё пишет.
+	if err := first.Close(); err != nil {
+		t.Fatalf("Close(first): %v", err)
+	}
+	if err := second.Event("core", EventWebAccess); err != nil {
+		t.Fatalf("Event после Close(first): %v", err)
+	}
+
+	// Последняя ссылка закрывает файл.
+	if err := second.Close(); err != nil {
+		t.Fatalf("Close(second): %v", err)
+	}
+	if err := second.Event("core", EventWebAccess); !errors.Is(err, ErrClosed) {
+		t.Fatalf("Event после Close(second) = %v, want ErrClosed", err)
+	}
+	if _, err := second.Write([]byte("{}\n")); !errors.Is(err, ErrClosed) {
+		t.Fatalf("Write после Close(second) = %v, want ErrClosed", err)
+	}
+	if err := second.Close(); err != nil {
+		t.Fatalf("повторный Close = %v, want nil", err)
+	}
+
+	// Закрытый журнал не выдаётся из реестра — путь открывается заново.
+	third, err := New(path)
+	if err != nil {
+		t.Fatalf("New(third): %v", err)
+	}
+	if third == second {
+		t.Fatalf("New после Close вернул закрытый экземпляр")
+	}
+	if err := third.Event("core", EventWebAccess); err != nil {
+		t.Fatalf("Event(third): %v", err)
+	}
+	if err := third.Close(); err != nil {
+		t.Fatalf("Close(third): %v", err)
+	}
+
+	lines, err := readLines(path)
+	if err != nil {
+		t.Fatalf("readLines: %v", err)
+	}
+	if len(lines) != 3 {
+		t.Fatalf("строк в журнале = %d, want 3", len(lines))
+	}
+}
+
+// TestOnEventMultipleObservers — на один журнал подписываются несколько
+// наблюдателей, и каждый получает событие.
+func TestOnEventMultipleObservers(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "observers.log")
+	l, err := New(path)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	defer func() { _ = l.Close() }()
+
+	var first, second []string
+	l.OnEvent(func(event string) { first = append(first, event) })
+	l.OnEvent(func(event string) { second = append(second, event) })
+
+	if err := l.Event("core", EventWebAccess); err != nil {
+		t.Fatalf("Event(1): %v", err)
+	}
+	if err := l.Event("core", EventTurnDegraded); err != nil {
+		t.Fatalf("Event(2): %v", err)
+	}
+
+	want := []string{EventWebAccess, EventTurnDegraded}
+	if !reflect.DeepEqual(first, want) {
+		t.Fatalf("первый наблюдатель = %v, want %v", first, want)
+	}
+	if !reflect.DeepEqual(second, want) {
+		t.Fatalf("второй наблюдатель = %v, want %v", second, want)
+	}
+}
+
 func readLines(path string) ([]string, error) {
 	f, err := os.Open(path)
 	if err != nil {

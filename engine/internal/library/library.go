@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -39,6 +40,11 @@ var (
 	ErrNotFound = errors.New("library: книга не найдена")
 )
 
+// manifestMu сериализует писателей манифеста в процессе: Import, Delete, Save
+// и Update держат её на всё время Load → правка → Save, иначе параллельные
+// записи теряют книги друг друга.
+var manifestMu sync.Mutex
+
 // Book — запись манифеста полки. Поля, которых нет у txt (автор, язык, жанры,
 // рейтинг), заполняются позже, на этапе ковки, поэтому помечены omitempty.
 type Book struct {
@@ -64,6 +70,12 @@ func ManifestPath(root string) string {
 
 // Load читает манифест полки; файла нет — пустой список.
 func Load(root string) ([]Book, error) {
+	return load(root)
+}
+
+// load — чтение манифеста без блокировки; вызывается под manifestMu из
+// писателей и напрямую из Load (атомарный rename оставляет файл целым).
+func load(root string) ([]Book, error) {
 	data, err := os.ReadFile(ManifestPath(root))
 	if errors.Is(err, os.ErrNotExist) {
 		return []Book{}, nil
@@ -82,8 +94,15 @@ func Load(root string) ([]Book, error) {
 }
 
 // Save записывает манифест полки атомарно: временный файл и rename, чтобы
-// падение не оставило половину файла.
+// падение не оставило половину файла. Писатели сериализуются manifestMu.
 func Save(root string, books []Book) error {
+	manifestMu.Lock()
+	defer manifestMu.Unlock()
+	return save(root, books)
+}
+
+// save — запись без блокировки, вызывается под manifestMu.
+func save(root string, books []Book) error {
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		return err
 	}
@@ -98,6 +117,24 @@ func Save(root string, books []Book) error {
 	return os.Rename(tmp, ManifestPath(root))
 }
 
+// Update — атомарная правка манифеста: fn получает текущий список под
+// manifestMu и возвращает новую версию, которая сразу пишется на диск. Другие
+// писатели манифеста в процессе видят результат целиком.
+func Update(root string, fn func(books []Book) ([]Book, error)) error {
+	manifestMu.Lock()
+	defer manifestMu.Unlock()
+
+	books, err := load(root)
+	if err != nil {
+		return err
+	}
+	books, err = fn(books)
+	if err != nil {
+		return err
+	}
+	return save(root, books)
+}
+
 // Import кладёт файл книги на полку: сырьё в books/<id>/<имя>, запись в
 // манифест. Формат берётся из расширения (только txt/fb2), id — уникальный
 // слаг имени. Возвращает созданную запись.
@@ -107,7 +144,11 @@ func Import(root, name string, data []byte) (Book, error) {
 	if !ok {
 		return Book{}, ErrUnsupportedFormat
 	}
-	books, err := Load(root)
+
+	manifestMu.Lock()
+	defer manifestMu.Unlock()
+
+	books, err := load(root)
 	if err != nil {
 		return Book{}, err
 	}
@@ -130,7 +171,7 @@ func Import(root, name string, data []byte) (Book, error) {
 		CreatedAt: time.Now().UTC().Format(time.RFC3339),
 	}
 	books = append(books, book)
-	if err := Save(root, books); err != nil {
+	if err := save(root, books); err != nil {
 		_ = os.RemoveAll(dir)
 		return Book{}, err
 	}
@@ -139,7 +180,10 @@ func Import(root, name string, data []byte) (Book, error) {
 
 // Delete убирает книгу с полки по id: файл книги и запись манифеста.
 func Delete(root, id string) error {
-	books, err := Load(root)
+	manifestMu.Lock()
+	defer manifestMu.Unlock()
+
+	books, err := load(root)
 	if err != nil {
 		return err
 	}
@@ -157,7 +201,7 @@ func Delete(root, id string) error {
 		return err
 	}
 	books = append(books[:idx], books[idx+1:]...)
-	return Save(root, books)
+	return save(root, books)
 }
 
 // formatFor возвращает формат книги по расширению (только txt/fb2).

@@ -4,8 +4,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
@@ -121,5 +123,81 @@ func TestDelete(t *testing.T) {
 func TestDeleteNotFound(t *testing.T) {
 	if err := Delete(newShelf(t), "no-such-id"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("Delete(unknown) = %v, want ErrNotFound", err)
+	}
+}
+
+// TestConcurrentImportKeepsAll — параллельные импорты не теряют записи:
+// Load → правка → Save идут под одним мьютексом процесса.
+func TestConcurrentImportKeepsAll(t *testing.T) {
+	root := newShelf(t)
+	const n = 16
+
+	var wg sync.WaitGroup
+	errs := make(chan error, n)
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			name := fmt.Sprintf("book-%02d.txt", i)
+			if _, err := Import(root, name, []byte(fmt.Sprintf("text %d", i))); err != nil {
+				errs <- err
+			}
+		}(i)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("Import: %v", err)
+	}
+
+	books, err := Load(root)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if len(books) != n {
+		t.Fatalf("книг = %d, want %d", len(books), n)
+	}
+	seen := make(map[string]bool, n)
+	for _, b := range books {
+		if seen[b.ID] {
+			t.Fatalf("id повторился: %s", b.ID)
+		}
+		seen[b.ID] = true
+		if _, err := os.Stat(filepath.Join(root, "books", b.ID, b.Name+".txt")); err != nil {
+			t.Fatalf("файл книги %s: %v", b.ID, err)
+		}
+	}
+}
+
+// TestUpdateReadModifyWrite — правка через Update видит текущий манифест и
+// сохраняет его целиком.
+func TestUpdateReadModifyWrite(t *testing.T) {
+	root := newShelf(t)
+	if _, err := Import(root, "hp.txt", []byte("текст")); err != nil {
+		t.Fatalf("Import: %v", err)
+	}
+
+	var seen int
+	err := Update(root, func(books []Book) ([]Book, error) {
+		seen = len(books)
+		for i := range books {
+			books[i].Status = StatusReady
+			books[i].Progress = 1
+		}
+		return books, nil
+	})
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if seen != 1 {
+		t.Fatalf("Update увидел %d книг, want 1", seen)
+	}
+
+	books, err := Load(root)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if len(books) != 1 || books[0].Status != StatusReady || books[0].Progress != 1 {
+		t.Fatalf("манифест после Update = %+v", books)
 	}
 }

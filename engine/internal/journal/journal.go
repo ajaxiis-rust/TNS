@@ -2,6 +2,7 @@ package journal
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +12,17 @@ import (
 
 // LevelInfo — единственный уровень событий этой задачи.
 const LevelInfo = "info"
+
+// ErrClosed — журнал закрыт (все ссылки отпущены через Close).
+var ErrClosed = errors.New("journal: logger closed")
+
+// registry — открытые журналы по абсолютному пути. Один путь — один писатель:
+// повторный New возвращает тот же Logger и увеличивает счётчик ссылок, поэтому
+// ротация и мьютекс у всех потребителей общие.
+var (
+	registryMu sync.Mutex
+	registry   = make(map[string]*Logger)
+)
 
 // Field — пара ключ-значение в массиве fields JSON-события.
 type Field struct {
@@ -25,26 +37,80 @@ type Logger struct {
 	path     string
 	maxBytes int64
 	maxFiles int
-	onEvent  func(event string)
+	onEvent  []func(event string)
+	refs     int
+	closed   bool
 }
 
 // New создаёт каталоги пути (os.MkdirAll) и открывает файл на добавление.
+// Журнал на тот же абсолютный путь, уже открытый в процессе, переиспользуется:
+// возвращается общий Logger, счётчик ссылок растёт. Освобождать ссылку —
+// Close; файл закрывается, когда отпущена последняя.
 func New(path string) (*Logger, error) {
-	if dir := filepath.Dir(path); dir != "" {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+
+	registryMu.Lock()
+	defer registryMu.Unlock()
+
+	if l := registry[abs]; l != nil {
+		l.mu.Lock()
+		l.refs++
+		l.mu.Unlock()
+		return l, nil
+	}
+
+	if dir := filepath.Dir(abs); dir != "" {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return nil, err
 		}
 	}
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	f, err := os.OpenFile(abs, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
 		return nil, err
 	}
-	return &Logger{
+	l := &Logger{
 		f:        f,
-		path:     path,
+		path:     abs,
 		maxBytes: 50 << 20,
 		maxFiles: 5,
-	}, nil
+		refs:     1,
+	}
+	registry[abs] = l
+	return l, nil
+}
+
+// Close отпускает ссылку на журнал. Файл закрывается, когда ссылок не
+// осталось; повторный Close без ссылок — no-op. После закрытия Event и Write
+// возвращают ErrClosed.
+func (l *Logger) Close() error {
+	registryMu.Lock()
+	defer registryMu.Unlock()
+
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	if l.refs <= 0 {
+		return nil
+	}
+	l.refs--
+	if l.refs > 0 {
+		return nil
+	}
+
+	l.closed = true
+	l.onEvent = nil
+	if registry[l.path] == l {
+		delete(registry, l.path)
+	}
+	if l.f == nil {
+		return nil
+	}
+	err := l.f.Close()
+	l.f = nil
+	return err
 }
 
 // eventRecord — структура одной JSON-строки события.
@@ -57,9 +123,13 @@ type eventRecord struct {
 }
 
 // Event пишет одно событие одной JSON-строкой, завершённой '\n'. После удачной
-// записи вызывает наблюдателя, если он подписан через OnEvent.
+// записи вызывает наблюдателей, если они подписаны через OnEvent.
 func (l *Logger) Event(source, event string, fields ...Field) error {
 	l.mu.Lock()
+	if l.closed || l.f == nil {
+		l.mu.Unlock()
+		return ErrClosed
+	}
 
 	rec := eventRecord{
 		TS:     time.Now().Format(time.RFC3339),
@@ -78,29 +148,33 @@ func (l *Logger) Event(source, event string, fields ...Field) error {
 	}
 	b = append(b, '\n')
 
-	if l.f != nil {
-		if info, err := l.f.Stat(); err == nil && info.Size()+int64(len(b)) > l.maxBytes {
-			if err := l.rotateLocked(); err != nil {
-				l.mu.Unlock()
-				return err
-			}
+	if info, err := l.f.Stat(); err == nil && info.Size()+int64(len(b)) > l.maxBytes {
+		if err := l.rotateLocked(); err != nil {
+			l.mu.Unlock()
+			return err
 		}
 	}
 
 	_, err = l.f.Write(b)
-	fn := l.onEvent
+	observers := append([]func(string){}, l.onEvent...)
 	l.mu.Unlock()
-	if err == nil && fn != nil {
-		fn(event)
+	if err == nil {
+		for _, fn := range observers {
+			fn(event)
+		}
 	}
 	return err
 }
 
-// OnEvent подписывает наблюдателя, вызываемого после каждой удачной записи
-// события. Наблюдатель не вызывается под мьютексом писателя.
+// OnEvent добавляет наблюдателя, вызываемого после каждой удачной записи
+// события. Наблюдатели не вызываются под мьютексом писателя; несколько
+// подписчиков на один журнал сосуществуют.
 func (l *Logger) OnEvent(fn func(event string)) {
+	if fn == nil {
+		return
+	}
 	l.mu.Lock()
-	l.onEvent = fn
+	l.onEvent = append(l.onEvent, fn)
 	l.mu.Unlock()
 }
 
