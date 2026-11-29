@@ -74,6 +74,11 @@ var chatLogger *journal.Logger
 // подключён, ход уходит на страховку. Подменяется e2e-хуком SetE2ESlot.
 var chatWeaver turn.ProseSlot
 
+// chatDriftDraw — бросок ГПСЧ подстройки психотипа (T-22-15); nil — math/rand
+// внутри конвейера. Тест подставляет детерминированное значение, чтобы живой ход
+// гарантированно писал весовую матрицу в world_meta.
+var chatDriftDraw func() float64
+
 // SetChatWeaver подключает слот Ткача к чатовому конвейеру. Пустой слот и уже
 // подключённый слот не перезаписываются: в e2e-сборке подставной слот ставит
 // хук --fake-slot до старта ядра, и релизная проводка его не затирает.
@@ -235,11 +240,19 @@ func handleChatTurn(w http.ResponseWriter, r *http.Request) {
 		defer lit.Close()
 	}
 
+	// Матрица психотипа пишется хэндлом forge (world_meta — карта писателей
+	// T-01-07); без него профиль героя меняется, а веса остаются прежними.
+	forge := openChatForge(slug)
+	if forge != nil {
+		defer forge.Close()
+	}
+
 	out, err := (&turn.Pipeline{
 		Logger:     chatLogger,
 		DB:         h,
 		LitDB:      lit,
 		DriftDB:    h,
+		ForgeDB:    forge,
 		BaseDBPath: baseDBPath,
 		Lang:       lang,
 		Clock:      chatClock,
@@ -247,6 +260,7 @@ func handleChatTurn(w http.ResponseWriter, r *http.Request) {
 		Weaver:     chatWeaver,
 		Lemmatizer: chatLemmatizer,
 		Embedder:   chatEmbedder,
+		Draw:       chatDriftDraw,
 	}).Run(r.Context(), turn.TurnInput{
 		SessionID:  sessionID,
 		PlayerText: text,
@@ -487,6 +501,18 @@ func openChatLiterary(slug string) *db.Handle {
 		return nil
 	}
 	return lit
+}
+
+// openChatForge открывает оперативную базу мира хэндлом forge: world_meta
+// (весовая матрица психотипа) пишет только forge по карте писателей (T-01-07).
+// Хэндл не открылся — nil: ход идёт прежним путём, матрица не пишется
+// (деградация без отказа).
+func openChatForge(slug string) *db.Handle {
+	forge, err := db.OpenWriterAs(worldDBPath(slug), db.DBWorld, db.WriterForge, chatLogger)
+	if err != nil {
+		return nil
+	}
+	return forge
 }
 
 // chatWorldLang читает язык мира из world_meta (замороженное поле lang, TUN-5):

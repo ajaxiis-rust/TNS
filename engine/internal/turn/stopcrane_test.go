@@ -10,6 +10,7 @@ import (
 	"tns65/internal/lemmarpc"
 	"tns65/internal/models"
 	"tns65/internal/selector"
+	"tns65/internal/structural"
 )
 
 // constEmbed — эмбеддер, возвращающий один и тот же единичный вектор: косинус
@@ -282,5 +283,39 @@ func TestSelectorTurns(t *testing.T) {
 	}
 	if selDec != "5 emotion" {
 		t.Fatalf("selector_decision = %q, want %q", selDec, "5 emotion")
+	}
+}
+
+// TestCommitStageAfterCommitFailure — сбой записей после коммита ход не валит
+// (D-059): счётчики композиции и заказ оседания пишутся после уже зафиксированной
+// строки хода, поэтому их отказ остаётся в журнале, а не ошибкой хода.
+func TestCommitStageAfterCommitFailure(t *testing.T) {
+	p, _ := newTestPipeline(t)
+
+	whole, _ := constEmbed{}.Embed(context.Background(), "x")
+	st := &TurnState{
+		Input:       TurnInput{SessionID: 7, PlayerText: "идти ехать плыть", At: time.Now()},
+		Reply:       fallbackReply,
+		Path:        "fallback",
+		Confirm:     Confirmation{Decision: DecisionConfirmed},
+		Prepath:     Prepath{Frame: SceneFrame{HeroPlaceID: 0}, LexiconLoaded: true},
+		Composition: structural.Composition{FamilyPrimary: "драма"},
+		Candidates:  []SedimentCandidate{{TurnID: 1, SessionID: 7, Kind: BranchHoroscope, Text: "ветка"}},
+		Embedder:    constEmbed{},
+		Cut:         Cut{Whole: whole},
+	}
+
+	// Таблицы после коммита снимаются: обе записи терпят отказ.
+	for _, table := range []string{"family_usage", "workshop_queue"} {
+		if _, err := p.DB.Exec(table, "DROP TABLE "+table); err != nil {
+			t.Fatalf("DROP TABLE %s: %v", table, err)
+		}
+	}
+
+	if err := (&commitStage{db: p.DB, logger: p.Logger}).Run(context.Background(), st); err != nil {
+		t.Fatalf("ход упал из-за записи после коммита: %v", err)
+	}
+	if n := tableCount(t, p, "turns"); n != 1 {
+		t.Fatalf("строк turns = %d, want 1 (ход записан)", n)
 	}
 }

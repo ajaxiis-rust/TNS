@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"path/filepath"
 	"testing"
 	"time"
@@ -54,8 +53,15 @@ func insertHeroPosition(t *testing.T, p *Pipeline, placeID int64, x, y float64) 
 	}
 }
 
+// placeCoord — координаты места для посева в тестах: край карты живёт в
+// Паганеле, turn только сеет известные места.
+type placeCoord struct {
+	X float64
+	Y float64
+}
+
 // seedPlaces сеет известные места хэндлом forge (карта писателей: places — forge).
-func seedPlaces(t *testing.T, path string, places []PlaceCoord) {
+func seedPlaces(t *testing.T, path string, places []placeCoord) {
 	t.Helper()
 	h, err := db.OpenWriterAs(path, db.DBWorld, db.WriterForge, nil)
 	if err != nil {
@@ -169,41 +175,6 @@ func TestPosition(t *testing.T) {
 			`INSERT INTO places (name, kind, x, y) VALUES ('чужое', 'city', 0, 0)`)
 		if !errors.Is(err, db.ErrForeignWriter) {
 			t.Fatalf("places write error = %v, want ErrForeignWriter", err)
-		}
-	})
-
-	t.Run("триггер близости к краю срабатывает от приблизительного положения", func(t *testing.T) {
-		p, path := newPositionPipeline(t)
-		insertHeroPosition(t, p, 1, 0, 0)
-		// Известны только восток и юг — остальные сектора пусты, край близко.
-		seedPlaces(t, path, []PlaceCoord{{X: 0.5, Y: 0}, {X: 0, Y: -0.5}})
-
-		near, err := nearEdge(p.DB, 100)
-		if err != nil {
-			t.Fatalf("nearEdge: %v", err)
-		}
-		if !near {
-			t.Fatal("триггер края не сработал при пустых секторах")
-		}
-	})
-
-	t.Run("триггер края не срабатывает при занятых секторах", func(t *testing.T) {
-		p, path := newPositionPipeline(t)
-		insertHeroPosition(t, p, 1, 0, 0)
-		var places []PlaceCoord
-		for i := 0; i < edgeSectors; i++ {
-			angle := float64(i)*edgeSectorDeg + edgeSectorDeg/2
-			rad := angle * math.Pi / 180
-			places = append(places, PlaceCoord{X: 0.3 * math.Sin(rad), Y: 0.3 * math.Cos(rad)})
-		}
-		seedPlaces(t, path, places)
-
-		near, err := nearEdge(p.DB, 100)
-		if err != nil {
-			t.Fatalf("nearEdge: %v", err)
-		}
-		if near {
-			t.Fatal("триггер края сработал при занятых секторах")
 		}
 	})
 }

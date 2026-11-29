@@ -93,7 +93,7 @@ func TestPrepath(t *testing.T) {
 // если игрок место не называл: промпт Ткача не теряет место («входишь в .»).
 func TestPrepathBindsHeroPlace(t *testing.T) {
 	p, path := newPositionPipeline(t)
-	seedPlaces(t, path, []PlaceCoord{{X: 0, Y: 0}})
+	seedPlaces(t, path, []placeCoord{{X: 0, Y: 0}})
 	insertHeroPosition(t, p, 1, 0, 0)
 
 	lex := stopCraneLexicon(t)

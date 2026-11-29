@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"math"
 
 	"tns65/internal/db"
 )
@@ -30,18 +29,6 @@ type HeroPosition struct {
 	Y       float64
 	Shifted bool // координаты сдвинуты событием и пишутся коммитом с ответом.
 }
-
-// PlaceCoord — координаты известного места для триггера близости к краю.
-type PlaceCoord struct {
-	X float64
-	Y float64
-}
-
-// Триггер близости к краю (T-06-06, шаг 2): вокруг героя 8 секторов по 45°.
-const (
-	edgeSectors   = 8
-	edgeSectorDeg = 360.0 / edgeSectors
-)
 
 // positionStage — стадия сдвига положения (T-03-15, «Правится» stages.go): читает
 // текущее положение героя и применяет сдвиг события хода. Сама в базу не пишет —
@@ -115,89 +102,4 @@ func writeHeroPosition(tx *db.Tx, st *TurnState) error {
 		 ON CONFLICT(character_id) DO UPDATE SET place_id = excluded.place_id, mood = excluded.mood`,
 		heroCharacterID, st.Prepath.Frame.HeroPlaceID, st.Prepath.Mood)
 	return err
-}
-
-// nearEdge сообщает, близко ли положение героя к краю известной земли: вокруг
-// героя 8 секторов по 45°; сектор без известного места в пределах thresholdKm —
-// край в этом направлении. Читает те же координаты character_state, что и сдвиг
-// (T-06-06, шаг 2); точность не требуется (W-08.4).
-func nearEdge(h *db.Handle, thresholdKm float64) (bool, error) {
-	hero, err := readHeroPosition(h)
-	if err != nil {
-		return false, err
-	}
-	places, err := readPlaceCoords(h)
-	if err != nil {
-		return false, err
-	}
-	return edgeNear(hero.X, hero.Y, places, thresholdKm), nil
-}
-
-// edgeNear — чистая проверка близости к краю по координатам героя и известным
-// местам. Пустая земля — край в любом направлении.
-func edgeNear(x, y float64, places []PlaceCoord, thresholdKm float64) bool {
-	if len(places) == 0 {
-		return true
-	}
-	var covered [edgeSectors]bool
-	for _, p := range places {
-		if haversineKm(x, y, p.X, p.Y) > thresholdKm {
-			continue
-		}
-		covered[sectorIndex(x, y, p.X, p.Y)] = true
-	}
-	for _, c := range covered {
-		if !c {
-			return true
-		}
-	}
-	return false
-}
-
-// readPlaceCoords читает координаты известных мест из places (только чтение).
-func readPlaceCoords(h *db.Handle) ([]PlaceCoord, error) {
-	if h == nil {
-		return nil, nil
-	}
-	rows, err := h.Query(`SELECT x, y FROM places`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []PlaceCoord
-	for rows.Next() {
-		var p PlaceCoord
-		if err := rows.Scan(&p.X, &p.Y); err != nil {
-			return nil, err
-		}
-		out = append(out, p)
-	}
-	return out, rows.Err()
-}
-
-// sectorIndex — сектор (0..7) направления от героя (x,y) к месту (px,py);
-// 0 — север, далее по часовой. Точность не требуется: долгота приводится к
-// плоскости масштабом косинуса широты.
-func sectorIndex(x, y, px, py float64) int {
-	latRad := y * math.Pi / 180
-	dx := (px - x) * math.Cos(latRad)
-	dy := py - y
-	bearing := math.Atan2(dx, dy) * 180 / math.Pi
-	if bearing < 0 {
-		bearing += 360
-	}
-	return int(math.Floor(bearing / edgeSectorDeg))
-}
-
-// haversineKm — расстояние между двумя точками по координатам в километрах.
-// Дни в базу не пишутся (W-06.2).
-func haversineKm(x1, y1, x2, y2 float64) float64 {
-	const earthRadiusKm = 6371.0
-	lat1 := y1 * math.Pi / 180
-	lat2 := y2 * math.Pi / 180
-	dLat := (y2 - y1) * math.Pi / 180
-	dLon := (x2 - x1) * math.Pi / 180
-	s := math.Sin(dLat/2)*math.Sin(dLat/2) +
-		math.Cos(lat1)*math.Cos(lat2)*math.Sin(dLon/2)*math.Sin(dLon/2)
-	return 2 * earthRadiusKm * math.Asin(math.Sqrt(s))
 }

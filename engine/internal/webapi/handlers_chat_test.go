@@ -23,6 +23,7 @@ import (
 	"tns65/internal/book"
 	"tns65/internal/db"
 	"tns65/internal/models"
+	"tns65/internal/psychotype"
 	"tns65/internal/turn"
 	"tns65/internal/workshop"
 )
@@ -1209,5 +1210,71 @@ func TestChelnokWakeup(t *testing.T) {
 	}
 	if rr = chatRequest(t, handleChelnok, http.MethodPost, chelnokPath, `{"world":"ghost"}`); rr.Code != http.StatusNotFound {
 		t.Fatalf("POST /api/chelnok чужого мира: status = %d, want 404", rr.Code)
+	}
+}
+
+// TestTurnWritesPsychotypeMatrix — живой ход получает forge-хэндл (D-056):
+// подстройка психотипа пишет весовую матрицу в world_meta, а не только профиль.
+func TestTurnWritesPsychotypeMatrix(t *testing.T) {
+	path := seedChatWorld(t)
+
+	metrics := make(map[string]float64, 14)
+	for _, name := range []string{
+		"extraversion", "sociability", "expressiveness", "initiative",
+		"intuition", "abstractness", "foresight", "imagination",
+		"rationality", "logic", "analysis",
+		"orderliness", "decisiveness", "structure",
+	} {
+		metrics[name] = 0
+	}
+	rawLayer, err := json.Marshal(map[string]any{
+		"axes":    map[string]float64{"E/I": 0.4, "N/S": -0.2, "T/F": 0.3, "J/P": -0.1},
+		"metrics": metrics,
+		"voice":   map[string]string{"voice": "низкий", "language": "ru"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	core, err := db.OpenWriterAs(path, db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := core.Exec("character_layers",
+		`INSERT INTO character_layers (character_id, layer, payload_json) VALUES (0, 'profile', ?)`,
+		string(rawLayer)); err != nil {
+		_ = core.Close()
+		t.Fatal(err)
+	}
+	_ = core.Close()
+
+	// Бросок подстройки детерминирован: вопрос срабатывает наверняка.
+	oldDraw := chatDriftDraw
+	chatDriftDraw = func() float64 { return 0 }
+	t.Cleanup(func() { chatDriftDraw = oldDraw })
+
+	rr := chatRequest(t, handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"Куда идти?"}`)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("POST /api/turn: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
+	}
+
+	reader, err := db.OpenReader(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+
+	var raw string
+	if err := reader.QueryRow(`SELECT value FROM world_meta WHERE "key" = ?`, psychotype.MetaKey).Scan(&raw); err != nil {
+		t.Fatalf("матрица психотипа не записана: %v", err)
+	}
+	var matrix map[string]float64
+	if err := json.Unmarshal([]byte(raw), &matrix); err != nil {
+		t.Fatalf("матрица не JSON: %v", err)
+	}
+	if got := matrix["analysis"]; math.Abs(got-0.525) > 1e-9 {
+		t.Errorf("вес analysis = %v, want 0.525", got)
+	}
+	if got := matrix["structure"]; math.Abs(got-0.5) > 1e-9 {
+		t.Errorf("вес structure = %v, want 0.5", got)
 	}
 }

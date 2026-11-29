@@ -162,7 +162,7 @@ func (p *Pipeline) stages() []Stage {
 		&positionStage{db: p.DB},
 		&deathStage{db: p.DB},
 		&finaleStage{db: p.DB},
-		&commitStage{db: p.DB},
+		&commitStage{db: p.DB, logger: p.Logger},
 		&psychotypeDriftStage{db: p.DB, forge: p.ForgeDB, draw: p.Draw},
 		&auditStage{logger: p.Logger},
 	}
@@ -920,7 +920,8 @@ func saveFinale(h *db.Handle, menu FinaleMenu) error {
 // записей в мир не оставляет.
 type commitStage struct {
 	db        *db.Handle
-	FailTable string // тестовый крючок отката (T-03-05, «Проверка»); пусто в проде.
+	logger    *journal.Logger // журнал станка: сбой записей после коммита виден
+	FailTable string          // тестовый крючок отката (T-03-05, «Проверка»); пусто в проде.
 }
 
 func (*commitStage) Name() string { return "commit" }
@@ -934,11 +935,27 @@ func (s *commitStage) Run(_ context.Context, st *TurnState) error {
 		return nil
 	}
 	// После успешного хода выбранная семья композиции бумпит счётчики дрейфа
-	// одной транзакцией core (T-10-11, шаг 6).
+	// одной транзакцией core (T-10-11, шаг 6). Запись идёт после коммита: её
+	// сбой виден в журнале, но ход не валит — строка хода уже записана.
 	if err := commitCompositionUsage(s.db, st.Composition, time.Now().UTC().Format(time.RFC3339)); err != nil {
-		return err
+		s.logAfterCommit("composition_usage", err)
 	}
 	// После закрытия сцены невошедшие ветки уходят заказом sediment в очередь
 	// мастерской (T-03-10, шаг 3); в игровые таблицы кандидат не пишется.
-	return queueSedimentCandidates(s.db, st.Candidates)
+	if err := queueSedimentCandidates(s.db, st.Candidates); err != nil {
+		s.logAfterCommit("sediment_queue", err)
+	}
+	return nil
+}
+
+// logAfterCommit пишет сбой записи после коммита событием стадии: данные хода
+// уже зафиксированы, отказ счётчиков или очереди — украшение, а не условие хода.
+func (s *commitStage) logAfterCommit(step string, err error) {
+	if s.logger == nil {
+		return
+	}
+	_ = s.logger.Event("turn", journal.EventTurnStage,
+		journal.Field{Key: "stage", Value: "commit"},
+		journal.Field{Key: "step", Value: step},
+		journal.Field{Key: "error", Value: err.Error()})
 }
