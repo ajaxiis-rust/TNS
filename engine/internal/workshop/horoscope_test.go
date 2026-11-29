@@ -1,6 +1,7 @@
 package workshop_test
 
 import (
+	"context"
 	"encoding/json"
 	"path/filepath"
 	"strings"
@@ -52,7 +53,7 @@ func TestHoroscopeForge(t *testing.T) {
 	assertHoroscopeQueued(t, world, payload)
 
 	// Шаг 2–4: ковка Гефестом по заказу Пифии.
-	issueID, err := workshop.RunHoroscopeForge(world, lit, payload)
+	issueID, err := workshop.RunHoroscopeForge(context.Background(), world, lit, payload)
 	if err != nil {
 		t.Fatalf("RunHoroscopeForge: %v", err)
 	}
@@ -77,7 +78,7 @@ func TestHoroscopeForge(t *testing.T) {
 	beforeLog := countHoroscopeLog(t, lit)
 
 	slot.SetResponse(workshop.HoroscopeRole, fencedJSON("Вот гороскоп:", horoscopeOutput("дурак")))
-	if _, err := workshop.RunHoroscopeForge(world, lit, payload); err == nil {
+	if _, err := workshop.RunHoroscopeForge(context.Background(), world, lit, payload); err == nil {
 		t.Fatal("запись с запретным словом прошла Цензора")
 	}
 	if got := countHoroscopeIssue(t, lit); got != beforeIssue {

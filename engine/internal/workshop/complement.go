@@ -266,11 +266,13 @@ func forgeCardFields() []FieldSpec {
 // оценке Пифии варит карточку; результат — артефакт в литературной базе и строка
 // forge_log (писатель forge). Карточка валидируется теми же правилами, что и
 // пачка P1 (три слоя, T-02-06); карточка без слоя отвергается.
-func RunForgeCard(literary *db.Handle, payload ComplementPayload) (string, error) {
+func RunForgeCard(ctx context.Context, literary *db.Handle, payload ComplementPayload) (string, error) {
 	if slotForProvider(DefaultProvider) == nil {
 		return "", errors.New("workshop: слот ковки карточки не подключён")
 	}
-	out, err := GenerateWithRetry(context.Background(), literary, GenerateOptions{
+	ctx, cancel := slotContext(ctx)
+	defer cancel()
+	out, err := GenerateWithRetry(ctx, literary, GenerateOptions{
 		Role:       ForgeCardRole,
 		Lang:       "ru",
 		Provider:   DefaultProvider,
@@ -322,6 +324,38 @@ func WriteComplementCard(world *db.Handle, cardJSON string) error {
 		`INSERT INTO characters (name, psychotype, estate, card_json) VALUES (?, ?, ?, ?)`,
 		"", c.Psychotype, c.Estate, cardJSON)
 	return err
+}
+
+// WriteComplementCardIfAbsent пишет карточку в characters, если карточки той же
+// арки (архетипа) ещё нет: повторная попытка заказа не плодит дубли.
+func WriteComplementCardIfAbsent(world *db.Handle, cardJSON string) error {
+	var c forgeCard
+	if err := json.Unmarshal([]byte(cardJSON), &c); err != nil {
+		return fmt.Errorf("workshop: карточка не JSON: %w", err)
+	}
+	rows, err := world.Query(`SELECT card_json FROM characters`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return err
+		}
+		var have forgeCard
+		if err := json.Unmarshal([]byte(raw), &have); err != nil {
+			return fmt.Errorf("workshop: карточка characters не JSON: %w", err)
+		}
+		if have.Archetype != "" && have.Archetype == c.Archetype {
+			return nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return WriteComplementCard(world, cardJSON)
 }
 
 // forgeCard — карточка, сваренная задачей ковки; слои — контракт пачки P1 (B-07).

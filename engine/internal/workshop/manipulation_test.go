@@ -1,6 +1,7 @@
 package workshop_test
 
 import (
+	"context"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -143,7 +144,7 @@ func TestManipulationDetect(t *testing.T) {
 		workshop.SetSlot(slot)
 		defer workshop.SetSlot(nil)
 
-		if err := workshop.RunPythia(world, lit, day); err != nil {
+		if err := workshop.RunPythia(context.Background(), world, lit, day); err != nil {
 			t.Fatalf("RunPythia: %v", err)
 		}
 

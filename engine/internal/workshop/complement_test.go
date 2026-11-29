@@ -1,6 +1,7 @@
 package workshop_test
 
 import (
+	"context"
 	"encoding/json"
 	"path/filepath"
 	"testing"
@@ -87,25 +88,37 @@ func TestComplement(t *testing.T) {
 	defer workshop.SetSlot(nil)
 
 	before3 := countCharacters(t, world)
-	cardJSON, err := workshop.RunForgeCard(lit, workshop.ComplementPayload{Arc: arcB.Arc, SceneID: scene3})
+	payload, err := json.Marshal(workshop.ComplementPayload{Arc: arcB.Arc, SceneID: scene3})
 	if err != nil {
-		t.Fatalf("RunForgeCard: %v", err)
+		t.Fatalf("marshal payload: %v", err)
+	}
+	deps := workshop.RunnerDeps{World: world, Literary: lit}
+	order := &workshop.Order{Kind: workshop.KindComplement, Payload: string(payload)}
+	cardJSON, err := workshop.RunComplementOrder(context.Background(), deps, order)
+	if err != nil {
+		t.Fatalf("RunComplementOrder: %v", err)
 	}
 	if slot.Calls() < 1 {
 		t.Fatal("ковка не вызвала слот (swarm-задачу)")
 	}
 	assertJSONContractPrompt(t, workshop.ForgeCardRole, slot.LastPrompt(workshop.ForgeCardRole),
 		"psychotype", "layers", "hidden")
-	if err := workshop.WriteComplementCard(world, cardJSON); err != nil {
-		t.Fatalf("WriteComplementCard: %v", err)
-	}
 	if got := countCharacters(t, world); got != before3+1 {
 		t.Fatalf("карточек после исполнения: %d, want %d", got, before3+1)
 	}
 	checkCardLayers(t, lastCard(t, world))
+	checkCardLayers(t, cardJSON)
 
 	// Задача ковки оставила артефакт и строку forge_log (писатель forge).
 	assertForgeArtifact(t, lit)
+
+	// Повторный прогон заказа не плодит карточку той же арки в characters.
+	if _, err := workshop.RunComplementOrder(context.Background(), deps, order); err != nil {
+		t.Fatalf("RunComplementOrder(повтор): %v", err)
+	}
+	if got := countCharacters(t, world); got != before3+1 {
+		t.Fatalf("карточек после повторного прогона: %d, want %d", got, before3+1)
+	}
 }
 
 // TestComplementHeavyDemand — доковка пачки из воркера (T-21-10): на лёгкой

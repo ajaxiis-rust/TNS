@@ -217,39 +217,26 @@ func GenerationSlot() Slot {
 	return slotForProvider(DefaultProvider)
 }
 
-// Enqueue ставит заказ kind в очередь мира хэндлом core (статус queued),
-// привязывает его к слоту по пресету через model_bindings (шаг 3) и пробует
-// выполнить через слот (T-02-14). Статус заказа меняет только ядро; снаружи заказ
-// создаётся только queued.
+// Enqueue ставит заказ kind в очередь мира хэндлом core (статус queued) и
+// привязывает его к слоту по пресету через model_bindings (шаг 3). Слот при
+// постановке не зовётся: заказ исполняет воркер мастерской. Статус заказа меняет
+// только ядро; снаружи заказ создаётся только queued.
 func Enqueue(h *db.Handle, kind Kind, step Step, provider Provider, payload any) error {
-	return enqueue(h, kind, step, provider, payload, true)
+	return enqueue(h, kind, step, provider, payload)
 }
 
-// enqueue — общая постановка заказа; attemptNow=false — заказ не гоняется через
-// слот сразу: заказы рождения исполняет ExecuteBirthOrders своим промптом из
-// world_meta (шаг 4.1), payload такого заказа промптом не является.
-func enqueue(h *db.Handle, kind Kind, step Step, provider Provider, payload any, attemptNow bool) error {
+// enqueue — общая постановка заказа.
+func enqueue(h *db.Handle, kind Kind, step Step, provider Provider, payload any) error {
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return fmt.Errorf("workshop: payload заказа %s: %w", kind, err)
 	}
-	res, err := h.Exec("workshop_queue",
+	if _, err := h.Exec("workshop_queue",
 		`INSERT INTO workshop_queue (kind, payload_json, priority, status, step, resumable, attempts, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		string(kind), string(raw), KindPriority(kind), string(StatusQueued), string(step), 0, 0, nowUTC())
-	if err != nil {
+		string(kind), string(raw), KindPriority(kind), string(StatusQueued), string(step), 0, 0, nowUTC()); err != nil {
 		return err
 	}
-	if err := bindSlot(h, kind, provider); err != nil {
-		return err
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return err
-	}
-	if attemptNow {
-		attempt(h, id, kind, provider, string(raw))
-	}
-	return nil
+	return bindSlot(h, kind, provider)
 }
 
 // Cancel снимает заказ очереди (W-02.5): статус cancelled, время закрытия
@@ -260,29 +247,6 @@ func Cancel(h *db.Handle, id int64) error {
 		`UPDATE workshop_queue SET status = ?, finished_at = ? WHERE id = ? AND status = ?`,
 		string(StatusCancelled), nowUTC(), id, string(StatusQueued))
 	return err
-}
-
-// attempt пробует выполнить заказ через слот по пресету (T-02-14, шаги 1–2).
-// Отказ локального слота не отменяет рождение и не теряет заказ: attempts растёт,
-// статус остаётся queued. Успех кладёт ответ в checkpoint_json — до исполнителя
-// очереди (P4) заказ всё равно остаётся queued (T-02-11, шаг 2).
-func attempt(h *db.Handle, id int64, kind Kind, provider Provider, prompt string) {
-	slot := slotForProvider(provider)
-	if slot == nil {
-		return
-	}
-	// Исполнитель мастерской подчиняется планировщику: слот ковки берётся только
-	// с разрешения ядра (T-03-17) — во время хода слотов нет.
-	release := scheduler().AcquireWorkshop()
-	defer release()
-	out, err := slot.Generate(context.Background(), string(kind), prompt)
-	if err != nil {
-		_, _ = h.Exec("workshop_queue",
-			`UPDATE workshop_queue SET attempts = attempts + 1 WHERE id = ?`, id)
-		return
-	}
-	_, _ = h.Exec("workshop_queue",
-		`UPDATE workshop_queue SET checkpoint_json = ? WHERE id = ?`, out, id)
 }
 
 // EnqueueBirthOrders — постановка двух заказов рождения (шаг 2): analysis
@@ -359,7 +323,7 @@ func ensureOrderOnce(h *db.Handle, kind Kind, step Step, payload any) (bool, err
 	if n > 0 {
 		return false, nil
 	}
-	if err := enqueue(h, kind, step, DefaultProvider, payload, false); err != nil {
+	if err := enqueue(h, kind, step, DefaultProvider, payload); err != nil {
 		return false, err
 	}
 	return true, nil

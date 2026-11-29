@@ -1,16 +1,14 @@
 package core_test
 
 import (
-	"path/filepath"
+	"context"
 	"runtime"
 	"sync"
 	"testing"
 	"time"
 
 	"tns65/internal/core"
-	"tns65/internal/db"
 	"tns65/internal/testkit"
-	"tns65/internal/workshop"
 )
 
 // TestTurnPriority — бюджет четырёх ядер с приоритетом хода (T-03-17, «Проверка»):
@@ -18,27 +16,27 @@ import (
 // после хода задачи продолжаются. Тест на семафоре и подставном слоте testkit;
 // задержки движутся подставными часами, а не реальным временем.
 func TestTurnPriority(t *testing.T) {
+	// runTask повторяет путь воркера мастерской (scheduler.runOne): слот ковки
+	// берётся с разрешения ядра, затем вызывается подставной слот.
+	runTask := func(sched *core.Scheduler, slot *testkit.FakeSlot, role string) {
+		release := sched.AcquireWorkshop()
+		defer release()
+		_, _ = slot.Generate(context.Background(), role, "")
+	}
 	t.Run("активный ход держит слот: запросов к слоту ноль, после хода задачи идут", func(t *testing.T) {
-		h := openWorkshopHandle(t)
 		sched := core.NewScheduler()
 		slot := testkit.NewFakeSlot()
 		slot.SetResponse("", "ок")
 
-		workshop.SetScheduler(sched)
-		t.Cleanup(func() { workshop.SetScheduler(nil) })
-		workshop.SetSlot(slot)
-		t.Cleanup(func() { workshop.SetSlot(nil) })
-
 		guard := sched.BeginTurn()
 
 		var wg sync.WaitGroup
-		kinds := []workshop.Kind{workshop.KindSediment, workshop.KindStyle}
-		for _, k := range kinds {
+		for _, role := range []string{"sediment", "style"} {
 			wg.Add(1)
-			go func(k workshop.Kind) {
+			go func(role string) {
 				defer wg.Done()
-				_ = workshop.Enqueue(h, k, workshop.StepLight, workshop.DefaultProvider, map[string]string{"kind": string(k)})
-			}(k)
+				runTask(sched, slot, role)
+			}(role)
 		}
 
 		// Обе задачи дошли до планировщика и стоят у сжатого семафора.
@@ -68,7 +66,6 @@ func TestTurnPriority(t *testing.T) {
 	})
 
 	t.Run("семафор мастерской не выше трёх задач", func(t *testing.T) {
-		h := openWorkshopHandle(t)
 		sched := core.NewScheduler()
 		clock := testkit.NewClock()
 		slot := testkit.NewFakeSlot()
@@ -76,22 +73,14 @@ func TestTurnPriority(t *testing.T) {
 		slot.SetClock(clock)
 		slot.SetDelay(time.Second)
 
-		workshop.SetScheduler(sched)
-		t.Cleanup(func() { workshop.SetScheduler(nil) })
-		workshop.SetSlot(slot)
-		t.Cleanup(func() { workshop.SetSlot(nil) })
-
-		kinds := []workshop.Kind{
-			workshop.KindAnalysis, workshop.KindForgePlan, workshop.KindComplement,
-			workshop.KindHoroscope, workshop.KindPythia,
-		}
+		roles := []string{"analysis", "forge_plan", "complement", "horoscope", "pythia"}
 		var wg sync.WaitGroup
-		for _, k := range kinds {
+		for _, role := range roles {
 			wg.Add(1)
-			go func(k workshop.Kind) {
+			go func(role string) {
 				defer wg.Done()
-				_ = workshop.Enqueue(h, k, workshop.StepLight, workshop.DefaultProvider, map[string]string{"kind": string(k)})
-			}(k)
+				runTask(sched, slot, role)
+			}(role)
 		}
 
 		// Три слота заняты, две задачи стоят в очереди к семафору.
@@ -112,17 +101,17 @@ func TestTurnPriority(t *testing.T) {
 		// Выпускаем первую тройку по подставным часам; следом входят две оставшиеся.
 		clock.Advance(time.Second)
 		waitFor(t, "все пять задач вошли в слот", func() bool {
-			return slot.Calls() == len(kinds)
+			return slot.Calls() == len(roles)
 		})
 		// Та же гонка для второй пары: ждём регистрации двух новых таймеров.
 		waitFor(t, "два новых таймера зарегистрированы", func() bool {
-			return clock.PendingTimers() >= len(kinds)-core.WorkshopSlots
+			return clock.PendingTimers() >= len(roles)-core.WorkshopSlots
 		})
 		clock.Advance(time.Second)
 		wg.Wait()
 
-		if got := slot.Calls(); got != len(kinds) {
-			t.Fatalf("всего запросов к слоту = %d, want %d", got, len(kinds))
+		if got := slot.Calls(); got != len(roles) {
+			t.Fatalf("всего запросов к слоту = %d, want %d", got, len(roles))
 		}
 		if got := sched.WorkshopBusy(); got != 0 {
 			t.Fatalf("занятых слотов в конце = %d, want 0", got)
@@ -133,15 +122,9 @@ func TestTurnPriority(t *testing.T) {
 	})
 
 	t.Run("ход не ждёт освобождения слота: BeginTurn при занятых трёх", func(t *testing.T) {
-		h := openWorkshopHandle(t)
 		sched := core.NewScheduler()
 		slot := testkit.NewFakeSlot()
 		slot.SetResponse("", "ок")
-
-		workshop.SetScheduler(sched)
-		t.Cleanup(func() { workshop.SetScheduler(nil) })
-		workshop.SetSlot(slot)
-		t.Cleanup(func() { workshop.SetSlot(nil) })
 
 		// Заняли все три слота напрямую, не трогая слот генерации.
 		release := []func(){sched.AcquireWorkshop(), sched.AcquireWorkshop(), sched.AcquireWorkshop()}
@@ -164,7 +147,7 @@ func TestTurnPriority(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_ = workshop.Enqueue(h, workshop.KindStyle, workshop.StepLight, workshop.DefaultProvider, map[string]string{"kind": string(workshop.KindStyle)})
+			runTask(sched, slot, "style")
 		}()
 		waitFor(t, "задача ждёт конца хода", func() bool {
 			return sched.WorkshopWaiting() == 1
@@ -196,30 +179,6 @@ func TestNewSchedulerKeepsGOMAXPROCS(t *testing.T) {
 	if got := runtime.GOMAXPROCS(0); got != 2 {
 		t.Fatalf("GOMAXPROCS после NewScheduler = %d, want 2", got)
 	}
-}
-
-// openWorkshopHandle — фикстурная оперативная база мира с миграциями (как в
-// workshop.TestQueueKinds): запись через хэндл core, без рождения.
-func openWorkshopHandle(t *testing.T) *db.Handle {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "world(a).db")
-
-	w, err := db.OpenWriter(path)
-	if err != nil {
-		t.Fatalf("OpenWriter: %v", err)
-	}
-	if err := db.Migrate(w, "world", "shared"); err != nil {
-		_ = w.Close()
-		t.Fatalf("Migrate(world, shared): %v", err)
-	}
-	_ = w.Close()
-
-	h, err := db.OpenWriterAs(path, db.DBWorld, db.WriterCore, nil)
-	if err != nil {
-		t.Fatalf("OpenWriterAs: %v", err)
-	}
-	t.Cleanup(func() { _ = h.Close() })
-	return h
 }
 
 // waitFor ждёт условия с ограничением по реальному времени. Задержки в тесте

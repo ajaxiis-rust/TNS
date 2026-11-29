@@ -1,6 +1,7 @@
 package workshop_test
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -150,7 +151,7 @@ func TestRunHoroscopeForgeRating18UsesLocalSlot(t *testing.T) {
 	defer workshop.SetCensor(nil)
 
 	payload := workshop.HoroscopePayload{SceneID: sceneID, Pythia: "карта игрока", Forecast: "echo"}
-	if _, err := workshop.RunHoroscopeForge(world, lit, payload); err != nil {
+	if _, err := workshop.RunHoroscopeForge(context.Background(), world, lit, payload); err != nil {
 		t.Fatalf("RunHoroscopeForge: %v", err)
 	}
 	if slot.Calls() < 1 {
@@ -198,7 +199,7 @@ func TestRatingProfiles(t *testing.T) {
 			defer workshop.SetEmbedder(nil)
 
 			payload := workshop.HoroscopePayload{SceneID: sceneID, Pythia: "карта игрока", Forecast: "echo"}
-			_, err := workshop.RunHoroscopeForge(world, lit, payload)
+			_, err := workshop.RunHoroscopeForge(context.Background(), world, lit, payload)
 			if tc.reject && err == nil {
 				t.Fatalf("16+: %q прошло цензора, want отказ", tc.word)
 			}

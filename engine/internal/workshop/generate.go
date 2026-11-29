@@ -10,6 +10,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"time"
 
 	"tns65/internal/censor"
 	"tns65/internal/db"
@@ -137,6 +138,22 @@ func slotGenerate(ctx context.Context, slot Slot, role, prompt string, params mo
 		return ps.GenerateParams(ctx, role, prompt, params)
 	}
 	return slot.Generate(ctx, role, prompt)
+}
+
+// defaultSlotTimeout — тайм-аут вызова слота, когда llm.gen_timeout не задан.
+const defaultSlotTimeout = 30 * time.Second
+
+// slotContext возвращает контекст вызова слота с дедлайном llm.gen_timeout
+// (D-075): зависший провайдер обрывает вызов, а не держит заказ мастерской.
+func slotContext(parent context.Context) (context.Context, context.CancelFunc) {
+	if parent == nil {
+		parent = context.Background()
+	}
+	d := llmparams.Timeout()
+	if d <= 0 {
+		d = defaultSlotTimeout
+	}
+	return context.WithTimeout(parent, d)
 }
 
 // ladderPrompt строит промпт ступени лестницы: ступень 1 добавляет художественную

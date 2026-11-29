@@ -342,7 +342,7 @@ func TestINT12(t *testing.T) {
 		t.Fatalf("INSERT characters (герой): %v", err)
 	}
 	const pythiaDay = 2
-	if err := workshop.RunPythia(h, litForge, pythiaDay); err != nil {
+	if err := workshop.RunPythia(context.Background(), h, litForge, pythiaDay); err != nil {
 		t.Fatalf("RunPythia: %v", err)
 	}
 	atlasRows := int12Count(t, h, `SELECT COUNT(*) FROM player_atlas WHERE day = ? AND source = 'pythia'`, pythiaDay)

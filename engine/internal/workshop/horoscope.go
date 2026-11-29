@@ -200,7 +200,7 @@ func horoscopeFields() []FieldSpec {
 // сводка — в forge_log хэндлом forge, векторы веток — в vectors мира хэндлом core
 // (owner_table='horoscope_issue'; shared-векторы к литературной базе не
 // подключены, D-19.2). Возвращает id строки horoscope_issue.
-func RunHoroscopeForge(world *db.Handle, literary *db.Handle, payload HoroscopePayload) (int64, error) {
+func RunHoroscopeForge(ctx context.Context, world *db.Handle, literary *db.Handle, payload HoroscopePayload) (int64, error) {
 	// Рейтинг мира ограничивает пресет слота: 18+ — только локальный слот,
 	// внешние провайдеры для мира исключены (W-14.3, шаг 3).
 	provider, err := ProviderForWorld(world, DefaultProvider)
@@ -210,7 +210,9 @@ func RunHoroscopeForge(world *db.Handle, literary *db.Handle, payload HoroscopeP
 	if slotForProvider(provider) == nil {
 		return 0, errors.New("workshop: слот ковки гороскопа не подключён")
 	}
-	out, err := GenerateWithRetry(context.Background(), literary, GenerateOptions{
+	gctx, cancel := slotContext(ctx)
+	defer cancel()
+	out, err := GenerateWithRetry(gctx, literary, GenerateOptions{
 		Role:       HoroscopeRole,
 		Lang:       horoscopeLang,
 		Provider:   provider,
@@ -249,7 +251,9 @@ func RunHoroscopeForge(world *db.Handle, literary *db.Handle, payload HoroscopeP
 	}
 	vecs := make([]branchVector, 0, len(ho.Branches))
 	for _, b := range ho.Branches {
-		v, err := emb.Embed(context.Background(), b.ProbeText)
+		ectx, ecancel := slotContext(ctx)
+		v, err := emb.Embed(ectx, b.ProbeText)
+		ecancel()
 		if err != nil {
 			return 0, fmt.Errorf("workshop: эмбеддинг ветки гороскопа: %w", err)
 		}

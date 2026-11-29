@@ -58,7 +58,7 @@ type PythiaOutput struct {
 // модель пополняет карту игрока. Новые строки карты пишутся в player_atlas
 // хэндлом core, сводка ночного прогона — в forge_log хэндлом forge. Повторный
 // прогон того же дня не дублирует записи (идемпотентность по дню).
-func RunPythia(world *db.Handle, literary *db.Handle, day int) error {
+func RunPythia(ctx context.Context, world *db.Handle, literary *db.Handle, day int) error {
 	var n int
 	if err := world.QueryRow(`SELECT COUNT(*) FROM player_atlas WHERE day = ?`, day).Scan(&n); err != nil {
 		return err
@@ -84,7 +84,9 @@ func RunPythia(world *db.Handle, literary *db.Handle, day int) error {
 	if slotForProvider(DefaultProvider) == nil {
 		return errors.New("workshop: слот Пифии не подключён")
 	}
-	out, err := GenerateWithRetry(context.Background(), literary, GenerateOptions{
+	ctx, cancel := slotContext(ctx)
+	defer cancel()
+	out, err := GenerateWithRetry(ctx, literary, GenerateOptions{
 		Role:       PythiaRole,
 		Lang:       "ru",
 		Provider:   DefaultProvider,
@@ -129,7 +131,7 @@ func RunNightPythia(world, literary *db.Handle, pause PauseStep) error {
 	if day <= 0 {
 		return nil
 	}
-	return RunPythia(world, literary, day)
+	return RunPythia(context.Background(), world, literary, day)
 }
 
 // heroBirth читает стартовые данные карты игрока из world_meta.hero_birth

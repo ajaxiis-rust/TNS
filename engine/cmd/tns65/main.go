@@ -1117,7 +1117,7 @@ func runForgeCardTask(literaryPath, payloadJSON string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	card, err := workshop.RunForgeCard(literary, payload)
+	card, err := workshop.RunForgeCard(context.Background(), literary, payload)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1

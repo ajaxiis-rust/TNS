@@ -93,7 +93,7 @@ func EnsureStyleDemand(h *db.Handle) (bool, error) {
 }
 
 // RunHoroscopeOrder — заказ horoscope: ковка гороскопа слотом (W-13).
-func RunHoroscopeOrder(_ context.Context, deps RunnerDeps, o *Order) (string, error) {
+func RunHoroscopeOrder(ctx context.Context, deps RunnerDeps, o *Order) (string, error) {
 	if deps.World == nil || deps.Literary == nil {
 		return "", errors.New("workshop: заказ horoscope без хэндлов мира и литературной базы")
 	}
@@ -101,7 +101,7 @@ func RunHoroscopeOrder(_ context.Context, deps RunnerDeps, o *Order) (string, er
 	if err := orderPayload(o, &p); err != nil {
 		return "", err
 	}
-	id, err := RunHoroscopeForge(deps.World, deps.Literary, p)
+	id, err := RunHoroscopeForge(ctx, deps.World, deps.Literary, p)
 	if err != nil {
 		return "", err
 	}
@@ -109,7 +109,7 @@ func RunHoroscopeOrder(_ context.Context, deps RunnerDeps, o *Order) (string, er
 }
 
 // RunPythiaOrder — заказ pythia: ночной прогон карты игрока (W-12).
-func RunPythiaOrder(_ context.Context, deps RunnerDeps, o *Order) (string, error) {
+func RunPythiaOrder(ctx context.Context, deps RunnerDeps, o *Order) (string, error) {
 	if deps.World == nil || deps.Literary == nil {
 		return "", errors.New("workshop: заказ pythia без хэндлов мира и литературной базы")
 	}
@@ -120,7 +120,7 @@ func RunPythiaOrder(_ context.Context, deps RunnerDeps, o *Order) (string, error
 	if p.Day <= 0 {
 		return "", errors.New("workshop: заказ pythia без дня прогона")
 	}
-	return "", RunPythia(deps.World, deps.Literary, p.Day)
+	return "", RunPythia(ctx, deps.World, deps.Literary, p.Day)
 }
 
 // RunEpochOrder — заказ epoch: ковка справочника эпохи (W-19); эпоха выводится
@@ -154,7 +154,7 @@ func RunStyleOrder(ctx context.Context, deps RunnerDeps, o *Order) (string, erro
 
 // RunComplementOrder — заказ complement: ковка карточки арки (T-05-02) и сверка
 // спроса: заказы, чей спрос закрыт новой карточкой, снимаются.
-func RunComplementOrder(_ context.Context, deps RunnerDeps, o *Order) (string, error) {
+func RunComplementOrder(ctx context.Context, deps RunnerDeps, o *Order) (string, error) {
 	if deps.World == nil || deps.Literary == nil {
 		return "", errors.New("workshop: заказ complement без хэндлов мира и литературной базы")
 	}
@@ -162,9 +162,14 @@ func RunComplementOrder(_ context.Context, deps RunnerDeps, o *Order) (string, e
 	if err := orderPayload(o, &p); err != nil {
 		return "", err
 	}
-	card, err := RunForgeCard(deps.Literary, p)
+	card, err := RunForgeCard(ctx, deps.Literary, p)
 	if err != nil {
 		return "", err
+	}
+	// Карточка ложится в characters до сверки спроса: hasCardForArc читает
+	// characters, и без записи свежая карточка не закроет заказ.
+	if err := WriteComplementCardIfAbsent(deps.World, card); err != nil {
+		return card, err
 	}
 	arcs, err := LoadArcs()
 	if err != nil {

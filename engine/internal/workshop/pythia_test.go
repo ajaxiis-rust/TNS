@@ -1,6 +1,7 @@
 package workshop_test
 
 import (
+	"context"
 	"encoding/json"
 	"path/filepath"
 	"testing"
@@ -42,7 +43,7 @@ func TestPythia(t *testing.T) {
 	workshop.SetSlot(slot)
 	defer workshop.SetSlot(nil)
 
-	if err := workshop.RunPythia(world, lit, day); err != nil {
+	if err := workshop.RunPythia(context.Background(), world, lit, day); err != nil {
 		t.Fatalf("RunPythia: %v", err)
 	}
 	if slot.Calls() < 1 {
@@ -77,7 +78,7 @@ func TestPythia(t *testing.T) {
 	before := countAtlasDay(t, world, day)
 	beforeLog := countPythiaLog(t, lit)
 	beforeCalls := slot.Calls()
-	if err := workshop.RunPythia(world, lit, day); err != nil {
+	if err := workshop.RunPythia(context.Background(), world, lit, day); err != nil {
 		t.Fatalf("RunPythia (повтор): %v", err)
 	}
 	if got := countAtlasDay(t, world, day); got != before {
@@ -95,7 +96,7 @@ func TestPythia(t *testing.T) {
 	if _, err := world.Exec("characters", `UPDATE characters SET psychotype = 'ESTJ' WHERE id = 0`); err != nil {
 		t.Fatalf("UPDATE characters.psychotype: %v", err)
 	}
-	if err := workshop.RunPythia(world, lit, day+1); err != nil {
+	if err := workshop.RunPythia(context.Background(), world, lit, day+1); err != nil {
 		t.Fatalf("RunPythia (день+1): %v", err)
 	}
 	assertAtlasPsychotype(t, world, "ENTJ")
