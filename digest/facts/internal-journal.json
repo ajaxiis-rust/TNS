@@ -103,6 +103,7 @@
     "internal/workshop/editor.go",
     "internal/workshop/forge_input.go",
     "internal/workshop/logger.go",
+    "internal/workshop/order_runner.go",
     "internal/workshop/queue.go",
     "internal/workshop/scheduler.go",
     "internal/workshop/sediment_run.go"
@@ -154,6 +155,7 @@
     "internal/workshop/config_sections_test.go",
     "internal/workshop/editor_test.go",
     "internal/workshop/forge_input_test.go",
+    "internal/workshop/queue_test.go",
     "internal/workshop/scheduler_test.go",
     "internal/workshop/sediment_run_test.go"
   ],

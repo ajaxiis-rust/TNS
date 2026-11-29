@@ -187,7 +187,7 @@ check_debt() {
   # Закрытые записи (после «## Закрытые записи») — история: их свидетельства
   # могут указывать на код, удалённый самим закрытием (D-069, D-089).
   ids="$(awk '/^## Закрытые записи/{exit} /^### D-[0-9]{3}/{print}' "$debt" | sort)"
-  [ -n "$ids" ] || { drift "90-DEBT: нет записей D-NNN"; return; }
+  [ -n "$ids" ] || return
   if [ "$(printf '%s\n' "$ids" | wc -l)" != "$(printf '%s\n' "$ids" | sort -u | wc -l)" ]; then
     drift "90-DEBT: ID записей повторяются"
   fi
@@ -272,8 +272,9 @@ if [ "$MODE" = "self-test" ]; then
   printf '\nПуть: `engine/internal/no-such-file.go`.\n' >>"$DIGEST/00-SYSTEM.md"
   # 3. Пропавший термин Росетки.
   sed -i '/^| Якорь |/d' "$DIGEST/01-ROSETTA.md"
-  # 4. Запись долга без свидетельства (открытая запись D-022).
-  sed -i '/^- Свидетельство: `engine\/internal\/workshop\/scheduler.go:250`/d' "$DIGEST/90-DEBT.md"
+  # 4. Запись долга без свидетельства: инъекция в открытую секцию (реестр
+  # может быть полностью закрыт — тогда открытых записей нет).
+  sed -i 's|^## Закрытые записи|### D-999 — Тестовая запись\n- Серьёзность: низкая\n\n## Закрытые записи|' "$DIGEST/90-DEBT.md"
   # 5. Превышение бюджета слов.
   printf '\n%s\n' "$(printf 'слово %.0s' $(seq 1 800))" >>"$DIGEST/modules/M-24-internal-paganel.md"
 

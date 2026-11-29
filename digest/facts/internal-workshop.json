@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/workshop",
   "is_main": false,
   "loc": {
-    "code": 7811,
-    "test": 8317
+    "code": 7867,
+    "test": 8449
   },
   "files": [
     {
@@ -24,7 +24,7 @@
     },
     {
       "file": "internal/workshop/birth_orders_test.go",
-      "loc": 420,
+      "loc": 430,
       "test": 1
     },
     {
@@ -239,7 +239,7 @@
     },
     {
       "file": "internal/workshop/order_runner.go",
-      "loc": 205,
+      "loc": 235,
       "test": 0
     },
     {
@@ -249,7 +249,7 @@
     },
     {
       "file": "internal/workshop/pause_test.go",
-      "loc": 217,
+      "loc": 219,
       "test": 1
     },
     {
@@ -279,7 +279,7 @@
     },
     {
       "file": "internal/workshop/queue_test.go",
-      "loc": 400,
+      "loc": 479,
       "test": 1
     },
     {
@@ -314,12 +314,12 @@
     },
     {
       "file": "internal/workshop/scheduler.go",
-      "loc": 315,
+      "loc": 341,
       "test": 0
     },
     {
       "file": "internal/workshop/scheduler_test.go",
-      "loc": 556,
+      "loc": 597,
       "test": 1
     },
     {
@@ -436,6 +436,7 @@
     "SetCensor",
     "SetDeps",
     "SetEmbedder",
+    "SetFallbackSlot",
     "SetLemmatizer",
     "SetLogger",
     "SetRating",
@@ -546,6 +547,7 @@
     "SetCensor": 0,
     "SetDeps": 0,
     "SetEmbedder": 1,
+    "SetFallbackSlot": 0,
     "SetLemmatizer": 0,
     "SetLogger": 0,
     "SetRating": 1,
@@ -628,8 +630,10 @@
   ],
   "markers": [],
   "git": {
-    "commits": 81,
+    "commits": 83,
     "recent_subjects": [
+      "T-29-04 Мастерская: комментарий эпохи и ошибки world_meta не глотаются",
+      "T-29-03 Мастерская: незарегистрированный вид — ошибка, фолбэк только тестовой шиной",
       "T-28-04 Финал: удаление priority/step, единая постановка и чистка тестов",
       "T-28-03 Планировщик: min_idle/not_before вместо ступеней и priority",
       "T-28-02 Очередь: дедуп через key, строки получают not_before",
@@ -642,9 +646,7 @@
       "T-25-05 Каст: резолвер ролей, API карты книги, один проход лемматизации, идемпотентный промоушен, список имён",
       "T-25-04 Книга: заявка и дрейф, проверка дайджеста, один разбор секций, окно, тайм-ауты",
       "T-25-02 Рождение: отчёт разведки, метка состояния, arcs.json, пути, лемматизатор веба",
-      "T-24-04 Каст: узкий запрос справки, словоформы, общий разбор тегов имени",
-      "T-24-09 Мастерская: один разбор конфигурации, теги переплавки",
-      "T-23-09 Закрытый список pattern_secondary"
+      "T-24-04 Каст: узкий запрос справки, словоформы, общий разбор тегов имени"
     ]
   }
 }

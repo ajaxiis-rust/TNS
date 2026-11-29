@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/turn",
   "is_main": false,
   "loc": {
-    "code": 7306,
-    "test": 6864
+    "code": 7326,
+    "test": 6984
   },
   "files": [
     {
@@ -84,12 +84,12 @@
     },
     {
       "file": "internal/turn/digest.go",
-      "loc": 205,
+      "loc": 206,
       "test": 0
     },
     {
       "file": "internal/turn/digest_test.go",
-      "loc": 253,
+      "loc": 274,
       "test": 1
     },
     {
@@ -144,7 +144,7 @@
     },
     {
       "file": "internal/turn/pipeline_test.go",
-      "loc": 280,
+      "loc": 286,
       "test": 1
     },
     {
@@ -174,7 +174,7 @@
     },
     {
       "file": "internal/turn/prepath_test.go",
-      "loc": 320,
+      "loc": 360,
       "test": 1
     },
     {
@@ -249,7 +249,7 @@
     },
     {
       "file": "internal/turn/stages.go",
-      "loc": 1232,
+      "loc": 1235,
       "test": 0
     },
     {
@@ -274,12 +274,12 @@
     },
     {
       "file": "internal/turn/timejump.go",
-      "loc": 418,
+      "loc": 421,
       "test": 0
     },
     {
       "file": "internal/turn/timejump_test.go",
-      "loc": 252,
+      "loc": 292,
       "test": 1
     },
     {
@@ -294,7 +294,7 @@
     },
     {
       "file": "internal/turn/troupe.go",
-      "loc": 514,
+      "loc": 527,
       "test": 0
     },
     {
@@ -304,7 +304,7 @@
     },
     {
       "file": "internal/turn/troupe_test.go",
-      "loc": 365,
+      "loc": 378,
       "test": 1
     },
     {
@@ -409,8 +409,10 @@
   ],
   "markers": [],
   "git": {
-    "commits": 65,
+    "commits": 67,
     "recent_subjects": [
+      "T-29-02 Ход: языковой пакет из конфигурации вместо литерала packs/ru",
+      "T-29-01 Ход: день мира в событиях и ружья труппы отмечаются выстрелившими",
       "T-28-04 Финал: удаление priority/step, единая постановка и чистка тестов",
       "T-27-02 Ход: порции ответа по ходу генерации",
       "T-26-06 Один путь отложенных событий",
@@ -423,9 +425,7 @@
       "T-24-09 Мастерская: один разбор конфигурации, теги переплавки",
       "T-24-07 Ход: один разбор секций конфигурации",
       "T-24-06 Ход: удалить nearEdge, писать матрицу психотипа, записи в транзакции",
-      "T-23-03 Кнопка стопа ковки и reasoning_effort",
-      "T-22-15 turn/psychotype_drift: пассивная подстройка психотипа",
-      "T-22-07 Проводка пула: ковка заполняет, труппа выбирает"
+      "T-23-03 Кнопка стопа ковки и reasoning_effort"
     ]
   }
 }
