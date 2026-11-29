@@ -15,6 +15,25 @@ import (
 // shippedLangs — семь языков поставки баз (T-10-15): en, ru, de, es, fr, ja, zh.
 var shippedLangs = []string{"en", "ru", "de", "es", "fr", "ja", "zh"}
 
+// findEngineRoot поднимается от рабочего каталога до каталога с go.mod — корень
+// движка с поставкой баз; тестовый помощник приёмки.
+func findEngineRoot() string {
+	dir, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+		dir = parent
+	}
+}
+
 // TestBirthOnShippedBases — приёмочная проводка: движок заводится на реальных
 // базах поставки engine/base/ (D-01, D-03, TUN-1, TUN-9). Тест базы не копирует
 // и не создаёт; без поставки — пропуск.

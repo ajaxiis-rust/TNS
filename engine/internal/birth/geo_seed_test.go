@@ -94,6 +94,48 @@ func TestGeoSeedReal(t *testing.T) {
 	assertNoDaysColumn(t, d, "paths")
 }
 
+// TestBirthGazetteerFromSeedRoot — без явного GazetteerPath газетир читается из
+// каталога поставки SeedRoot, а не из жёстко прописанного относительного пути
+// (D-012).
+func TestBirthGazetteerFromSeedRoot(t *testing.T) {
+	dir := t.TempDir()
+	seedDir := filepath.Join(dir, "seed")
+	if err := os.MkdirAll(seedDir, 0o755); err != nil {
+		t.Fatalf("MkdirAll(seed): %v", err)
+	}
+	raw, err := os.ReadFile(realGazetteer(t))
+	if err != nil {
+		t.Fatalf("читать газетир поставки: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(seedDir, "gazetteer.jsonl"), raw, 0o644); err != nil {
+		t.Fatalf("WriteFile(gazetteer): %v", err)
+	}
+	old := SeedRoot
+	SeedRoot = seedDir
+	t.Cleanup(func() { SeedRoot = old })
+
+	a := validAncketa()
+	a.TravelMode = travelReal
+	res, err := Birth(a, Config{
+		WorldsRoot:    dir,
+		BaseDBPath:    testBaseDB(t, dir),
+		Embed:         testkit.NewFakeEmbed(),
+		GeoRadiusDays: 7,
+	})
+	if err != nil {
+		t.Fatalf("Birth: %v", err)
+	}
+
+	d := openReader(t, res.WorldDB)
+	var nPlaces int
+	if err := d.QueryRow(`SELECT COUNT(*) FROM places`).Scan(&nPlaces); err != nil {
+		t.Fatalf("places count: %v", err)
+	}
+	if nPlaces < 2 {
+		t.Fatalf("places из газетира SeedRoot = %d, want ≥ 2", nPlaces)
+	}
+}
+
 // TestGeoSeedDistanceGeo — длина пути в paths совпадает с общим geo.Distance
 // (D-014): радиус региона и длины рёбер считает один пакет, не локальная копия.
 func TestGeoSeedDistanceGeo(t *testing.T) {

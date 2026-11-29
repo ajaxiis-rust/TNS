@@ -257,18 +257,16 @@ func atlasBirthConfig(a birth.Ancketa, isekai bool) birth.Config {
 	if base == "" {
 		base = filepath.Join(db.BaseRoot, "base."+a.Lang+".db")
 	}
-	return birth.Config{
-		WorldsRoot: root,
-		PacksRoot:  "packs",
-		BaseDBPath: base,
-		LibraryDir: libraryDir(),
-		Embed:      atlasEmbed,
-		Logger:     atlasLogger,
-		Isekai:     isekai,
-		Scout:      atlasDeepScout(),
-		// Потолок описания мира — из секции limits (IMP-7).
-		MaxDescriptionTokens: inputLimits.WorldDescription,
-	}
+	cfg := birth.DefaultConfig(atlasLogger, DefaultPackLemmatizer(atlasLogger))
+	cfg.WorldsRoot = root
+	cfg.BaseDBPath = base
+	cfg.LibraryDir = libraryDir()
+	cfg.Embed = atlasEmbed
+	cfg.Isekai = isekai
+	cfg.Scout = atlasDeepScout()
+	// Потолок описания мира — из секции limits (IMP-7).
+	cfg.MaxDescriptionTokens = inputLimits.WorldDescription
+	return cfg
 }
 
 // decodeAncketa читает анкету рождения из тела запроса (14 ключей T-02-01).

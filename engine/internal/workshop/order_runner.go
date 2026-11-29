@@ -137,7 +137,7 @@ func RunComplementOrder(_ context.Context, deps RunnerDeps, o *Order) (string, e
 	if err != nil {
 		return "", err
 	}
-	arcs, err := LoadArcs(DefaultArcsPath)
+	arcs, err := LoadArcs()
 	if err != nil {
 		return card, err
 	}

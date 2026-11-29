@@ -578,12 +578,12 @@ func runWorldBirth(args []string) error {
 		return fmt.Errorf("tns65 world birth: чтение анкеты: %w", err)
 	}
 
-	cfg := birth.Config{}
+	cfg := birth.DefaultConfig(nil, nil)
 	if hooks != nil {
 		cfg = hooks.config()
 	}
 	// Глубокая разведка при рождении (DEC-4, B-14.4) — из конфигурации экземпляра;
-	// выключена или без ключа — nil.
+	// выключена флагом (по умолчанию) или без ключа — nil (D-009).
 	if scout := paganel.LoadDeepScout("config.yaml", "providers.toml", "settings.toml",
 		models.CallJournalPath, nil); scout != nil {
 		cfg.Scout = scout
@@ -838,7 +838,7 @@ func (w *workshopWorker) tick(ctx context.Context) {
 // (T-21-10): реестр читается из файла пакета, ступень паузы решает, идёт ли
 // доковка.
 func ensureComplementDemand(world *db.Handle, step workshop.PauseStep) error {
-	arcs, err := workshop.LoadArcs(workshop.DefaultArcsPath)
+	arcs, err := workshop.LoadArcs()
 	if err != nil {
 		return err
 	}

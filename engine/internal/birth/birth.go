@@ -52,11 +52,12 @@ type Config struct {
 	Embed                models.Embedder // эмбеддер векторов смысла; nil — клиент :5002.
 	EmbedURL             string          // адрес эмбеддера для клиента по умолчанию; пусто — 127.0.0.1:5002.
 	MatchThreshold       float64         // порог косинусной близости якоря; 0 — 0.5.
-	GazetteerPath        string          // путь к газетиру seed/gazetteer.jsonl; пусто — "seed/gazetteer.jsonl".
+	SeedRoot             string          // каталог поставки сида; пусто — SeedRoot.
+	GazetteerPath        string          // путь к газетиру (SeedRoot/gazetteer.jsonl); пусто — от SeedRoot.
 	GeoRadiusDays        float64         // радиус стартового региона в днях пути; 0 — 3.
 	DayNormKm            float64         // норма дня пути в км; 0 — 25 (T-06-02).
 	MaxDescriptionTokens int             // потолок описания мира в токенах; 0 — textlimit.DefaultLimit (IMP-7).
-	Scout                DeepScout       // фоновая глубокая разведка при рождении; nil — выключена (B-14.4).
+	Scout                DeepScout       // фоновая разведка при рождении; nil — выключена (B-14.4). Включается флагом paganel.scout_enabled (D-009).
 	Lemmatizer           Lemmatizer      // лемматизатор синопсиса; nil — лемм нет, якорь по косинусу (шаг 2).
 }
 
@@ -64,6 +65,19 @@ type Config struct {
 // реплики (turn.Lemmatizer). nil или ошибка — рождения без лемм-сигнала.
 type Lemmatizer interface {
 	Lemmatize(text string) ([]lemmarpc.Token, error)
+}
+
+// DefaultConfig — общий конструктор конфигурации рождения для CLI и webapi:
+// каталоги поставки, журнал станка и лемматизатор синопсиса по умолчанию.
+// lemmatizer — лемматизатор языкового пакета (webapi.DefaultPackLemmatizer);
+// nil — лемм нет, якорь по косинусу.
+func DefaultConfig(logger *journal.Logger, lemmatizer Lemmatizer) Config {
+	return Config{
+		PacksRoot:  DefaultPacksRoot,
+		SeedRoot:   SeedRoot,
+		Logger:     logger,
+		Lemmatizer: lemmatizer,
+	}
 }
 
 // Result — созданный мир.
@@ -91,9 +105,13 @@ const registryKey = "family_registry_sha256"
 // models/embed.go); подменяется полем Config.Embed в тестах.
 const defaultEmbedURL = "http://127.0.0.1:5002"
 
-// defaultGazetteerPath — путь к газетиру сида относительно рабочего каталога
-// ядра (engine/): seed/gazetteer.jsonl (T-02-16, шаг 2).
-const defaultGazetteerPath = "seed/gazetteer.jsonl"
+// DefaultPacksRoot — каталог языковых пакетов рядом с бинарниками движка.
+const DefaultPacksRoot = "packs"
+
+// SeedRoot — каталог поставки сида (seed/) рядом с бинарниками движка, как
+// db.BaseRoot для баз языков: газетир и прочие сид-файлы живут здесь.
+// Переменная параметризует корень, чтобы тесты работали в t.TempDir().
+var SeedRoot = "seed"
 
 // Birth рождает мир по анкете (B-03.1): каталог worlds/<slug>/ с оперативной
 // базой и литературной, 16 ключей анкеты и якорь сценарной рамки в world_meta.
@@ -106,7 +124,7 @@ func Birth(a *Ancketa, cfg Config) (*Result, error) {
 	}
 	packsRoot := cfg.PacksRoot
 	if packsRoot == "" {
-		packsRoot = "packs"
+		packsRoot = DefaultPacksRoot
 	}
 	libraryDir := cfg.LibraryDir
 	if libraryDir == "" {
@@ -135,12 +153,17 @@ func Birth(a *Ancketa, cfg Config) (*Result, error) {
 	dir := filepath.Join(root, "worlds", a.Slug)
 
 	// Шаг 5: слаг уже существует — отказ кодом 6; существующий мир не трогаем.
+	// Готовый мир определяется наличием оперативной базы <slug>.db, а не только
+	// метки ready: потерянный файл state не должен стирать базу (D-010).
 	if _, err := os.Stat(dir); err == nil {
-		if st, _ := readState(dir); st == stateReady {
+		if worldReady(dir, a.Slug) {
 			return nil, &ExitError{Code: ExitDuplicate, Err: fmt.Errorf("%w: %q", ErrDuplicateSlug, a.Slug)}
 		}
-		// Остаток прерванного рождения (состояние creating или без файла) —
-		// чистим и начинаем с чистого состояния (шаг 4).
+		// Удаляем только остаток прерванного рождения с явной меткой creating;
+		// каталог без метки — чужое состояние, его не трогаем (D-010).
+		if st, _ := readState(dir); st != stateCreating {
+			return nil, &ExitError{Code: ExitDuplicate, Err: fmt.Errorf("%w: %q", ErrDuplicateSlug, a.Slug)}
+		}
 		if err := os.RemoveAll(dir); err != nil {
 			return nil, fmt.Errorf("birth: убрать остаток каталога %s: %w", dir, err)
 		}
@@ -191,9 +214,13 @@ func Birth(a *Ancketa, cfg Config) (*Result, error) {
 		embedder = c
 	}
 
+	seedRoot := cfg.SeedRoot
+	if seedRoot == "" {
+		seedRoot = SeedRoot
+	}
 	gazetteerPath := cfg.GazetteerPath
 	if gazetteerPath == "" {
-		gazetteerPath = defaultGazetteerPath
+		gazetteerPath = filepath.Join(seedRoot, "gazetteer.jsonl")
 	}
 	geoRadiusDays := cfg.GeoRadiusDays
 	if geoRadiusDays <= 0 {
@@ -432,37 +459,15 @@ func resolveSourceBook(a *Ancketa, libraryDir string) (library.Book, *FieldError
 	return library.Book{}, &FieldError{Field: "source_book", Reason: "книга полки не найдена: " + a.SourceBook}
 }
 
-// registrySHA256 — отпечаток канонического реестра семей base/archetypes.json.
-// Ошибка загрузки — пустая строка: ключ не пишется, рождение не падает.
+// registrySHA256 — отпечаток канонического реестра семей, который лежит в
+// каталоге поставки db.BaseRoot рядом с базами языков (D-012). Ошибка загрузки —
+// пустая строка: ключ не пишется, рождение не падает.
 func registrySHA256() string {
-	root := findEngineRoot()
-	if root == "" {
-		return ""
-	}
-	fams, err := structural.LoadFamilies(structural.FamiliesPath(root))
+	fams, err := structural.LoadFamilies(filepath.Join(db.BaseRoot, "archetypes.json"))
 	if err != nil {
 		return ""
 	}
 	return structural.RegistrySHA256(fams)
-}
-
-// findEngineRoot поднимается от рабочего каталога до каталога с go.mod — корень
-// движка, от которого считается base/archetypes.json.
-func findEngineRoot() string {
-	dir, err := os.Getwd()
-	if err != nil {
-		return ""
-	}
-	for {
-		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
-			return dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return ""
-		}
-		dir = parent
-	}
 }
 
 // pack — пачка из 96 карточек (T-02-04): 16 психотипов × 6 сословий в characters
@@ -580,6 +585,16 @@ func readState(dir string) (string, error) {
 		return "", err
 	}
 	return strings.TrimSpace(string(raw)), nil
+}
+
+// worldReady сообщает, что каталог мира готов: метка ready или оперативная база
+// <slug>.db на месте (D-010). Потеря state не делает готовый мир остатком.
+func worldReady(dir, slug string) bool {
+	if st, err := readState(dir); err == nil && st == stateReady {
+		return true
+	}
+	_, err := os.Stat(filepath.Join(dir, slug+".db"))
+	return err == nil
 }
 
 // withSynopsisHint добавляет к отказу подсказку «заполните синопсис», когда

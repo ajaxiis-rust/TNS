@@ -17,7 +17,7 @@ func TestComplement(t *testing.T) {
 	newDB(t, worldPath, "world", "shared")
 	newDB(t, litPath, "literary")
 
-	arcs, err := workshop.LoadArcs("../birth/data/arcs.json")
+	arcs, err := workshop.LoadArcs()
 	if err != nil {
 		t.Fatalf("LoadArcs: %v", err)
 	}
@@ -116,7 +116,7 @@ func TestComplementHeavyDemand(t *testing.T) {
 	worldPath := filepath.Join(dir, "world(b).db")
 	newDB(t, worldPath, "world", "shared")
 
-	arcs, err := workshop.LoadArcs("../birth/data/arcs.json")
+	arcs, err := workshop.LoadArcs()
 	if err != nil {
 		t.Fatalf("LoadArcs: %v", err)
 	}

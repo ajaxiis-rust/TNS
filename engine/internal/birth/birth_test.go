@@ -20,6 +20,8 @@ import (
 
 func TestBirthCreatesWorld(t *testing.T) {
 	dir := t.TempDir()
+	// Отпечаток реестра семей читается из каталога поставки db.BaseRoot (D-012).
+	withBaseRoot(t, filepath.Join(engineRoot(t), "base"))
 	res, err := Birth(validAncketa(), Config{WorldsRoot: dir, BaseDBPath: testBaseDB(t, dir), Embed: testkit.NewFakeEmbed()})
 	if err != nil {
 		t.Fatalf("Birth: %v", err)
@@ -137,6 +139,82 @@ func TestBirthDuplicateSlug(t *testing.T) {
 	}
 	if !bytes.Equal(beforeLit, afterLit) {
 		t.Fatal("литературная база изменилась при повторном рождении")
+	}
+}
+
+// TestBirthKeepsWorldWithDB — готовый мир определяется наличием <slug>.db:
+// каталог без метки ready, но с базой не удаляется при повторном рождении (D-010).
+func TestBirthKeepsWorldWithDB(t *testing.T) {
+	dir := t.TempDir()
+	a := validAncketa()
+	worldDir := filepath.Join(dir, "worlds", a.Slug)
+	if err := os.MkdirAll(worldDir, 0o755); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	dbPath := filepath.Join(worldDir, a.Slug+".db")
+	if err := os.WriteFile(dbPath, []byte("world"), 0o644); err != nil {
+		t.Fatalf("WriteFile(db): %v", err)
+	}
+
+	_, err := Birth(a, Config{WorldsRoot: dir})
+	var ee *ExitError
+	if !errors.As(err, &ee) || ee.Code != ExitDuplicate {
+		t.Fatalf("рождение поверх готовой базы: %v, want ExitDuplicate", err)
+	}
+	if raw, err := os.ReadFile(dbPath); err != nil || string(raw) != "world" {
+		t.Fatalf("база готового мира тронута: %q (%v)", raw, err)
+	}
+}
+
+// TestBirthKeepsUnmarkedDir — каталог со слагом без метки creating не удаляется:
+// чистится только остаток прерванного рождения (D-010).
+func TestBirthKeepsUnmarkedDir(t *testing.T) {
+	dir := t.TempDir()
+	a := validAncketa()
+	worldDir := filepath.Join(dir, "worlds", a.Slug)
+	if err := os.MkdirAll(worldDir, 0o755); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	marker := filepath.Join(worldDir, "marker")
+	if err := os.WriteFile(marker, []byte("keep"), 0o644); err != nil {
+		t.Fatalf("WriteFile(marker): %v", err)
+	}
+
+	_, err := Birth(a, Config{WorldsRoot: dir})
+	var ee *ExitError
+	if !errors.As(err, &ee) || ee.Code != ExitDuplicate {
+		t.Fatalf("рождение поверх каталога без метки: %v, want ExitDuplicate", err)
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Fatalf("каталог без метки удалён: %v", err)
+	}
+}
+
+// TestBirthReplacesCreatingDir — остаток прерванного рождения с меткой creating
+// удаляется и мир рождается заново (D-010).
+func TestBirthReplacesCreatingDir(t *testing.T) {
+	dir := t.TempDir()
+	a := validAncketa()
+	worldDir := filepath.Join(dir, "worlds", a.Slug)
+	if err := os.MkdirAll(worldDir, 0o755); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	if err := writeState(worldDir, stateCreating); err != nil {
+		t.Fatalf("writeState: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(worldDir, "leftover"), []byte("stale"), 0o644); err != nil {
+		t.Fatalf("WriteFile(leftover): %v", err)
+	}
+
+	res, err := Birth(a, Config{WorldsRoot: dir, BaseDBPath: testBaseDB(t, dir), Embed: testkit.NewFakeEmbed()})
+	if err != nil {
+		t.Fatalf("рождение поверх creating: %v", err)
+	}
+	if st, err := readState(res.Dir); err != nil || st != stateReady {
+		t.Fatalf("состояние мира: %q (%v), want %q", st, err, stateReady)
+	}
+	if _, err := os.Stat(filepath.Join(res.Dir, "leftover")); !os.IsNotExist(err) {
+		t.Fatalf("остаток creating не удалён: %v", err)
 	}
 }
 

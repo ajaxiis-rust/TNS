@@ -4,18 +4,18 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 
 	"tns65/internal/db"
 	"tns65/internal/prompts"
 	"tns65/internal/version"
 )
 
-// DefaultArcsPath — путь к реестру драматических арок от корня engine/.
-const DefaultArcsPath = "internal/birth/data/arcs.json"
+//go:embed data/arcs.json
+var arcsJSON []byte
 
 // Arc — строка реестра arcs.json: требуемая арка и допустимые архетипы Юнга
 // (B-12, T-05-02).
@@ -24,15 +24,13 @@ type Arc struct {
 	Archetypes []string `json:"archetypes"`
 }
 
-// LoadArcs читает реестр драматических арок (12 арок с допустимыми архетипами).
-func LoadArcs(path string) ([]Arc, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("workshop: читать arcs.json %s: %w", path, err)
-	}
+// LoadArcs читает встроенный реестр драматических арок (12 арок с допустимыми
+// архетипами). Файл живёт у владельца — workshop — и встроен в бинарник, поэтому
+// в установленной поставке отдельный файл исходников не нужен (D-011).
+func LoadArcs() ([]Arc, error) {
 	var arcs []Arc
-	if err := json.Unmarshal(raw, &arcs); err != nil {
-		return nil, fmt.Errorf("workshop: arcs.json %s: %w", path, err)
+	if err := json.Unmarshal(arcsJSON, &arcs); err != nil {
+		return nil, fmt.Errorf("workshop: arcs.json: %w", err)
 	}
 	return arcs, nil
 }

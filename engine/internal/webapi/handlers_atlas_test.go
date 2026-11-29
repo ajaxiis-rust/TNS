@@ -580,6 +580,19 @@ func TestSetAtlasEmbed(t *testing.T) {
 	}
 }
 
+// TestAtlasBirthConfigLemmatizer — общий конструктор рождения ставит
+// лемматизатор языкового пакета по умолчанию: веб-рождение даёт тот же
+// лемм-сигнал, что CLI (D-013).
+func TestAtlasBirthConfigLemmatizer(t *testing.T) {
+	old := atlasLogger
+	atlasLogger = nil
+	t.Cleanup(func() { atlasLogger = old })
+
+	if cfg := atlasBirthConfig(birth.Ancketa{Lang: "ru"}, false); cfg.Lemmatizer == nil {
+		t.Fatal("atlasBirthConfig без Lemmatizer, want лемматизатор пакета по умолчанию")
+	}
+}
+
 // TestActiveWorldNoAutoSelectTwoWorlds — при двух мирах без файла выбор пуст:
 // сами ничего не выбираем.
 func TestActiveWorldNoAutoSelectTwoWorlds(t *testing.T) {
