@@ -1,7 +1,6 @@
 package core
 
 import (
-	"runtime"
 	"sync"
 )
 
@@ -20,9 +19,9 @@ type Scheduler struct {
 	waiting int // задач мастерской, ожидающих слот
 }
 
-// NewScheduler заводит планировщик на четыре ядра.
+// NewScheduler заводит планировщик. Число потоков Go задаёт запуск программы,
+// а не конструктор: планировщик держит только состояние слотов и хода (D-091).
 func NewScheduler() *Scheduler {
-	runtime.GOMAXPROCS(4)
 	s := &Scheduler{}
 	s.cond = sync.NewCond(&s.mu)
 	return s

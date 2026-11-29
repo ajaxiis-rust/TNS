@@ -91,3 +91,51 @@ func TestRealRefusals(t *testing.T) {
 		t.Fatalf("приёмка: реплика героя признана отказом, phrase=%q", phrase)
 	}
 }
+
+// TestRefusalCachePerLanguage — словарь отказов читается один раз на язык
+// (D-090): детектор кэшируется по ключу языка, правка файла после сборки на
+// него не влияет, а разные языки не делят один словарь.
+func TestRefusalCachePerLanguage(t *testing.T) {
+	root := t.TempDir()
+	write := func(lang, content string) {
+		t.Helper()
+		dir := filepath.Join(root, "packs", lang)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, refusalFile), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("ru", "как ИИ\n")
+	write("xx", "против политики\n")
+
+	ru := detectorFor(root, "ru")
+	if ru == nil {
+		t.Fatal("детектор ru не собран")
+	}
+	if ok, _ := ru.Refusal("Как ИИ, не могу"); !ok {
+		t.Fatal("детектор ru не увидел маркер")
+	}
+
+	xx := detectorFor(root, "xx")
+	if xx == nil || xx == ru {
+		t.Fatalf("детектор xx = %v, want отдельный от ru", xx)
+	}
+	if ok, _ := xx.Refusal("Как ИИ, не могу"); ok {
+		t.Fatal("детектор xx использует словарь ru")
+	}
+
+	// Файл меняется после первой сборки: кэш обязан остаться прежним.
+	write("ru", "другой маркер\n")
+	again := detectorFor(root, "ru")
+	if again != ru {
+		t.Fatal("детектор ru собран повторно")
+	}
+	if ok, _ := again.Refusal("другой маркер"); ok {
+		t.Fatal("детектор перечитал словарь после кэширования")
+	}
+	if ok, _ := again.Refusal("Как ИИ, не могу"); !ok {
+		t.Fatal("кэшированный словарь потерян")
+	}
+}

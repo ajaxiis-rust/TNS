@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 // refusalFile — имя файла фраз-отказов пакета (T-12-06): по одной фразе-маркеру
@@ -83,18 +84,46 @@ func LoadRefusals(packDir string) ([]string, error) {
 	return out, sc.Err()
 }
 
-// IsRefusal — единый детектор отказов пакета (T-12-06): читает
-// packs/<lang>/refusals.txt и проверяет форму ответа text. Совпавшая фраза —
-// маркер, по которому ответ признан отказом; пустая строка — отказ не найден.
-// Словарь недоступен — отказ не найден (false, "").
+// refusalDetectors — кэш детекторов отказов по ключу языка рядом с checkers
+// (D-090): словарь packs/<lang>/refusals.txt статичен и читается один раз на
+// процесс, а не на каждый ответ модели.
+var (
+	refusalMu        sync.Mutex
+	refusalDetectors = map[string]*Detector{}
+)
+
+// detectorFor возвращает кэшированный детектор отказов языка lang из каталога
+// пакетов root: собирается при первом обращении и переиспользуется. Отказ
+// чтения словаря кэшируется nil — fail-closed без перечитывания на каждый вызов.
+func detectorFor(root, lang string) *Detector {
+	key := root + "\x00" + lang
+	refusalMu.Lock()
+	defer refusalMu.Unlock()
+	if d, ok := refusalDetectors[key]; ok {
+		return d
+	}
+	markers, err := LoadRefusals(filepath.Join(root, "packs", lang))
+	if err != nil {
+		refusalDetectors[key] = nil
+		return nil
+	}
+	d := NewDetector(markers)
+	refusalDetectors[key] = d
+	return d
+}
+
+// IsRefusal — единый детектор отказов пакета (T-12-06): берёт кэшированный по
+// языку словарь packs/<lang>/refusals.txt и проверяет форму ответа text.
+// Совпавшая фраза — маркер, по которому ответ признан отказом; пустая строка —
+// отказ не найден. Словарь недоступен — отказ не найден (false, "").
 func IsRefusal(text, lang string) (bool, string) {
 	root := engineRootOnce()
 	if root == "" {
 		return false, ""
 	}
-	markers, err := LoadRefusals(filepath.Join(root, "packs", lang))
-	if err != nil {
+	d := detectorFor(root, lang)
+	if d == nil {
 		return false, ""
 	}
-	return NewDetector(markers).Refusal(text)
+	return d.Refusal(text)
 }

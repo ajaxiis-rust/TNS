@@ -14,6 +14,9 @@ import (
 // ErrTimeout — ответ лемматизатора не пришёл за тайм-аут (T-01-09, шаг 2).
 var ErrTimeout = errors.New("lemmarpc: timeout waiting for response")
 
+// errSessionStopped — сессия лемматизатора остановлена до отправки запроса.
+var errSessionStopped = errors.New("lemmarpc: session stopped")
+
 // responseTimeout — тайм-аут ответа протокола на прогретом резиденте (шаг 2).
 // 2 с, а не 200 мс: прогон 2026-11-13 под нагрузкой (загрузка 9B-модели занимала
 // все ядра) показал lemma.fail timeout у прогретого резидента, после чего ход
@@ -30,6 +33,10 @@ var warmupTimeout = 10 * time.Second
 // maxConsecutiveTimeouts — после стольких подряд тайм-аутов клиент перезапускает
 // процесс лемматизатора (шаг 2).
 const maxConsecutiveTimeouts = 3
+
+// writeQueue — глубина очереди запросов к горутине записи. Заполнение
+// притормаживает вызывающих, но не связывает их с блокирующим stdin.
+const writeQueue = 64
 
 // Client — клиент лемматизатора по протоколу stdio/JSON. Запускает резидент по
 // пути из манифеста пакета и не зависит от реализации резидента (шаги 2–3).
@@ -50,11 +57,20 @@ type session struct {
 	reader  *bufio.Reader
 	warm    bool
 	pending map[int]chan responseResult
+	writeCh chan writeRequest
+	done    chan struct{}
+}
+
+// writeRequest — запрос, поставленный горутине записи сессии.
+type writeRequest struct {
+	id   int
+	text string
 }
 
 type responseResult struct {
-	resp *Response
-	err  error
+	resp     *Response
+	err      error
+	writeErr bool
 }
 
 // NewClient создаёт клиент для бинарника binary. logger может быть nil.
@@ -80,18 +96,21 @@ func (c *Client) Lemmatize(text string) ([]Token, error) {
 	c.nextID++
 	ch := make(chan responseResult, 1)
 	s.pending[id] = ch
-	if err := WriteRequest(s.stdin, id, text); err != nil {
-		delete(s.pending, id)
-		c.failLocked("write", err)
-		c.stopLocked()
-		c.mu.Unlock()
-		return nil, err
-	}
-	c.mu.Unlock()
-
 	timeout := responseTimeout
 	if s.warm {
 		timeout = warmupTimeout
+	}
+	c.mu.Unlock()
+
+	// Запрос уходит отдельной горутине записи, а не пишется под c.mu: резидент,
+	// переставший читать stdin, больше не блокирует остальных вызывающих (D-088).
+	select {
+	case s.writeCh <- writeRequest{id: id, text: text}:
+	case <-s.done:
+		c.mu.Lock()
+		delete(s.pending, id)
+		c.mu.Unlock()
+		return nil, errSessionStopped
 	}
 
 	select {
@@ -101,7 +120,9 @@ func (c *Client) Lemmatize(text string) ([]Token, error) {
 		s.warm = false
 		c.mu.Unlock()
 		if r.err != nil {
-			c.handleReadError(r.err)
+			if !r.writeErr {
+				c.handleReadError(r.err)
+			}
 			return nil, r.err
 		}
 		return r.resp.Tokens, nil
@@ -128,7 +149,8 @@ func (c *Client) Close() error {
 	return nil
 }
 
-// startLocked запускает процесс и читатель ответов. Вызывается под c.mu.
+// startLocked запускает процесс, читатель ответов и писатель запросов.
+// Вызывается под c.mu.
 func (c *Client) startLocked() error {
 	cmd := exec.Command(c.binary)
 	stdin, err := cmd.StdinPipe()
@@ -149,22 +171,27 @@ func (c *Client) startLocked() error {
 		reader:  bufio.NewReader(stdout),
 		warm:    true,
 		pending: map[int]chan responseResult{},
+		writeCh: make(chan writeRequest, writeQueue),
+		done:    make(chan struct{}),
 	}
 	c.cur = s
 	go c.pump(s)
+	go c.writer(s)
 	return nil
 }
 
 // stopLocked останавливает текущий процесс и забывает сессию. Вызывается под c.mu.
 func (c *Client) stopLocked() {
-	if c.cur == nil {
+	s := c.cur
+	if s == nil {
 		return
 	}
-	if c.cur.cmd.Process != nil {
-		_ = c.cur.cmd.Process.Kill()
-		_ = c.cur.cmd.Wait()
-	}
+	close(s.done)
 	c.cur = nil
+	if s.cmd.Process != nil {
+		_ = s.cmd.Process.Kill()
+		_ = s.cmd.Wait()
+	}
 }
 
 // handleReadError пишет ошибку чтения в журнал и останавливает процесс.
@@ -183,6 +210,44 @@ func (c *Client) failLocked(reason string, err error) {
 	_ = c.logger.Event("lemma", journal.EventLemmaFail,
 		journal.Field{Key: "reason", Value: reason},
 		journal.Field{Key: "error", Value: err.Error()})
+}
+
+// writer — единственный писатель stdin сессии: сериализует запросы и держит
+// блокирующий ввод-вывод вне c.mu.
+func (c *Client) writer(s *session) {
+	for {
+		select {
+		case <-s.done:
+			return
+		case req := <-s.writeCh:
+			if err := WriteRequest(s.stdin, req.id, req.text); err != nil {
+				// Сессию остановили намеренно — ошибка записи ожидаема.
+				select {
+				case <-s.done:
+					return
+				default:
+				}
+				c.writeFailed(s, err)
+				return
+			}
+		}
+	}
+}
+
+// writeFailed сообщает ожидающим об ошибке записи, пишет событие и останавливает
+// сессию. Если сессия уже заменена, ошибка относится к старой и молча теряется.
+func (c *Client) writeFailed(s *session, err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.cur != s {
+		return
+	}
+	c.failLocked("write", err)
+	for id, ch := range s.pending {
+		delete(s.pending, id)
+		ch <- responseResult{err: err, writeErr: true}
+	}
+	c.stopLocked()
 }
 
 // pump — единственный читатель stdout сессии: читает ответы в порядке строк и

@@ -194,6 +194,43 @@ func TestClient(t *testing.T) {
 	})
 }
 
+// TestClientHungResident — зависший резидент не блокирует других вызывающих
+// (D-088): пока горутина записи застряла на stdin, следующий запрос получает
+// собственный тайм-аут, а не ждёт мьютекс клиента.
+func TestClientHungResident(t *testing.T) {
+	fake := buildFake(t)
+	t.Setenv("LEMMARPC_FAKE_HANG", "1")
+	oldWarmup, oldResponse := warmupTimeout, responseTimeout
+	warmupTimeout, responseTimeout = 200*time.Millisecond, 200*time.Millisecond
+	t.Cleanup(func() { warmupTimeout, responseTimeout = oldWarmup, oldResponse })
+
+	c := NewClient(fake, nil)
+	defer c.Close()
+
+	// Запрос больше ёмкости канала stdin: резидент stdin не читает, и горутина
+	// записи застревает на блокирующем Write.
+	firstDone := make(chan error, 1)
+	go func() {
+		_, err := c.Lemmatize(strings.Repeat("а", 1<<20))
+		firstDone <- err
+	}()
+	if _, err := c.Lemmatize("не хочу"); !errors.Is(err, ErrTimeout) {
+		t.Fatalf("второй запрос: err = %v, want ErrTimeout", err)
+	}
+
+	start := time.Now()
+	if _, err := c.Lemmatize("не хочу"); !errors.Is(err, ErrTimeout) {
+		t.Fatalf("третий запрос: err = %v, want ErrTimeout", err)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("запрос ждал застрявшую запись %v, want < 1s", elapsed)
+	}
+	// Первый запрос мог попасть под перезапуск сессии после третьего тайм-аута.
+	if err := <-firstDone; !errors.Is(err, ErrTimeout) && !errors.Is(err, errSessionStopped) {
+		t.Fatalf("первый запрос: err = %v, want ErrTimeout", err)
+	}
+}
+
 // distinctPIDs возвращает уникальные PID из лога, по одному на строку.
 func distinctPIDs(log string) []int {
 	var out []int

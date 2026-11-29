@@ -5,6 +5,7 @@
 //
 //	LEMMARPC_FAKE_DELAY    — задержка каждого ответа (Go duration, например "300ms").
 //	LEMMARPC_FAKE_PID_LOG  — файл, в который при старте дописывается PID процесса.
+//	LEMMARPC_FAKE_HANG     — не читать stdin вовсе: имитация зависшего резидента.
 package main
 
 import (
@@ -19,6 +20,14 @@ import (
 
 func main() {
 	logPID()
+
+	// Зависший резидент не читает stdin: канал запросов заполняется, и клиент
+	// обязан не держать на этом мьютекс (D-088).
+	if os.Getenv("LEMMARPC_FAKE_HANG") != "" {
+		for {
+			time.Sleep(time.Hour)
+		}
+	}
 
 	delay := time.Duration(0)
 	if s := os.Getenv("LEMMARPC_FAKE_DELAY"); s != "" {

@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -182,6 +183,19 @@ func TestTurnPriority(t *testing.T) {
 			t.Fatalf("запросов к слоту после хода = %d, want 1", got)
 		}
 	})
+}
+
+// TestNewSchedulerKeepsGOMAXPROCS — конструктор не меняет число потоков Go
+// (D-091): решение о GOMAXPROCS принимает запуск программы.
+func TestNewSchedulerKeepsGOMAXPROCS(t *testing.T) {
+	old := runtime.GOMAXPROCS(2)
+	t.Cleanup(func() { runtime.GOMAXPROCS(old) })
+
+	_ = core.NewScheduler()
+
+	if got := runtime.GOMAXPROCS(0); got != 2 {
+		t.Fatalf("GOMAXPROCS после NewScheduler = %d, want 2", got)
+	}
 }
 
 // openWorkshopHandle — фикстурная оперативная база мира с миграциями (как в
