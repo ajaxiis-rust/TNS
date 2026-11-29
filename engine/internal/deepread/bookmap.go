@@ -387,39 +387,3 @@ func writeBookMap(lit *db.Handle, bm *BookMap) error {
 	}
 	return nil
 }
-
-// LoadBookMap читает последнюю карту книги-источника: строки forge_log
-// kind='book_map' читаются от новых к старым, берётся первая по book_id.
-func LoadBookMap(lit *db.Handle, bookID int64) (*BookMap, bool, error) {
-	if lit == nil {
-		return nil, false, ErrNoStore
-	}
-	if bookID <= 0 {
-		return nil, false, fmt.Errorf("deepread: карта книги: book_id %d", bookID)
-	}
-	rows, err := lit.Query(
-		`SELECT task FROM forge_log WHERE kind = ? AND status = ? ORDER BY id DESC`,
-		KindBookMap, statusDone)
-	if err != nil {
-		return nil, false, fmt.Errorf("deepread: карта книги %d: %w", bookID, err)
-	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var task string
-		if err := rows.Scan(&task); err != nil {
-			return nil, false, fmt.Errorf("deepread: карта книги %d: %w", bookID, err)
-		}
-		var bm BookMap
-		if err := json.Unmarshal([]byte(task), &bm); err != nil {
-			continue
-		}
-		if bm.BookID == bookID {
-			return &bm, true, nil
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, false, fmt.Errorf("deepread: карта книги %d: %w", bookID, err)
-	}
-	return nil, false, nil
-}

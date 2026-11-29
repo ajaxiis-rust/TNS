@@ -1215,6 +1215,56 @@ body {
   overflow-wrap: anywhere;
 }
 
+.book-edits {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  margin-top: 12px;
+  border-top: 1px solid var(--border, #23262c);
+}
+
+.book-edits__title {
+  margin: 0;
+  font-size: 0.74rem;
+  color: var(--fg, #e8e8ea);
+}
+
+.book-edits__hint {
+  margin: 0;
+  font-size: 0.68rem;
+  color: var(--muted, #6f717a);
+}
+
+.book-edits__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.book-edits__row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.book-edits__before,
+.book-edits__after {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.book-edits__actions {
+  display: flex;
+  gap: 6px;
+}
+
+.book-edits__status {
+  font-size: 0.7rem;
+  color: var(--fg-dim, #a2a3aa);
+  overflow-wrap: anywhere;
+}
+
 .book-export {
   display: flex;
   flex-wrap: wrap;

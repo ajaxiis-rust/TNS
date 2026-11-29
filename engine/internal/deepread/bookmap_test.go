@@ -232,12 +232,13 @@ func TestBuildBookMap(t *testing.T) {
 		t.Errorf("BuiltAt = %q", bm.BuiltAt)
 	}
 
-	saved, ok, err := deepread.LoadBookMap(lit, bookID)
-	if err != nil {
-		t.Fatalf("LoadBookMap: %v", err)
+	var saved deepread.BookMap
+	var task string
+	if err := lit.QueryRow(`SELECT task FROM forge_log WHERE kind = ?`, deepread.KindBookMap).Scan(&task); err != nil {
+		t.Fatalf("карта книги не легла в литературную базу: %v", err)
 	}
-	if !ok {
-		t.Fatal("карта книги не легла в литературную базу")
+	if err := json.Unmarshal([]byte(task), &saved); err != nil {
+		t.Fatalf("сохранённая карта не JSON: %v", err)
 	}
 	if saved.Text != bm.Text || len(saved.Places) != 2 || len(saved.Scenes) != 1 {
 		t.Errorf("сохранённая карта = %+v", saved)
@@ -280,8 +281,8 @@ func TestBuildBookMapDegradation(t *testing.T) {
 	if failing.calls != 1 {
 		t.Errorf("вызовов слота = %d, want 1", failing.calls)
 	}
-	if bm, ok, err := deepread.LoadBookMap(lit, bookID); err != nil || ok {
-		t.Errorf("LoadBookMap после отказа = (%v, %v, %v), want пусто", bm, ok, err)
+	if n := countRows(t, lit, `SELECT COUNT(*) FROM forge_log WHERE kind = ?`, deepread.KindBookMap); n != 0 {
+		t.Errorf("строк forge_log book_map после отказа = %d, want 0", n)
 	}
 
 	if _, err := deepread.BuildBookMap(context.Background(), lit, deepread.MapInput{

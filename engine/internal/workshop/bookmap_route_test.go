@@ -194,12 +194,12 @@ func TestBookMapThroughSourcesMapRoute(t *testing.T) {
 	if strings.Contains(body, "Глава тайная") {
 		t.Errorf("промпт карты содержит прозу: %s", body)
 	}
-	saved, ok, err := deepread.LoadBookMap(lit, bookID)
-	if err != nil || !ok {
-		t.Fatalf("LoadBookMap = (%v, %v, %v), want карту в литературной базе", saved, ok, err)
+	var task string
+	if err := lit.QueryRow(`SELECT task FROM forge_log WHERE kind = ?`, deepread.KindBookMap).Scan(&task); err != nil {
+		t.Fatalf("карта не легла в литературную базу: %v", err)
 	}
-	if saved.Text != bookMapAnswer {
-		t.Errorf("сохранённый текст карты = %q", saved.Text)
+	if !strings.Contains(task, bookMapAnswer) {
+		t.Errorf("сохранённый текст карты = %q", task)
 	}
 }
 
@@ -247,7 +247,11 @@ func TestBookMapWithoutKeys(t *testing.T) {
 	if provider.calls.Load() != 0 {
 		t.Errorf("провайдер без ключа вызван %d раз", provider.calls.Load())
 	}
-	if bm, ok, err := deepread.LoadBookMap(lit, bookID); err != nil || ok {
-		t.Errorf("карта записана при отказе: (%+v, %v, %v)", bm, ok, err)
+	var rows int
+	if err := lit.QueryRow(`SELECT COUNT(*) FROM forge_log WHERE kind = ?`, deepread.KindBookMap).Scan(&rows); err != nil {
+		t.Fatalf("чтение forge_log: %v", err)
+	}
+	if rows != 0 {
+		t.Errorf("строк book_map после отказа = %d, want 0", rows)
 	}
 }

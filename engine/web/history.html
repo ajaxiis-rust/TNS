@@ -26,6 +26,16 @@
     </div>
     <div class="book-panel" data-book-panel="censor" hidden>
       <ul class="book-cuts" id="book-cuts"></ul>
+      <form class="book-edits" id="book-edits">
+        <h3 class="book-edits__title" data-i18n="book.edits.title">Правки игрока</h3>
+        <p class="book-edits__hint" data-i18n="book.edits.hint">Орфография и пунктуация выбранной главы: «было → стало».</p>
+        <div class="book-edits__rows" id="book-edits-rows"></div>
+        <div class="book-edits__actions">
+          <button type="button" class="book-edits__add" id="book-edits-add" data-i18n="book.edits.add">Ещё пара</button>
+          <button type="submit" class="book-edits__submit" id="book-edits-submit" data-i18n="book.edits.submit">Применить правки</button>
+        </div>
+        <span class="book-edits__status" id="book-edits-status"></span>
+      </form>
     </div>
     <div class="book-panel" data-book-panel="raw" hidden>
       <ul class="book-raw" id="book-raw"></ul>

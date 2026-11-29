@@ -2,6 +2,7 @@ package webapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -306,5 +307,199 @@ func TestBookExport(t *testing.T) {
 	}
 	if rr := bookRequest(t, handleBookExport, bookExportPath+"?world=alpha&format=md&scope=chapter"); rr.Code != http.StatusBadRequest {
 		t.Fatalf("GET chapter без номера: status = %d, want 400", rr.Code)
+	}
+}
+
+// seedBookEditorChapter вставляет главу с версией Редактора (edited_by='editor',
+// published=0) и без действующей издательской версии — вход правок игрока.
+func seedBookEditorChapter(t *testing.T, path string, day int64, title, text, digest string) int64 {
+	t.Helper()
+	core, err := db.OpenWriterAs(path, db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(core): %v", err)
+	}
+	defer core.Close()
+
+	res, err := core.Exec("book_chapters",
+		`INSERT INTO book_chapters (day, title, status, kind, digest) VALUES (?, ?, 'closed', 'chapter', ?)`,
+		day, title, digest)
+	if err != nil {
+		t.Fatalf("INSERT book_chapters: %v", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		t.Fatalf("LastInsertId: %v", err)
+	}
+	if _, err := core.Exec("book_text",
+		`INSERT INTO book_text (chapter_id, version, text, edited_by, published) VALUES (?, 2, ?, 'editor', 0)`,
+		id, text); err != nil {
+		t.Fatalf("INSERT book_text: %v", err)
+	}
+	return id
+}
+
+// bookPost отправляет POST на маршрут книги с JSON-телом.
+func bookPost(t *testing.T, h http.HandlerFunc, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rr := httptest.NewRecorder()
+	h(rr, req)
+	return rr
+}
+
+// TestBookEditsApply — «Проверка» T-27-01: правка игрока применяется к версии
+// главы, а версия Редактора публикуется мостом до правок (источник editSource).
+func TestBookEditsApply(t *testing.T) {
+	path := seedBookWorld(t)
+	ch := seedBookEditorChapter(t, path, 1, "Глава 1",
+		"Иван пришёл. превед олдбанский. Ночь опустилась на город.", "Глава закрыта сном.")
+
+	body := fmt.Sprintf(`{"world":"alpha","chapter_id":%d,"edits":[{"before":"олдбанский","after":"олбанский"}]}`, ch)
+	rr := bookPost(t, handleBookEdits, bookEditsPath, body)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("POST %s: status = %d, want 200; body=%s", bookEditsPath, rr.Code, rr.Body.String())
+	}
+	var out bookEditsResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
+		t.Fatalf("bad JSON: %v (body=%s)", err, rr.Body.String())
+	}
+	if len(out.Applied) != 1 || out.Applied[0].Before != "олдбанский" || out.Applied[0].After != "олбанский" {
+		t.Fatalf("applied = %+v, want одну правку", out.Applied)
+	}
+	if len(out.Rejected) != 0 {
+		t.Fatalf("rejected = %+v, want пусто", out.Rejected)
+	}
+
+	core, err := db.OpenWriterAs(path, db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(core): %v", err)
+	}
+	defer core.Close()
+
+	var editorPublished int
+	if err := core.QueryRow(
+		`SELECT published FROM book_text WHERE chapter_id = ? AND edited_by = 'editor'`, ch).
+		Scan(&editorPublished); err != nil {
+		t.Fatalf("SELECT published версии Редактора: %v", err)
+	}
+	if editorPublished != 1 {
+		t.Fatalf("версия Редактора published = %d, want 1 (мост публикации)", editorPublished)
+	}
+	var playerText string
+	if err := core.QueryRow(
+		`SELECT text FROM book_text WHERE chapter_id = ? AND edited_by = 'player' ORDER BY version DESC LIMIT 1`, ch).
+		Scan(&playerText); err != nil {
+		t.Fatalf("SELECT текста правок игрока: %v", err)
+	}
+	if !strings.Contains(playerText, "олбанский") || strings.Contains(playerText, "олдбанский") {
+		t.Fatalf("текст правок игрока = %q, want применённую правку", playerText)
+	}
+}
+
+// TestBookEditsRejected — отклонённая Цензором правка возвращается с причиной и
+// в книгу не попадает.
+func TestBookEditsRejected(t *testing.T) {
+	path := seedBookWorld(t)
+	ch := seedBookChapter(t, path, 1, "Глава 1", "Иван пришёл домой. Ночь тиха.", "Дайджест.")
+
+	body := fmt.Sprintf(`{"world":"alpha","chapter_id":%d,"edits":[{"before":"Иван пришёл","after":"Гастон пришёл"}]}`, ch)
+	rr := bookPost(t, handleBookEdits, bookEditsPath, body)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("POST %s: status = %d, want 200; body=%s", bookEditsPath, rr.Code, rr.Body.String())
+	}
+	var out bookEditsResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
+		t.Fatalf("bad JSON: %v (body=%s)", err, rr.Body.String())
+	}
+	if len(out.Applied) != 0 {
+		t.Fatalf("applied = %+v, want пусто", out.Applied)
+	}
+	if len(out.Rejected) != 1 {
+		t.Fatalf("rejected = %+v, want одну отклонённую правку", out.Rejected)
+	}
+	if out.Rejected[0].Reason == "" {
+		t.Fatal("rejected без причины Цензора")
+	}
+	if out.Rejected[0].After != "Гастон пришёл" {
+		t.Fatalf("rejected[0] = %+v, want текст правки", out.Rejected[0])
+	}
+}
+
+// TestBookEditsPublishBridge — глава с версией Редактора публикуется мостом до
+// правок: отклонённая правка всё равно проходит без ErrNoPublished.
+func TestBookEditsPublishBridge(t *testing.T) {
+	path := seedBookWorld(t)
+	ch := seedBookEditorChapter(t, path, 1, "Глава 1", "Иван пришёл домой.", "Дайджест.")
+
+	body := fmt.Sprintf(`{"world":"alpha","chapter_id":%d,"edits":[{"before":"Иван пришёл","after":"Гастон пришёл"}]}`, ch)
+	rr := bookPost(t, handleBookEdits, bookEditsPath, body)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("POST %s: status = %d, want 200 без ErrNoPublished; body=%s", bookEditsPath, rr.Code, rr.Body.String())
+	}
+	var out bookEditsResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
+		t.Fatalf("bad JSON: %v (body=%s)", err, rr.Body.String())
+	}
+	if len(out.Rejected) != 1 {
+		t.Fatalf("rejected = %+v, want одну отклонённую правку", out.Rejected)
+	}
+
+	core, err := db.OpenWriterAs(path, db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(core): %v", err)
+	}
+	defer core.Close()
+	var version int64
+	if err := core.QueryRow(
+		`SELECT version FROM book_text WHERE chapter_id = ? AND published = 1`, ch).Scan(&version); err != nil {
+		t.Fatalf("SELECT published версии: %v", err)
+	}
+	if version != 2 {
+		t.Fatalf("published версия = %d, want 2 (версия Редактора)", version)
+	}
+}
+
+// TestBookEditsBadRequest — отказы маршрута правок: тело, мир, глава, пустые
+// правки и глава без версии для правок.
+func TestBookEditsBadRequest(t *testing.T) {
+	path := seedBookWorld(t)
+	ch := seedBookChapter(t, path, 1, "Глава 1", "Текст.", "Дайджест.")
+
+	cases := []struct {
+		name string
+		body string
+		want int
+	}{
+		{"bad json", `{`, http.StatusBadRequest},
+		{"no world", fmt.Sprintf(`{"chapter_id":%d,"edits":[{"before":"а","after":"б"}]}`, ch), http.StatusBadRequest},
+		{"no chapter", `{"world":"alpha","edits":[{"before":"а","after":"б"}]}`, http.StatusBadRequest},
+		{"no edits", fmt.Sprintf(`{"world":"alpha","chapter_id":%d}`, ch), http.StatusBadRequest},
+		{"no world file", `{"world":"nope","chapter_id":1,"edits":[{"before":"а","after":"б"}]}`, http.StatusNotFound},
+	}
+	for _, c := range cases {
+		if rr := bookPost(t, handleBookEdits, bookEditsPath, c.body); rr.Code != c.want {
+			t.Errorf("%s: status = %d, want %d; body=%s", c.name, rr.Code, c.want, rr.Body.String())
+		}
+	}
+
+	// Глава без версии текста: править нечего — конфликт, а не отказ тела.
+	core, err := db.OpenWriterAs(path, db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(core): %v", err)
+	}
+	defer core.Close()
+	res, err := core.Exec("book_chapters",
+		`INSERT INTO book_chapters (day, title, status, kind) VALUES (9, 'Пустая', 'closed', 'chapter')`)
+	if err != nil {
+		t.Fatalf("INSERT book_chapters: %v", err)
+	}
+	emptyID, err := res.LastInsertId()
+	if err != nil {
+		t.Fatalf("LastInsertId: %v", err)
+	}
+	body := fmt.Sprintf(`{"world":"alpha","chapter_id":%d,"edits":[{"before":"а","after":"б"}]}`, emptyID)
+	if rr := bookPost(t, handleBookEdits, bookEditsPath, body); rr.Code != http.StatusConflict {
+		t.Fatalf("глава без версии: status = %d, want 409; body=%s", rr.Code, rr.Body.String())
 	}
 }

@@ -94,6 +94,10 @@
     bookChapterText: "book-chapter-text",
     bookCuts: "book-cuts",
     bookRaw: "book-raw",
+    bookEdits: "book-edits",
+    bookEditsRows: "book-edits-rows",
+    bookEditsAdd: "book-edits-add",
+    bookEditsStatus: "book-edits-status",
     bookExport: "book-export",
     bookExportScope: "book-export-scope",
     bookExportChapter: "book-export-chapter",
@@ -1726,6 +1730,7 @@
 
   var bookLoaded = false;
   var bookWindow = null;
+  var bookChapterID = 0;
 
   function openBookWindow() {
     if (bookLoaded) {
@@ -1783,6 +1788,20 @@
         submitBookExport();
       });
     }
+    var editForm = byId(IDS.bookEdits);
+    if (editForm) {
+      editForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+        submitBookEdits();
+      });
+    }
+    var editAdd = byId(IDS.bookEditsAdd);
+    if (editAdd) {
+      editAdd.addEventListener("click", addBookEditRow);
+    }
+    if (editForm) {
+      addBookEditRow();
+    }
   }
 
   function switchBookTab(name) {
@@ -1811,6 +1830,7 @@
 
   function renderBookWindow(data) {
     var dict = window.I18N || {};
+    bookChapterID = data.chapter ? data.chapter.chapter_id : 0;
     var digest = byId(IDS.bookDigest);
     if (digest) {
       digest.textContent = data.digest || "";
@@ -1883,6 +1903,85 @@
       if (statusEl) {
         statusEl.textContent = res.path || "ok";
       }
+    }).catch(function (err) {
+      if (statusEl) {
+        statusEl.textContent = err.message;
+      }
+    });
+  }
+
+  function addBookEditRow() {
+    var rows = byId(IDS.bookEditsRows);
+    if (!rows) {
+      return;
+    }
+    var dict = window.I18N || {};
+    var row = document.createElement("div");
+    row.className = "book-edits__row";
+    row.innerHTML = '<input class="book-edits__before" type="text" placeholder="' +
+      escapeHTML(dict["book.edits.before"] || "Было") + '">' +
+      '<span class="book-edits__arrow" aria-hidden="true">→</span>' +
+      '<input class="book-edits__after" type="text" placeholder="' +
+      escapeHTML(dict["book.edits.after"] || "Стало") + '">';
+    rows.appendChild(row);
+  }
+
+  function bookEditRows() {
+    var rows = byId(IDS.bookEditsRows);
+    if (!rows) {
+      return [];
+    }
+    var edits = [];
+    rows.querySelectorAll(".book-edits__row").forEach(function (row) {
+      var before = row.querySelector(".book-edits__before").value.trim();
+      var after = row.querySelector(".book-edits__after").value.trim();
+      if (before && after) {
+        edits.push({ before: before, after: after });
+      }
+    });
+    return edits;
+  }
+
+  function submitBookEdits() {
+    var dict = window.I18N || {};
+    var statusEl = byId(IDS.bookEditsStatus);
+    if (statusEl) {
+      statusEl.textContent = "";
+    }
+    if (!bookChapterID) {
+      if (statusEl) {
+        statusEl.textContent = dict["book.edits.nochapter"] || "Обработанной главы для правок пока нет.";
+      }
+      return;
+    }
+    var edits = bookEditRows();
+    if (edits.length === 0) {
+      if (statusEl) {
+        statusEl.textContent = dict["book.edits.empty"] || "Заполните пару «было → стало».";
+      }
+      return;
+    }
+    postJSON("/api/book/edits", {
+      world: activeSlugValue(),
+      chapter_id: bookChapterID,
+      edits: edits
+    }).then(function (res) {
+      var applied = (res && res.applied) || [];
+      var rejected = (res && res.rejected) || [];
+      var parts = [
+        (dict["book.edits.applied"] || "Применено") + ": " + applied.length,
+        (dict["book.edits.rejected"] || "Отклонено") + ": " + rejected.length
+      ];
+      applied.forEach(function (item) {
+        parts.push(item.before + " → " + item.after);
+      });
+      rejected.forEach(function (item) {
+        parts.push(item.after + " — " + (item.reason || ""));
+      });
+      if (statusEl) {
+        statusEl.textContent = parts.join(" · ");
+      }
+      loadBookData();
     }).catch(function (err) {
       if (statusEl) {
         statusEl.textContent = err.message;

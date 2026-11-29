@@ -23,6 +23,7 @@
 | GET | `/api/book/digest` | query `world=<slug>` | `{"world":"…","digest_state":"digest|no_digest","digest":"…","claim_drift":N}` — полоса дайджеста последней обработанной главы | `method_not_allowed`, `bad_request`, `not_found`, `internal` |
 | GET | `/api/book/censor-cuts` | query `world=<slug>` | `{"world":"…","cuts":[{"chapter_id","before","after","reason","status"}]}` — правки Цензора «было → стало» | `method_not_allowed`, `bad_request`, `not_found`, `internal` |
 | GET | `/api/book/export` | query `world=<slug>&format=md&scope=book|chapter[&chapter=N]` | `{"world":"…","scope":"book|chapter","format":"md","path":"<slug>-book.md"}` — выгрузка MD в `<root>/worlds/<slug>/export/` | `method_not_allowed`, `bad_request`, `not_found`, `internal` |
+| POST | `/api/book/edits` | `{"world":"<slug>","chapter_id":N,"edits":[{"before":"…","after":"…"}]}` — пары не длиннее 2000 токенов (IMP-7) | `{"applied":[{"before","after"}],"rejected":[{"before","after","reason"}]}` — правки игрока выбранной главы: применённые и отклонённые Цензором с причиной; версия Редактора публикуется до правок | `method_not_allowed`, `bad_request`, `not_found`, `conflict` (у главы нет версии для правок), `internal` |
 | GET | `/atlas.html` | — | `atlas.html` из embed | `method_not_allowed`, `not_found` |
 | GET | `/history.html` | — | `history.html` из embed | `method_not_allowed`, `not_found` |
 | GET | `/mcp.html` | — | `mcp.html` из embed | `method_not_allowed`, `not_found` |
@@ -94,6 +95,7 @@ GET /api/book/window
 GET /api/book/digest
 GET /api/book/censor-cuts
 GET /api/book/export
+POST /api/book/edits
 GET /atlas.html
 GET /history.html
 GET /mcp.html

@@ -82,6 +82,7 @@ func routeSpecs(hub *Hub) []routeSpec {
 		{method: http.MethodGet, path: bookDigestPath, handle: handleBookDigest},
 		{method: http.MethodGet, path: bookCutsPath, handle: handleBookCuts},
 		{method: http.MethodGet, path: bookExportPath, handle: handleBookExport},
+		{method: http.MethodPost, path: bookEditsPath, handle: handleBookEdits},
 		{method: http.MethodGet, path: "/atlas.html", handle: handleAtlasScreen},
 		{method: http.MethodGet, path: "/history.html", handle: handleHistoryScreen},
 		{method: http.MethodGet, path: "/mcp.html", handle: handleMcpScreen},
