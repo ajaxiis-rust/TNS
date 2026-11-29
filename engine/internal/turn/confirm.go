@@ -1,7 +1,6 @@
 package turn
 
 import (
-	"bufio"
 	"context"
 	"math"
 	"os"
@@ -47,35 +46,16 @@ func LoadConfirmConfig(path string) (ConfirmConfig, error) {
 // dict_threshold, vector_threshold, margin_dict, margin_vector.
 func parseConfirmSection(data string) (ConfirmConfig, error) {
 	cfg := DefaultConfirmConfig()
-
-	inConfirm := false
-	sc := bufio.NewScanner(strings.NewReader(data))
-	for sc.Scan() {
-		raw := sc.Text()
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-
-		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
-		if indent == 0 {
-			inConfirm = trimmed == "confirm:"
-			continue
-		}
-		if !inConfirm {
-			continue
-		}
-
-		key, value, ok := strings.Cut(trimmed, ":")
-		if !ok {
-			continue
-		}
-		value = strings.TrimSpace(strings.SplitN(value, "#", 2)[0])
+	fields, err := parseConfigSection(data, "confirm")
+	if err != nil {
+		return ConfirmConfig{}, err
+	}
+	for key, value := range fields {
 		f, err := strconv.ParseFloat(value, 64)
 		if err != nil {
 			continue
 		}
-		switch strings.TrimSpace(key) {
+		switch key {
 		case "dict_threshold":
 			cfg.DictThreshold = f
 		case "vector_threshold":
@@ -85,9 +65,6 @@ func parseConfirmSection(data string) (ConfirmConfig, error) {
 		case "margin_vector":
 			cfg.MarginVector = f
 		}
-	}
-	if err := sc.Err(); err != nil {
-		return ConfirmConfig{}, err
 	}
 	return cfg, nil
 }

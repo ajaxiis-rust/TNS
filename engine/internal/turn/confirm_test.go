@@ -134,3 +134,61 @@ func TestConfirmConfigLoaded(t *testing.T) {
 		t.Fatalf("engine/config.yaml пороги = %+v, ожидались 0.6/0.75/0.7/0.85", cfg)
 	}
 }
+
+// TestConfigSectionsSharedFormat проверяет общий разбор секций (D-058):
+// одинаковый формат confirm и time разбирается обоими загрузчиками одинаково —
+// отступы пробелами или табуляцией, встроенные и целые строки-комментарии,
+// пустые строки, ключи в перестановке.
+func TestConfigSectionsSharedFormat(t *testing.T) {
+	formats := []struct {
+		name string
+		data string
+	}{
+		{
+			name: "пробелы",
+			data: "confirm:\n  dict_threshold: 0.51\n  vector_threshold: 0.76\n" +
+				"  margin_dict: 0.71\n  margin_vector: 0.86\n\ntime:\n  night_threshold_min: 360\n",
+		},
+		{
+			name: "табуляция",
+			data: "confirm:\n\tdict_threshold: 0.51\n\tvector_threshold: 0.76\n" +
+				"\tmargin_dict: 0.71\n\tmargin_vector: 0.86\n\ntime:\n\tnight_threshold_min: 360\n",
+		},
+		{
+			name: "комментарии и перестановка",
+			data: "# шапка файла\nconfirm:\n  margin_vector: 0.86  # запас вектора\n\n" +
+				"  dict_threshold: 0.51\n  vector_threshold: 0.76\n  margin_dict: 0.71\n" +
+				"time:\n  night_threshold_min: 360  # ночь\n",
+		},
+	}
+	for _, f := range formats {
+		t.Run(f.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.yaml")
+			if err := os.WriteFile(path, []byte(f.data), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			got, err := LoadConfirmConfig(path)
+			if err != nil {
+				t.Fatalf("LoadConfirmConfig: %v", err)
+			}
+			want := ConfirmConfig{
+				DictThreshold:   0.51,
+				VectorThreshold: 0.76,
+				MarginDict:      0.71,
+				MarginVector:    0.86,
+			}
+			if got != want {
+				t.Fatalf("confirm = %+v, ожидалось %+v", got, want)
+			}
+
+			tcfg, err := LoadTimeConfig(path)
+			if err != nil {
+				t.Fatalf("LoadTimeConfig: %v", err)
+			}
+			if tcfg.NightThresholdMin != 360 {
+				t.Fatalf("night_threshold_min = %d, ожидалось 360", tcfg.NightThresholdMin)
+			}
+		})
+	}
+}

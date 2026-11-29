@@ -1,7 +1,6 @@
 package turn
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"os"
@@ -326,40 +325,14 @@ func LoadTimeConfig(path string) (TimeConfig, error) {
 // night_threshold_min.
 func parseTimeSection(data string) (TimeConfig, error) {
 	cfg := DefaultTimeConfig()
-
-	inTime := false
-	sc := bufio.NewScanner(strings.NewReader(data))
-	for sc.Scan() {
-		raw := sc.Text()
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-
-		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
-		if indent == 0 {
-			inTime = trimmed == "time:"
-			continue
-		}
-		if !inTime {
-			continue
-		}
-
-		key, value, ok := strings.Cut(trimmed, ":")
-		if !ok {
-			continue
-		}
-		value = strings.TrimSpace(strings.SplitN(value, "#", 2)[0])
-		n, err := strconv.ParseInt(value, 10, 64)
-		if err != nil {
-			continue
-		}
-		if strings.TrimSpace(key) == "night_threshold_min" {
+	fields, err := parseConfigSection(data, "time")
+	if err != nil {
+		return TimeConfig{}, err
+	}
+	if value, ok := fields["night_threshold_min"]; ok {
+		if n, err := strconv.ParseInt(value, 10, 64); err == nil {
 			cfg.NightThresholdMin = n
 		}
-	}
-	if err := sc.Err(); err != nil {
-		return TimeConfig{}, err
 	}
 	return cfg, nil
 }
