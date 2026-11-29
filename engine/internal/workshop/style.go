@@ -1,7 +1,6 @@
 package workshop
 
 import (
-	"bufio"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -54,46 +53,22 @@ func LoadStyleConfig(path string) (StyleConfig, error) {
 }
 
 // parseStyleSection разбирает топ-ключ `style:` со скалярными полями
-// sample_count и sample_token_limit.
+// sample_count и sample_token_limit общим разбором секций.
 func parseStyleSection(data string) (StyleConfig, error) {
 	cfg := DefaultStyleConfig()
-
-	inStyle := false
-	sc := bufio.NewScanner(strings.NewReader(data))
-	for sc.Scan() {
-		raw := sc.Text()
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-
-		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
-		if indent == 0 {
-			inStyle = trimmed == "style:"
-			continue
-		}
-		if !inStyle {
-			continue
-		}
-
-		key, value, ok := strings.Cut(trimmed, ":")
-		if !ok {
-			continue
-		}
-		value = strings.TrimSpace(strings.SplitN(value, "#", 2)[0])
-		n, err := strconv.Atoi(value)
-		if err != nil {
-			continue
-		}
-		switch strings.TrimSpace(key) {
-		case "sample_count":
+	fields, err := parseConfigSection(data, "style", "sample_count", "sample_token_limit")
+	if err != nil {
+		return StyleConfig{}, err
+	}
+	if raw, ok := fields["sample_count"]; ok {
+		if n, err := strconv.Atoi(raw); err == nil {
 			cfg.SampleCount = n
-		case "sample_token_limit":
-			cfg.SampleTokenLimit = n
 		}
 	}
-	if err := sc.Err(); err != nil {
-		return StyleConfig{}, err
+	if raw, ok := fields["sample_token_limit"]; ok {
+		if n, err := strconv.Atoi(raw); err == nil {
+			cfg.SampleTokenLimit = n
+		}
 	}
 	return cfg, nil
 }

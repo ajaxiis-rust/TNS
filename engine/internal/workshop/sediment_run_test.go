@@ -39,10 +39,10 @@ func insertSedimentScene(t *testing.T, h *db.Handle, turnID int64, prose string)
 }
 
 // insertSedimentOrder ставит заказ sediment со статусом queued и заданным
-// приоритетом; payload — ссылка на сцену по turn_id.
-func insertSedimentOrder(t *testing.T, h *db.Handle, turnID int64, priority int, created string) int64 {
+// приоритетом; payload — ссылка на сцену по turn_id и теги сцены из разбора.
+func insertSedimentOrder(t *testing.T, h *db.Handle, turnID int64, priority int, created string, tags ...string) int64 {
 	t.Helper()
-	payload, err := json.Marshal(workshop.SedimentOrderPayload{TurnID: turnID, SessionID: 1, Kind: "bank"})
+	payload, err := json.Marshal(workshop.SedimentOrderPayload{TurnID: turnID, SessionID: 1, Kind: "bank", Tags: tags})
 	if err != nil {
 		t.Fatalf("marshal payload: %v", err)
 	}
@@ -217,7 +217,9 @@ func bankPoolCount(t *testing.T, lit *db.Handle) int {
 
 // TestSedimentRemelt — переплавка осевшего (T-21-09): запись высокого доверия
 // (вердикт авто-критика clean) ложится слотной заготовкой drama с trust_level=2,
-// запись с замечаниями (issues) не переплавляется.
+// запись с замечаниями (issues) не переплавляется. Заказ здесь собирается
+// вручную с готовыми тегами: проверяется проводка payload → RemeltScene, а
+// живой путь продюсера хода — в TestSedimentCandidateTagsReachBank (пакет turn).
 func TestSedimentRemelt(t *testing.T) {
 	dir := t.TempDir()
 	worldPath := filepath.Join(dir, "world(a).db")
@@ -246,7 +248,7 @@ func TestSedimentRemelt(t *testing.T) {
 	s.SetSedimentRunner(workshop.NewSedimentRunner(lit, pipeline))
 
 	trusted := insertSedimentScene(t, world, 21, "Он поднялся по тропе к воротам.")
-	insertSedimentOrder(t, world, 21, 50, "2026-01-01T00:00:00Z")
+	insertSedimentOrder(t, world, 21, 50, "2026-01-01T00:00:00Z", "перемещение", "тревога")
 
 	// Лёгкая ступень заказ не запускает, тяжёлая — прогоняет конвейер.
 	clk.Advance(10 * time.Minute)
@@ -267,19 +269,22 @@ func TestSedimentRemelt(t *testing.T) {
 	}
 
 	// Осевшее высокого доверия переплавлено: одна заготовка drama trust_level=2
-	// с origin оседания и ссылкой на сцену.
+	// с origin оседания, ссылкой на сцену и тегами сцены из разбора (D-080).
 	if n := bankPoolCount(t, lit); n != 1 {
 		t.Fatalf("строк bank_pool = %d, want 1", n)
 	}
-	var kind, origin string
+	var kind, origin, tags string
 	var trust int
 	var source int64
-	if err := lit.QueryRow(`SELECT kind, origin, trust_level, source_scene_id FROM bank_pool`).
-		Scan(&kind, &origin, &trust, &source); err != nil {
+	if err := lit.QueryRow(`SELECT kind, origin, trust_level, source_scene_id, tags FROM bank_pool`).
+		Scan(&kind, &origin, &trust, &source, &tags); err != nil {
 		t.Fatalf("SELECT bank_pool: %v", err)
 	}
 	if kind != "drama" || trust != sediment.TrustLevelVerified {
 		t.Fatalf("заготовка банка = %s/trust=%d, want drama/trust=%d", kind, trust, sediment.TrustLevelVerified)
+	}
+	if want := "перемещение,тревога"; tags != want {
+		t.Fatalf("теги заготовки = %q, want %q", tags, want)
 	}
 	if want := fmt.Sprintf("sediment:%d", sedimentID); origin != want {
 		t.Fatalf("origin заготовки = %q, want %q", origin, want)

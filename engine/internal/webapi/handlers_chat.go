@@ -686,7 +686,36 @@ func sceneHoroscopeReply(ctx context.Context, h, lit *db.Handle, turnID, session
 		return "", nil
 	}
 	return turn.MatchSceneHoroscope(ctx, h, lit, sceneID, text, chatEmbedder,
-		turn.SedimentCandidate{TurnID: turnID, SessionID: sessionID})
+		turn.SedimentCandidate{TurnID: turnID, SessionID: sessionID, Tags: turnSceneTags(h, turnID)})
+}
+
+// turnSceneTags — теги сцены хода из payload заказа оседания: стадия исполнения
+// уже положила туда sceneTags(st), поэтому второй разбор фразы продюсеру
+// гороскопа не нужен (D-080). Нет заказа — тегов нет, ход это не валит.
+func turnSceneTags(h *db.Handle, turnID int64) []string {
+	if h == nil || turnID == 0 {
+		return nil
+	}
+	// Свой заказ ход поставил только что: свежих строк достаточно, хвост
+	// очереди не сканируется.
+	rows, err := h.Query(`SELECT payload_json FROM workshop_queue WHERE kind = ? ORDER BY id DESC LIMIT 64`,
+		string(workshop.KindSediment))
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return nil
+		}
+		var p workshop.SedimentOrderPayload
+		if err := json.Unmarshal([]byte(raw), &p); err != nil || p.TurnID != turnID {
+			continue
+		}
+		return p.Tags
+	}
+	return nil
 }
 
 // turnSceneID возвращает сцену хода; 0 — сцены нет (слеш-команда, откат).

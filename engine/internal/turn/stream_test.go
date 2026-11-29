@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"tns65/internal/db"
 	"tns65/internal/models"
+	"tns65/internal/sediment"
 	"tns65/internal/testkit"
 	"tns65/internal/workshop"
 )
@@ -185,7 +188,118 @@ func TestStream(t *testing.T) {
 		if c.Kind != BranchBank {
 			t.Fatalf("вид кандидата = %q, ожидался %q", c.Kind, BranchBank)
 		}
+		// Кандидат несёт теги сцены из разбора хода (D-080): без них запись
+		// банка после переплавки не выберется Челноком.
+		if !slices.Contains(c.Tags, "перемещение") {
+			t.Fatalf("теги кандидата = %v, ожидалось намерение перемещение", c.Tags)
+		}
 	})
+}
+
+// passSedimentCensor — Цензор оседания в тесте живой цепочки: пропускает текст.
+type passSedimentCensor struct{}
+
+func (passSedimentCensor) Check(string) (bool, []string) { return true, nil }
+
+// TestSedimentCandidateTagsReachBank — живой путь D-080: продюсер хода кладёт
+// теги сцены в кандидата, заказ оседания несёт их в payload, мастерская
+// переплавляет осевшее в bank_pool с непустыми тегами.
+func TestSedimentCandidateTagsReachBank(t *testing.T) {
+	p, logPath := newTestPipeline(t)
+	lex := stopCraneLexicon(t)
+	cfg := DefaultConfirmConfig()
+	roster := Roster{
+		NPCs: []NPC{
+			{ID: 1, Name: "Иван", Role: "кузнец", Group: "ремесленник"},
+			{ID: 2, Name: "Судьба", Role: "судьба", Deity: true},
+		},
+		Places: []Place{{ID: 10, Name: "город"}},
+	}
+	ch := make(chan string, 1)
+	ch <- "Он шагает навстречу."
+	close(ch)
+	slot := &fakeProseSlot{ch: ch}
+
+	stages := []Stage{
+		&cutStage{logger: p.Logger},
+		&prepathStage{db: p.DB, lexicon: lex, binder: NewSlotBinder(roster)},
+		&confirmStage{Config: cfg},
+		&selectStage{weaver: slot},
+		&executeStage{weaver: slot},
+		&safetyStage{},
+		&commitStage{db: p.DB},
+	}
+	// Очередь оседания ссылается на сцену по turn_id: номер хода в памяти
+	// выравнивается с id будущей строки turns свежей базы.
+	var dbTurnID int64
+	if err := p.DB.QueryRow(`SELECT COALESCE(MAX(id), 0) + 1 FROM turns`).Scan(&dbTurnID); err != nil {
+		t.Fatalf("номер хода: %v", err)
+	}
+	st := &TurnState{
+		TurnID:     dbTurnID,
+		Input:      TurnInput{SessionID: 7, PlayerText: "идти ехать плыть бежать Иван в город", At: time.Now()},
+		Embedder:   constEmbed{},
+		Lemmatizer: wordLemmatizer{},
+	}
+	for _, s := range stages {
+		if err := s.Run(context.Background(), st); err != nil {
+			t.Fatalf("%s: %v", s.Name(), err)
+		}
+	}
+
+	var orderID int64
+	var payload string
+	if err := p.DB.QueryRow(`SELECT id, payload_json FROM workshop_queue WHERE kind = ? ORDER BY id DESC LIMIT 1`,
+		string(workshop.KindSediment)).Scan(&orderID, &payload); err != nil {
+		t.Fatalf("заказ оседания: %v", err)
+	}
+	var c SedimentCandidate
+	if err := json.Unmarshal([]byte(payload), &c); err != nil {
+		t.Fatalf("payload заказа sediment не JSON: %v", err)
+	}
+	if !slices.Contains(c.Tags, "перемещение") {
+		t.Fatalf("теги кандидата = %v, ожидалось намерение перемещение", c.Tags)
+	}
+
+	// Сцену закрывает глава: оседание берёт только закрытую сцену.
+	if _, err := p.DB.Exec("scenes", `UPDATE scenes SET status = 'closed'`); err != nil {
+		t.Fatalf("закрытие сцены: %v", err)
+	}
+
+	litPath := filepath.Join(filepath.Dir(logPath), "literary.db")
+	raw, err := db.OpenWriter(litPath)
+	if err != nil {
+		t.Fatalf("OpenWriter(literary): %v", err)
+	}
+	if err := db.Migrate(raw, "literary", "shared"); err != nil {
+		_ = raw.Close()
+		t.Fatalf("Migrate(literary): %v", err)
+	}
+	_ = raw.Close()
+	lit, err := db.OpenWriterAs(litPath, db.DBLiterary, db.WriterSediment, p.Logger)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(literary): %v", err)
+	}
+	defer lit.Close()
+
+	fakeSlot := testkit.NewFakeSlot()
+	fakeSlot.SetResponse("autocritic", `{"verdict":"clean"}`)
+	pipeline := sediment.NewPipeline(testkit.NewFakeEmbed(), fakeSlot, passSedimentCensor{}, p.Logger)
+	o := &workshop.Order{ID: orderID, Kind: workshop.KindSediment, Payload: payload}
+	if _, err := workshop.RunSedimentOrder(context.Background(), p.DB, lit, pipeline, o, p.Logger); err != nil {
+		t.Fatalf("RunSedimentOrder: %v", err)
+	}
+
+	var tags string
+	if err := lit.QueryRow(`SELECT tags FROM bank_pool`).Scan(&tags); err != nil {
+		t.Fatalf("SELECT bank_pool.tags: %v", err)
+	}
+	if tags == "" {
+		t.Fatal("bank_pool.tags пуст: теги сцены не дошли до переплавки")
+	}
+	if !strings.Contains(tags, "перемещение") {
+		t.Fatalf("bank_pool.tags = %q, ожидалось намерение перемещение", tags)
+	}
 }
 
 // metaProseSlot — подставной слот с метаданными журнала вызовов (FIX-4).

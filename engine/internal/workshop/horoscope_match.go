@@ -1,7 +1,6 @@
 package workshop
 
 import (
-	"bufio"
 	"database/sql"
 	"encoding/binary"
 	"encoding/json"
@@ -37,43 +36,18 @@ func LoadHoroscopeMatchConfig(path string) (HoroscopeMatchConfig, error) {
 }
 
 // parseHoroscopeSection разбирает топ-ключ `horoscope:` со скалярным полем
-// match_threshold; отсутствующая секция сохраняет значение по умолчанию.
+// match_threshold общим разбором секций; отсутствующая секция сохраняет
+// значение по умолчанию.
 func parseHoroscopeSection(data string) (HoroscopeMatchConfig, error) {
 	cfg := DefaultHoroscopeMatchConfig()
-
-	inHoroscope := false
-	sc := bufio.NewScanner(strings.NewReader(data))
-	for sc.Scan() {
-		raw := sc.Text()
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-
-		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
-		if indent == 0 {
-			inHoroscope = trimmed == "horoscope:"
-			continue
-		}
-		if !inHoroscope {
-			continue
-		}
-
-		key, value, ok := strings.Cut(trimmed, ":")
-		if !ok {
-			continue
-		}
-		value = strings.TrimSpace(strings.SplitN(value, "#", 2)[0])
-		f, err := strconv.ParseFloat(value, 64)
-		if err != nil {
-			continue
-		}
-		if strings.TrimSpace(key) == "match_threshold" {
+	fields, err := parseConfigSection(data, "horoscope", "match_threshold")
+	if err != nil {
+		return HoroscopeMatchConfig{}, err
+	}
+	if raw, ok := fields["match_threshold"]; ok {
+		if f, err := strconv.ParseFloat(raw, 64); err == nil {
 			cfg.MatchThreshold = f
 		}
-	}
-	if err := sc.Err(); err != nil {
-		return HoroscopeMatchConfig{}, err
 	}
 	return cfg, nil
 }

@@ -609,6 +609,7 @@ func (s *executeStage) Run(ctx context.Context, st *TurnState) error {
 		// становится кандидатом в оседание (T-03-10, шаги 2–3).
 		st.Candidates = append(st.Candidates, SedimentCandidate{
 			TurnID: st.TurnID, SessionID: st.Input.SessionID, Kind: BranchBank,
+			Tags: sceneTags(st),
 		})
 		return nil
 	}
@@ -617,6 +618,9 @@ func (s *executeStage) Run(ctx context.Context, st *TurnState) error {
 		// Мягкая регенерация на рутине (W-04.3/4): тег перевыбора меняет ключ
 		// окна повторяемости — банк выбирает запись заново, слот не вызывается.
 		tags := sceneTags(st)
+		// Кандидат несёт теги сцены без тега перевыбора: он нужен только окну
+		// повторяемости банка, а не записи оседания (D-080).
+		candidateTags := tags
 		if st.Feedback.Regenerating() {
 			tags = append(tags, feedbackTag)
 		}
@@ -626,6 +630,7 @@ func (s *executeStage) Run(ctx context.Context, st *TurnState) error {
 			// становится кандидатом в оседание (T-03-10, шаги 2–3).
 			st.Candidates = append(st.Candidates, SedimentCandidate{
 				TurnID: st.TurnID, SessionID: st.Input.SessionID, Kind: BranchWeaver,
+				Tags: candidateTags,
 			})
 			return nil
 		}

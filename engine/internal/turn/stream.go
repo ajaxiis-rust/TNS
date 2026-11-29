@@ -98,6 +98,9 @@ type SedimentCandidate struct {
 	SessionID int64  `json:"session_id"`
 	Kind      string `json:"kind"`
 	Text      string `json:"text,omitempty"`
+	// Tags — теги сцены из разбора хода (D-080): мастерская пишет их в
+	// bank_pool.tags, иначе запись банка не выбирается Челноком.
+	Tags []string `json:"tags,omitempty"`
 }
 
 // BranchHoroscope — ветка хода, сверенная с гороскопом (T-21-08): ветка

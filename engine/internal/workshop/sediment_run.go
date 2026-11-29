@@ -18,13 +18,14 @@ import (
 )
 
 // SedimentOrderPayload — payload заказа sediment (T-03-10, шаг 3): ссылка на
-// сцену-кандидата, ветку, не вошедшую в ход. До оседания кандидат существует
-// только строкой workshop_queue.
+// сцену-кандидата, ветку, не вошедшую в ход, и теги сцены из разбора хода.
+// До оседания кандидат существует только строкой workshop_queue.
 type SedimentOrderPayload struct {
-	TurnID    int64  `json:"turn_id"`
-	SessionID int64  `json:"session_id"`
-	Kind      string `json:"kind"`
-	Text      string `json:"text,omitempty"`
+	TurnID    int64    `json:"turn_id"`
+	SessionID int64    `json:"session_id"`
+	Kind      string   `json:"kind"`
+	Text      string   `json:"text,omitempty"`
+	Tags      []string `json:"tags,omitempty"`
 }
 
 // SedimentOutcome — исход прогона конвейера оседания (T-04-05): пишется в
@@ -81,7 +82,7 @@ func RunSedimentOrder(ctx context.Context, world *db.Handle, lit *db.Handle, pip
 		return "", err
 	}
 
-	scene, bindings, err := loadSceneForSediment(world, o.Payload)
+	scene, bindings, tags, err := loadSceneForSediment(world, o.Payload)
 	if err != nil {
 		return "", err
 	}
@@ -108,7 +109,7 @@ func RunSedimentOrder(ctx context.Context, world *db.Handle, lit *db.Handle, pip
 	// уровень доверия, W-03): Гефест переплавляет её в слотную заготовку банка
 	// (T-21-09). Отказ переплавки оседание не отменяет — строка уже лежит.
 	if outcome == SedimentWrite && ws.Verdict == sediment.VerdictClean {
-		if _, err := remeltSedimented(lit, ws.ID, logger); err != nil {
+		if _, err := remeltSedimented(lit, ws.ID, tags, logger); err != nil {
 			if logger != nil {
 				_ = logger.Event("workshop", sedimentRemeltEvent,
 					journal.Field{Key: "order_id", Value: strconv.FormatInt(o.ID, 10)},
@@ -127,15 +128,15 @@ func RunSedimentOrder(ctx context.Context, world *db.Handle, lit *db.Handle, pip
 // заготовку bank_pool (T-21-09): RemeltScene поднимает trust_level до 2.
 // Хэндл оседания помечен писателем sediment и bank_pool писать не может (карта
 // писателей T-01-07), поэтому переплавка идёт отдельным хэндлом forge на ту же
-// литературную базу. Тегов нет: sediment_scene их не хранит, а заказ оседания
-// несёт только ссылку на сцену.
-func remeltSedimented(lit *db.Handle, sedimentID int64, logger *journal.Logger) (int64, error) {
+// литературную базу. Теги сцены приходят из разбора payload заказа (D-080):
+// без них запись банка не выбирается Челноком при ходе.
+func remeltSedimented(lit *db.Handle, sedimentID int64, tags []string, logger *journal.Logger) (int64, error) {
 	forge, err := forgeHandle(lit, logger)
 	if err != nil {
 		return 0, err
 	}
 	defer forge.Close()
-	return RemeltScene(forge, sedimentID)
+	return RemeltScene(forge, sedimentID, tags...)
 }
 
 // forgeHandle открывает хэндл писателя forge на литературную базу хэндла h:
@@ -185,14 +186,15 @@ func outcomeFor(err error) SedimentOutcome {
 }
 
 // loadSceneForSediment читает сцену кандидата из оперативной базы по payload
-// заказа: turn_id ссылается на сцену, чья ветка не вошла в ход.
-func loadSceneForSediment(world *db.Handle, payload string) (sediment.Scene, []sediment.Binding, error) {
+// заказа: turn_id ссылается на сцену, чья ветка не вошла в ход. Вместе со
+// сценой и привязками возвращаются теги сцены из разбора payload (D-080).
+func loadSceneForSediment(world *db.Handle, payload string) (sediment.Scene, []sediment.Binding, []string, error) {
 	var p SedimentOrderPayload
 	if err := json.Unmarshal([]byte(payload), &p); err != nil {
-		return sediment.Scene{}, nil, fmt.Errorf("workshop: payload заказа sediment: %w", err)
+		return sediment.Scene{}, nil, nil, fmt.Errorf("workshop: payload заказа sediment: %w", err)
 	}
 	if p.TurnID == 0 {
-		return sediment.Scene{}, nil, errors.New("workshop: заказ sediment без turn_id")
+		return sediment.Scene{}, nil, nil, errors.New("workshop: заказ sediment без turn_id")
 	}
 
 	var scene sediment.Scene
@@ -200,17 +202,17 @@ func loadSceneForSediment(world *db.Handle, payload string) (sediment.Scene, []s
 		`SELECT id, status, prose FROM scenes WHERE turn_id = ? ORDER BY id DESC LIMIT 1`,
 		p.TurnID).Scan(&scene.ID, &scene.Status, &scene.Prose)
 	if errors.Is(err, sql.ErrNoRows) {
-		return sediment.Scene{}, nil, fmt.Errorf("workshop: сцена заказа sediment (turn_id=%d) не найдена", p.TurnID)
+		return sediment.Scene{}, nil, nil, fmt.Errorf("workshop: сцена заказа sediment (turn_id=%d) не найдена", p.TurnID)
 	}
 	if err != nil {
-		return sediment.Scene{}, nil, err
+		return sediment.Scene{}, nil, nil, err
 	}
 
 	bindings, err := loadSceneBindings(world, scene.ID)
 	if err != nil {
-		return sediment.Scene{}, nil, err
+		return sediment.Scene{}, nil, nil, err
 	}
-	return scene, bindings, nil
+	return scene, bindings, p.Tags, nil
 }
 
 // loadSceneBindings читает привязки биндера сцены из token_bindings и
