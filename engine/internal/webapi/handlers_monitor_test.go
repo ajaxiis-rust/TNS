@@ -86,6 +86,12 @@ func TestMonitorReadOnly(t *testing.T) {
 	if out.Slots == nil || out.Roles == nil || out.Machines == nil || out.JournalTail == nil {
 		t.Fatalf("monitor blocks must be arrays, got %s", body)
 	}
+	// Очередь машин не измеряется — честная пометка вместо нуля.
+	for _, m := range out.Machines {
+		if m.Queue != monitorNoData {
+			t.Fatalf("machine %s queue = %q, want %q", m.Addr, m.Queue, monitorNoData)
+		}
+	}
 
 	var methods []string
 	for _, spec := range routeSpecs(NewHub()) {

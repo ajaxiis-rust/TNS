@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"tns65/internal/providercfg"
@@ -21,11 +20,6 @@ var providerUsagePath = filepath.Join("state", "usage.jsonl")
 
 // quotaUnavailable — пометка квоты, когда провайдер лимита не отдаёт (шаг 2).
 const quotaUnavailable = "недоступно"
-
-// providerLimitSource — источник лимита вызовов провайдера: имя → лимит и
-// признак того, что API его отдал. Заводской источник лимита не отдаёт — квота
-// помечается «недоступно», значение не выдумывается. Подменяется в тестах.
-var providerLimitSource = func(string) (int64, bool) { return 0, false }
 
 // providerCard — карточка внешнего слота раздела «Провайдеры»: ключ, модель,
 // остаток лимита вызовов и деньги по тарифу (стоимость из журнала вызовов).
@@ -81,12 +75,13 @@ func readUsageTotals(path string) map[string]usageTotals {
 
 // providerCards собирает карточки внешних слотов из реестра providers.toml.
 // Ключ — из settings.toml (readSettingsKeys), модель — выбор из settings.toml
-// или заводская providers.toml, цена — из providers.toml, квота — лимит из API
-// минус вызовы журнала, деньги — сумма cost_millis журнала.
+// или заводская providers.toml, цена — из providers.toml, квота — остаток
+// лимита из журнала вызовов, деньги — сумма cost_millis журнала.
 func providerCards() []providerCard {
 	keys := readSettingsKeys(settingsTOMLPath)
 	cat := readProviderCatalog(providersTOMLPath)
 	totals := readUsageTotals(providerUsagePath)
+	limits := latestLimits()
 	out := []providerCard{}
 	for _, def := range cat.Providers() {
 		if def.Protocol == providercfg.ProtocolLocal || def.Name == "local" {
@@ -103,10 +98,9 @@ func providerCards() []providerCard {
 			PriceNote: priceNote(cat, model),
 		}
 		t := totals[name]
-		if limit, ok := providerLimitSource(name); ok {
-			card.Quota = strconv.FormatInt(limit-t.Calls, 10)
-		} else {
-			card.Quota = quotaUnavailable
+		card.Quota = quotaUnavailable
+		if limit := limits[name]; limit != "" {
+			card.Quota = limit
 		}
 		card.CostMillis = t.Cost
 		out = append(out, card)

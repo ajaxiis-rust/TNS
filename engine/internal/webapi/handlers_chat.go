@@ -201,7 +201,7 @@ func handleChatTurn(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeBadRequest, err.Error())
 		return
 	}
-	if !chatWorldReady(slug) {
+	if !resolveWorld(slug) {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
 	}
@@ -318,7 +318,7 @@ func handleChelnok(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
 		return
 	}
-	if !chatWorldReady(slug) {
+	if !resolveWorld(slug) {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
 	}
@@ -398,7 +398,7 @@ func handleChatState(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
 		return
 	}
-	if !chatWorldReady(slug) {
+	if !resolveWorld(slug) {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
 	}
@@ -462,7 +462,7 @@ func handleChatSignal(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "no active world")
 		return
 	}
-	if !chatWorldReady(slug) {
+	if !resolveWorld(slug) {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
 	}
@@ -527,12 +527,6 @@ func chatWorldLang(h *db.Handle) string {
 		return ""
 	}
 	return lang
-}
-
-// chatWorldReady сообщает, существует ли база мира по слагу.
-func chatWorldReady(slug string) bool {
-	_, err := os.Stat(worldDBPath(slug))
-	return err == nil
 }
 
 // lastTurnID возвращает последний закоммиченный ход сессии.

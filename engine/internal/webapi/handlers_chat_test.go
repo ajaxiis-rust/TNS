@@ -3,8 +3,6 @@ package webapi
 import (
 	"bufio"
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"io"
@@ -39,6 +37,9 @@ func seedChatWorld(t *testing.T) string {
 		t.Fatal(err)
 	}
 	path := filepath.Join(worldDir, "alpha.db")
+	if err := os.WriteFile(filepath.Join(worldDir, "state"), []byte("ready\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	raw, err := db.OpenWriter(path)
 	if err != nil {
@@ -123,8 +124,7 @@ type chatChunk struct {
 }
 
 // dialTestWS поднимает клиентское WS-подключение к серверу и подписывается на
-// топики. Кадры клиента маскируются (writeClientText), кадры сервера не
-// маскируются (readServerFrame).
+// топики. Рукопожатие, кадры и маски — общий слой wsframe.
 func dialTestWS(t *testing.T, baseURL string, topics []string) (net.Conn, *bufio.Reader) {
 	t.Helper()
 	u, err := url.Parse(baseURL)
@@ -138,19 +138,11 @@ func dialTestWS(t *testing.T, baseURL string, topics []string) (net.Conn, *bufio
 		t.Fatal(err)
 	}
 
-	keyBytes := make([]byte, 16)
-	if _, err := rand.Read(keyBytes); err != nil {
+	key, err := wsClientKey()
+	if err != nil {
 		t.Fatal(err)
 	}
-	key := base64.StdEncoding.EncodeToString(keyBytes)
-
-	req := "GET /ws HTTP/1.1\r\n" +
-		"Host: " + host + "\r\n" +
-		"Upgrade: websocket\r\n" +
-		"Connection: Upgrade\r\n" +
-		"Sec-WebSocket-Key: " + key + "\r\n" +
-		"Sec-WebSocket-Version: 13\r\n\r\n"
-	if _, err := io.WriteString(conn, req); err != nil {
+	if _, err := io.WriteString(conn, wsClientRequest("/ws", host, key)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -176,7 +168,7 @@ func dialTestWS(t *testing.T, baseURL string, topics []string) (net.Conn, *bufio
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := writeClientText(conn, string(sub)); err != nil {
+	if err := writeWSFrame(conn, opText, sub, true); err != nil {
 		t.Fatal(err)
 	}
 	return conn, br
@@ -190,7 +182,7 @@ func collectTurnChunks(t *testing.T, conn net.Conn, br *bufio.Reader) []chatChun
 	}
 	var out []chatChunk
 	for {
-		op, data, err := readServerFrame(br)
+		op, data, err := readWSFrame(br, false)
 		if err != nil {
 			break
 		}

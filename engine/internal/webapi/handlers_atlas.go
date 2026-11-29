@@ -468,18 +468,10 @@ func handleAtlasDelete(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
-// worldReady сообщает, существует ли готовый мир с таким слагом.
+// worldReady сообщает, существует ли готовый мир с таким слагом. Критерий
+// один для всех хэндлеров — resolveWorld; обёртка оставлена для handlers_forge.
 func worldReady(slug string) bool {
-	worlds, err := birth.List(atlasRootDir())
-	if err != nil {
-		return false
-	}
-	for _, w := range worlds {
-		if w.Slug == slug {
-			return true
-		}
-	}
-	return false
+	return resolveWorld(slug)
 }
 
 // writeBirthError переводит ошибки рождения в контракт ошибок webapi: невалидная

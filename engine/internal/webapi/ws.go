@@ -2,35 +2,12 @@ package webapi
 
 import (
 	"bufio"
-	"crypto/sha1"
-	"encoding/base64"
-	"encoding/binary"
 	"encoding/json"
-	"errors"
-	"io"
 	"net"
 	"net/http"
 	"strings"
 	"sync"
 )
-
-// wsGUID — константа рукопожатия WebSocket (RFC 6455).
-const wsGUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
-
-// maxFrameSize — верхняя граница длины кадра (защита от безразмерных кадров).
-const maxFrameSize = 1 << 20
-
-// Опкоды кадров WebSocket.
-const (
-	opText   = 0x1
-	opBinary = 0x2
-	opClose  = 0x8
-	opPing   = 0x9
-	opPong   = 0xA
-)
-
-// ErrWSHandshake — отказ рукопожатия WebSocket.
-var ErrWSHandshake = errors.New("webapi: websocket handshake failed")
 
 // WSMessage — сообщение рассылки: топик экрана, тип события и payload
 // (T-08-02, шаг 5). Формат зафиксирован в ROUTES.md.
@@ -142,10 +119,7 @@ func upgradeWS(w http.ResponseWriter, r *http.Request) (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	resp := "HTTP/1.1 101 Switching Protocols\r\n" +
-		"Upgrade: websocket\r\n" +
-		"Connection: Upgrade\r\n" +
-		"Sec-WebSocket-Accept: " + wsAccept(key) + "\r\n\r\n"
+	resp := wsServerResponse(key)
 	if _, err := rw.WriteString(resp); err != nil {
 		_ = conn.Close()
 		return nil, err
@@ -158,20 +132,6 @@ func upgradeWS(w http.ResponseWriter, r *http.Request) (net.Conn, error) {
 		sw.status = http.StatusSwitchingProtocols
 	}
 	return conn, nil
-}
-
-func wsAccept(key string) string {
-	sum := sha1.Sum([]byte(key + wsGUID))
-	return base64.StdEncoding.EncodeToString(sum[:])
-}
-
-func headerHasToken(header, token string) bool {
-	for _, part := range strings.Split(header, ",") {
-		if strings.EqualFold(strings.TrimSpace(part), token) {
-			return true
-		}
-	}
-	return false
 }
 
 // readLoop читает кадры клиента до закрытия; подписка приходит текстовым
@@ -232,45 +192,7 @@ func (c *client) close() {
 
 // readFrame читает один кадр клиента (кадры клиента обязаны быть замаскированы).
 func (c *client) readFrame() (byte, []byte, error) {
-	var header [2]byte
-	if _, err := io.ReadFull(c.br, header[:]); err != nil {
-		return 0, nil, err
-	}
-	op := header[0] & 0x0F
-	masked := header[1]&0x80 != 0
-	length := uint64(header[1] & 0x7F)
-	switch length {
-	case 126:
-		var ext [2]byte
-		if _, err := io.ReadFull(c.br, ext[:]); err != nil {
-			return 0, nil, err
-		}
-		length = uint64(binary.BigEndian.Uint16(ext[:]))
-	case 127:
-		var ext [8]byte
-		if _, err := io.ReadFull(c.br, ext[:]); err != nil {
-			return 0, nil, err
-		}
-		length = binary.BigEndian.Uint64(ext[:])
-	}
-	if length > maxFrameSize {
-		return 0, nil, errors.New("webapi: websocket frame too large")
-	}
-	if !masked {
-		return 0, nil, errors.New("webapi: unmasked client frame")
-	}
-	var mask [4]byte
-	if _, err := io.ReadFull(c.br, mask[:]); err != nil {
-		return 0, nil, err
-	}
-	data := make([]byte, length)
-	if _, err := io.ReadFull(c.br, data); err != nil {
-		return 0, nil, err
-	}
-	for i := range data {
-		data[i] ^= mask[i%4]
-	}
-	return op, data, nil
+	return readWSFrame(c.br, true)
 }
 
 // writeFrame пишет один кадр сервера (сервер кадры не маскирует).
@@ -281,29 +203,5 @@ func (c *client) writeFrame(op byte, payload []byte) error {
 }
 
 func (c *client) writeFrameLocked(op byte, payload []byte) error {
-	n := len(payload)
-	var header []byte
-	switch {
-	case n < 126:
-		header = []byte{0x80 | op, byte(n)}
-	case n <= 0xFFFF:
-		header = make([]byte, 4)
-		header[0] = 0x80 | op
-		header[1] = 126
-		binary.BigEndian.PutUint16(header[2:], uint16(n))
-	default:
-		header = make([]byte, 10)
-		header[0] = 0x80 | op
-		header[1] = 127
-		binary.BigEndian.PutUint64(header[2:], uint64(n))
-	}
-	if _, err := c.conn.Write(header); err != nil {
-		return err
-	}
-	if n > 0 {
-		if _, err := c.conn.Write(payload); err != nil {
-			return err
-		}
-	}
-	return nil
+	return writeWSFrame(c.conn, op, payload, false)
 }

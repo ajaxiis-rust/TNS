@@ -380,7 +380,7 @@ func handleMcpSources(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
 		return
 	}
-	if !mcpWorldReady(slug) {
+	if !resolveWorld(slug) {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
 	}
@@ -406,7 +406,7 @@ func handleMcpImport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
 		return
 	}
-	if !mcpWorldReady(slug) {
+	if !resolveWorld(slug) {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
 	}
@@ -666,7 +666,7 @@ func handleMcpForge(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
 		return
 	}
-	if !mcpWorldReady(slug) {
+	if !resolveWorld(slug) {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
 	}
@@ -788,7 +788,7 @@ func handleMcpForgeStop(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
 		return
 	}
-	if !mcpWorldReady(slug) {
+	if !resolveWorld(slug) {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
 	}
@@ -832,7 +832,7 @@ func handleMcpReforge(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
 		return
 	}
-	if !mcpWorldReady(slug) {
+	if !resolveWorld(slug) {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
 	}
@@ -1259,7 +1259,7 @@ func handleMcpSourceDelete(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
 		return
 	}
-	if !mcpWorldReady(slug) {
+	if !resolveWorld(slug) {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
 	}
@@ -1323,13 +1323,6 @@ func handleMcpRings(w http.ResponseWriter, r *http.Request) {
 		"world":   slug,
 		"journal": j,
 	})
-}
-
-// mcpWorldReady сообщает, существует ли мир с таким слагом: под ним есть папка
-// worlds/<slug>/. Записей в базу нет — проверка только по раскладке каталога.
-func mcpWorldReady(slug string) bool {
-	_, err := os.Stat(filepath.Join(mcpRoot, "worlds", slug))
-	return err == nil
 }
 
 // handleMcpScreen — GET /mcp.html: экран вкладки MCP из источника статики

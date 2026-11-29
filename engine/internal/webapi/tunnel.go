@@ -4,9 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/rand"
-	"encoding/base64"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -703,12 +700,12 @@ func (b *TelegramBot) SubscribeNews(ctx context.Context, onNews func(WSMessage) 
 		}
 	}()
 
-	if err := writeClientText(conn, `{"type":"subscribe","topics":["`+newsTopic+`"]}`); err != nil {
+	if err := writeWSFrame(conn, opText, []byte(`{"type":"subscribe","topics":["`+newsTopic+`"]}`), true); err != nil {
 		return err
 	}
 
 	for {
-		op, data, err := readServerFrame(br)
+		op, data, err := readWSFrame(br, false)
 		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -770,20 +767,13 @@ func (b *TelegramBot) dialWS(ctx context.Context, wsURL string) (net.Conn, *bufi
 	if err != nil {
 		return nil, nil, err
 	}
-	keyBytes := make([]byte, 16)
-	if _, err := rand.Read(keyBytes); err != nil {
+	key, err := wsClientKey()
+	if err != nil {
 		_ = conn.Close()
 		return nil, nil, err
 	}
-	key := base64.StdEncoding.EncodeToString(keyBytes)
 
-	req := "GET " + u.RequestURI() + " HTTP/1.1\r\n" +
-		"Host: " + u.Host + "\r\n" +
-		"Upgrade: websocket\r\n" +
-		"Connection: Upgrade\r\n" +
-		"Sec-WebSocket-Key: " + key + "\r\n" +
-		"Sec-WebSocket-Version: 13\r\n\r\n"
-	if _, err := io.WriteString(conn, req); err != nil {
+	if _, err := io.WriteString(conn, wsClientRequest(u.RequestURI(), u.Host, key)); err != nil {
 		_ = conn.Close()
 		return nil, nil, err
 	}
@@ -814,95 +804,11 @@ func (b *TelegramBot) dialWS(ctx context.Context, wsURL string) (net.Conn, *bufi
 			accept = strings.TrimSpace(val)
 		}
 	}
-	if accept != wsAccept(key) {
+	if !wsAcceptMatches(accept, key) {
 		_ = conn.Close()
 		return nil, nil, ErrWSHandshake
 	}
 	return conn, br, nil
-}
-
-// writeClientText пишет текстовый кадр клиента (замаскированный, RFC 6455).
-func writeClientText(conn net.Conn, text string) error {
-	return writeClientFrame(conn, opText, []byte(text))
-}
-
-func writeClientFrame(conn net.Conn, op byte, payload []byte) error {
-	n := len(payload)
-	var header []byte
-	switch {
-	case n < 126:
-		header = []byte{0x80 | op, 0x80 | byte(n)}
-	case n <= 0xFFFF:
-		header = make([]byte, 4)
-		header[0] = 0x80 | op
-		header[1] = 0x80 | 126
-		binary.BigEndian.PutUint16(header[2:], uint16(n))
-	default:
-		header = make([]byte, 10)
-		header[0] = 0x80 | op
-		header[1] = 0x80 | 127
-		binary.BigEndian.PutUint64(header[2:], uint64(n))
-	}
-	if _, err := conn.Write(header); err != nil {
-		return err
-	}
-	if n == 0 {
-		return nil
-	}
-	mask := [4]byte{0x11, 0x22, 0x33, 0x44}
-	masked := make([]byte, n)
-	for i := range payload {
-		masked[i] = payload[i] ^ mask[i%4]
-	}
-	if _, err := conn.Write(mask[:]); err != nil {
-		return err
-	}
-	_, err := conn.Write(masked)
-	return err
-}
-
-// readServerFrame читает один кадр сервера (сервер кадры не маскирует).
-func readServerFrame(br *bufio.Reader) (byte, []byte, error) {
-	var header [2]byte
-	if _, err := io.ReadFull(br, header[:]); err != nil {
-		return 0, nil, err
-	}
-	op := header[0] & 0x0F
-	masked := header[1]&0x80 != 0
-	length := uint64(header[1] & 0x7F)
-	switch length {
-	case 126:
-		var ext [2]byte
-		if _, err := io.ReadFull(br, ext[:]); err != nil {
-			return 0, nil, err
-		}
-		length = uint64(binary.BigEndian.Uint16(ext[:]))
-	case 127:
-		var ext [8]byte
-		if _, err := io.ReadFull(br, ext[:]); err != nil {
-			return 0, nil, err
-		}
-		length = binary.BigEndian.Uint64(ext[:])
-	}
-	if length > maxFrameSize {
-		return 0, nil, errors.New("webapi: websocket frame too large")
-	}
-	var mask [4]byte
-	if masked {
-		if _, err := io.ReadFull(br, mask[:]); err != nil {
-			return 0, nil, err
-		}
-	}
-	data := make([]byte, length)
-	if _, err := io.ReadFull(br, data); err != nil {
-		return 0, nil, err
-	}
-	if masked {
-		for i := range data {
-			data[i] ^= mask[i%4]
-		}
-	}
-	return op, data, nil
 }
 
 // sendTelegram — одно исходящее сообщение в Telegram (sendMessage).

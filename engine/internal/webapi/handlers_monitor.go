@@ -80,11 +80,14 @@ type monitorRole struct {
 	LastCallAt    string  `json:"last_call_at,omitempty"`
 }
 
+// monitorNoData — честная пометка неизмеряемого поля: значение не выдумывается.
+const monitorNoData = "нет данных"
+
 // monitorMachine — карточка локальной машины :5001/:5002 (UI-09.2).
 type monitorMachine struct {
 	Addr  string `json:"addr"`
 	Alive bool   `json:"alive"`
-	Queue int64  `json:"queue"`
+	Queue string `json:"queue"`
 }
 
 // monitorResponse — пять блоков первого экрана в заданном порядке (UI-09.2).
@@ -231,13 +234,14 @@ func monitorRoles() []monitorRole {
 }
 
 // monitorMachines — локальные машины генерации и эмбеддингов: жива/мертва по
-// TCP-доступу; длина очереди пока не измеряется (источника в станке нет).
+// TCP-доступу; длина очереди не измеряется — поле помечено «нет данных»
+// (живой счётчик очереди — предмет D-074).
 func monitorMachines() []monitorMachine {
 	keys := readSettingsKeys(settingsTOMLPath)
 	llm := readLLMSettings(settingsConfigPath, keys)
 	return []monitorMachine{
-		{Addr: llm.Gen.Addr, Alive: machineAlive(llm.Gen.Addr), Queue: 0},
-		{Addr: llm.Embed.Addr, Alive: machineAlive(llm.Embed.Addr), Queue: 0},
+		{Addr: llm.Gen.Addr, Alive: machineAlive(llm.Gen.Addr), Queue: monitorNoData},
+		{Addr: llm.Embed.Addr, Alive: machineAlive(llm.Embed.Addr), Queue: monitorNoData},
 	}
 }
 

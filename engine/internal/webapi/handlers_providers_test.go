@@ -21,16 +21,13 @@ func seedProviderCounters(t *testing.T) (usagePath string) {
 	oldUsage := providerUsagePath
 	oldTOML := settingsTOMLPath
 	oldProviders := providersTOMLPath
-	oldLimit := providerLimitSource
 	providerUsagePath = usagePath
 	settingsTOMLPath = filepath.Join(dir, "settings.toml")
 	providersTOMLPath = filepath.Join(dir, "providers.toml")
-	providerLimitSource = func(string) (int64, bool) { return 0, false }
 	t.Cleanup(func() {
 		providerUsagePath = oldUsage
 		settingsTOMLPath = oldTOML
 		providersTOMLPath = oldProviders
-		providerLimitSource = oldLimit
 	})
 	if err := os.WriteFile(providersTOMLPath, []byte(`
 [defaults]
@@ -75,37 +72,30 @@ func providerCardsByName(cards []providerCard) map[string]providerCard {
 	return out
 }
 
-// TestProviderQuota — «Проверка» T-08-13: чтение лимитов вызовов и остатка
-// квоты; провайдер без лимита помечается «недоступно», значение не выдумывается.
+// TestProviderQuota — «Проверка» T-08-13: остаток лимита берётся из журнала
+// вызовов (последняя запись с limit_remaining); провайдер без лимита
+// помечается «недоступно», значение не выдумывается.
 func TestProviderQuota(t *testing.T) {
 	usagePath := seedProviderCounters(t)
 
-	// Ключ введён только для gemini-flash; лимиты отдаёт API.
+	// Ключ введён только для gemini-flash; остаток лимита отдаёт API
+	// (поле limit_remaining записи журнала вызовов).
 	if err := os.WriteFile(settingsTOMLPath, []byte("gemini-flash = \"sk-test\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	providerLimitSource = func(name string) (int64, bool) {
-		switch name {
-		case "gemini-flash":
-			return 100, true
-		case "gemini-pro":
-			return 50, true
-		}
-		return 0, false
-	}
 	writeProviderUsage(t, usagePath,
-		`{"role":"gemini-flash","calls":40,"tokens":120,"cost_millis":0}`+"\n"+
-			`{"role":"gemini-pro","calls":10,"tokens":0,"cost_millis":0}`+"\n")
+		`{"ts":"2026-11-14T10:00:00Z","role":"gemini-flash","provider":"gemini-flash","calls":40,"tokens":120,"limit_remaining":"60"}`+"\n"+
+			`{"ts":"2026-11-14T10:00:00Z","role":"gemini-pro","provider":"gemini-pro","calls":10,"tokens":0,"limit_remaining":"40"}`+"\n")
 
 	cards := providerCardsByName(providerCards())
 	if len(cards) != 2 {
 		t.Fatalf("карточек = %d, want 2 (внешние слоты без local)", len(cards))
 	}
 	if got := cards["gemini-flash"].Quota; got != "60" {
-		t.Fatalf("gemini-flash quota = %q, want 60 (лимит 100 − вызовов 40)", got)
+		t.Fatalf("gemini-flash quota = %q, want 60 (остаток из журнала)", got)
 	}
 	if got := cards["gemini-pro"].Quota; got != "40" {
-		t.Fatalf("gemini-pro quota = %q, want 40 (лимит 50 − вызовов 10)", got)
+		t.Fatalf("gemini-pro quota = %q, want 40 (остаток из журнала)", got)
 	}
 	if !cards["gemini-flash"].KeySet {
 		t.Fatalf("gemini-flash key_set = false, want true (ключ в settings.toml)")
@@ -134,7 +124,8 @@ func TestProviderQuota(t *testing.T) {
 	}
 
 	// Провайдер лимита не отдаёт — квота «недоступно», число не выдумывается.
-	providerLimitSource = func(string) (int64, bool) { return 0, false }
+	writeProviderUsage(t, usagePath,
+		`{"ts":"2026-11-14T10:00:00Z","role":"gemini-flash","provider":"gemini-flash","calls":40,"tokens":120}`+"\n")
 	cards = providerCardsByName(providerCards())
 	if got := cards["gemini-flash"].Quota; got != quotaUnavailable {
 		t.Fatalf("gemini-flash quota без лимита = %q, want %q", got, quotaUnavailable)

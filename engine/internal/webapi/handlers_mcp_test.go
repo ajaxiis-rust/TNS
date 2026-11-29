@@ -42,6 +42,9 @@ func seedMcpWorld(t *testing.T) {
 		t.Fatal(err)
 	}
 	worldPath := filepath.Join(worldDir, "alpha.db")
+	if err := os.WriteFile(filepath.Join(worldDir, "state"), []byte("ready\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	litPath := filepath.Join(root, "literary.db")
 
 	raw, err := db.OpenWriter(worldPath)

@@ -51,13 +51,18 @@ func setupAtlas(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	oldRoot, oldBase, oldEmbed, oldLogger := atlasRoot, atlasBaseDB, atlasEmbed, atlasLogger
+	oldWorld := worldDBPath
 	atlasRoot = dir
 	atlasBaseDB = writeAtlasBaseDB(t, dir)
 	atlasEmbed = testkit.NewFakeEmbed()
 	atlasLogger = nil
+	worldDBPath = func(slug string) string {
+		return filepath.Join(dir, "worlds", slug, slug+".db")
+	}
 	setActiveSlug("")
 	t.Cleanup(func() {
 		atlasRoot, atlasBaseDB, atlasEmbed, atlasLogger = oldRoot, oldBase, oldEmbed, oldLogger
+		worldDBPath = oldWorld
 		setActiveSlug("")
 	})
 	return dir
