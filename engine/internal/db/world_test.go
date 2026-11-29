@@ -71,13 +71,14 @@ func TestWorldSchema(t *testing.T) {
 	// восьмой, заявка книги — девятой, эпилог и метки пиков — десятой, лексикон
 	// мира — одиннадцатой, счётчики дрейфа — двенадцатой, пересборка профиля
 	// игрока — тринадцатой, категория банка заявки — четырнадцатой, UNIQUE имени
-	// места — пятнадцатой (user_version == 15).
+	// места — пятнадцатой, поля очереди мастерской — шестнадцатой
+	// (user_version == 16).
 	var uv int
 	if err := w.QueryRow(`PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("PRAGMA user_version: %v", err)
 	}
-	if uv != 15 {
-		t.Errorf("user_version = %d, want 15", uv)
+	if uv != 16 {
+		t.Errorf("user_version = %d, want 16", uv)
 	}
 
 	type migration struct {
@@ -98,7 +99,7 @@ func TestWorldSchema(t *testing.T) {
 	}
 	mrows.Close()
 
-	wantMigs := []migration{{1, "0001_init"}, {2, "0002_vectors"}, {3, "0003_workshop_queue"}, {4, "0004_saw"}, {5, "0005_scene_signals"}, {6, "0006_paganel"}, {7, "0007_book_wakeup"}, {8, "0008_book_deepread"}, {9, "0009_book_claim"}, {10, "0010_book_epilogue"}, {11, "0011_world_lexicon"}, {12, "0012_structural_drift"}, {13, "0013_player_profile"}, {14, "0014_book_claim_kind"}, {15, "0015_places_name_unique"}}
+	wantMigs := []migration{{1, "0001_init"}, {2, "0002_vectors"}, {3, "0003_workshop_queue"}, {4, "0004_saw"}, {5, "0005_scene_signals"}, {6, "0006_paganel"}, {7, "0007_book_wakeup"}, {8, "0008_book_deepread"}, {9, "0009_book_claim"}, {10, "0010_book_epilogue"}, {11, "0011_world_lexicon"}, {12, "0012_structural_drift"}, {13, "0013_player_profile"}, {14, "0014_book_claim_kind"}, {15, "0015_places_name_unique"}, {16, "0016_workshop_queue_fields"}}
 	if !slices.Equal(gotMigs, wantMigs) {
 		t.Errorf("schema_migrations = %v, want %v", gotMigs, wantMigs)
 	}
@@ -528,6 +529,99 @@ func TestWorldPlacesNameUniqueMigration(t *testing.T) {
 	}
 	if _, err := w.Exec(`INSERT INTO places (name, kind) VALUES ('Лес', 'место')`); err == nil {
 		t.Errorf("INSERT повторного имени должен упасть на UNIQUE")
+	}
+}
+
+// TestWorldWorkshopQueueFieldsMigration — миграция 0016 (T-28-01, D-095/D-097):
+// у строк очереди появляются key и not_before, а частичный UNIQUE держит
+// уникальность ключа только среди живых (queued/running) строк.
+func TestWorldWorkshopQueueFieldsMigration(t *testing.T) {
+	w, err := OpenWriter(filepath.Join(t.TempDir(), "world(queue-fields).db"))
+	if err != nil {
+		t.Fatalf("OpenWriter: %v", err)
+	}
+	defer w.Close()
+
+	if err := Migrate(w, "world", "shared"); err != nil {
+		t.Fatalf("Migrate(world, shared): %v", err)
+	}
+
+	wantCols := []string{"id", "kind", "payload_json", "priority", "status", "step", "resumable", "checkpoint_json", "attempts", "created_at", "started_at", "finished_at", "key", "not_before"}
+	if got := colsOf(t, w, "workshop_queue"); !slices.Equal(got, wantCols) {
+		t.Errorf("workshop_queue columns = %v, want %v", got, wantCols)
+	}
+	if !indexHasCols(t, w, "workshop_queue_live_key_idx", "key") {
+		t.Errorf("workshop_queue_live_key_idx on (key) missing")
+	}
+
+	insert := func(status string, key any, createdAt string) error {
+		_, err := w.Exec(`INSERT INTO workshop_queue (kind, payload_json, priority, status, step, resumable, attempts, created_at, key, not_before) VALUES ('analysis', '{}', 100, ?, 'light', 0, 0, ?, ?, ?)`,
+			status, createdAt, key, createdAt)
+		return err
+	}
+	if err := insert("queued", "birth:analysis", "2026-01-01T00:00:00Z"); err != nil {
+		t.Errorf("INSERT живой строки: %v", err)
+	}
+	if err := insert("queued", "birth:analysis", "2026-01-01T00:00:01Z"); err == nil {
+		t.Errorf("второй queued с тем же key должен упасть на UNIQUE")
+	}
+	if err := insert("running", "birth:analysis", "2026-01-01T00:00:02Z"); err == nil {
+		t.Errorf("running с тем же key должен упасть на UNIQUE")
+	}
+	// Не-дедуп заказы несут key = NULL и друг другу не мешают.
+	if err := insert("queued", nil, "2026-01-01T00:00:03Z"); err != nil {
+		t.Errorf("INSERT строки без key: %v", err)
+	}
+	if err := insert("queued", nil, "2026-01-01T00:00:04Z"); err != nil {
+		t.Errorf("INSERT второй строки без key: %v", err)
+	}
+	// Завершённая строка с тем же key не конфликтует и не переводится в живые.
+	if err := insert("done", "birth:analysis", "2026-01-01T00:00:05Z"); err != nil {
+		t.Errorf("done с тем же key не должен конфликтовать: %v", err)
+	}
+	if _, err := w.Exec(`UPDATE workshop_queue SET status = 'queued' WHERE status = 'done'`); err == nil {
+		t.Errorf("перевод done в queued с занятым key должен упасть на UNIQUE")
+	}
+
+	// Заполнение not_before существующих строк их created_at: схема до 0016,
+	// строка создана раньше — после миграции FIFO не сдвигается.
+	old, err := OpenWriter(filepath.Join(t.TempDir(), "world(queue-backfill).db"))
+	if err != nil {
+		t.Fatalf("OpenWriter (backfill): %v", err)
+	}
+	defer old.Close()
+
+	for _, name := range []string{"0001_init.sql", "0003_workshop_queue.sql"} {
+		raw, err := schemaFS.ReadFile("schema/world/" + name)
+		if err != nil {
+			t.Fatalf("ReadFile %s: %v", name, err)
+		}
+		if _, err := old.Exec(string(raw)); err != nil {
+			t.Fatalf("apply %s: %v", name, err)
+		}
+	}
+	if _, err := old.Exec(`INSERT INTO workshop_queue (kind, payload_json, priority, status, step, resumable, attempts, created_at) VALUES ('analysis', '{}', 100, 'queued', 'light', 0, 0, '2026-01-02T03:04:05Z')`); err != nil {
+		t.Fatalf("INSERT строки до 0016: %v", err)
+	}
+
+	mig, err := schemaFS.ReadFile("schema/world/0016_workshop_queue_fields.sql")
+	if err != nil {
+		t.Fatalf("ReadFile 0016_workshop_queue_fields: %v", err)
+	}
+	if _, err := old.Exec(string(mig)); err != nil {
+		t.Fatalf("apply 0016: %v", err)
+	}
+
+	var oldKey sql.NullString
+	var notBefore, createdAt string
+	if err := old.QueryRow(`SELECT key, not_before, created_at FROM workshop_queue`).Scan(&oldKey, &notBefore, &createdAt); err != nil {
+		t.Fatalf("SELECT строки после 0016: %v", err)
+	}
+	if oldKey.Valid {
+		t.Errorf("key старой строки = %q, want NULL", oldKey.String)
+	}
+	if notBefore != createdAt {
+		t.Errorf("not_before = %q, want created_at %q", notBefore, createdAt)
 	}
 }
 
