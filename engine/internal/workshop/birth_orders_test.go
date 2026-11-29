@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"tns65/internal/db"
+	"tns65/internal/journal"
 	"tns65/internal/testkit"
 	"tns65/internal/workshop"
 )
@@ -186,6 +187,134 @@ func TestExecuteBirthOrders(t *testing.T) {
 		if checkpoint != want.answer {
 			t.Errorf("checkpoint_json заказа %s = %q, want %q", kind, checkpoint, want.answer)
 		}
+	}
+}
+
+// TestExecuteBirthOrdersStoreAnalysis — заказ analysis после записи ответа в
+// world_meta доходит до хука разбора (D-008): хэндлы мира и forge и сырой ответ
+// переданы в StoreAnalysis, заказ закрыт done с чекпойнтом.
+func TestExecuteBirthOrdersStoreAnalysis(t *testing.T) {
+	core, forge := newBirthWorld(t)
+	if err := workshop.EnqueueBirthOrders(core); err != nil {
+		t.Fatalf("EnqueueBirthOrders: %v", err)
+	}
+	analysisAnswer := `{"psychotype": {"code": "ENTJ", "axes": {}, "metrics": {}}, "voice": {}}`
+	slot := &birthSlot{
+		world:    core,
+		answers:  map[string]string{"analysis": analysisAnswer, "forge_plan": `{"premise": "пропавший брат"}`},
+		prompts:  map[string]string{},
+		statuses: map[string]string{},
+	}
+	var gotWorld, gotForge *db.Handle
+	var gotRaw string
+	calls := 0
+	clk := testkit.NewClock()
+	s := workshop.NewScheduler(core, clk, slot, nil)
+	s.SetOrderRunners(workshop.NewOrderRunners(), workshop.RunnerDeps{
+		World: core, Forge: forge, Slot: slot,
+		StoreAnalysis: func(world, forge *db.Handle, raw string) error {
+			calls++
+			gotWorld, gotForge, gotRaw = world, forge, raw
+			return nil
+		},
+	})
+	clk.Advance(4 * time.Hour)
+	if err := s.Run(context.Background()); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	if calls != 1 {
+		t.Fatalf("хук разбора вызван %d раз, want 1 (только analysis)", calls)
+	}
+	if gotWorld != core || gotForge != forge {
+		t.Errorf("хук получил хэндлы %v/%v, want хэндлы мира и forge", gotWorld, gotForge)
+	}
+	if gotRaw != analysisAnswer {
+		t.Errorf("хук получил ответ %q, want %q", gotRaw, analysisAnswer)
+	}
+	var id int64
+	if err := core.QueryRow(`SELECT id FROM workshop_queue WHERE kind = ?`, string(workshop.KindAnalysis)).Scan(&id); err != nil {
+		t.Fatalf("workshop_queue analysis: %v", err)
+	}
+	status, _, checkpoint := orderLifecycle(t, core, id)
+	if status != string(workshop.StatusDone) || checkpoint != analysisAnswer {
+		t.Errorf("заказ analysis: статус %q, чекпойнт %q, want done %q", status, checkpoint, analysisAnswer)
+	}
+}
+
+// TestExecuteBirthOrdersStoreAnalysisFailure — отказ разбора не фатален (D-008):
+// строгий контракт ParseAnalysis не валит заказ, ответ остаётся в чекпойнте и
+// world_meta, сбой пишется событием журнала станка.
+func TestExecuteBirthOrdersStoreAnalysisFailure(t *testing.T) {
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "engine.log")
+	logger, err := journal.New(logPath)
+	if err != nil {
+		t.Fatalf("journal.New: %v", err)
+	}
+	workshop.SetLogger(logger)
+	t.Cleanup(func() { workshop.SetLogger(nil) })
+
+	core, forge := newBirthWorld(t)
+	if err := workshop.EnqueueBirthOrders(core); err != nil {
+		t.Fatalf("EnqueueBirthOrders: %v", err)
+	}
+	analysisAnswer := `{"psychotype": {"code": "ENTJ", "axes": {}, "metrics": {}}, "voice": {}}`
+	planAnswer := `{"premise": "пропавший брат"}`
+	slot := &birthSlot{
+		world:    core,
+		answers:  map[string]string{"analysis": analysisAnswer, "forge_plan": planAnswer},
+		prompts:  map[string]string{},
+		statuses: map[string]string{},
+	}
+	clk := testkit.NewClock()
+	s := workshop.NewScheduler(core, clk, slot, logger)
+	s.SetOrderRunners(workshop.NewOrderRunners(), workshop.RunnerDeps{
+		World: core, Forge: forge, Slot: slot,
+		StoreAnalysis: func(world, forge *db.Handle, raw string) error {
+			return errors.New("birth: JSON анализа не отвечает контракту")
+		},
+	})
+	clk.Advance(4 * time.Hour)
+	if err := s.Run(context.Background()); err != nil {
+		t.Fatalf("Run при отказе разбора: %v", err)
+	}
+
+	checks := map[string]string{
+		string(workshop.KindAnalysis):  analysisAnswer,
+		string(workshop.KindForgePlan): planAnswer,
+	}
+	for kind, want := range checks {
+		var id int64
+		if err := core.QueryRow(`SELECT id FROM workshop_queue WHERE kind = ?`, kind).Scan(&id); err != nil {
+			t.Fatalf("workshop_queue %s: %v", kind, err)
+		}
+		status, _, checkpoint := orderLifecycle(t, core, id)
+		if status != string(workshop.StatusDone) {
+			t.Errorf("статус заказа %s после отказа разбора: %q, want done", kind, status)
+		}
+		if checkpoint != want {
+			t.Errorf("чекпойнт заказа %s = %q, want %q", kind, checkpoint, want)
+		}
+	}
+
+	var stores []sedimentJournalEvent
+	for _, rec := range sedimentJournalRecords(t, logPath) {
+		if rec.Event == "workshop.analysis_store_failed" {
+			stores = append(stores, rec)
+		}
+	}
+	if len(stores) != 1 {
+		t.Fatalf("событий workshop.analysis_store_failed: %d, want 1", len(stores))
+	}
+	var reason string
+	for _, f := range stores[0].Fields {
+		if f.Key == "error" {
+			reason = f.Value
+		}
+	}
+	if reason != "birth: JSON анализа не отвечает контракту" {
+		t.Errorf("причина сбоя разбора в журнале: %q", reason)
 	}
 }
 

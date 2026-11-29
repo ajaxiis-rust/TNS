@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"tns65/internal/db"
+	"tns65/internal/journal"
 )
 
 // Ключи world_meta с результатом заказов рождения (шаг 4.1): ответ модели по
@@ -32,6 +34,10 @@ var psychotypeMetrics = []string{
 	"rationality", "logic", "analysis",
 	"orderliness", "decisiveness", "structure",
 }
+
+// analysisStoreEvent — сбой разбора анализа в профиль и банк (D-008): заказ
+// остаётся done, ответ и чекпойнт к этому моменту уже записаны.
+const analysisStoreEvent = "workshop.analysis_store_failed"
 
 // MetaKeyFor сообщает ключ world_meta с результатом заказа: analysis и
 // forge_plan пишут итог, прочие виды ключа не имеют.
@@ -76,7 +82,27 @@ func ExecuteBirthOrders(ctx context.Context, deps RunnerDeps, o *Order) (string,
 		`INSERT OR REPLACE INTO world_meta ("key", value) VALUES (?, ?)`, metaKey, out); err != nil {
 		return "", err
 	}
+	// Анализ после записи ответа доходит до профиля героя и банка (D-008), в том
+	// числе после скачка времени (turn/timejump.go): банк дедуплицирован. Отказ
+	// разбора не фатален — заказ закрывается done с чекпойнтом.
+	if o.Kind == KindAnalysis && deps.StoreAnalysis != nil {
+		if err := deps.StoreAnalysis(deps.World, deps.Forge, out); err != nil {
+			logAnalysisStoreFailed(o, err)
+		}
+	}
 	return out, nil
+}
+
+// logAnalysisStoreFailed пишет сбой разбора анализа в журнал станка; прогон
+// продолжается, заказ остаётся done.
+func logAnalysisStoreFailed(o *Order, err error) {
+	logger := loggerOf()
+	if logger == nil {
+		return
+	}
+	_ = logger.Event("workshop", analysisStoreEvent,
+		journal.Field{Key: "order_id", Value: strconv.FormatInt(o.ID, 10)},
+		journal.Field{Key: "error", Value: err.Error()})
 }
 
 // birthOrderPrompt собирает промпт заказа из world_meta: analysis — пролог,

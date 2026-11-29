@@ -20,6 +20,10 @@ type RunnerDeps struct {
 	Forge    *db.Handle
 	Slot     Slot
 	Source   ResearchSource
+	// StoreAnalysis — разбор анализа в профиль героя и банк заявок, крючков и
+	// обещаний (D-008): инъекция вместо импорта, birth уже импортирует workshop.
+	// Ошибка хука заказ не валит — ответ и чекпойнт к этому моменту записаны.
+	StoreAnalysis func(world, forge *db.Handle, raw string) error
 }
 
 // OrderRunner — исполнитель заказа вида (T-21-04): возвращает чекпойнт ответа

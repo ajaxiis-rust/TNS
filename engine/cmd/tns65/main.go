@@ -951,7 +951,13 @@ func (w *workshopWorker) openWorld(slug string) error {
 	// (T-21-05): до первой реплики игрока ступень уже соответствует простою.
 	sched.SetLastActive(lastWorldActive(slug, world))
 	sched.SetOrderRunners(workshop.NewOrderRunners(),
-		workshop.RunnerDeps{World: world, Literary: lit, Forge: forge, Slot: w.slot})
+		workshop.RunnerDeps{World: world, Literary: lit, Forge: forge, Slot: w.slot,
+			// Анализ после исполнителя доходит до профиля и банка (D-008):
+			// разбор нужен хуку только ошибкой, Analysis отбрасывается.
+			StoreAnalysis: func(world, forge *db.Handle, raw string) error {
+				_, err := birth.StoreAnalysis(world, forge, raw)
+				return err
+			}})
 	pipeline := sediment.NewPipeline(w.embedder, w.slot, packCensor{lang: worldLang(world)}, w.logger, book.SedimentPriority)
 	sched.SetSedimentRunner(workshop.NewSedimentRunner(lit, pipeline))
 
