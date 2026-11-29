@@ -166,12 +166,11 @@ func TestStream(t *testing.T) {
 		}
 
 		var kind, payload string
-		var priority int
-		if err := p.DB.QueryRow(`SELECT kind, priority, payload_json FROM workshop_queue WHERE kind = ?`, string(workshop.KindSediment)).Scan(&kind, &priority, &payload); err != nil {
+		if err := p.DB.QueryRow(`SELECT kind, payload_json FROM workshop_queue WHERE kind = ?`, string(workshop.KindSediment)).Scan(&kind, &payload); err != nil {
 			t.Fatalf("workshop_queue sediment query: %v", err)
 		}
-		if priority != 50 {
-			t.Fatalf("приоритет заказа sediment = %d, ожидался 50", priority)
+		if kind != string(workshop.KindSediment) {
+			t.Fatalf("вид заказа = %q, ожидался %q", kind, workshop.KindSediment)
 		}
 
 		// Payload — ссылка на сцену-кандидата: ветка, не вошедшая в ход.
@@ -340,7 +339,7 @@ func TestSedimentCandidateTagsReachBank(t *testing.T) {
 
 	fakeSlot := testkit.NewFakeSlot()
 	fakeSlot.SetResponse("autocritic", `{"verdict":"clean"}`)
-	pipeline := sediment.NewPipeline(testkit.NewFakeEmbed(), fakeSlot, passSedimentCensor{}, p.Logger, nil)
+	pipeline := sediment.NewPipeline(testkit.NewFakeEmbed(), fakeSlot, passSedimentCensor{}, p.Logger)
 	o := &workshop.Order{ID: orderID, Kind: workshop.KindSediment, Payload: payload}
 	if _, err := workshop.RunSedimentOrder(context.Background(), p.DB, lit, pipeline, o, p.Logger); err != nil {
 		t.Fatalf("RunSedimentOrder: %v", err)

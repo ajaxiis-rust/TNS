@@ -189,7 +189,7 @@ func TestQueueKeyDedup(t *testing.T) {
 
 	// Публичный Enqueue идёт без ключа: живые строки не схлопываются.
 	for i := 0; i < 2; i++ {
-		if err := workshop.Enqueue(world, workshop.KindWakeup, workshop.StepLight, workshop.DefaultProvider,
+		if err := workshop.Enqueue(world, workshop.KindWakeup, workshop.DefaultProvider,
 			map[string]string{"kind": string(workshop.KindWakeup)}); err != nil {
 			t.Fatalf("Enqueue(wakeup) #%d: %v", i+1, err)
 		}
@@ -303,7 +303,7 @@ func TestQueueKinds(t *testing.T) {
 	defer h.Close()
 
 	_, err = h.Exec("workshop_queue",
-		`INSERT INTO workshop_queue (kind, payload_json, priority, status, step, resumable, attempts, created_at, key, not_before) VALUES ('poem', '{}', 50, 'queued', 'light', 0, 0, '2026-01-01T00:00:00Z', NULL, '2026-01-01T00:00:00Z')`)
+		`INSERT INTO workshop_queue (kind, payload_json, status, resumable, attempts, created_at, key, not_before) VALUES ('poem', '{}', 'queued', 0, 0, '2026-01-01T00:00:00Z', NULL, '2026-01-01T00:00:00Z')`)
 	if err == nil {
 		t.Fatal("вид заказа вне реестра не отвергнут CHECK")
 	}
@@ -315,7 +315,7 @@ func TestQueueKinds(t *testing.T) {
 	// not_before, а ключ дедупа допускает NULL у не-дедуп заказов.
 	for _, k := range workshop.Kinds {
 		if _, err := h.Exec("workshop_queue",
-			`INSERT INTO workshop_queue (kind, payload_json, priority, status, step, resumable, attempts, created_at, key, not_before) VALUES (?, '{}', 50, 'queued', 'light', 0, 0, '2026-01-01T00:00:00Z', ?, '2026-01-01T00:00:00Z')`,
+			`INSERT INTO workshop_queue (kind, payload_json, status, resumable, attempts, created_at, key, not_before) VALUES (?, '{}', 'queued', 0, 0, '2026-01-01T00:00:00Z', ?, '2026-01-01T00:00:00Z')`,
 			string(k), "test:"+string(k)); err != nil {
 			t.Errorf("вид %q из реестра отвергнут CHECK: %v", k, err)
 		}

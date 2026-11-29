@@ -148,7 +148,6 @@ func newPipeline(logger *journal.Logger) *sediment.Pipeline {
 		&fakeAutocriticSlot{responses: []string{`{"verdict":"clean"}`}},
 		&fakeCensor{ok: true},
 		logger,
-		nil,
 	)
 }
 
@@ -208,7 +207,7 @@ func TestGoldenPipeline(t *testing.T) {
 			t.Fatalf("Embed: %v", err)
 		}
 		h := openLiteraryWithVector(t, t.TempDir(), logger, vec)
-		p := sediment.NewPipeline(embed, &fakeAutocriticSlot{responses: []string{`{"verdict":"clean"}`}}, &fakeCensor{ok: true}, logger, nil)
+		p := sediment.NewPipeline(embed, &fakeAutocriticSlot{responses: []string{`{"verdict":"clean"}`}}, &fakeCensor{ok: true}, logger)
 
 		if _, err := p.Run(context.Background(), h, scene, bindings); !errors.Is(err, sediment.ErrDuplicate) {
 			t.Fatalf("Run(дубль) = %v, want ErrDuplicate", err)

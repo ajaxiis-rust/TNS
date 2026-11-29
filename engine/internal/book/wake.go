@@ -250,7 +250,7 @@ func EnqueueWakeForge(h *db.Handle, chapterID int64) error {
 		return err
 	}
 
-	err := workshop.Enqueue(h, workshop.KindWakeup, workshop.StepHeavy, workshop.DefaultProvider, WakeForgePayload{ChapterID: chapterID})
+	err := workshop.Enqueue(h, workshop.KindWakeup, workshop.DefaultProvider, WakeForgePayload{ChapterID: chapterID})
 	return err
 }
 

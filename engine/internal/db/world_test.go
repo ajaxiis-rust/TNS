@@ -71,14 +71,14 @@ func TestWorldSchema(t *testing.T) {
 	// восьмой, заявка книги — девятой, эпилог и метки пиков — десятой, лексикон
 	// мира — одиннадцатой, счётчики дрейфа — двенадцатой, пересборка профиля
 	// игрока — тринадцатой, категория банка заявки — четырнадцатой, UNIQUE имени
-	// места — пятнадцатой, поля очереди мастерской — шестнадцатой
-	// (user_version == 16).
+	// места — пятнадцатой, поля очереди мастерской — шестнадцатой, удаление
+	// priority/step — семнадцатой (user_version == 17).
 	var uv int
 	if err := w.QueryRow(`PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("PRAGMA user_version: %v", err)
 	}
-	if uv != 16 {
-		t.Errorf("user_version = %d, want 16", uv)
+	if uv != 17 {
+		t.Errorf("user_version = %d, want 17", uv)
 	}
 
 	type migration struct {
@@ -99,7 +99,7 @@ func TestWorldSchema(t *testing.T) {
 	}
 	mrows.Close()
 
-	wantMigs := []migration{{1, "0001_init"}, {2, "0002_vectors"}, {3, "0003_workshop_queue"}, {4, "0004_saw"}, {5, "0005_scene_signals"}, {6, "0006_paganel"}, {7, "0007_book_wakeup"}, {8, "0008_book_deepread"}, {9, "0009_book_claim"}, {10, "0010_book_epilogue"}, {11, "0011_world_lexicon"}, {12, "0012_structural_drift"}, {13, "0013_player_profile"}, {14, "0014_book_claim_kind"}, {15, "0015_places_name_unique"}, {16, "0016_workshop_queue_fields"}}
+	wantMigs := []migration{{1, "0001_init"}, {2, "0002_vectors"}, {3, "0003_workshop_queue"}, {4, "0004_saw"}, {5, "0005_scene_signals"}, {6, "0006_paganel"}, {7, "0007_book_wakeup"}, {8, "0008_book_deepread"}, {9, "0009_book_claim"}, {10, "0010_book_epilogue"}, {11, "0011_world_lexicon"}, {12, "0012_structural_drift"}, {13, "0013_player_profile"}, {14, "0014_book_claim_kind"}, {15, "0015_places_name_unique"}, {16, "0016_workshop_queue_fields"}, {17, "0017_workshop_queue_drop"}}
 	if !slices.Equal(gotMigs, wantMigs) {
 		t.Errorf("schema_migrations = %v, want %v", gotMigs, wantMigs)
 	}
@@ -546,7 +546,7 @@ func TestWorldWorkshopQueueFieldsMigration(t *testing.T) {
 		t.Fatalf("Migrate(world, shared): %v", err)
 	}
 
-	wantCols := []string{"id", "kind", "payload_json", "priority", "status", "step", "resumable", "checkpoint_json", "attempts", "created_at", "started_at", "finished_at", "key", "not_before"}
+	wantCols := []string{"id", "kind", "payload_json", "status", "resumable", "checkpoint_json", "attempts", "created_at", "started_at", "finished_at", "key", "not_before"}
 	if got := colsOf(t, w, "workshop_queue"); !slices.Equal(got, wantCols) {
 		t.Errorf("workshop_queue columns = %v, want %v", got, wantCols)
 	}
@@ -555,7 +555,7 @@ func TestWorldWorkshopQueueFieldsMigration(t *testing.T) {
 	}
 
 	insert := func(status string, key any, createdAt string) error {
-		_, err := w.Exec(`INSERT INTO workshop_queue (kind, payload_json, priority, status, step, resumable, attempts, created_at, key, not_before) VALUES ('analysis', '{}', 100, ?, 'light', 0, 0, ?, ?, ?)`,
+		_, err := w.Exec(`INSERT INTO workshop_queue (kind, payload_json, status, resumable, attempts, created_at, key, not_before) VALUES ('analysis', '{}', ?, 0, 0, ?, ?, ?)`,
 			status, createdAt, key, createdAt)
 		return err
 	}

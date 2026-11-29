@@ -113,7 +113,7 @@ func EnsureHoroscopeOrder(h *db.Handle, payload HoroscopePayload) (bool, error) 
 	if n > 0 {
 		return true, nil
 	}
-	if err := Enqueue(h, KindHoroscope, StepHeavy, DefaultProvider, payload); err != nil {
+	if err := Enqueue(h, KindHoroscope, DefaultProvider, payload); err != nil {
 		return false, err
 	}
 	return true, nil

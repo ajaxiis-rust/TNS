@@ -164,7 +164,7 @@ func startClock(clk *testkit.Clock) {
 func insertQueueOrder(t *testing.T, h *db.Handle, kind workshop.Kind, notBefore, created string) int64 {
 	t.Helper()
 	res, err := h.Exec("workshop_queue",
-		`INSERT INTO workshop_queue (kind, payload_json, priority, status, step, resumable, attempts, created_at, not_before) VALUES (?, '{}', 50, 'queued', 'heavy', 0, 0, ?, ?)`,
+		`INSERT INTO workshop_queue (kind, payload_json, status, resumable, attempts, created_at, not_before) VALUES (?, '{}', 'queued', 0, 0, ?, ?)`,
 		string(kind), created, notBefore)
 	if err != nil {
 		t.Fatalf("INSERT workshop_queue: %v", err)
@@ -502,7 +502,7 @@ func TestSchedulerPrune(t *testing.T) {
 			fin = finished
 		}
 		res, err := world.Exec("workshop_queue",
-			`INSERT INTO workshop_queue (kind, payload_json, priority, status, step, resumable, attempts, created_at, not_before, finished_at) VALUES (?, '{}', 50, ?, 'heavy', 0, 0, '2025-12-01T00:00:00Z', '2025-12-01T00:00:00Z', ?)`,
+			`INSERT INTO workshop_queue (kind, payload_json, status, resumable, attempts, created_at, not_before, finished_at) VALUES (?, '{}', ?, 0, 0, '2025-12-01T00:00:00Z', '2025-12-01T00:00:00Z', ?)`,
 			string(kind), status, fin)
 		if err != nil {
 			t.Fatalf("INSERT workshop_queue (%s/%s): %v", kind, status, err)

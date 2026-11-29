@@ -212,8 +212,8 @@ func TestINT12(t *testing.T) {
 		t.Fatalf("payload заказа оседания: %v", err)
 	}
 	if _, err := h.Exec("workshop_queue",
-		`INSERT INTO workshop_queue (kind, payload_json, priority, status, step, resumable, attempts, created_at) VALUES ('sediment', ?, 50, 'queued', 'light', 0, 0, ?)`,
-		payload, "2026-11-01T22:00:01Z"); err != nil {
+		`INSERT INTO workshop_queue (kind, payload_json, status, resumable, attempts, created_at, key, not_before) VALUES ('sediment', ?, 'queued', 0, 0, '2026-11-01T22:00:01Z', NULL, '2026-11-01T22:00:01Z')`,
+		payload); err != nil {
 		t.Fatalf("INSERT дубля оседания: %v", err)
 	}
 
@@ -261,7 +261,7 @@ func TestINT12(t *testing.T) {
 	}
 	report["night_window"] = true
 
-	pipeline := sediment.NewPipeline(testkit.NewFakeEmbed(), slot, int12Censor{}, logger, nil)
+	pipeline := sediment.NewPipeline(testkit.NewFakeEmbed(), slot, int12Censor{}, logger)
 	sched.SetSedimentRunner(workshop.NewSedimentRunner(litSed, pipeline))
 	if err := sched.Run(ctx, true); err != nil {
 		t.Fatalf("Run(night): %v", err)

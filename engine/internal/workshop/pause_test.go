@@ -174,7 +174,7 @@ func TestSchedulerOrder(t *testing.T) {
 		insertQueueOrder(t, h, kind, notBefore, created)
 	}
 
-	// Порядок — (not_before, created_at, id): priority в выборке не участвует.
+	// Порядок — (not_before, created_at, id).
 	insert(workshop.KindStyle, "2026-01-01T10:00:00Z", "2026-01-01T10:00:00Z")
 	insert(workshop.KindSediment, "2026-01-01T11:00:00Z", "2026-01-01T10:00:00Z")
 	insert(workshop.KindComplement, "2026-01-01T10:30:00Z", "2026-01-01T10:30:00Z")

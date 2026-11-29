@@ -72,7 +72,7 @@ func EnsureComplementOrder(h *db.Handle, arc Arc, sceneID int64, heavy bool) (bo
 	if n > 0 {
 		return true, nil
 	}
-	if err := Enqueue(h, KindComplement, StepHeavy, DefaultProvider, payload); err != nil {
+	if err := Enqueue(h, KindComplement, DefaultProvider, payload); err != nil {
 		return false, err
 	}
 	return true, nil

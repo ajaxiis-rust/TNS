@@ -159,30 +159,4 @@ func TestEpilogue(t *testing.T) {
 			t.Fatalf("путь книги = %q, want %q", bookPath, wantBookPath)
 		}
 	})
-
-	t.Run("приоритет оседания сцены с меткой выше", func(t *testing.T) {
-		world := newBookWorld(t)
-		sessionID := insertOpenSession(t, world)
-		ch := insertOpenChapter(t, world, sessionID)
-		sceneID := insertScene(t, world, sessionID)
-
-		base, err := SedimentPriority(world, sceneID)
-		if err != nil {
-			t.Fatalf("SedimentPriority без метки: %v", err)
-		}
-		if base != peakSedimentBase {
-			t.Fatalf("приоритет без метки = %d, want %d", base, peakSedimentBase)
-		}
-
-		if _, err := MarkPeak(world, ch.ID, sceneID, PeakScene, "пик", "2026-10-27T22:00:00Z"); err != nil {
-			t.Fatalf("MarkPeak: %v", err)
-		}
-		boosted, err := SedimentPriority(world, sceneID)
-		if err != nil {
-			t.Fatalf("SedimentPriority с меткой: %v", err)
-		}
-		if boosted != peakSedimentBase+peakSedimentBoost {
-			t.Fatalf("приоритет с меткой = %d, want %d", boosted, peakSedimentBase+peakSedimentBoost)
-		}
-	})
 }

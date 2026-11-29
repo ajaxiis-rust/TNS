@@ -30,13 +30,6 @@ type Peak struct {
 	CreatedAt string
 }
 
-// Приоритет оседания сцены: базовый 50 (W-04, T-02-11), метка пика добавляет
-// надбавку 30 — пик важнее лайка (+20 у сигналов T-04-06).
-const (
-	peakSedimentBase  = 50
-	peakSedimentBoost = 30
-)
-
 // SaveEpilogue записывает эпилог — главу чистого авторства игрока (CB-13.1):
 // строка book_chapters (kind='epilogue', status='published', day не назначается)
 // и действующая издательская версия book_text (edited_by='player', published=1).
@@ -162,18 +155,4 @@ func ScenePeaks(h *db.Handle, sceneID int64) ([]Peak, error) {
 		return nil, err
 	}
 	return out, nil
-}
-
-// SedimentPriority — приоритет оседания сцены с учётом авторской метки пика
-// (CB-13.3): базовый 50 плюс надбавка, если сцена помечена в book_peaks.
-func SedimentPriority(h *db.Handle, sceneID int64) (int, error) {
-	peaks, err := ScenePeaks(h, sceneID)
-	if err != nil {
-		return 0, err
-	}
-	priority := peakSedimentBase
-	if len(peaks) > 0 {
-		priority += peakSedimentBoost
-	}
-	return priority, nil
 }

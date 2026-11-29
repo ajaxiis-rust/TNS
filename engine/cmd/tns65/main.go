@@ -980,7 +980,7 @@ func (w *workshopWorker) openWorld(slug string) error {
 			return err
 		},
 	})
-	pipeline := sediment.NewPipeline(w.embedder, w.slot, packCensor{lang: worldLang(world)}, w.logger, book.SedimentPriority)
+	pipeline := sediment.NewPipeline(w.embedder, w.slot, packCensor{lang: worldLang(world)}, w.logger)
 	sched.SetSedimentRunner(workshop.NewSedimentRunner(lit, pipeline))
 
 	w.slug, w.world, w.lit, w.forge, w.sched = slug, world, lit, forge, sched

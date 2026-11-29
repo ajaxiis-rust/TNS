@@ -84,7 +84,7 @@ func TestPrefilterImpl(t *testing.T) {
 
 	t.Run("сцена вне географии мира отсечена до очистки", func(t *testing.T) {
 		lit := openPrefilterLiterary(t)
-		p := sediment.NewPipeline(testkit.NewFakeEmbed(), slot, prefilterCensor{}, nil, nil, pf)
+		p := sediment.NewPipeline(testkit.NewFakeEmbed(), slot, prefilterCensor{}, nil, pf)
 
 		// Незавершённая сцена: дойди конвейер до очистки, Run вернул бы
 		// ErrNotFullScene; префильтр отсеивает её раньше.
@@ -109,7 +109,7 @@ func TestPrefilterImpl(t *testing.T) {
 
 	t.Run("сцена в известной географии пропущена", func(t *testing.T) {
 		lit := openPrefilterLiterary(t)
-		p := sediment.NewPipeline(testkit.NewFakeEmbed(), slot, prefilterCensor{}, nil, nil, pf)
+		p := sediment.NewPipeline(testkit.NewFakeEmbed(), slot, prefilterCensor{}, nil, pf)
 
 		scene := sediment.Scene{
 			ID:     2,

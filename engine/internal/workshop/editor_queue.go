@@ -40,8 +40,8 @@ func EnqueueEditorTask(world *db.Handle, chapterID int64) (int64, error) {
 		return 0, err
 	}
 	res, err := world.Exec("workshop_queue",
-		`INSERT INTO workshop_queue (kind, payload_json, priority, status, step, resumable, attempts, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		string(KindEdit), string(raw), KindPriority(KindEdit), string(StatusQueued), string(StepHeavy), 0, 0, nowUTC())
+		`INSERT INTO workshop_queue (kind, payload_json, status, resumable, attempts, created_at, key, not_before) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)`,
+		string(KindEdit), string(raw), string(StatusQueued), 0, 0, nowUTC(), nowUTC())
 	if err != nil {
 		return 0, err
 	}
@@ -58,7 +58,7 @@ func DequeueEditorTask(world *db.Handle) (*EditorQueueTask, error) {
 	var id int64
 	var raw string
 	err := world.QueryRow(
-		`SELECT id, payload_json FROM workshop_queue WHERE kind = ? AND status = ? ORDER BY priority DESC, created_at ASC, id ASC LIMIT 1`,
+		`SELECT id, payload_json FROM workshop_queue WHERE kind = ? AND status = ? ORDER BY not_before ASC, created_at ASC, id ASC LIMIT 1`,
 		string(KindEdit), string(StatusQueued)).Scan(&id, &raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil

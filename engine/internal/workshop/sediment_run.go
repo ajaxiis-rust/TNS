@@ -82,14 +82,13 @@ func RunSedimentOrder(ctx context.Context, world *db.Handle, lit *db.Handle, pip
 		return "", err
 	}
 
-	// Сигналы сцены (D-024, D-099): лайк больше не влияет на порядок очереди,
-	// dislike по-прежнему отклоняет сцену до очистки. Полное удаление
-	// priority-API — T-28-04.
+	// Сигналы сцены (D-024, D-099): лайк не влияет на порядок очереди, dislike
+	// отклоняет сцену до очистки.
 	signals, err := sediment.SceneSignals(world, scene.ID)
 	if err != nil {
 		return "", err
 	}
-	if _, err := pipeline.SignalGate(world, scene.ID, signals); err != nil {
+	if err := sediment.SignalGate(signals); err != nil {
 		return "", err
 	}
 

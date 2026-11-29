@@ -9,7 +9,8 @@ import (
 // SignalKind — вид сигнала игрока о сцене (CHECK scene_signals.kind, T-04-06).
 type SignalKind string
 
-// Виды сигналов игрока: like поднимает приоритет оседания, dislike отклоняет.
+// Виды сигналов игрока: dislike отклоняет сцену; like порядок очереди не меняет
+// (D-099), вид остаётся в CHECK scene_signals.kind.
 const (
 	SignalLike    SignalKind = "like"
 	SignalDislike SignalKind = "dislike"
@@ -21,13 +22,6 @@ type Signal struct {
 	Kind      SignalKind
 	CreatedAt string
 }
-
-// Приоритет заказа оседания: пакетный базовый 50 (T-02-11, KindPriority), когда
-// провайдер приоритета не задан; лайк добавляет 20.
-const (
-	sedimentBasePriority = 50
-	likePriorityBoost    = 20
-)
 
 // ErrSceneDisliked — дизлайк отклоняет сцену до очистки.
 var ErrSceneDisliked = errors.New("sediment: сцена отклонена дизлайком")
@@ -94,48 +88,14 @@ func Escalation(streak int) int {
 	}
 }
 
-// SignalGate — отбор сцены по сигналам игрока (T-04-06, шаг 1): like поднимает
-// приоритет заказа оседания в очереди на likePriorityBoost, dislike отклоняет
-// сцену до очистки. Возвращает приоритет заказа; при дизлайке — ErrSceneDisliked.
-// База — пакетная константа: вызов без провайдера приоритета (тесты, сцена без
-// хэндла мира).
-func SignalGate(signals []Signal) (int, error) {
-	return signalGate(nil, 0, signals, nil)
-}
-
-// SignalGate — приоритет оседания сцены конвейера: база спрашивается у
-// провайдера Priority (метки пиков, D-024), затем лайк добавляет надбавку.
-// Провайдер не задан — пакетная база 50.
-func (p *Pipeline) SignalGate(h *db.Handle, sceneID int64, signals []Signal) (int, error) {
-	var priority PriorityFunc
-	if p != nil {
-		priority = p.Priority
-	}
-	return signalGate(h, sceneID, signals, priority)
-}
-
-// signalGate — общий расчёт приоритета: база провайдера (или пакетная) плюс
-// надбавка за лайк; дизлайк отклоняет сцену.
-func signalGate(h *db.Handle, sceneID int64, signals []Signal, provider PriorityFunc) (int, error) {
-	priority := sedimentBasePriority
-	if provider != nil {
-		base, err := provider(h, sceneID)
-		if err != nil {
-			return 0, err
-		}
-		priority = base
-	}
-	liked := false
+// SignalGate — отбор сцены по сигналам игрока (T-04-06, шаг 1): dislike
+// отклоняет сцену до очистки. Порядок очереди от сигналов не зависит (D-099):
+// лайк приоритет больше не поднимает.
+func SignalGate(signals []Signal) error {
 	for _, s := range signals {
-		switch s.Kind {
-		case SignalLike:
-			liked = true
-		case SignalDislike:
-			return 0, ErrSceneDisliked
+		if s.Kind == SignalDislike {
+			return ErrSceneDisliked
 		}
 	}
-	if liked {
-		priority += likePriorityBoost
-	}
-	return priority, nil
+	return nil
 }

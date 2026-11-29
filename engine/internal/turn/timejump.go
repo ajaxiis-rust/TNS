@@ -365,7 +365,7 @@ func (s *timejumpStage) orderRecompute(span TimeSpan) error {
 	if s.db == nil {
 		return nil
 	}
-	return workshop.Enqueue(s.db, jumpOrderKind, workshop.StepHeavy, workshop.DefaultProvider, jumpOrder{
+	return workshop.Enqueue(s.db, jumpOrderKind, workshop.DefaultProvider, jumpOrder{
 		DurationMin: span.DurationMin,
 		Quote:       span.RawQuote,
 		Kind:        jumpEventKind,

@@ -48,7 +48,7 @@ func insertSedimentOrder(t *testing.T, h *db.Handle, turnID int64, notBefore, cr
 		t.Fatalf("marshal payload: %v", err)
 	}
 	res, err := h.Exec("workshop_queue",
-		`INSERT INTO workshop_queue (kind, payload_json, priority, status, step, resumable, attempts, created_at, not_before) VALUES ('sediment', ?, 50, 'queued', 'heavy', 0, 0, ?, ?)`,
+		`INSERT INTO workshop_queue (kind, payload_json, status, resumable, attempts, created_at, not_before) VALUES ('sediment', ?, 'queued', 0, 0, ?, ?)`,
 		string(payload), created, notBefore)
 	if err != nil {
 		t.Fatalf("INSERT workshop_queue: %v", err)
@@ -140,7 +140,7 @@ func TestSedimentRun(t *testing.T) {
 
 	slot := testkit.NewFakeSlot()
 	slot.SetResponse("autocritic", `{"verdict":"clean"}`)
-	pipeline := sediment.NewPipeline(testkit.NewFakeEmbed(), slot, passCensor{}, logger, nil)
+	pipeline := sediment.NewPipeline(testkit.NewFakeEmbed(), slot, passCensor{}, logger)
 
 	clk := testkit.NewClock()
 	startClock(clk)
@@ -258,7 +258,7 @@ func TestSedimentRemelt(t *testing.T) {
 
 	slot := testkit.NewFakeSlot()
 	slot.SetResponse("autocritic", `{"verdict":"clean"}`)
-	pipeline := sediment.NewPipeline(testkit.NewFakeEmbed(), slot, passCensor{}, nil, nil)
+	pipeline := sediment.NewPipeline(testkit.NewFakeEmbed(), slot, passCensor{}, nil)
 
 	clk := testkit.NewClock()
 	startClock(clk)

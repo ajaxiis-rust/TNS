@@ -53,39 +53,6 @@ const (
 	StatusFailed    Status = "failed"
 )
 
-// Step — ступень заказа (T-05-01 сопоставляет ступени паузы весу работ).
-type Step string
-
-const (
-	StepLight Step = "light"
-	StepHeavy Step = "heavy"
-)
-
-// Приоритеты видов (T-02-11, шаг 1): 100 пробуждение, 60 гороскоп, 50 оседание,
-// 30 доукомплектация, 20 кольца, 10 стиль. Остальные виды (в т.ч. analysis и
-// forge_plan) получают defaultPriority.
-const defaultPriority = 50
-
-// KindPriority возвращает приоритет вида заказа по реестру T-02-11.
-func KindPriority(k Kind) int {
-	switch k {
-	case KindWakeup:
-		return 100
-	case KindHoroscope:
-		return 60
-	case KindSediment:
-		return 50
-	case KindComplement:
-		return 30
-	case KindRing:
-		return 20
-	case KindStyle:
-		return 10
-	default:
-		return defaultPriority
-	}
-}
-
 // Provider — пресет слота мастерской (T-02-11, шаг 3).
 type Provider string
 
@@ -222,8 +189,8 @@ func GenerationSlot() Slot {
 // постановке не зовётся: заказ исполняет воркер мастерской. Статус заказа меняет
 // только ядро; снаружи заказ создаётся только queued. Ключ дедупа у публичной
 // постановки пустой: Enqueue ставит строку всегда.
-func Enqueue(h *db.Handle, kind Kind, step Step, provider Provider, payload any) error {
-	_, err := enqueueKeyed(h, kind, step, provider, "", payload)
+func Enqueue(h *db.Handle, kind Kind, provider Provider, payload any) error {
+	_, err := enqueueKeyed(h, kind, provider, "", payload)
 	return err
 }
 
@@ -231,14 +198,14 @@ func Enqueue(h *db.Handle, kind Kind, step Step, provider Provider, payload any)
 // дедуп не задан), not_before — nowUTC() плюс задержка вида. true — строка
 // поставлена; живая строка с тем же key пропускается частичным UNIQUE
 // workshop_queue_live_key_idx, а не предварительным COUNT (D-097).
-func enqueueKeyed(h *db.Handle, kind Kind, step Step, provider Provider, key string, payload any) (bool, error) {
+func enqueueKeyed(h *db.Handle, kind Kind, provider Provider, key string, payload any) (bool, error) {
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return false, fmt.Errorf("workshop: payload заказа %s: %w", kind, err)
 	}
 	res, err := h.Exec("workshop_queue",
-		`INSERT INTO workshop_queue (kind, payload_json, priority, status, step, resumable, attempts, created_at, key, not_before) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(key) WHERE status IN ('queued','running') DO NOTHING`,
-		string(kind), string(raw), KindPriority(kind), string(StatusQueued), string(step), 0, 0, nowUTC(), nullKey(key), notBefore(kind))
+		`INSERT INTO workshop_queue (kind, payload_json, status, resumable, attempts, created_at, key, not_before) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(key) WHERE status IN ('queued','running') DO NOTHING`,
+		string(kind), string(raw), string(StatusQueued), 0, 0, nowUTC(), nullKey(key), notBefore(kind))
 	if err != nil {
 		return false, err
 	}
@@ -284,11 +251,10 @@ const (
 func EnqueueBirthOrders(h *db.Handle) error {
 	for _, o := range []struct {
 		kind Kind
-		step Step
 		key  string
 	}{
-		{KindAnalysis, StepHeavy, keyBirthAnalysis},
-		{KindForgePlan, StepLight, keyBirthForgePlan},
+		{KindAnalysis, keyBirthAnalysis},
+		{KindForgePlan, keyBirthForgePlan},
 	} {
 		payload := map[string]string{"kind": string(o.kind)}
 		if o.kind == KindAnalysis {
@@ -300,7 +266,7 @@ func EnqueueBirthOrders(h *db.Handle) error {
 				payload["favorite_books"] = books
 			}
 		}
-		if err := enqueueOnce(h, o.kind, o.step, o.key, payload); err != nil {
+		if err := enqueueOnce(h, o.kind, o.key, payload); err != nil {
 			return err
 		}
 	}
@@ -333,16 +299,16 @@ func favoriteBooks(h *db.Handle) (string, error) {
 // enqueueOnce ставит заказ с ключом дедупа; живая строка с тем же key уже есть —
 // пропуск. Через слот заказ здесь не гоняется: его исполняет ExecuteBirthOrders
 // (шаг 4.1).
-func enqueueOnce(h *db.Handle, kind Kind, step Step, key string, payload any) error {
-	_, err := ensureOrderOnce(h, kind, step, key, payload)
+func enqueueOnce(h *db.Handle, kind Kind, key string, payload any) error {
+	_, err := ensureOrderOnce(h, kind, key, payload)
 	return err
 }
 
 // ensureOrderOnce ставит заказ с ключом дедупа, если живого заказа с тем же key
 // в очереди мира ещё нет; true — заказ поставлен этим вызовом. Проверка и
 // вставка не расходятся: конфликт решает частичный UNIQUE, а не COUNT (D-097).
-func ensureOrderOnce(h *db.Handle, kind Kind, step Step, key string, payload any) (bool, error) {
-	return enqueueKeyed(h, kind, step, DefaultProvider, key, payload)
+func ensureOrderOnce(h *db.Handle, kind Kind, key string, payload any) (bool, error) {
+	return enqueueKeyed(h, kind, DefaultProvider, key, payload)
 }
 
 // bindSlot привязывает вид заказа к слоту: строка model_bindings role=kind,

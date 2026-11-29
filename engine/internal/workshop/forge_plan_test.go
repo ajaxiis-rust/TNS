@@ -216,7 +216,7 @@ func insertForgePlanOrder(t *testing.T, h *db.Handle, targets ...string) int64 {
 func insertForgeOrder(t *testing.T, h *db.Handle, kind string, payload, created string) int64 {
 	t.Helper()
 	res, err := h.Exec("workshop_queue",
-		`INSERT INTO workshop_queue (kind, payload_json, priority, status, step, resumable, attempts, created_at, not_before) VALUES (?, ?, 50, 'queued', 'light', 0, 0, ?, ?)`,
+		`INSERT INTO workshop_queue (kind, payload_json, status, resumable, attempts, created_at, not_before) VALUES (?, ?, 'queued', 0, 0, ?, ?)`,
 		kind, payload, created, created)
 	if err != nil {
 		t.Fatalf("INSERT workshop_queue: %v", err)

@@ -157,11 +157,11 @@ func MatchSceneHoroscope(ctx context.Context, world, literary *db.Handle, sceneI
 }
 
 // queueSedimentCandidates ставит ветки, не вошедшие в ход, заказом sediment в
-// workshop_queue сразу после закрытия сцены (шаг 3). Приоритет 50 задаёт
-// workshop.KindPriority; записей в игровые таблицы функция не делает.
+// workshop_queue сразу после закрытия сцены (шаг 3). Записей в игровые таблицы
+// функция не делает.
 func queueSedimentCandidates(h *db.Handle, candidates []SedimentCandidate) error {
 	for _, c := range candidates {
-		if err := workshop.Enqueue(h, workshop.KindSediment, workshop.StepLight, workshop.DefaultProvider, c); err != nil {
+		if err := workshop.Enqueue(h, workshop.KindSediment, workshop.DefaultProvider, c); err != nil {
 			return err
 		}
 	}
