@@ -3,6 +3,7 @@ package workshop_test
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"tns65/internal/db"
@@ -13,8 +14,9 @@ import (
 
 // TestForgeComposition — ковка с композицией (T-10-12, «Проверка»): семья
 // классифицируется кодом, остальное извлекается слотом compose, все шесть колонок
-// пишутся; нарушение secondary==primary отказывает ковку; мусор слота дважды —
-// family-only и строка forge_log; повтор origin — без перезаписи.
+// пишутся; нарушение secondary==primary уходит в повтор и затем family-only
+// (МК-4.3); мусор слота дважды — family-only и строка forge_log; повтор origin —
+// без перезаписи.
 func TestForgeComposition(t *testing.T) {
 	dir := t.TempDir()
 	worldPath := filepath.Join(dir, "world(a).db")
@@ -72,25 +74,35 @@ func TestForgeComposition(t *testing.T) {
 		t.Fatalf("композиция записи = %+v, want escape_liberation/rescue/slow_revelation/tragic/0/0", comp)
 	}
 
-	// Шаг 5: secondary == primary — отказ ковки с причиной, записи нет.
+	// МК-4.3: secondary == primary — провал валидации уходит в повтор, затем
+	// family-only без ошибки: один плохой чанк не роняет ковку книги.
 	slot.SetResponse(workshop.ComposeRole,
 		`{"family_primary":"escape_liberation","pattern_secondary":"escape_liberation","technique":"slow_revelation","moral_stance":"tragic","inversion":false}`)
+	callsBefore := slot.Calls()
 	bad := workshop.ForgeMaterial{
 		Origin: "forge-book:comp:2",
 		Kind:   "drama",
 		Lang:   "ru",
 		Text:   "They planned to escape and flee.",
 	}
-	if _, err := workshop.ForgeComposition(ctx, world, lit, bad, fams); err == nil {
-		t.Fatal("ForgeComposition(secondary==primary) не отказал ковку")
+	id2, err := workshop.ForgeComposition(ctx, world, lit, bad, fams)
+	if err != nil {
+		t.Fatalf("ForgeComposition(secondary==primary): %v", err)
 	}
-	if got := countBankOrigin(t, lit, bad.Origin); got != 0 {
-		t.Fatalf("запись с secondary==primary попала в банк: %d строк", got)
+	if got := slot.Calls() - callsBefore; got != 3 {
+		t.Fatalf("вызовов слота на провал валидации = %d, want 3 (1 попытка + 2 повтора)", got)
+	}
+	if comp2 := readBankComposition(t, lit, id2); comp2.familyPrimary != "escape_liberation" ||
+		comp2.patternSecondary != "" || comp2.technique != "" || comp2.moralStance != "" {
+		t.Fatalf("композиция после провала валидации = %+v, want family-only escape_liberation", comp2)
+	}
+	if got := countComposeLog(t, lit, "fallback"); got != 1 {
+		t.Fatalf("строк forge_log compose/fallback: %d, want 1", got)
 	}
 
 	// Шаг 3: мусор слота дважды (≤2 повтора) — family-only и строка forge_log.
 	slot.SetResponse(workshop.ComposeRole, "not json")
-	callsBefore := slot.Calls()
+	callsBefore = slot.Calls()
 	garbage := workshop.ForgeMaterial{
 		Origin: "forge-book:comp:3",
 		Kind:   "drama",
@@ -109,8 +121,8 @@ func TestForgeComposition(t *testing.T) {
 		comp3.technique != "" || comp3.moralStance != "" || comp3.inversionFlag != 0 {
 		t.Fatalf("композиция family-only = %+v, want family_primary=escape_liberation и пустые остальные", comp3)
 	}
-	if got := countComposeLog(t, lit, "fallback"); got != 1 {
-		t.Fatalf("строк forge_log compose/fallback: %d, want 1", got)
+	if got := countComposeLog(t, lit, "fallback"); got != 2 {
+		t.Fatalf("строк forge_log compose/fallback: %d, want 2", got)
 	}
 
 	// Шаг 6: повтор origin — та же запись, поля не перезаписываются, слот не зовётся.
@@ -171,4 +183,58 @@ func countComposeLog(t *testing.T, lit *db.Handle, status string) int {
 		t.Fatalf("COUNT forge_log compose: %v", err)
 	}
 	return n
+}
+
+// TestComposeOffRegistrySecondary — МК-4.3: secondary вне реестра семей (живой
+// случай «the_quest») уходит в повтор, затем в family-only без ошибки и с
+// строкой forge_log fallback; промпт несёт закрытый список семей без primary.
+func TestComposeOffRegistrySecondary(t *testing.T) {
+	dir := t.TempDir()
+	litPath := filepath.Join(dir, "literary.db")
+	newDB(t, litPath, "literary")
+
+	lit, err := db.OpenWriterAs(litPath, db.DBLiterary, db.WriterForge, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(literary): %v", err)
+	}
+	defer lit.Close()
+
+	slot := newPromptSlot()
+	slot.SetResponse(workshop.ComposeRole,
+		`{"family_primary":"escape_liberation","pattern_secondary":"the_quest","technique":"slow_revelation","moral_stance":"tragic","inversion":false}`)
+	workshop.SetSlot(slot)
+	defer workshop.SetSlot(nil)
+
+	comp, err := workshop.Compose(context.Background(), lit, "They planned to escape and flee.", composeFamilies(), "escape_liberation")
+	if err != nil {
+		t.Fatalf("Compose(pattern_secondary вне реестра): %v", err)
+	}
+	if comp != (structural.Composition{FamilyPrimary: "escape_liberation"}) {
+		t.Fatalf("композиция после провала валидации = %+v, want family-only escape_liberation", comp)
+	}
+	if got := slot.Calls(); got != 3 {
+		t.Fatalf("вызовов слота = %d, want 3 (1 попытка + 2 повтора)", got)
+	}
+	if got := countComposeLog(t, lit, "fallback"); got != 1 {
+		t.Fatalf("строк forge_log compose/fallback: %d, want 1", got)
+	}
+
+	prompt := slot.LastPrompt(workshop.ComposeRole)
+	slugs := "Допустимые значения pattern_secondary: " + strings.Join(composeSlugs("escape_liberation"), ", ")
+	if !strings.Contains(prompt, slugs) {
+		t.Fatalf("промпт compose без закрытого списка pattern_secondary %q: %s", slugs, prompt)
+	}
+}
+
+// composeSlugs — слаги фикстурного реестра семей без excluded.
+func composeSlugs(excluded string) []string {
+	fams := composeFamilies()
+	slugs := make([]string, 0, len(fams))
+	for _, f := range fams {
+		if f.Name == excluded {
+			continue
+		}
+		slugs = append(slugs, f.Name)
+	}
+	return slugs
 }

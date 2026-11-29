@@ -80,9 +80,10 @@ func wordChar(b byte) bool {
 
 // Compose извлекает композицию слотом (T-10-12, шаги 3–4): промпт чанка →
 // строгий JSON ComposeOutput с валидацией по реестру и закрытым спискам.
-// Мусор/тайм-аут — ≤2 повтора, затем нулевая композиция (family-only) и строка
-// forge_log; нарушение валидации — ошибка (отказ ковки, шаг 5). codeFamily —
-// классификация кода шага 1: семью задаёт код, слот извлекает остальное.
+// Мусор/тайм-аут/нарушение валидации — ≤2 повтора, затем нулевая композиция
+// (family-only) и строка forge_log fallback: один плохой чанк не роняет ковку
+// книги (МК-4.3). codeFamily — классификация кода шага 1: семью задаёт код,
+// слот извлекает остальное.
 func Compose(ctx context.Context, lit *db.Handle, text string, fams []structural.Family, codeFamily string) (structural.Composition, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -100,7 +101,7 @@ func Compose(ctx context.Context, lit *db.Handle, text string, fams []structural
 			Lang:       "ru",
 			Provider:   DefaultProvider,
 			JSONOutput: true,
-		}, func(_ int, _ string) string { return composePrompt(text) })
+		}, func(_ int, _ string) string { return composePrompt(text, fams, codeFamily) })
 		if err != nil {
 			continue // тайм-аут/отказ слота.
 		}
@@ -120,12 +121,13 @@ func Compose(ctx context.Context, lit *db.Handle, text string, fams []structural
 			Inversion:        po.Inversion,
 		}
 		if err := validateComposition(c, fams); err != nil {
-			return structural.Composition{}, err
+			continue // значение вне реестра/списка: ещё попытка, затем family-only.
 		}
 		return c, nil
 	}
 
-	// Мусор/тайм-аут: запись без композиции (family-only), ход игрока не затронут.
+	// Мусор/тайм-аут/провал валидации: запись без композиции (family-only), ход
+	// игрока не затронут.
 	_ = writeComposeLog(lit, "fallback")
 	return base, nil
 }
@@ -192,21 +194,36 @@ const defaultComposePrompt = `{"task":"compose","chunk":"{chunk}","instruction":
 
 // composePrompt строит промпт слота compose: чанк книги и контракт вывода со
 // схемой ComposeOutput (МК-4.1) — требование JSON живёт в промпте, потому что
-// системный промпт роли внешнему провайдеру не достаётся.
-func composePrompt(text string) string {
+// системный промпт роли внешнему провайдеру не достаётся. Закрытый список
+// pattern_secondary берётся из реестра семей без codeFamily (МК-4.3).
+func composePrompt(text string, fams []structural.Family, codeFamily string) string {
 	prompt := prompts.Render(ComposeRole, "compose", defaultComposePrompt, map[string]any{"chunk": text})
-	return withJSONContract(prompt, composeFields())
+	return withJSONContract(prompt, composeFields(fams, codeFamily))
 }
 
-// composeFields — схема ответа ComposeOutput для контракта промпта.
-func composeFields() []FieldSpec {
+// composeFields — схема ответа ComposeOutput для контракта промпта; значения
+// pattern_secondary — слаги реестра семей без codeFamily, чтобы secondary не
+// совпадал с primary.
+func composeFields(fams []structural.Family, codeFamily string) []FieldSpec {
 	return []FieldSpec{
 		{Name: "family_primary", Type: "string"},
-		{Name: "pattern_secondary", Type: "string", Note: "не совпадает с family_primary"},
+		{Name: "pattern_secondary", Type: "string", Values: familySlugs(fams, codeFamily), Note: "не совпадает с family_primary"},
 		{Name: "technique", Type: "string", Values: structural.Techniques},
 		{Name: "moral_stance", Type: "string", Values: structural.MoralStances},
 		{Name: "inversion", Type: "bool"},
 	}
+}
+
+// familySlugs — слаги семей реестра в каноническом порядке файла, без excluded.
+func familySlugs(fams []structural.Family, excluded string) []string {
+	slugs := make([]string, 0, len(fams))
+	for _, f := range fams {
+		if f.Name == excluded {
+			continue
+		}
+		slugs = append(slugs, f.Name)
+	}
+	return slugs
 }
 
 // writeComposeLog помечает отказ/расхождение шага compose строкой forge_log
