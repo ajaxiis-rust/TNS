@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"math"
 	"strings"
-	"sync"
 
 	"tns65/internal/censor"
 	"tns65/internal/db"
@@ -71,45 +70,30 @@ func (censorAdapter) Check(text string) (bool, []string) {
 	return censor.Check(text, horoscopeLang)
 }
 
-var (
-	censorMu  sync.RWMutex
-	curCensor Censor
-
-	embedMu  sync.RWMutex
-	curEmbed models.Embedder
-)
-
 // SetCensor подменяет Цензора ковки (тестовая точка входа T-05-04); nil — заводской.
 func SetCensor(c Censor) {
-	censorMu.Lock()
-	defer censorMu.Unlock()
-	curCensor = c
+	updateDeps(func(d *Deps) { d.Censor = c })
 }
 
 // SetEmbedder подменяет эмбеддера ковки (тестовая точка входа); nil — заводской.
 func SetEmbedder(e models.Embedder) {
-	embedMu.Lock()
-	defer embedMu.Unlock()
-	curEmbed = e
+	updateDeps(func(d *Deps) { d.Embedder = e })
 }
 
 // censorForge возвращает текущего Цензора ковки; тестовая подмена (SetCensor)
 // имеет приоритет, иначе рейтинг активного мира выбирает профиль словаря
 // (16+ — расширенный, остальные — база; без рейтинга — база).
 func censorForge() Censor {
-	censorMu.RLock()
-	defer censorMu.RUnlock()
-	if curCensor != nil {
-		return curCensor
+	d := snapshotDeps()
+	if d.Censor != nil {
+		return d.Censor
 	}
-	return censorForRating(ActiveRating())
+	return censorForRating(d.Rating)
 }
 
 // embedderForge возвращает текущего эмбеддера ковки; nil — эмбеддер не подключён.
 func embedderForge() models.Embedder {
-	embedMu.RLock()
-	defer embedMu.RUnlock()
-	return curEmbed
+	return snapshotDeps().Embedder
 }
 
 // EnsureHoroscopeOrder ставит заказ Пифии (шаг 1): по сцене, карте игрока и

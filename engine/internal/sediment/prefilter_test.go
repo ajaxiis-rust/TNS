@@ -32,6 +32,7 @@ func TestPrefilter(t *testing.T) {
 			&fakeAutocriticSlot{responses: []string{`{"verdict":"clean"}`}},
 			&fakeCensor{ok: true},
 			nil,
+			nil,
 		)
 
 		scene := sediment.Scene{
@@ -64,6 +65,7 @@ func TestPrefilter(t *testing.T) {
 			&fakeAutocriticSlot{responses: []string{`{"verdict":"clean"}`}},
 			&fakeCensor{ok: true},
 			nil,
+			nil,
 		)
 		p.Prefilter = &fakePrefilter{keep: false}
 
@@ -86,6 +88,7 @@ func TestPrefilter(t *testing.T) {
 			testkit.NewFakeEmbed(),
 			&fakeAutocriticSlot{responses: []string{`{"verdict":"clean"}`}},
 			&fakeCensor{ok: true},
+			nil,
 			nil,
 		)
 		pf := &fakePrefilter{keep: false}

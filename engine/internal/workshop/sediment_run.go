@@ -28,8 +28,8 @@ type SedimentOrderPayload struct {
 	Tags      []string `json:"tags,omitempty"`
 }
 
-// SedimentOutcome — исход прогона конвейера оседания (T-04-05): пишется в
-// статус заказа и в журнал станка.
+// SedimentOutcome — исход прогона конвейера оседания (T-04-05): ложится
+// чекпойнтом заказа и в журнал станка (D-077).
 type SedimentOutcome string
 
 // Исходы оседания; имена совпадают с событиями журнала оседания без префикса
@@ -48,8 +48,20 @@ const sedimentRunEvent = "workshop.sediment"
 // (T-21-09): оседание состоялось, заготовка банка не создана.
 const sedimentRemeltEvent = "workshop.remelt"
 
+// sedimentLuckEvent — событие журнала станка о сбое расчёта удачи оседания
+// (D-072); расчёт вспомогательный и оседание не отменяет.
+const sedimentLuckEvent = "workshop.luck"
+
+// Удача в приоритете оседания (D-072): базовое событие с вероятностью 0.5
+// получает надбавку 10, если бросок по весу Weight(p, globalLuck) сработал.
+const (
+	sedimentLuckChance = 0.5
+	sedimentLuckBoost  = 10
+)
+
 // SedimentRunFunc — исполнение заказа оседания: прогон конвейера на сцену
-// кандидата, перевод заказа в done/failed и событие журнала с исходом.
+// кандидата и событие журнала с исходом; статус заказа закрывает планировщик
+// (D-077).
 type SedimentRunFunc func(ctx context.Context, world *db.Handle, o *Order, logger *journal.Logger) (SedimentOutcome, error)
 
 // DefaultSedimentRun — реализация по умолчанию; в проде собирается с
@@ -65,9 +77,9 @@ func NewSedimentRunner(lit *db.Handle, pipeline *sediment.Pipeline) SedimentRunF
 }
 
 // RunSedimentOrder исполняет заказ sediment (T-05-16, шаг 2): грузит сцену
-// кандидата по turn_id из payload, прогоняет конвейер оседания и закрывает заказ
-// исходом. Статус очереди меняет только ядро (писатель core); сам конвейер пишет
-// литературную базу через sediment (T-04-05).
+// кандидата по turn_id из payload, считает приоритет (метки, лайк, удача) и
+// прогоняет конвейер оседания. Статус очереди меняет только ядро (писатель core,
+// D-077); сам конвейер пишет литературную базу через sediment (T-04-05).
 func RunSedimentOrder(ctx context.Context, world *db.Handle, lit *db.Handle, pipeline *sediment.Pipeline, o *Order, logger *journal.Logger) (SedimentOutcome, error) {
 	if world == nil {
 		return "", errors.New("workshop: нет хэндла мира для оседания")
@@ -76,29 +88,30 @@ func RunSedimentOrder(ctx context.Context, world *db.Handle, lit *db.Handle, pip
 		return "", errors.New("workshop: нет заказа оседания")
 	}
 
-	if _, err := world.Exec("workshop_queue",
-		`UPDATE workshop_queue SET status = ?, started_at = ? WHERE id = ?`,
-		string(StatusRunning), nowUTC(), o.ID); err != nil {
-		return "", err
-	}
-
 	scene, bindings, tags, err := loadSceneForSediment(world, o.Payload)
 	if err != nil {
 		return "", err
 	}
 
-	ws, runErr := pipeline.Run(ctx, lit, scene, bindings)
-	outcome := outcomeFor(runErr)
-	status := string(StatusDone)
-	if outcome != SedimentWrite && outcome != SedimentDupSkip {
-		status = string(StatusFailed)
-	}
-
-	if _, err := world.Exec("workshop_queue",
-		`UPDATE workshop_queue SET status = ?, finished_at = ? WHERE id = ?`,
-		status, nowUTC(), o.ID); err != nil {
+	// Приоритет оседания (D-024, D-072): база с метками пиков, надбавка за лайк
+	// и бросок удачи мира. Приоритет фиксируется в очереди, статус заказа
+	// по-прежнему ведёт планировщик (D-077).
+	signals, err := sediment.SceneSignals(world, scene.ID)
+	if err != nil {
 		return "", err
 	}
+	priority, err := pipeline.SignalGate(world, scene.ID, signals)
+	if err != nil {
+		return "", err
+	}
+	priority = applySedimentLuck(world, scene.ID, priority, logger)
+	if _, err := world.Exec("workshop_queue",
+		`UPDATE workshop_queue SET priority = ? WHERE id = ?`, priority, o.ID); err != nil {
+		return "", err
+	}
+
+	ws, runErr := pipeline.Run(ctx, lit, scene, bindings)
+	outcome := outcomeFor(runErr)
 
 	if logger != nil {
 		fields := []journal.Field{{Key: "order_id", Value: strconv.FormatInt(o.ID, 10)},
@@ -118,10 +131,58 @@ func RunSedimentOrder(ctx context.Context, world *db.Handle, lit *db.Handle, pip
 			}
 		}
 	}
+	// Дубль по смыслу — не сбой заказа: строка уже осела, заказ закрывается
+	// успешно, исход остаётся чекпойнтом (D-077).
+	if errors.Is(runErr, sediment.ErrDuplicate) {
+		return outcome, nil
+	}
 	if runErr != nil {
 		return outcome, runErr
 	}
 	return outcome, nil
+}
+
+// applySedimentLuck добавляет к приоритету оседания надбавку удачи мира (D-072):
+// бросок детерминированного ГПСЧ от слага, вес из world_meta.globalLuck, исход
+// пишется в журнал событий. Сбой расчёта оседание не отменяет — событие в журнал
+// станка, приоритет остаётся базовым.
+func applySedimentLuck(world *db.Handle, sceneID int64, priority int, logger *journal.Logger) int {
+	slug, _ := readWorldMetaString(world, "slug")
+	forge, err := worldForgeHandle(world, logger)
+	if err != nil {
+		logLuckFailure(logger, err)
+		return priority
+	}
+	defer forge.Close()
+	roll, err := RollCheckpoint(forge, slug, sedimentLuckChance)
+	if err != nil {
+		logLuckFailure(logger, err)
+		return priority
+	}
+	if err := RecordRoll(world, sceneDay(world, sceneID), sedimentLuckChance, roll); err != nil {
+		logLuckFailure(logger, err)
+	}
+	if roll.Fired {
+		return priority + sedimentLuckBoost
+	}
+	return priority
+}
+
+// sceneDay — день сцены для журнала бросков; сцена без дня — 0.
+func sceneDay(world *db.Handle, sceneID int64) int {
+	var day int
+	if err := world.QueryRow(`SELECT day FROM scenes WHERE id = ?`, sceneID).Scan(&day); err != nil {
+		return 0
+	}
+	return day
+}
+
+// logLuckFailure пишет сбой расчёта удачи в журнал станка; nil-журнал — пропуск.
+func logLuckFailure(logger *journal.Logger, err error) {
+	if logger == nil {
+		return
+	}
+	_ = logger.Event("workshop", sedimentLuckEvent, journal.Field{Key: "err", Value: err.Error()})
 }
 
 // remeltSedimented переплавляет осевшую запись высокого доверия в слотную
@@ -143,9 +204,34 @@ func remeltSedimented(lit *db.Handle, sedimentID int64, tags []string, logger *j
 // путь базы (файл main) читается у самого хэндла, чтобы не тащить его через
 // заказ оседания.
 func forgeHandle(h *db.Handle, logger *journal.Logger) (*db.Handle, error) {
-	rows, err := h.Query(`PRAGMA database_list`)
+	path, err := mainDBPath(h)
 	if err != nil {
 		return nil, err
+	}
+	if path == "" {
+		return nil, errors.New("workshop: литературная база без файла для переплавки")
+	}
+	return db.OpenWriterAs(path, db.DBLiterary, db.WriterForge, logger)
+}
+
+// worldForgeHandle открывает хэндл писателя forge на оперативную базу мира:
+// снапшот ГСЧ (world_meta.prng) пишет только forge по карте писателей T-01-07.
+func worldForgeHandle(world *db.Handle, logger *journal.Logger) (*db.Handle, error) {
+	path, err := mainDBPath(world)
+	if err != nil {
+		return nil, err
+	}
+	if path == "" {
+		return nil, errors.New("workshop: база мира без файла для снапшота ГСЧ")
+	}
+	return db.OpenWriterAs(path, db.DBWorld, db.WriterForge, logger)
+}
+
+// mainDBPath читает путь основной базы у хэндла (PRAGMA database_list).
+func mainDBPath(h *db.Handle) (string, error) {
+	rows, err := h.Query(`PRAGMA database_list`)
+	if err != nil {
+		return "", err
 	}
 	defer rows.Close()
 
@@ -154,19 +240,16 @@ func forgeHandle(h *db.Handle, logger *journal.Logger) (*db.Handle, error) {
 		var seq int
 		var name, file string
 		if err := rows.Scan(&seq, &name, &file); err != nil {
-			return nil, err
+			return "", err
 		}
 		if name == "main" {
 			path = file
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return "", err
 	}
-	if path == "" {
-		return nil, errors.New("workshop: литературная база без файла для переплавки")
-	}
-	return db.OpenWriterAs(path, db.DBLiterary, db.WriterForge, logger)
+	return path, nil
 }
 
 // outcomeFor сопоставляет причину отказа конвейера исходу оседания; успех — write.

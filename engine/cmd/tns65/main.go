@@ -841,6 +841,14 @@ func (w *workshopWorker) tick(ctx context.Context) {
 	if err := workshop.RunNightPythia(w.world, w.lit, w.sched.Step()); err != nil {
 		w.event("workshop.worker_pythia", err)
 	}
+	// Спрос на справочник эпохи и фоновую стилизацию (D-071): заказы ставятся
+	// один раз на мир, повтор тика дублей не создаёт. Сбой не валит воркер.
+	if _, err := workshop.EnsureEpochDemand(w.world); err != nil {
+		w.event("workshop.worker_epoch", err)
+	}
+	if _, err := workshop.EnsureStyleDemand(w.world); err != nil {
+		w.event("workshop.worker_style", err)
+	}
 }
 
 // ensureComplementDemand ставит заказы доукомплектации пачки по реестру арок
@@ -888,7 +896,7 @@ func (w *workshopWorker) openWorld(slug string) error {
 	sched.SetLastActive(lastWorldActive(slug, world))
 	sched.SetOrderRunners(workshop.NewOrderRunners(),
 		workshop.RunnerDeps{World: world, Literary: lit, Forge: forge, Slot: w.slot})
-	pipeline := sediment.NewPipeline(w.embedder, w.slot, packCensor{lang: worldLang(world)}, w.logger)
+	pipeline := sediment.NewPipeline(w.embedder, w.slot, packCensor{lang: worldLang(world)}, w.logger, book.SedimentPriority)
 	sched.SetSedimentRunner(workshop.NewSedimentRunner(lit, pipeline))
 
 	w.slug, w.world, w.lit, w.forge, w.sched = slug, world, lit, forge, sched

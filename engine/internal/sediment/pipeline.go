@@ -16,6 +16,11 @@ import (
 // (W-03.4), запись не создаётся.
 var ErrDuplicate = errors.New("sediment: дубль по смыслу")
 
+// PriorityFunc — провайдер приоритета оседания сцены: базовый приоритет с
+// учётом авторских меток пиков. Реализацию даёт вызывающий (book.SedimentPriority
+// в cmd); sediment пакет book не импортирует (D-024).
+type PriorityFunc func(h *db.Handle, sceneID int64) (int, error)
+
 // Pipeline — конвейер оседания (T-04-05, шаг 1). Ступени в фиксированном порядке:
 // префильтр → проверка полноты → очистка → авто-критик → дедуп → Цензор → запись.
 type Pipeline struct {
@@ -25,13 +30,15 @@ type Pipeline struct {
 	Censor    Censor
 	Logger    *journal.Logger
 	Dedup     DedupConfig
+	Priority  PriorityFunc
 }
 
 // NewPipeline собирает конвейер с порогом дедупа по умолчанию (config.yaml).
 // Префильтр по умолчанию — pass-through (без Паганеля конвейер работает,
 // T-04-07); реализацию Паганеля (T-06-14) подключает вызывающий, передав её
-// последним аргументом вместо pass-through.
-func NewPipeline(embedder models.Embedder, slot Slot, censor Censor, logger *journal.Logger, prefilters ...Prefilter) *Pipeline {
+// последним аргументом вместо pass-through. priority — провайдер базового
+// приоритета оседания (nil — пакетный базовый 50).
+func NewPipeline(embedder models.Embedder, slot Slot, censor Censor, logger *journal.Logger, priority PriorityFunc, prefilters ...Prefilter) *Pipeline {
 	pf := Prefilter(passPrefilter{})
 	if len(prefilters) > 0 && prefilters[0] != nil {
 		pf = prefilters[0]
@@ -43,6 +50,7 @@ func NewPipeline(embedder models.Embedder, slot Slot, censor Censor, logger *jou
 		Censor:    censor,
 		Logger:    logger,
 		Dedup:     DefaultDedupConfig(),
+		Priority:  priority,
 	}
 }
 

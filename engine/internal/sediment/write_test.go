@@ -126,6 +126,7 @@ func TestWrite(t *testing.T) {
 			&fakeAutocriticSlot{responses: []string{`{"verdict":"clean"}`}},
 			&fakeCensor{ok: true},
 			nil,
+			nil,
 		)
 
 		scene := sediment.Scene{

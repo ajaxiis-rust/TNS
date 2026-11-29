@@ -124,3 +124,56 @@ func TestGlobalLuck(t *testing.T) {
 		t.Fatalf("вызовов слота = %d, want 0", slot.Calls())
 	}
 }
+
+// TestRollCheckpointAdvances — бросок с продолжением снапшота (D-072): два
+// последовательных броска в одном мире берут разные значения потока, снапшот
+// растёт, а ReplayRolls от сохранённого снапшота воспроизводит ту же
+// последовательность.
+func TestRollCheckpointAdvances(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "world(a).db")
+
+	w, err := db.OpenWriter(path)
+	if err != nil {
+		t.Fatalf("OpenWriter: %v", err)
+	}
+	if err := db.Migrate(w, "world", "shared"); err != nil {
+		w.Close()
+		t.Fatalf("Migrate: %v", err)
+	}
+	w.Close()
+
+	h, err := db.OpenWriterAs(path, db.DBWorld, db.WriterForge, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs: %v", err)
+	}
+	defer h.Close()
+
+	if err := workshop.NewLuck(h, "a").Set(workshop.DefaultLuck); err != nil {
+		t.Fatalf("Set(DefaultLuck): %v", err)
+	}
+
+	first, err := workshop.RollCheckpoint(h, "a", 0.5)
+	if err != nil {
+		t.Fatalf("RollCheckpoint(1): %v", err)
+	}
+	second, err := workshop.RollCheckpoint(h, "a", 0.5)
+	if err != nil {
+		t.Fatalf("RollCheckpoint(2): %v", err)
+	}
+	if first.R == second.R {
+		t.Fatalf("последовательные броски совпали (R=%v): поток ГСЧ не продвинулся", first.R)
+	}
+
+	c, ok, err := workshop.NewLuck(h, "a").LoadCheckpoint()
+	if err != nil {
+		t.Fatalf("LoadCheckpoint: %v", err)
+	}
+	if !ok || c.Draws != 2 {
+		t.Fatalf("снапшот = (%+v, %v), want Draws=2", c, ok)
+	}
+
+	events := []workshop.RollEvent{{R: first.R}, {R: second.R}}
+	if matched := workshop.ReplayRolls(workshop.Checkpoint{Seed: c.Seed}, events); matched != 2 {
+		t.Fatalf("ReplayRolls совпало %d бросков, want 2", matched)
+	}
+}

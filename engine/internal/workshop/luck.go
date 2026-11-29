@@ -120,6 +120,35 @@ func (l *Luck) Roll(p float64) (Roll, error) {
 	return Roll{R: r, Fired: r < Weight(p, luck)}, nil
 }
 
+// RollCheckpoint — бросок с продолжением потока мира: снапшот ГСЧ читается из
+// чекпоинта, поток восстанавливается, бросок берёт следующее значение и новый
+// снапшот сохраняется. Последовательные вызовы в одном мире не повторяют первое
+// значение потока, а ReplayRolls от сохранённого снапшота воспроизводит ту же
+// последовательность.
+func (l *Luck) RollCheckpoint(p float64) (Roll, error) {
+	c, ok, err := l.LoadCheckpoint()
+	if err != nil {
+		return Roll{}, err
+	}
+	if ok {
+		l.Restore(c)
+	}
+	roll, err := l.Roll(p)
+	if err != nil {
+		return Roll{}, err
+	}
+	if err := l.SaveCheckpoint(); err != nil {
+		return Roll{}, err
+	}
+	return roll, nil
+}
+
+// RollCheckpoint — бросок удачи мира с продолжением потока: создаёт Luck от
+// слага, восстанавливает снапшот мира, делает бросок и сохраняет новый снапшот.
+func RollCheckpoint(h *db.Handle, slug string, p float64) (Roll, error) {
+	return NewLuck(h, slug).RollCheckpoint(p)
+}
+
 // Checkpoint — снапшот состояния ГСЧ мира (T-19-05): семя и число сделанных
 // с этого семени бросков.
 type Checkpoint struct {

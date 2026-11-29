@@ -73,6 +73,45 @@ func TestSchedulerWorker(t *testing.T) {
 	}
 }
 
+// TestSchedulerSedimentOutcome — исход оседания ложится чекпойнтом, dup_skip не
+// закрывает заказ отказом, а статус пишет только планировщик (D-077).
+func TestSchedulerSedimentOutcome(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "world(a).db")
+	newDB(t, path, "world", "shared")
+
+	world, err := db.OpenWriterAs(path, db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(world): %v", err)
+	}
+	defer world.Close()
+
+	dup := insertSedimentOrder(t, world, 1, 50, "2026-01-01T00:00:00Z")
+	reject := insertSedimentOrder(t, world, 2, 40, "2026-01-01T00:00:01Z")
+
+	clk := testkit.NewClock()
+	s := workshop.NewScheduler(world, clk, nil, nil)
+	s.SetSedimentRunner(func(_ context.Context, _ *db.Handle, o *workshop.Order, _ *journal.Logger) (workshop.SedimentOutcome, error) {
+		if o.ID == dup {
+			return workshop.SedimentDupSkip, nil
+		}
+		return workshop.SedimentCensorReject, errors.New("цензор отказал")
+	})
+	clk.Advance(4 * time.Hour)
+
+	if err := s.Run(context.Background()); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	status, _, checkpoint := orderLifecycle(t, world, dup)
+	if status != string(workshop.StatusDone) || checkpoint != string(workshop.SedimentDupSkip) {
+		t.Fatalf("dup_skip: status=%q checkpoint=%q, want done/dup_skip", status, checkpoint)
+	}
+	status, _, checkpoint = orderLifecycle(t, world, reject)
+	if status != string(workshop.StatusFailed) || checkpoint != string(workshop.SedimentCensorReject) {
+		t.Fatalf("censor_reject: status=%q checkpoint=%q, want failed/censor_reject", status, checkpoint)
+	}
+}
+
 // TestSchedulerWorkerNoWorld — тик воркера без активного мира не падает:
 // хэндла нет, Run возвращает пустую очередь на любой ступени.
 func TestSchedulerWorkerNoWorld(t *testing.T) {

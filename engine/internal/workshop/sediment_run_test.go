@@ -139,7 +139,7 @@ func TestSedimentRun(t *testing.T) {
 
 	slot := testkit.NewFakeSlot()
 	slot.SetResponse("autocritic", `{"verdict":"clean"}`)
-	pipeline := sediment.NewPipeline(testkit.NewFakeEmbed(), slot, passCensor{}, logger)
+	pipeline := sediment.NewPipeline(testkit.NewFakeEmbed(), slot, passCensor{}, logger, nil)
 
 	clk := testkit.NewClock()
 	s := workshop.NewScheduler(world, clk, nil, logger)
@@ -205,6 +205,100 @@ func TestSedimentRun(t *testing.T) {
 	}
 }
 
+// TestSedimentPriorityFromPeaksAndLuck — приоритет оседания берёт базу у
+// провайдера меток пиков (D-024) и учитывает бросок удачи мира (D-072).
+func TestSedimentPriorityFromPeaksAndLuck(t *testing.T) {
+	dir := t.TempDir()
+	worldPath := filepath.Join(dir, "world(a).db")
+	litPath := filepath.Join(dir, "literary.db")
+
+	newDB(t, worldPath, "world", "shared")
+	newDB(t, litPath, "literary")
+
+	world, err := db.OpenWriterAs(worldPath, db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(world): %v", err)
+	}
+	defer world.Close()
+	lit, err := db.OpenWriterAs(litPath, db.DBLiterary, db.WriterSediment, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(literary): %v", err)
+	}
+	defer lit.Close()
+
+	sceneID := insertSedimentScene(t, world, 31, "Он поднялся по тропе к воротам.")
+	if _, err := world.Exec("scene_signals",
+		`INSERT INTO scene_signals (scene_id, kind, created_at) VALUES (?, 'like', '2026-01-01T00:00:00Z')`,
+		sceneID); err != nil {
+		t.Fatalf("INSERT scene_signals: %v", err)
+	}
+	orderID := insertSedimentOrder(t, world, 31, 50, "2026-01-01T00:00:00Z")
+
+	slot := testkit.NewFakeSlot()
+	slot.SetResponse("autocritic", `{"verdict":"clean"}`)
+	calls := 0
+	var secondSceneID int64
+	pipeline := sediment.NewPipeline(testkit.NewFakeEmbed(), slot, passCensor{}, nil,
+		func(_ *db.Handle, got int64) (int, error) {
+			calls++
+			if got != sceneID && (secondSceneID == 0 || got != secondSceneID) {
+				t.Fatalf("провайдер приоритета: сцена = %d, want %d", got, sceneID)
+			}
+			return 80, nil
+		})
+
+	clk := testkit.NewClock()
+	s := workshop.NewScheduler(world, clk, nil, nil)
+	s.SetSedimentRunner(workshop.NewSedimentRunner(lit, pipeline))
+	clk.Advance(4 * time.Hour)
+	if err := s.Run(context.Background()); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if calls != 1 {
+		t.Fatalf("провайдер приоритета вызван %d раз, want 1", calls)
+	}
+
+	var priority int
+	if err := world.QueryRow(`SELECT priority FROM workshop_queue WHERE id = ?`, orderID).Scan(&priority); err != nil {
+		t.Fatalf("SELECT priority: %v", err)
+	}
+	// База провайдера 80 плюс лайк 20; удача может добавить свою надбавку.
+	if priority < 100 {
+		t.Fatalf("приоритет оседания = %d, want не ниже 100 (80 пиков + 20 лайка)", priority)
+	}
+	rolls, err := workshop.LoadRollEvents(world)
+	if err != nil {
+		t.Fatalf("LoadRollEvents: %v", err)
+	}
+	if len(rolls) != 1 {
+		t.Fatalf("бросков удачи в журнале = %d, want 1", len(rolls))
+	}
+	if rolls[0].P != 0.5 {
+		t.Fatalf("базовая вероятность броска = %v, want 0.5", rolls[0].P)
+	}
+
+	// Второй заказ в том же мире: поток ГСЧ продолжается со снапшота, броски не
+	// повторяют первое значение (D-072).
+	secondSceneID = insertSedimentScene(t, world, 32, "Она вошла в зал и огляделась.")
+	insertSedimentOrder(t, world, 32, 50, "2026-01-01T00:00:01Z")
+	if err := s.Run(context.Background()); err != nil {
+		t.Fatalf("Run(второй заказ): %v", err)
+	}
+	if calls != 2 {
+		t.Fatalf("провайдер приоритета вызван %d раз, want 2", calls)
+	}
+	rolls, err = workshop.LoadRollEvents(world)
+	if err != nil {
+		t.Fatalf("LoadRollEvents после второго заказа: %v", err)
+	}
+	if len(rolls) != 2 {
+		t.Fatalf("бросков удачи в журнале = %d, want 2", len(rolls))
+	}
+	if rolls[0].R == rolls[1].R {
+		t.Fatalf("два броска в мире совпали (R=%v): поток ГСЧ не продвинулся", rolls[0].R)
+	}
+}
+
 // bankPoolCount — число строк банка литературной базы.
 func bankPoolCount(t *testing.T, lit *db.Handle) int {
 	t.Helper()
@@ -241,7 +335,7 @@ func TestSedimentRemelt(t *testing.T) {
 
 	slot := testkit.NewFakeSlot()
 	slot.SetResponse("autocritic", `{"verdict":"clean"}`)
-	pipeline := sediment.NewPipeline(testkit.NewFakeEmbed(), slot, passCensor{}, nil)
+	pipeline := sediment.NewPipeline(testkit.NewFakeEmbed(), slot, passCensor{}, nil, nil)
 
 	clk := testkit.NewClock()
 	s := workshop.NewScheduler(world, clk, nil, nil)

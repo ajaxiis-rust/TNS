@@ -4,26 +4,15 @@
 package workshop
 
 import (
-	"sync"
-
 	"tns65/internal/journal"
-)
-
-var (
-	logMu     sync.RWMutex
-	curLogger *journal.Logger
 )
 
 // SetLogger задаёт журнал станка для событий мастерской; nil — без событий.
 func SetLogger(l *journal.Logger) {
-	logMu.Lock()
-	defer logMu.Unlock()
-	curLogger = l
+	updateDeps(func(d *Deps) { d.Logger = l })
 }
 
 // loggerOf возвращает журнал станка мастерской; nil — события не пишутся.
 func loggerOf() *journal.Logger {
-	logMu.RLock()
-	defer logMu.RUnlock()
-	return curLogger
+	return snapshotDeps().Logger
 }

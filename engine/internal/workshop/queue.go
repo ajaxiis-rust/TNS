@@ -12,6 +12,7 @@ import (
 
 	"tns65/internal/core"
 	"tns65/internal/db"
+	"tns65/internal/journal"
 	"tns65/internal/models"
 )
 
@@ -145,49 +146,69 @@ type ParamsSlot interface {
 	GenerateParams(ctx context.Context, role, prompt string, params models.GenerateParams) (string, error)
 }
 
-// curSlot — подменяемый слот очереди: тесты ставят testkit.FakeSlot через SetSlot.
-// В производстве до исполнителя очереди (P4) слота нет — заказы только ставятся
-// (T-02-11, шаг 2), выбор ограничивается адресом в model_bindings.
-var (
-	slotMu  sync.RWMutex
-	curSlot Slot
+// Deps — подменяемые зависимости мастерской (D-079): слот, планировщик ядра,
+// рейтинг активного мира, Цензор, эмбеддер и журнал станка. Пустое поле —
+// пакетный дефолт. SetDeps — общая проводка, Set* — тестовые шимы.
+type Deps struct {
+	Slot     Slot
+	Sched    *core.Scheduler
+	Rating   string
+	Censor   Censor
+	Embedder models.Embedder
+	Logger   *journal.Logger
+}
 
-	schedMu  sync.RWMutex
-	curSched *core.Scheduler
+var (
+	depsMu sync.RWMutex
+	deps   Deps
 )
+
+// SetDeps задаёт зависимости мастерской одним вызовом; пустые поля возвращают
+// пакетные дефолты.
+func SetDeps(d Deps) {
+	depsMu.Lock()
+	deps = d
+	depsMu.Unlock()
+}
+
+// updateDeps меняет поля зависимостей под блокировкой пакета.
+func updateDeps(set func(*Deps)) {
+	depsMu.Lock()
+	set(&deps)
+	depsMu.Unlock()
+}
+
+// snapshotDeps возвращает копию текущих зависимостей пакета.
+func snapshotDeps() Deps {
+	depsMu.RLock()
+	defer depsMu.RUnlock()
+	return deps
+}
 
 // SetSlot подменяет слот очереди (тестовая точка входа T-02-14); nil — заводской.
 func SetSlot(s Slot) {
-	slotMu.Lock()
-	defer slotMu.Unlock()
-	curSlot = s
+	updateDeps(func(d *Deps) { d.Slot = s })
 }
 
 // SetScheduler подменяет планировщик, которому подчиняется исполнитель мастерской
 // (тестовая точка входа T-03-17); nil — планировщик ядра.
 func SetScheduler(s *core.Scheduler) {
-	schedMu.Lock()
-	defer schedMu.Unlock()
-	curSched = s
+	updateDeps(func(d *Deps) { d.Sched = s })
 }
 
 // scheduler — планировщик, которому подчиняется исполнитель мастерской.
 func scheduler() *core.Scheduler {
-	schedMu.RLock()
-	defer schedMu.RUnlock()
-	if curSched != nil {
-		return curSched
+	if sched := snapshotDeps().Sched; sched != nil {
+		return sched
 	}
 	return core.DefaultScheduler
 }
 
 // slotForProvider — выбор слота по пресету (T-02-11, шаг 3; T-02-14, шаг 1).
-// Подменённый тестом слот обслуживает любой пресет; в производстве до T-03-08
+// Подменённый слот обслуживает любой пресет; в производстве до T-03-08
 // генератор не подключён, поэтому возвращается nil.
 func slotForProvider(_ Provider) Slot {
-	slotMu.RLock()
-	defer slotMu.RUnlock()
-	return curSlot
+	return snapshotDeps().Slot
 }
 
 // GenerationSlot отдаёт слот генерации мастерской сценовому пути вестей (IMP-5):
@@ -322,15 +343,26 @@ func favoriteBooks(h *db.Handle) (string, error) {
 
 // enqueueOnce ставит заказ, если заказа того же вида для этого мира ещё нет.
 // Через слот заказ здесь не гоняется: его исполняет ExecuteBirthOrders (шаг 4.1).
-func enqueueOnce(h *db.Handle, kind Kind, step Step, payload map[string]string) error {
+func enqueueOnce(h *db.Handle, kind Kind, step Step, payload any) error {
+	_, err := ensureOrderOnce(h, kind, step, payload)
+	return err
+}
+
+// ensureOrderOnce ставит заказ, если заказов того же вида в очереди мира ещё
+// нет; true — заказ поставлен этим вызовом. Повтор тика дублей не создаёт
+// (D-071).
+func ensureOrderOnce(h *db.Handle, kind Kind, step Step, payload any) (bool, error) {
 	var n int
 	if err := h.QueryRow(`SELECT COUNT(*) FROM workshop_queue WHERE kind = ?`, string(kind)).Scan(&n); err != nil {
-		return err
+		return false, err
 	}
 	if n > 0 {
-		return nil
+		return false, nil
 	}
-	return enqueue(h, kind, step, DefaultProvider, payload, false)
+	if err := enqueue(h, kind, step, DefaultProvider, payload, false); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // bindSlot привязывает вид заказа к слоту: строка model_bindings role=kind,

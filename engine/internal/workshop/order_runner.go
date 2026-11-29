@@ -63,6 +63,31 @@ func orderPayload(o *Order, dst any) error {
 	return nil
 }
 
+// EnsureEpochDemand — спрос на справочник эпохи (D-071): эпоха выводится из
+// описания мира, заказ epoch ставится один раз на мир. Пустое описание — спроса
+// нет. Повтор тика дублей не создаёт.
+func EnsureEpochDemand(h *db.Handle) (bool, error) {
+	desc, err := readWorldMetaString(h, metaKeyDescription)
+	if err != nil || strings.TrimSpace(DeriveEpoch(desc)) == "" {
+		return false, nil
+	}
+	return ensureOrderOnce(h, KindEpoch, StepHeavy, map[string]string{"kind": string(KindEpoch)})
+}
+
+// EnsureStyleDemand — спрос на фоновую стилизацию (D-071): черновик берётся из
+// пролога мира, запасной — описание. Заказ style ставится один раз на мир;
+// пустой черновик — спроса нет. Повтор тика дублей не создаёт.
+func EnsureStyleDemand(h *db.Handle) (bool, error) {
+	draft, err := readWorldMetaString(h, metaKeyPrologue)
+	if err != nil || strings.TrimSpace(draft) == "" {
+		draft, err = readWorldMetaString(h, metaKeyDescription)
+	}
+	if err != nil || strings.TrimSpace(draft) == "" {
+		return false, nil
+	}
+	return ensureOrderOnce(h, KindStyle, StepLight, StyleOrderPayload{Draft: draft})
+}
+
 // RunHoroscopeOrder — заказ horoscope: ковка гороскопа слотом (W-13).
 func RunHoroscopeOrder(_ context.Context, deps RunnerDeps, o *Order) (string, error) {
 	if deps.World == nil || deps.Literary == nil {

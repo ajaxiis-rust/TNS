@@ -15,6 +15,76 @@ import (
 	"tns65/internal/workshop"
 )
 
+// TestWorkshopDeps — единая структура зависимостей (D-079): SetDeps задаёт слот
+// и рейтинг мира, Set* остаются тестовыми шимами на те же поля.
+func TestWorkshopDeps(t *testing.T) {
+	slot := testkit.NewFakeSlot()
+	workshop.SetDeps(workshop.Deps{Slot: slot, Rating: "18+"})
+	t.Cleanup(func() { workshop.SetDeps(workshop.Deps{}) })
+
+	if got := workshop.GenerationSlot(); got != slot {
+		t.Fatalf("GenerationSlot = %v, want слот из Deps", got)
+	}
+	if got := workshop.ActiveRating(); got != "18+" {
+		t.Fatalf("ActiveRating = %q, want 18+", got)
+	}
+
+	workshop.SetRating("16+")
+	if got := workshop.ActiveRating(); got != "16+" {
+		t.Fatalf("ActiveRating после SetRating = %q, want 16+", got)
+	}
+}
+
+// TestEnsureEpochStyleDemand — спрос эпохи и стиля из воркера (D-071): заказы
+// ставятся по описанию мира один раз, повторный тик дублей не создаёт.
+func TestEnsureEpochStyleDemand(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "world(a).db")
+	newDB(t, path, "world", "shared")
+	seedEpochMeta(t, path, "Средневековая Англия, IX век. Дороги грязные.")
+
+	world, err := db.OpenWriterAs(path, db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(world): %v", err)
+	}
+	defer world.Close()
+
+	if placed, err := workshop.EnsureEpochDemand(world); err != nil || !placed {
+		t.Fatalf("EnsureEpochDemand = (%v, %v), want (true, nil)", placed, err)
+	}
+	if placed, err := workshop.EnsureStyleDemand(world); err != nil || !placed {
+		t.Fatalf("EnsureStyleDemand = (%v, %v), want (true, nil)", placed, err)
+	}
+
+	countKind := func(kind workshop.Kind) int {
+		t.Helper()
+		var n int
+		if err := world.QueryRow(`SELECT COUNT(*) FROM workshop_queue WHERE kind = ?`, string(kind)).Scan(&n); err != nil {
+			t.Fatalf("COUNT(%s): %v", kind, err)
+		}
+		return n
+	}
+	if n := countKind(workshop.KindEpoch); n != 1 {
+		t.Fatalf("заказов epoch = %d, want 1", n)
+	}
+	if n := countKind(workshop.KindStyle); n != 1 {
+		t.Fatalf("заказов style = %d, want 1", n)
+	}
+
+	// Повтор тика: спрос уже стоит, дублей нет.
+	if placed, err := workshop.EnsureEpochDemand(world); err != nil || placed {
+		t.Fatalf("повтор EnsureEpochDemand = (%v, %v), want (false, nil)", placed, err)
+	}
+	if placed, err := workshop.EnsureStyleDemand(world); err != nil || placed {
+		t.Fatalf("повтор EnsureStyleDemand = (%v, %v), want (false, nil)", placed, err)
+	}
+	if n := countKind(workshop.KindEpoch); n != 1 {
+		t.Fatalf("после повтора заказов epoch = %d, want 1", n)
+	}
+	if n := countKind(workshop.KindStyle); n != 1 {
+		t.Fatalf("после повтора заказов style = %d, want 1", n)
+	}
+}
+
 func TestBirthOrders(t *testing.T) {
 	dir := t.TempDir()
 

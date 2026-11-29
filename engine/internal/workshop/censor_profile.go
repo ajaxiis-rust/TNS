@@ -76,27 +76,16 @@ func ProviderForWorld(world *db.Handle, requested Provider) (Provider, error) {
 	return ProviderForRating(rating, requested), nil
 }
 
-// activeRatingMu/activeRating — рейтинг активного мира, поднимаемый проводкой
-// webapi при открытии мира (T-12-07). Пустая строка — рейтинг не задан.
-var (
-	activeRatingMu sync.RWMutex
-	activeRating   string
-)
-
 // SetRating задаёт рейтинг активного мира (проводка при открытии мира, T-12-07):
 // 16+ — расширенный словарь, 18+ — только локальный слот. Пустая строка снимает
 // рейтинг (базовый словарь).
 func SetRating(rating string) {
-	activeRatingMu.Lock()
-	activeRating = rating
-	activeRatingMu.Unlock()
+	updateDeps(func(d *Deps) { d.Rating = rating })
 }
 
 // ActiveRating возвращает рейтинг активного мира; "" — не задан.
 func ActiveRating() string {
-	activeRatingMu.RLock()
-	defer activeRatingMu.RUnlock()
-	return activeRating
+	return snapshotDeps().Rating
 }
 
 // checkerCensor — обёртка *censor.Checker в контракт Censor; nil — fail-closed,
@@ -165,10 +154,7 @@ func censorForRating(rating string) Censor {
 // censorForWorld возвращает Цензора ковки по рейтингу мира: тестовая подмена
 // (SetCensor) имеет приоритет, иначе рейтинг выбирает профиль словаря.
 func censorForWorld(world *db.Handle) Censor {
-	censorMu.RLock()
-	override := curCensor
-	censorMu.RUnlock()
-	if override != nil {
+	if override := snapshotDeps().Censor; override != nil {
 		return override
 	}
 	rating, err := WorldRating(world)

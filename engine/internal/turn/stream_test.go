@@ -284,7 +284,7 @@ func TestSedimentCandidateTagsReachBank(t *testing.T) {
 
 	fakeSlot := testkit.NewFakeSlot()
 	fakeSlot.SetResponse("autocritic", `{"verdict":"clean"}`)
-	pipeline := sediment.NewPipeline(testkit.NewFakeEmbed(), fakeSlot, passSedimentCensor{}, p.Logger)
+	pipeline := sediment.NewPipeline(testkit.NewFakeEmbed(), fakeSlot, passSedimentCensor{}, p.Logger, nil)
 	o := &workshop.Order{ID: orderID, Kind: workshop.KindSediment, Payload: payload}
 	if _, err := workshop.RunSedimentOrder(context.Background(), p.DB, lit, pipeline, o, p.Logger); err != nil {
 		t.Fatalf("RunSedimentOrder: %v", err)

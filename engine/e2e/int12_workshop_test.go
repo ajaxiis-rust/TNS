@@ -258,7 +258,7 @@ func TestINT12(t *testing.T) {
 		t.Fatalf("ступень после 9 часов молчания = %q, want %q", got, workshop.PauseNight)
 	}
 
-	pipeline := sediment.NewPipeline(testkit.NewFakeEmbed(), slot, int12Censor{}, logger)
+	pipeline := sediment.NewPipeline(testkit.NewFakeEmbed(), slot, int12Censor{}, logger, nil)
 	sched.SetSedimentRunner(workshop.NewSedimentRunner(litSed, pipeline))
 	if err := sched.Run(ctx); err != nil {
 		t.Fatalf("Run(night): %v", err)

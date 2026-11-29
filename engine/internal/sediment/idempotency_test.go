@@ -21,7 +21,7 @@ func TestIdempotent(t *testing.T) {
 	embed := testkit.NewFakeEmbed()
 	cen := &fakeCensor{ok: true}
 
-	p := sediment.NewPipeline(embed, slot, cen, logger)
+	p := sediment.NewPipeline(embed, slot, cen, logger, nil)
 
 	scene := sediment.Scene{
 		ID:     42,

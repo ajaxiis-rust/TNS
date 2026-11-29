@@ -217,8 +217,13 @@ func (s *Scheduler) executor(o *Order) func(context.Context) (string, error) {
 		s.mu.Unlock()
 		if run != nil {
 			return func(ctx context.Context) (string, error) {
-				_, err := run(ctx, s.db, o, s.logger)
-				return "", err
+				// Исход оседания — чекпойнт заказа (D-077): dup_skip не сбой,
+				// остальные отказы закрывают заказ failed с исходом.
+				outcome, err := run(ctx, s.db, o, s.logger)
+				if outcome == SedimentDupSkip {
+					err = nil
+				}
+				return string(outcome), err
 			}
 		}
 	}
@@ -258,27 +263,26 @@ func (s *Scheduler) markRunning(o *Order) error {
 	return err
 }
 
-// markFinished закрывает заказ исходом: успех — done с ответом в
-// checkpoint_json, ошибка — failed. Исполненный заказ в очередь не вернётся.
+// markFinished закрывает заказ исходом: успех — done, ошибка — failed; ответ
+// или исход оседания ложится чекпойнтом (D-077). Исполненный заказ в очередь не
+// вернётся.
 func (s *Scheduler) markFinished(o *Order, checkpoint string, runErr error) error {
 	if s.db == nil {
 		return nil
 	}
+	status := StatusDone
 	if runErr != nil {
-		_, err := s.db.Exec("workshop_queue",
-			`UPDATE workshop_queue SET status = ?, finished_at = ? WHERE id = ?`,
-			string(StatusFailed), nowUTC(), o.ID)
-		return err
+		status = StatusFailed
 	}
 	if checkpoint == "" {
 		_, err := s.db.Exec("workshop_queue",
 			`UPDATE workshop_queue SET status = ?, finished_at = ? WHERE id = ?`,
-			string(StatusDone), nowUTC(), o.ID)
+			string(status), nowUTC(), o.ID)
 		return err
 	}
 	_, err := s.db.Exec("workshop_queue",
 		`UPDATE workshop_queue SET status = ?, finished_at = ?, checkpoint_json = ? WHERE id = ?`,
-		string(StatusDone), nowUTC(), checkpoint, o.ID)
+		string(status), nowUTC(), checkpoint, o.ID)
 	return err
 }
 
