@@ -69,14 +69,15 @@ func TestWorldSchema(t *testing.T) {
 	// мастерской — третьей миграцией, Пила и арка сцены — четвёртой, сигналы
 	// игрока — пятой, Паганель — шестой, пробуждение — седьмой, глубокий разбор —
 	// восьмой, заявка книги — девятой, эпилог и метки пиков — десятой, лексикон
-	// мира — одиннадцатой, счётчики дрейфа — двенадцатой, профиль игрока —
-	// тринадцатой (user_version == 13).
+	// мира — одиннадцатой, счётчики дрейфа — двенадцатой, пересборка профиля
+	// игрока — тринадцатой, категория банка заявки — четырнадцатой
+	// (user_version == 14).
 	var uv int
 	if err := w.QueryRow(`PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("PRAGMA user_version: %v", err)
 	}
-	if uv != 13 {
-		t.Errorf("user_version = %d, want 13", uv)
+	if uv != 14 {
+		t.Errorf("user_version = %d, want 14", uv)
 	}
 
 	type migration struct {
@@ -97,7 +98,7 @@ func TestWorldSchema(t *testing.T) {
 	}
 	mrows.Close()
 
-	wantMigs := []migration{{1, "0001_init"}, {2, "0002_vectors"}, {3, "0003_workshop_queue"}, {4, "0004_saw"}, {5, "0005_scene_signals"}, {6, "0006_paganel"}, {7, "0007_book_wakeup"}, {8, "0008_book_deepread"}, {9, "0009_book_claim"}, {10, "0010_book_epilogue"}, {11, "0011_world_lexicon"}, {12, "0012_structural_drift"}, {13, "0013_player_profile"}}
+	wantMigs := []migration{{1, "0001_init"}, {2, "0002_vectors"}, {3, "0003_workshop_queue"}, {4, "0004_saw"}, {5, "0005_scene_signals"}, {6, "0006_paganel"}, {7, "0007_book_wakeup"}, {8, "0008_book_deepread"}, {9, "0009_book_claim"}, {10, "0010_book_epilogue"}, {11, "0011_world_lexicon"}, {12, "0012_structural_drift"}, {13, "0013_player_profile"}, {14, "0014_book_claim_kind"}}
 	if !slices.Equal(gotMigs, wantMigs) {
 		t.Errorf("schema_migrations = %v, want %v", gotMigs, wantMigs)
 	}
@@ -306,8 +307,10 @@ func TestWorldSchema(t *testing.T) {
 	}
 
 	// 13. Контракт DDL заявки книги (T-07-09): колонки book_claim и CHECK
-	// status IN ('proposed','approved').
-	if got := colsOf(t, w, "book_claim"); !slices.Equal(got, []string{"id", "text", "vector_id", "status", "created_at"}) {
+	// status IN ('proposed','approved'); миграция 0014 (T-22-13) добавляет
+	// категорию банка kind с CHECK kind IN ('claim','hook','promise') и
+	// умолчанием 'claim'.
+	if got := colsOf(t, w, "book_claim"); !slices.Equal(got, []string{"id", "text", "vector_id", "status", "created_at", "kind"}) {
 		t.Errorf("book_claim columns = %v", got)
 	}
 	insertClaim := func(status string) error {
@@ -322,6 +325,25 @@ func TestWorldSchema(t *testing.T) {
 	}
 	if err := insertClaim("bogus"); err == nil {
 		t.Errorf("INSERT book_claim status='bogus' should fail CHECK (status)")
+	}
+	insertBank := func(kind string) error {
+		_, err := w.Exec(`INSERT INTO book_claim (text, vector_id, status, created_at, kind) VALUES ('строка банка', 0, 'proposed', '2026-01-01T00:00:00Z', ?)`, kind)
+		return err
+	}
+	for _, kind := range []string{"claim", "hook", "promise"} {
+		if err := insertBank(kind); err != nil {
+			t.Errorf("INSERT book_claim kind=%q: %v", kind, err)
+		}
+	}
+	if err := insertBank("bogus"); err == nil {
+		t.Errorf("INSERT book_claim kind='bogus' should fail CHECK (kind)")
+	}
+	var defaultKind string
+	if err := w.QueryRow(`SELECT kind FROM book_claim ORDER BY id LIMIT 1`).Scan(&defaultKind); err != nil {
+		t.Fatalf("book_claim kind по умолчанию: %v", err)
+	}
+	if defaultKind != "claim" {
+		t.Errorf("book_claim kind по умолчанию = %q, want claim", defaultKind)
 	}
 
 	// 14. Контракт DDL эпилога и меток пиков (T-07-13): колонки book_peaks и
