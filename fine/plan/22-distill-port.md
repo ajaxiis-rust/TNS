@@ -323,6 +323,8 @@
 - Проверка: `cd engine && go test ./internal/workshop ./e2e -count=1` — PASS;
   живая ковка малой книги пишет строки `book_character`/`forge_log kind='cast'`.
 
+> ✅ закрыт 2026-11-29 — коммит edb1011 (карта книги в RunForgeBook между чанками и разбором, фазы Stage в карточке MCP; ревью 1/3).
+
 ## Волна 5. Психотип: анализ рождения и дрейф хода
 
 ### T-22-13. `birth/analysis` + миграция world 0014_book_claim_kind
