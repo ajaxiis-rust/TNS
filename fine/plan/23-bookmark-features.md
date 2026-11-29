@@ -38,6 +38,8 @@ T-22 — перенос баз, психотипа и карты книги. С�
 - Проверка: `cd engine && go test ./internal/models -run Gemini -count=1` —
   PASS.
 
+> ✅ закрыт 2026-11-29 — коммит c49e88d (разбор JSON-массива и SSE-потока Gemini; ревью 1/3).
+
 ### T-23-03. Кнопка стопа ковки и `reasoning_effort`
 
 - Суть: `POST /api/mcp/forge/stop` отменяет контекст роя, ребёнок получает
