@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -293,4 +294,72 @@ func TestTroupeStage(t *testing.T) {
 	if st.SelectorDecision == "" || st.Path == "" {
 		t.Fatalf("селектор после труппы: decision=%q path=%q", st.SelectorDecision, st.Path)
 	}
+}
+
+// TestWeaverGunPlan — планирование элемента при генерации (D-051): сначала
+// берётся незаряженное ружьё, лишь потом вводится новый элемент; элемент
+// попадает в промпт сцены.
+func TestWeaverGunPlan(t *testing.T) {
+	t.Run("незаряженное ружьё возвращается в сцену по имени лица", func(t *testing.T) {
+		p, _ := newTestPipeline(t)
+		tr := NewTroupe(p.DB)
+		if err := tr.RegisterGun(gun{CharacterID: 7, Label: "крючок"}); err != nil {
+			t.Fatalf("RegisterGun: %v", err)
+		}
+
+		ch := make(chan string, 1)
+		ch <- "Гаврила ждёт."
+		close(ch)
+		slot := &fakeProseSlot{ch: ch}
+		st := &TurnState{
+			Path:    pathWeaver,
+			Prepath: Prepath{Prompt: "Иван смотрит."},
+			Troupe:  tr,
+			Roster:  &Roster{NPCs: []NPC{{ID: 7, Name: "Гаврила"}}},
+		}
+		if _, degraded := (&executeStage{weaver: slot}).weaverReply(context.Background(), st); degraded {
+			t.Fatal("живой ответ слота помечен деградацией")
+		}
+
+		prompt := slot.lastPrompt()
+		if !strings.Contains(prompt, "Гаврила") {
+			t.Fatalf("промпт сцены без незаряженного ружья: %q", prompt)
+		}
+		var n int
+		if err := p.DB.QueryRow(`SELECT COUNT(*) FROM events WHERE kind = ?`, gunKind).Scan(&n); err != nil {
+			t.Fatalf("COUNT(events gun): %v", err)
+		}
+		if n != 1 {
+			t.Fatalf("ружей в реестре = %d, want 1 (незаряженное переиспользовано)", n)
+		}
+	})
+
+	t.Run("пустой реестр вводит новый элемент", func(t *testing.T) {
+		p, _ := newTestPipeline(t)
+		tr := NewTroupe(p.DB)
+
+		ch := make(chan string, 1)
+		ch <- "Он шагает навстречу."
+		close(ch)
+		slot := &fakeProseSlot{ch: ch}
+		st := &TurnState{
+			Path:    pathWeaver,
+			Prepath: Prepath{Prompt: "Иван смотрит."},
+			Troupe:  tr,
+		}
+		if _, degraded := (&executeStage{weaver: slot}).weaverReply(context.Background(), st); degraded {
+			t.Fatal("живой ответ слота помечен деградацией")
+		}
+
+		if prompt := slot.lastPrompt(); !strings.Contains(prompt, "Введи в сцену новый элемент.") {
+			t.Fatalf("промпт сцены без плана нового элемента: %q", prompt)
+		}
+		var n int
+		if err := p.DB.QueryRow(`SELECT COUNT(*) FROM events WHERE kind = ?`, gunKind).Scan(&n); err != nil {
+			t.Fatalf("COUNT(events gun): %v", err)
+		}
+		if n != 1 {
+			t.Fatalf("ружей в реестре = %d, want 1 (новый элемент)", n)
+		}
+	})
 }

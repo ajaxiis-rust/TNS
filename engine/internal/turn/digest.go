@@ -136,8 +136,12 @@ func (s *digestStage) Run(ctx context.Context, st *TurnState) error {
 		reply += "\n" + strings.Join(d.News, "\n")
 	}
 	// Сценовая подача (IMP-5): брак или недоступность слота — весть текстом,
-	// ход не валится.
+	// ход не валится. Действующего лица нет — в вести появляется новое лицо из
+	// книги (LT-16.1, D-051): пустое имя карточки назначает пул имён.
 	if idx := sceneNewsIndex(d.News, s.sceneCfg); idx >= 0 {
+		if newsSceneActor(st.Roster) == nil {
+			s.spawnNewsFace(st)
+		}
 		if scene, ok := s.makeNewsScene(ctx, st, d.News[idx], idx); ok {
 			st.DigestScene = scene
 			reply = strings.Replace(reply, d.News[idx], scene.Prose, 1)
@@ -145,6 +149,28 @@ func (s *digestStage) Run(ctx context.Context, st *TurnState) error {
 	}
 	st.Reply = reply
 	return nil
+}
+
+// spawnNewsFace — мгновенное появление лица из книги на возврате (LT-16.1,
+// D-051): первая карточка без имени из труппы получает имя из пула и становится
+// действующим лицом сцены вести. Появление — украшение сводки: сбой карточки или
+// пустой пул оставляют весть текстом, ход не валится.
+func (s *digestStage) spawnNewsFace(st *TurnState) {
+	if st.Troupe == nil || st.Roster == nil {
+		return
+	}
+	for i := range st.Roster.NPCs {
+		npc := &st.Roster.NPCs[i]
+		if npc.ID == heroCharacterID || npc.Deity || npc.Name != "" {
+			continue
+		}
+		spawned, err := st.Troupe.Spawn(npc.ID)
+		if err != nil || spawned.Name == "" {
+			return
+		}
+		*npc = spawned
+		return
+	}
 }
 
 // makeNewsScene пишет сцену вести штатным путём в scenes хэндлом core; false —

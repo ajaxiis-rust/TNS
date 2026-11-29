@@ -150,6 +150,62 @@ func TestTimeJump(t *testing.T) {
 		}
 	})
 
+	t.Run("скачок движения сдвигает положение к ближайшему месту", func(t *testing.T) {
+		p, path := newPositionPipeline(t)
+		insertHeroPosition(t, p, 1, 10, 10)
+		seedPlaces(t, path, []placeCoord{
+			{X: 10, Y: 10},   // текущее место героя.
+			{X: 10, Y: 10.5}, // ближайшее другое место: около 55 км севернее.
+		})
+		d := writeTimeDetector(t, t.TempDir())
+		stage := &timejumpStage{db: p.DB, detector: d}
+
+		st := &TurnState{
+			Input:   TurnInput{SessionID: 3, PlayerText: "спустя три дня", At: time.Now()},
+			Reply:   "Ты у ворот.",
+			Prepath: Prepath{Intent: Intent{Name: "перемещение"}},
+		}
+		if err := stage.Run(context.Background(), st); err != nil {
+			t.Fatalf("timejump: %v", err)
+		}
+		if st.PositionShift == nil {
+			t.Fatal("скачок движения не заполнил PositionShift")
+		}
+		// Трёхдневный переход больше расстояния до места: герой дошёл, место
+		// меняется на ближайшее.
+		if st.PositionShift.PlaceID != 2 {
+			t.Fatalf("place_id сдвига = %d, want 2", st.PositionShift.PlaceID)
+		}
+		if st.PositionShift.DX != 0 || st.PositionShift.DY != 0.5 {
+			t.Fatalf("сдвиг = (%v, %v), want (0, 0.5)", st.PositionShift.DX, st.PositionShift.DY)
+		}
+		if err := (&positionStage{db: p.DB}).Run(context.Background(), st); err != nil {
+			t.Fatalf("position: %v", err)
+		}
+		if !st.Position.Shifted || st.Position.PlaceID != 2 || st.Position.X != 10 || st.Position.Y != 10.5 {
+			t.Fatalf("положение после сдвига = %+v, want place_id 2, (10, 10.5)", st.Position)
+		}
+	})
+
+	t.Run("скачок без движения не сдвигает положение", func(t *testing.T) {
+		p, path := newPositionPipeline(t)
+		insertHeroPosition(t, p, 1, 10, 10)
+		seedPlaces(t, path, []placeCoord{{X: 10, Y: 10}, {X: 10, Y: 10.5}})
+		d := writeTimeDetector(t, t.TempDir())
+		stage := &timejumpStage{db: p.DB, detector: d}
+
+		st := &TurnState{
+			Input: TurnInput{SessionID: 4, PlayerText: "спустя три дня", At: time.Now()},
+			Reply: "Ты в комнате.",
+		}
+		if err := stage.Run(context.Background(), st); err != nil {
+			t.Fatalf("timejump: %v", err)
+		}
+		if st.PositionShift != nil {
+			t.Fatalf("скачок без намерения движения дал сдвиг %+v", *st.PositionShift)
+		}
+	})
+
 	t.Run("ночная константа читается из config", func(t *testing.T) {
 		if got := DefaultTimeConfig().NightThresholdMin; got != NightThresholdMin {
 			t.Fatalf("дефолт ночи = %d, want %d", got, NightThresholdMin)

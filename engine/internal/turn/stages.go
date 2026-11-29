@@ -11,6 +11,7 @@ import (
 	"tns65/internal/bank"
 	"tns65/internal/book"
 	"tns65/internal/db"
+	"tns65/internal/geo"
 	"tns65/internal/journal"
 	"tns65/internal/models"
 	"tns65/internal/prompts"
@@ -94,7 +95,8 @@ type TurnState struct {
 	// все вести поданы текстом.
 	DigestScene NewsScene
 	// PositionShift — сдвиг положения героя событием хода (T-03-15); nil — сдвига
-	// нет. Заполняет источник события, стадия position применяет его кодом.
+	// нет. Заполняет timejumpStage (скачок движения, D-048), стадия position
+	// применяет его кодом.
 	PositionShift *PositionShift
 	// Position — положение героя, вычисленное стадией сдвига (T-03-15); Shifted —
 	// координаты сдвинуты событием и пишутся коммитом одной транзакцией с ответом.
@@ -837,8 +839,28 @@ func (s *executeStage) weaverReply(ctx context.Context, st *TurnState) (string, 
 	if regen := st.Feedback.regenerationInstruction(); regen != "" {
 		instruction += "\n" + regen
 	}
+	// Реестр ружей (LT-16.3, D-051): планирование элемента идёт при генерации —
+	// сначала берётся незаряженное ружьё, лишь потом вводится новый элемент;
+	// сцена получает его строкой плана. Сбой реестра — событие, ход не валится.
+	if st.Troupe != nil && st.Troupe.db != nil {
+		if g, err := st.Troupe.NextElement(""); err != nil {
+			if s.logger != nil {
+				_ = s.logger.Event("turn", journal.EventTurnStage,
+					journal.Field{Key: "stage", Value: "execute"},
+					journal.Field{Key: "step", Value: "next_element"},
+					journal.Field{Key: "error", Value: err.Error()})
+			}
+		} else if line := elementInstruction(g, st.Roster); line != "" {
+			instruction += "\n" + line
+		}
+	}
 	prompt := models.BuildPrompt(st.Prepath.Prompt, instruction)
 	if models.HasReplacementTokens(prompt) {
+		return fallbackReply, true
+	}
+	// Промпт-гейт гео (T-05-13, D-084): расстояние и дни считает код, модель — нет;
+	// промпт с просьбой «посчитай расстояние/дни» в слот не уходит.
+	if err := geo.CheckPrompt(prompt); err != nil {
 		return fallbackReply, true
 	}
 	started := time.Now()
@@ -868,6 +890,32 @@ func (s *executeStage) weaverReply(ctx context.Context, st *TurnState) (string, 
 		}
 	}
 	return reply, false
+}
+
+// elementInstruction — строка плана сцены из реестра ружей (LT-16.3): показанное
+// лицо возвращается в сцену по имени, показанный элемент — по метке, новый
+// элемент вводится без имени. Пусто — плана нет.
+func elementInstruction(g gun, roster *Roster) string {
+	if name := rosterNPCName(roster, g.CharacterID); name != "" {
+		return "Верни в сцену лицо: " + name + "."
+	}
+	if g.Label != "" && g.Label != gunLabelNew {
+		return "Верни в сцену показанный элемент: " + g.Label + "."
+	}
+	return "Введи в сцену новый элемент."
+}
+
+// rosterNPCName — имя лица труппы по id; пусто — лица нет или оно без имени.
+func rosterNPCName(r *Roster, id int64) string {
+	if r == nil || id == 0 {
+		return ""
+	}
+	for i := range r.NPCs {
+		if r.NPCs[i].ID == id {
+			return r.NPCs[i].Name
+		}
+	}
+	return ""
 }
 
 // sceneTags — теги сцены для выбора записи банка (T-03-07, шаг 1): намерение и

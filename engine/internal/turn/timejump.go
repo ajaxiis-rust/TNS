@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"tns65/internal/db"
+	"tns65/internal/geo"
 	"tns65/internal/workshop"
 )
 
@@ -253,9 +254,86 @@ func (s *timejumpStage) Run(_ context.Context, st *TurnState) error {
 	if err != nil {
 		return err
 	}
+	// Скачок движения — событие хода, сдвигающее героя кодом (T-03-15, D-048):
+	// поле PositionShift заполняется до стадии положения.
+	shift, err := s.positionShiftForJump(st, span)
+	if err != nil {
+		return err
+	}
+	st.PositionShift = shift
 	st.TimeJump.PathLine = jumpPathLine
 	st.Reply = jumpPathLine + "\n" + st.Reply
 	return nil
+}
+
+// positionShiftForJump — сдвиг положения на скачке движения (T-03-15, D-048):
+// объявленная в реплике длительность — время в пути, намерение «перемещение»
+// означает, что герой эти часы или дни шёл. Направление в реплике не называется,
+// поэтому сдвиг приближает героя к ближайшему известному месту не дальше нормы
+// дня мира за каждые сутки скачка; дошёл — место меняется. nil — сдвига нет.
+func (s *timejumpStage) positionShiftForJump(st *TurnState, span TimeSpan) (*PositionShift, error) {
+	if s.db == nil || span.DurationMin <= 0 || st.Prepath.Intent.Name != "перемещение" {
+		return nil, nil
+	}
+	cur, err := readHeroPosition(s.db)
+	if err != nil {
+		return nil, err
+	}
+	target, ok, err := nearestPlace(s.db, cur)
+	if err != nil || !ok {
+		return nil, err
+	}
+	dist := geo.Distance(geo.Place{X: cur.X, Y: cur.Y}, geo.Place{X: target.X, Y: target.Y})
+	if dist <= 0 {
+		return nil, nil
+	}
+	norm, err := geo.ReadDayNorm(s.db)
+	if err != nil {
+		norm = geo.DefaultDayNormKm
+	}
+	travel := float64(span.DurationMin) / float64(MinutesPerDay) * norm
+	if travel <= 0 {
+		return nil, nil
+	}
+	frac := travel / dist
+	if frac >= 1 {
+		return &PositionShift{DX: target.X - cur.X, DY: target.Y - cur.Y, PlaceID: target.ID}, nil
+	}
+	return &PositionShift{DX: (target.X - cur.X) * frac, DY: (target.Y - cur.Y) * frac}, nil
+}
+
+// heroTargetPlace — известное место, к которому движется герой на скачке.
+type heroTargetPlace struct {
+	ID int64
+	X  float64
+	Y  float64
+}
+
+// nearestPlace — ближайшее известное место, кроме текущего места героя; пустая
+// карта или единственное место — сдвига нет.
+func nearestPlace(h *db.Handle, cur HeroPosition) (heroTargetPlace, bool, error) {
+	rows, err := h.Query(`SELECT id, COALESCE(x, 0), COALESCE(y, 0) FROM places WHERE id != ? ORDER BY id`, cur.PlaceID)
+	if err != nil {
+		return heroTargetPlace{}, false, err
+	}
+	defer rows.Close()
+
+	var best heroTargetPlace
+	bestDist := -1.0
+	for rows.Next() {
+		var p heroTargetPlace
+		if err := rows.Scan(&p.ID, &p.X, &p.Y); err != nil {
+			return heroTargetPlace{}, false, err
+		}
+		d := geo.Distance(geo.Place{X: cur.X, Y: cur.Y}, geo.Place{X: p.X, Y: p.Y})
+		if bestDist < 0 || d < bestDist {
+			best, bestDist = p, d
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return heroTargetPlace{}, false, err
+	}
+	return best, bestDist >= 0, nil
 }
 
 // applyInstantJump — скачок до суток (шаг 3): ближний круг NPC пересчитывается

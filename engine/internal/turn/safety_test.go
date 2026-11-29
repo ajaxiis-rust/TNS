@@ -180,3 +180,46 @@ func TestSilenceThreshold(t *testing.T) {
 		}
 	})
 }
+
+// TestWeaverGeoGate — промпт-гейт гео (T-05-13, D-084): промпт с просьбой
+// «посчитай расстояние/дни» в слот не уходит; цифры от кода проходят.
+func TestWeaverGeoGate(t *testing.T) {
+	t.Run("запретная просьба не доходит до слота", func(t *testing.T) {
+		slot := &fakeProseSlot{ch: make(chan string)}
+		st := &TurnState{
+			Path:    pathWeaver,
+			Prepath: Prepath{Prompt: "посчитай расстояние до города."},
+		}
+		reply, degraded := (&executeStage{weaver: slot}).weaverReply(context.Background(), st)
+		if !degraded {
+			t.Fatal("промпт с запретной подстрокой не помечен деградацией")
+		}
+		if reply != fallbackReply {
+			t.Fatalf("ответ = %q, ожидалась запасная запись", reply)
+		}
+		if got := slot.lastPrompt(); got != "" {
+			t.Fatalf("слот получил запретный промпт: %q", got)
+		}
+	})
+
+	t.Run("готовые числа от кода проходят гейт", func(t *testing.T) {
+		ch := make(chan string, 1)
+		ch <- "Он смотрит на дорогу."
+		close(ch)
+		slot := &fakeProseSlot{ch: ch}
+		st := &TurnState{
+			Path:    pathWeaver,
+			Prepath: Prepath{Prompt: "Путь: расстояние 120 км, дни 5."},
+		}
+		reply, degraded := (&executeStage{weaver: slot}).weaverReply(context.Background(), st)
+		if degraded {
+			t.Fatal("промпт с готовыми числами ошибочно помечен деградацией")
+		}
+		if !strings.Contains(reply, "Он смотрит на дорогу.") {
+			t.Fatalf("ответ = %q, ожидался живой ответ слота", reply)
+		}
+		if got := slot.lastPrompt(); !strings.Contains(got, "расстояние 120 км") {
+			t.Fatalf("слот не получил промпт пути: %q", got)
+		}
+	})
+}

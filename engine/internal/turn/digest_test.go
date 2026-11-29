@@ -3,6 +3,7 @@ package turn
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -28,6 +29,88 @@ func runDigest(t *testing.T, p *Pipeline, clock ClockSource, lastActive time.Tim
 		}
 	}
 	return st
+}
+
+// captureNewsSlot — слот сцены вести, запоминающий промпт (D-051).
+type captureNewsSlot struct {
+	prompt string
+	role   string
+	out    string
+}
+
+func (s *captureNewsSlot) Generate(_ context.Context, role, prompt string) (string, error) {
+	s.role = role
+	s.prompt = prompt
+	return s.out, nil
+}
+
+// TestDigestSpawn — появление лица в вести возврата (D-051): пустое имя карточки
+// назначается пулом имён, и новое лицо получает сцену вести.
+func TestDigestSpawn(t *testing.T) {
+	t.Run("вести без действующего лица появляется лицо из книги", func(t *testing.T) {
+		p, _ := newTestPipeline(t)
+		base := filepath.Join(t.TempDir(), "base.ru.db")
+		writeNamePoolBaseDB(t, base)
+		insertDigestCharacter(t, p, 3)
+
+		slot := &captureNewsSlot{out: "— Весть пришла.\n"}
+		stage := &digestStage{db: p.DB, scene: slot, sceneCfg: DefaultNewsSceneConfig()}
+		st := &TurnState{
+			Input:   TurnInput{SessionID: 1, PlayerText: "Я вернулся.", At: time.Now()},
+			Reply:   "Он ждёт.",
+			Absence: AbsenceReport{FatesAdvanced: 2},
+			Roster:  &Roster{NPCs: []NPC{{ID: 3}}},
+			Troupe:  NewTroupe(p.DB).WithNamePool(base, "ru"),
+		}
+		if err := stage.Run(context.Background(), st); err != nil {
+			t.Fatalf("digest: %v", err)
+		}
+
+		// Имя из пула назначено и записано в characters.
+		var stored string
+		if err := p.DB.QueryRow(`SELECT name FROM characters WHERE id = 3`).Scan(&stored); err != nil {
+			t.Fatalf("SELECT name: %v", err)
+		}
+		if stored != "Боярин" {
+			t.Fatalf("имя карточки = %q, want %q", stored, "Боярин")
+		}
+		if st.Roster.NPCs[0].Name != "Боярин" {
+			t.Fatalf("имя в труппе = %q, want %q", st.Roster.NPCs[0].Name, "Боярин")
+		}
+		if !strings.Contains(slot.prompt, "Боярин") {
+			t.Fatalf("промпт сцены вести без имени лица: %q", slot.prompt)
+		}
+		if st.DigestScene.SceneID == 0 {
+			t.Fatal("сцена вести не записана")
+		}
+	})
+
+	t.Run("сцена выключена — лицо не появляется", func(t *testing.T) {
+		p, _ := newTestPipeline(t)
+		base := filepath.Join(t.TempDir(), "base.ru.db")
+		writeNamePoolBaseDB(t, base)
+		insertDigestCharacter(t, p, 4)
+
+		stage := &digestStage{db: p.DB}
+		st := &TurnState{
+			Input:   TurnInput{SessionID: 2, PlayerText: "Я вернулся.", At: time.Now()},
+			Reply:   "Он ждёт.",
+			Absence: AbsenceReport{FatesAdvanced: 2},
+			Roster:  &Roster{NPCs: []NPC{{ID: 4}}},
+			Troupe:  NewTroupe(p.DB).WithNamePool(base, "ru"),
+		}
+		if err := stage.Run(context.Background(), st); err != nil {
+			t.Fatalf("digest: %v", err)
+		}
+
+		var stored string
+		if err := p.DB.QueryRow(`SELECT name FROM characters WHERE id = 4`).Scan(&stored); err != nil {
+			t.Fatalf("SELECT name: %v", err)
+		}
+		if stored != "" {
+			t.Fatalf("имя карточки без сцены = %q, want пусто", stored)
+		}
+	})
 }
 
 func insertDigestCharacter(t *testing.T, p *Pipeline, id int64) {
