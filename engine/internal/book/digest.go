@@ -4,63 +4,35 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
-	"strings"
 
 	"tns65/internal/db"
 	"tns65/internal/prompts"
 	"tns65/internal/workshop"
 )
 
-// Границы дайджеста (шаг 1): сводка игроку из 5–6 предложений.
+// Границы дайджеста (шаг 1): сводка игроку из 5–6 предложений. Проверка живёт
+// в мастерской (D-025): её зовёт и книга, и Редактор перед записью.
 const (
-	DigestMinSentences = 5
-	DigestMaxSentences = 6
+	DigestMinSentences = workshop.DigestMinSentences
+	DigestMaxSentences = workshop.DigestMaxSentences
 )
 
 // ErrDigestSentences — дайджест не в границах 5–6 предложений.
-var ErrDigestSentences = errors.New("book: дайджест — не 5–6 предложений")
+var ErrDigestSentences = workshop.ErrDigestSentences
 
 // ErrTextNotProcessed — дайджест выпускается только после обработки текста главы.
 var ErrTextNotProcessed = errors.New("book: текст главы не обработан Редактором")
 
-// isDigestDelimiter — терминатор предложения дайджеста (шаг 2): `.`, `!`, `?`, `…`.
-// `;` и `:` терминаторами не являются — в отличие от резки T-03-02.
-func isDigestDelimiter(r rune) bool {
-	switch r {
-	case '.', '!', '?', '…':
-		return true
-	}
-	return false
-}
-
 // SplitDigestSentences режет дайджест на предложения по `. ! ? …` и отбрасывает
 // пустые куски: непрерывные терминаторы считаются одним концом предложения.
-func SplitDigestSentences(text string) []string {
-	parts := strings.FieldsFunc(text, isDigestDelimiter)
-	out := parts[:0]
-	for _, p := range parts {
-		if strings.TrimSpace(p) != "" {
-			out = append(out, p)
-		}
-	}
-	return out
-}
+func SplitDigestSentences(text string) []string { return workshop.SplitDigestSentences(text) }
 
 // CountDigestSentences — машиночитаемое число предложений дайджеста (шаг 2).
-func CountDigestSentences(text string) int {
-	return len(SplitDigestSentences(text))
-}
+func CountDigestSentences(text string) int { return workshop.CountDigestSentences(text) }
 
 // ValidateDigest проверяет, что дайджест содержит 5–6 предложений по сплиттеру
 // `. ! ? …`.
-func ValidateDigest(text string) error {
-	n := CountDigestSentences(text)
-	if n < DigestMinSentences || n > DigestMaxSentences {
-		return fmt.Errorf("%w: %d предложений, нужно %d–%d", ErrDigestSentences, n, DigestMinSentences, DigestMaxSentences)
-	}
-	return nil
-}
+func ValidateDigest(text string) error { return workshop.ValidateDigest(text) }
 
 // DigestSlot — слот Редактора для дайджеста; счётчик вызовов инжектируется
 // тестом (шаг 3), на одну главу — один вызов.

@@ -738,6 +738,7 @@ func launchSwarmTask(name string, args []string) error {
 // (T-22-04): задача роя отдаёт её данные в карточку MCP, ядру нужен только слот.
 func wireWorkshopSlot(logger *journal.Logger) *workshop.SlotRecorder {
 	wireLLMParams()
+	wireBookSettings()
 	cfg, err := providerroute.LoadSettings("config.yaml", "settings.toml")
 	if err != nil {
 		if logger != nil {
@@ -820,6 +821,14 @@ func (w *workshopWorker) tick(ctx context.Context) {
 	}
 	if err := w.sched.Run(ctx); err != nil {
 		w.event("workshop.worker_run", err)
+	}
+	// Заявка книги (D-021): после трёх сессий воркер ставит предложение заявки
+	// ночной ковкой; повторный тик возвращает действующую или ждущую решения
+	// заявку, не порождая новую. Сбой не валит воркер.
+	if w.slot != nil && w.embedder != nil {
+		if _, err := book.ProposeClaim(ctx, w.world, w.slot, w.embedder); err != nil && !errors.Is(err, book.ErrClaimTooFewSessions) {
+			w.event("workshop.worker_claim", err)
+		}
 	}
 	// Доковка персонажей пачки на тяжёлой ступени (T-21-10): по реестру арок
 	// воркер ставит заказ complement, если под арку нет карточки. Сбой чтения
@@ -960,6 +969,18 @@ func worldLang(world *db.Handle) string {
 type packCensor struct{ lang string }
 
 func (c packCensor) Check(text string) (bool, []string) { return censor.Check(text, c.lang) }
+
+// wireBookSettings подключает секции книги (D-026): таймер пробуждения и порог
+// разбора читаются из config.yaml один раз при старте, битый файл оставляет
+// дефолты. Загрузчик пишет действующие значения пакета book.
+func wireBookSettings() {
+	if cfg, err := book.LoadWakeConfig("config.yaml"); err == nil {
+		book.SetWakeConfig(cfg)
+	}
+	if cfg, err := book.LoadDeepReadConfig("config.yaml"); err == nil {
+		book.SetDeepReadConfig(cfg)
+	}
+}
 
 // wireLLMParams передаёт слою параметров генерации станковые значения
 // (config.yaml llm:) и состав ролей активного мира (state/active_world), чтобы

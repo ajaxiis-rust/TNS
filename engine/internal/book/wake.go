@@ -1,7 +1,6 @@
 package book
 
 import (
-	"bufio"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -73,9 +72,15 @@ type WakeConfig struct {
 	PassiveTimeout time.Duration
 }
 
-// DefaultWakeConfig — значения по умолчанию: таймер пассивного открытия 30 с.
-func DefaultWakeConfig() WakeConfig {
+// baseWakeConfig — значения по умолчанию: таймер пассивного открытия 30 с.
+func baseWakeConfig() WakeConfig {
 	return WakeConfig{PassiveTimeout: 30 * time.Second}
+}
+
+// DefaultWakeConfig — действующие значения настроек пробуждения: дефолт 30 с,
+// заменяемый секцией wakeup при старте ядра (SetWakeConfig).
+func DefaultWakeConfig() WakeConfig {
+	return ActiveWakeConfig()
 }
 
 // LoadWakeConfig читает секцию wakeup из файла конфигурации; отсутствующая
@@ -89,41 +94,17 @@ func LoadWakeConfig(path string) (WakeConfig, error) {
 }
 
 // parseWakeSection разбирает топ-ключ `wakeup:` со скалярным полем
-// passive_timeout (например, `passive_timeout: 30s`).
+// passive_timeout (например, `passive_timeout: 30s`) общим разбором секций.
 func parseWakeSection(data string) (WakeConfig, error) {
-	cfg := DefaultWakeConfig()
-
-	inWake := false
-	sc := bufio.NewScanner(strings.NewReader(data))
-	for sc.Scan() {
-		raw := sc.Text()
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-
-		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
-		if indent == 0 {
-			inWake = trimmed == "wakeup:"
-			continue
-		}
-		if !inWake {
-			continue
-		}
-
-		key, value, ok := strings.Cut(trimmed, ":")
-		if !ok {
-			continue
-		}
-		value = strings.TrimSpace(strings.SplitN(value, "#", 2)[0])
-		if strings.TrimSpace(key) == "passive_timeout" {
-			if d, err := time.ParseDuration(value); err == nil && d > 0 {
-				cfg.PassiveTimeout = d
-			}
-		}
-	}
-	if err := sc.Err(); err != nil {
+	cfg := baseWakeConfig()
+	fields, err := parseConfigSection(data, "wakeup")
+	if err != nil {
 		return WakeConfig{}, err
+	}
+	if value, ok := fields["passive_timeout"]; ok {
+		if d, err := time.ParseDuration(value); err == nil && d > 0 {
+			cfg.PassiveTimeout = d
+		}
 	}
 	return cfg, nil
 }
@@ -347,7 +328,9 @@ func serveWakeup(h *db.Handle, ch Chapter, slot Slot) (string, error) {
 		if slot == nil {
 			return "", errors.New("book: ковка не готова и нет слота запасного пути")
 		}
-		text, err = slot.Generate(context.Background(), "wakeup", wakePrompt(ch))
+		ctx, cancel := slotContext(context.Background())
+		defer cancel()
+		text, err = slot.Generate(ctx, "wakeup", wakePrompt(ch))
 		if err != nil {
 			return "", err
 		}

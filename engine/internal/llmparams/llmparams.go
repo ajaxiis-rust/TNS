@@ -247,3 +247,11 @@ func Params(role string) models.GenerateParams {
 	}
 	return Resolve(c, nil)
 }
+
+// Timeout возвращает станковый тайм-аут генерации (gen_timeout) из снимка;
+// 0 — ключ не задан.
+func Timeout() time.Duration {
+	mu.RLock()
+	defer mu.RUnlock()
+	return cfg.Timeout
+}

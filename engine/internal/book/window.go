@@ -68,6 +68,7 @@ type Window struct {
 	Tabs        []WindowTab
 	DigestState DigestState
 	Digest      string
+	ClaimDrift  *float64 // зазор «заявка ↔ книга»; nil — заявки или векторов глав нет
 	Toc         []TocEntry
 	Chapter     *ChapterView
 	CensorCuts  []CensorCut
@@ -105,6 +106,7 @@ func OpenWindow(h *db.Handle, entry WindowEntry) (Window, error) {
 		Tabs:       WindowTabs(),
 		Toc:        toc,
 		Chapter:    last,
+		ClaimDrift: currentClaimDrift(h),
 		CensorCuts: cuts,
 		RawLog:     raw,
 	}
@@ -115,6 +117,20 @@ func OpenWindow(h *db.Handle, entry WindowEntry) (Window, error) {
 		win.Digest = digest
 	}
 	return win, nil
+}
+
+// currentClaimDrift читает зазор «заявка ↔ книга» для полосы дайджеста (D-021).
+// Нет действующей заявки или векторов глав — nil: полоса остаётся без дрейфа.
+func currentClaimDrift(h *db.Handle) *float64 {
+	claim, err := CurrentClaim(h)
+	if err != nil {
+		return nil
+	}
+	drift, err := ClaimDrift(h, claim.ID)
+	if err != nil {
+		return nil
+	}
+	return &drift
 }
 
 // lastPublished — последняя обработанная глава (шаг 4): наибольший day среди
@@ -163,12 +179,29 @@ func censorCuts(h *db.Handle) ([]CensorCut, error) {
 	return out, nil
 }
 
-// rawLog — сырой лог сессии (шаг 5): реплики ходов и сцены без правок, к главам
-// не относится. Порядок: ходы по id (реплика, ответ), затем сцены по id.
+// rawLogLimit — предел строк каждого вида в сыром логе (D-027): окно читает
+// последние записи текущей сессии, а не всю историю мира.
+const rawLogLimit = 100
+
+// rawLog — сырой лог последней сессии (шаг 5): реплики ходов и сцены без правок,
+// к главам не относится. Порядок: ходы по id (реплика, ответ), затем сцены по id;
+// выборка ограничена сессией и rawLogLimit последними записями.
 func rawLog(h *db.Handle) ([]RawLogEntry, error) {
 	var out []RawLogEntry
 
-	rows, err := h.Query(`SELECT player_text, reply_text FROM turns ORDER BY id`)
+	var sessionID int64
+	err := h.QueryRow(`SELECT id FROM sessions ORDER BY id DESC LIMIT 1`).Scan(&sessionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	rows, err := h.Query(
+		`SELECT player_text, reply_text FROM (
+			SELECT id, player_text, reply_text FROM turns WHERE session_id = ? ORDER BY id DESC LIMIT ?
+		) ORDER BY id`, sessionID, rawLogLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -189,7 +222,10 @@ func rawLog(h *db.Handle) ([]RawLogEntry, error) {
 	}
 	rows.Close()
 
-	rows, err = h.Query(`SELECT prose FROM scenes ORDER BY id`)
+	rows, err = h.Query(
+		`SELECT prose FROM (
+			SELECT id, prose FROM scenes WHERE session_id = ? ORDER BY id DESC LIMIT ?
+		) ORDER BY id`, sessionID, rawLogLimit)
 	if err != nil {
 		return nil, err
 	}

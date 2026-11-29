@@ -122,8 +122,12 @@ func readEditorSource(world *db.Handle, chapterID int64) (string, int, error) {
 
 // writeEditorResult пишет новую версию book_text (edited_by='editor', published=0 —
 // редактура не публикует) и краткое содержание в book_chapters.digest одной
-// транзакцией писателя core.
+// транзакцией писателя core. Текст Редактора проверяется на 5–6 предложений
+// (D-025): мимо проверки digest в book_chapters не попадает.
 func writeEditorResult(world *db.Handle, chapterID int64, version int, text, summary string) error {
+	if err := ValidateDigest(summary); err != nil {
+		return err
+	}
 	return world.Tx(db.WriterCore, func(tx *db.Tx) error {
 		if _, err := tx.Exec("book_text",
 			`INSERT INTO book_text (chapter_id, version, text, edited_by, published) VALUES (?, ?, ?, 'editor', 0)`,

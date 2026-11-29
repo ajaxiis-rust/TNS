@@ -395,7 +395,9 @@ func worldNotes(h *db.Handle, ch Chapter, startedAt, now string, slot Slot) stri
 	if slot == nil {
 		return fallback
 	}
-	raw, err := slot.Generate(context.Background(), WorldNotesRole, worldNotesPrompt(ch, startedAt, now, facts))
+	ctx, cancel := slotContext(context.Background())
+	defer cancel()
+	raw, err := slot.Generate(ctx, WorldNotesRole, worldNotesPrompt(ch, startedAt, now, facts))
 	if err != nil {
 		return fallback
 	}

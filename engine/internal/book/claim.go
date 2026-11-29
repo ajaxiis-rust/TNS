@@ -153,6 +153,8 @@ func SaveClaim(ctx context.Context, h *db.Handle, embedder models.Embedder, text
 // ProposeClaim формирует предложение заявки по накопленным паттернам игрока
 // (карта Пифии — player_atlas) с опорой на синопсис анкеты и сохраняет его со
 // статусом proposed. Предложение формируется только после трёх и более сессий.
+// Повторный тик не плодит предложения: действующая заявка и уже ждущее решение
+// предложение возвращаются как есть (идемпотентность, D-021).
 func ProposeClaim(ctx context.Context, h *db.Handle, slot ClaimSlot, embedder models.Embedder) (Claim, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -165,6 +167,17 @@ func ProposeClaim(ctx context.Context, h *db.Handle, slot ClaimSlot, embedder mo
 	}
 	if embedder == nil {
 		return Claim{}, errors.New("book: эмбеддер не подключён")
+	}
+
+	if cur, err := CurrentClaim(h); err == nil {
+		return cur, nil
+	} else if !errors.Is(err, ErrNoClaim) {
+		return Claim{}, err
+	}
+	if pending, err := pendingClaim(h); err == nil {
+		return pending, nil
+	} else if !errors.Is(err, ErrNoClaim) {
+		return Claim{}, err
 	}
 
 	var sessions int
@@ -229,6 +242,28 @@ func CurrentClaim(h *db.Handle) (Claim, error) {
 	err := h.QueryRow(
 		`SELECT id, text, vector_id, status, created_at FROM book_claim
 		 WHERE status = ? ORDER BY id DESC LIMIT 1`, string(ClaimApproved)).
+		Scan(&claim.ID, &claim.Text, &claim.VectorID, &status, &claim.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Claim{}, ErrNoClaim
+	}
+	if err != nil {
+		return Claim{}, err
+	}
+	claim.Status = ClaimStatus(status)
+	return claim, nil
+}
+
+// pendingClaim возвращает последнее предложение заявки, ждущее решения игрока;
+// без него — ErrNoClaim. Нужна идемпотентности ночной постановки (D-021).
+func pendingClaim(h *db.Handle) (Claim, error) {
+	if h == nil {
+		return Claim{}, errors.New("book: нет хэндла мира")
+	}
+	var claim Claim
+	var status string
+	err := h.QueryRow(
+		`SELECT id, text, vector_id, status, created_at FROM book_claim
+		 WHERE status = ? ORDER BY id DESC LIMIT 1`, string(ClaimProposed)).
 		Scan(&claim.ID, &claim.Text, &claim.VectorID, &status, &claim.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Claim{}, ErrNoClaim

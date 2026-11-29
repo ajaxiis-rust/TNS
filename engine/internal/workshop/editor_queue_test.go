@@ -103,7 +103,7 @@ func TestEditorQueue(t *testing.T) {
 
 	// Шаг 3: разобранная задача запускает Редактора пакетно по главе.
 	slot.SetResponse(workshop.EditorRole, `{"edits":[{"before":"по этому","after":"поэтому"}]}`)
-	slot.SetResponse(workshop.EditorDigestRole, `{"summary":"кратко."}`)
+	slot.SetResponse(workshop.EditorDigestRole, `{"summary":"Раз. Два. Три. Четыре. Пять."}`)
 
 	if _, err := workshop.RunEditorTask(context.Background(), world, counter, task); err != nil {
 		t.Fatalf("RunEditorTask: %v", err)

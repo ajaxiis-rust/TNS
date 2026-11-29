@@ -1,7 +1,6 @@
 package book
 
 import (
-	"bufio"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -82,9 +81,15 @@ type DeepReadConfig struct {
 	ConfidenceThreshold float64
 }
 
-// DefaultDeepReadConfig — значения по умолчанию: порог доверия 0.6.
-func DefaultDeepReadConfig() DeepReadConfig {
+// baseDeepReadConfig — значения по умолчанию: порог доверия 0.6.
+func baseDeepReadConfig() DeepReadConfig {
 	return DeepReadConfig{ConfidenceThreshold: 0.6}
+}
+
+// DefaultDeepReadConfig — действующие значения настроек разбора: дефолт 0.6,
+// заменяемый секцией deepread при старте ядра (SetDeepReadConfig).
+func DefaultDeepReadConfig() DeepReadConfig {
+	return ActiveDeepReadConfig()
 }
 
 // LoadDeepReadConfig читает секцию deepread из файла конфигурации;
@@ -94,44 +99,24 @@ func LoadDeepReadConfig(path string) (DeepReadConfig, error) {
 	if err != nil {
 		return DeepReadConfig{}, err
 	}
-	return parseDeepReadSection(string(b)), nil
+	return parseDeepReadSection(string(b))
 }
 
 // parseDeepReadSection разбирает топ-ключ `deepread:` со скалярным полем
-// confidence_threshold (например, `confidence_threshold: 0.6`).
-func parseDeepReadSection(data string) DeepReadConfig {
-	cfg := DefaultDeepReadConfig()
-
-	inDeep := false
-	sc := bufio.NewScanner(strings.NewReader(data))
-	for sc.Scan() {
-		raw := sc.Text()
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-
-		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
-		if indent == 0 {
-			inDeep = trimmed == "deepread:"
-			continue
-		}
-		if !inDeep {
-			continue
-		}
-
-		key, value, ok := strings.Cut(trimmed, ":")
-		if !ok {
-			continue
-		}
-		value = strings.TrimSpace(strings.SplitN(value, "#", 2)[0])
-		if strings.TrimSpace(key) == "confidence_threshold" {
-			if v, err := strconv.ParseFloat(value, 64); err == nil && v > 0 {
-				cfg.ConfidenceThreshold = v
-			}
+// confidence_threshold (например, `confidence_threshold: 0.6`) общим разбором
+// секций.
+func parseDeepReadSection(data string) (DeepReadConfig, error) {
+	cfg := baseDeepReadConfig()
+	fields, err := parseConfigSection(data, "deepread")
+	if err != nil {
+		return DeepReadConfig{}, err
+	}
+	if value, ok := fields["confidence_threshold"]; ok {
+		if v, err := strconv.ParseFloat(value, 64); err == nil && v > 0 {
+			cfg.ConfidenceThreshold = v
 		}
 	}
-	return cfg
+	return cfg, nil
 }
 
 // ErrNoDeepRead — разбор главы не найден.
@@ -172,7 +157,9 @@ func DeepRead(h *db.Handle, ch Chapter, replica string, cfg DeepReadConfig, slot
 			journal.Field{Key: "chapter_id", Value: strconv.FormatInt(ch.ID, 10)})
 	}
 
-	raw, err := slot.Generate(context.Background(), DeepReadRole, deepReadPrompt(ch, replica))
+	ctx, cancel := slotContext(context.Background())
+	defer cancel()
+	raw, err := slot.Generate(ctx, DeepReadRole, deepReadPrompt(ch, replica))
 	if err != nil {
 		return DeepReadResult{}, err
 	}

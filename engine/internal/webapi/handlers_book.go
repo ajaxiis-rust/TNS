@@ -39,6 +39,7 @@ type bookWindowResponse struct {
 	Tabs        []BookTab         `json:"tabs"`
 	DigestState string            `json:"digest_state"`
 	Digest      string            `json:"digest,omitempty"`
+	ClaimDrift  *float64          `json:"claim_drift,omitempty"`
 	Toc         []BookTocEntry    `json:"toc"`
 	Chapter     *BookChapter      `json:"chapter"`
 	CensorCuts  []bookCutResponse `json:"censor_cuts"`
@@ -57,9 +58,10 @@ type bookCutResponse struct {
 
 // bookDigestResponse — полоса дайджеста окна.
 type bookDigestResponse struct {
-	World       string `json:"world"`
-	DigestState string `json:"digest_state"`
-	Digest      string `json:"digest,omitempty"`
+	World       string   `json:"world"`
+	DigestState string   `json:"digest_state"`
+	Digest      string   `json:"digest,omitempty"`
+	ClaimDrift  *float64 `json:"claim_drift,omitempty"`
 }
 
 // bookCutsResponse — вкладка «Правки Цензора».
@@ -108,6 +110,7 @@ func handleBookWindow(w http.ResponseWriter, r *http.Request) {
 		Tabs:        tabsDTO(win.Tabs),
 		DigestState: string(win.DigestState),
 		Digest:      win.Digest,
+		ClaimDrift:  win.ClaimDrift,
 		Toc:         tocDTO(win.Toc),
 		CensorCuts:  cuts,
 		RawLog:      rawLogDTO(win.RawLog),
@@ -147,6 +150,7 @@ func handleBookDigest(w http.ResponseWriter, r *http.Request) {
 		World:       slug,
 		DigestState: string(win.DigestState),
 		Digest:      win.Digest,
+		ClaimDrift:  win.ClaimDrift,
 	})
 }
 

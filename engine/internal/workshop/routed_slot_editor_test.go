@@ -138,7 +138,7 @@ func TestEditChapterThroughEditorRoute(t *testing.T) {
 		if strings.Contains(body, "scene") {
 			return `{"edits":[{"before":"по этому","after":"поэтому"},{"before":"ёлку.","after":"ёлку…"},{"before":"Иван","after":"Гастон"}]}`
 		}
-		return `{"summary":"Иван гулял по городу и встретил ёлку."}`
+		return `{"summary":"Иван гулял по городу. Он встретил ёлку. День был холодный. Город спал. Вечер принёс покой."}`
 	})
 	defer editor.Close()
 

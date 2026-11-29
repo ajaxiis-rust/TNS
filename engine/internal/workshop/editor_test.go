@@ -90,7 +90,7 @@ func TestEditor(t *testing.T) {
 	slot.SetResponse(workshop.EditorRole,
 		`{"edits":[{"before":"по этому","after":"поэтому"},{"before":"ёлку.","after":"ёлку…"},{"before":"Иван","after":"Гастон"}]}`)
 	slot.SetResponse(workshop.EditorDigestRole,
-		`{"summary":"Иван гулял по городу и встретил ёлку."}`)
+		`{"summary":"Иван гулял по городу. Он встретил ёлку. День был холодный. Город спал. Вечер принёс покой."}`)
 
 	res, err := workshop.EditChapter(context.Background(), world, slot, 1)
 	if err != nil {
@@ -130,7 +130,7 @@ func TestEditor(t *testing.T) {
 	}
 
 	// Краткое содержание записано в book_chapters.digest.
-	if got := editorDigest(t, world, 1); got != "Иван гулял по городу и встретил ёлку." {
+	if got := editorDigest(t, world, 1); got != "Иван гулял по городу. Он встретил ёлку. День был холодный. Город спал. Вечер принёс покой." {
 		t.Fatalf("краткое содержание = %q", got)
 	}
 }
@@ -169,7 +169,7 @@ func TestEditorRetry(t *testing.T) {
 	insertEditorChapter(t, world, 1)
 	insertEditorText(t, world, 1, 1, "по этому городу")
 
-	slot := &scriptedSlot{replies: []string{"мусор", "ещё мусор", `{"edits":[{"before":"по этому","after":"поэтому"}]}`, `{"summary":"кратко."}`}}
+	slot := &scriptedSlot{replies: []string{"мусор", "ещё мусор", `{"edits":[{"before":"по этому","after":"поэтому"}]}`, `{"summary":"Раз. Два. Три. Четыре. Пять."}`}}
 	res, err := workshop.EditChapter(context.Background(), world, slot, 1)
 	if err != nil {
 		t.Fatalf("EditChapter после двух мусорных ответов: %v", err)
@@ -243,7 +243,7 @@ func TestEditorJournal(t *testing.T) {
 	slot := testkit.NewFakeSlot()
 	slot.SetResponse(workshop.EditorRole,
 		`{"edits":[{"before":"по этому","after":"поэтому"},{"before":"Иван","after":"Гастон"}]}`)
-	slot.SetResponse(workshop.EditorDigestRole, `{"summary":"Иван шёл по городу."}`)
+	slot.SetResponse(workshop.EditorDigestRole, `{"summary":"Иван шёл по городу. Улицы были пусты. Свет гас. Ветер стих. Ночь пришла."}`)
 
 	if _, err := workshop.EditChapter(context.Background(), world, slot, 1); err != nil {
 		t.Fatalf("EditChapter: %v", err)
