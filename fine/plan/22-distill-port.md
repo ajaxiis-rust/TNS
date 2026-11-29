@@ -346,6 +346,8 @@
   PASS (слой `profile` записан и читается, `book_claim.kind` работает на живой
   базе); docs-check — без DRIFT.
 
+> ✅ закрыт 2026-11-29 — коммит 91edaa3 (разбор JSON: слой profile, банк book_claim.kind, матрица world_meta, миграция 0014; ревью 1/3).
+
 ### T-22-14. `workshop/birth_orders`: исполнение заказов рождения по модели T-21
 
 - Суть: `ExecuteBirthOrders` — исполнитель заказов `analysis`/`forge_plan`.
