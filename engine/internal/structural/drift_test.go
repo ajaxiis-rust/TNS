@@ -38,13 +38,13 @@ func newDriftWorld(t *testing.T) *db.Handle {
 func TestDriftCounters(t *testing.T) {
 	h := newDriftWorld(t)
 
-	// user_version=16 после миграции 0016_workshop_queue_fields (T-28-01).
+	// user_version=17 после миграции 0017_workshop_queue_drop (T-28-04).
 	var uv int
 	if err := h.QueryRow(`PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("PRAGMA user_version: %v", err)
 	}
-	if uv != 16 {
-		t.Fatalf("user_version = %d, want 16", uv)
+	if uv != 17 {
+		t.Fatalf("user_version = %d, want 17", uv)
 	}
 
 	// Свежая область пуста.
