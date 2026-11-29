@@ -245,6 +245,16 @@ func TestCloseIntents(t *testing.T) {
 	if got := lex.IntentLemmas(UnconsciousIntent); !slices.Equal(got, []string{"сознание", "отключиться"}) {
 		t.Fatalf("леммы намерения «обморок» = %v, want [сознание отключиться]", got)
 	}
+	if got := CloseIntents(); !slices.Equal(got, []string{SleepIntent, UnconsciousIntent}) {
+		t.Fatalf("CloseIntents() = %v, want [сон обморок]", got)
+	}
+
+	// Правка полученной копии набор намерений внутри пакета не меняет.
+	mutated := CloseIntents()
+	mutated[0] = "правка"
+	if got := CloseIntents(); !slices.Equal(got, []string{SleepIntent, UnconsciousIntent}) {
+		t.Fatalf("CloseIntents() после внешней записи = %v, want [сон обморок]", got)
+	}
 
 	lem := sleepLemmatizer{lemmas: map[string]string{
 		"потерял":    "потерять",

@@ -75,8 +75,15 @@ const SleepIntent = "сон"
 // сознания и «отключился» закрывают главу тем же путём, что и сон (CB-03.4).
 const UnconsciousIntent = "обморок"
 
-// CloseIntents — намерения, закрывающие главу явной репликой игрока.
-var CloseIntents = []string{SleepIntent, UnconsciousIntent}
+// closeIntents — намерения, закрывающие главу явной репликой игрока. Срез
+// неизменяем внутри пакета; наружу отдаётся копией через CloseIntents.
+var closeIntents = []string{SleepIntent, UnconsciousIntent}
+
+// CloseIntents возвращает копию списка намерений закрытия главы: правка
+// полученного среза набор внутри пакета не меняет.
+func CloseIntents() []string {
+	return append([]string(nil), closeIntents...)
+}
 
 // LoadLexicon читает лексикон намерений из каталога языкового пакета dir.
 func LoadLexicon(dir string) (*Lexicon, error) {
@@ -134,7 +141,7 @@ func IsSleep(lemmas []string, lex *Lexicon) bool {
 // CloseIntentOf возвращает намерение закрытия главы, найденное в леммах реплики
 // (CB-03.4): сон, потеря сознания и «отключился» ведут общим путём Close.
 func CloseIntentOf(lemmas []string, lex *Lexicon) (string, bool) {
-	for _, intent := range CloseIntents {
+	for _, intent := range closeIntents {
 		for _, needle := range lex.IntentLemmas(intent) {
 			for _, l := range lemmas {
 				if l == needle {

@@ -19,14 +19,16 @@ var ErrChapterNotPublished = errors.New("book: глава не в содержа
 
 // List — содержание книги (шаги 1–2): упорядоченный по day перечень
 // обработанных (status='published') глав с заголовками. Необработанные главы в
-// список не попадают; записей в базу не делает.
+// список не попадают; записей в базу не делает. Эпилог пишется с day 0, но
+// главой не является: он идёт отдельной строкой в конце содержания.
 func List(h *db.Handle) ([]TocEntry, error) {
 	if h == nil {
 		return nil, errors.New("book: нет хэндла мира")
 	}
 
 	rows, err := h.Query(
-		`SELECT id, day, title FROM book_chapters WHERE status = 'published' ORDER BY day, id`)
+		`SELECT id, day, title FROM book_chapters WHERE status = 'published'
+		 ORDER BY (kind = 'epilogue'), day, id`)
 	if err != nil {
 		return nil, err
 	}

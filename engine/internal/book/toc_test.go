@@ -144,4 +144,31 @@ func TestToc(t *testing.T) {
 				got[0].ChapterID, got[1].ChapterID, first.ID, second.ID)
 		}
 	})
+
+	t.Run("эпилог в конце содержания", func(t *testing.T) {
+		world := newBookWorld(t)
+
+		second := seedAndPublishChapter(t, world, insertOpenSession(t, world), 2, "Глава 2")
+		first := seedAndPublishChapter(t, world, insertOpenSession(t, world), 1, "Глава 1")
+		ep, err := SaveEpilogue(world, "Эпилог", "И жили они долго и счастливо.")
+		if err != nil {
+			t.Fatalf("SaveEpilogue: %v", err)
+		}
+
+		got, err := List(world)
+		if err != nil {
+			t.Fatalf("List: %v", err)
+		}
+		if len(got) != 3 {
+			t.Fatalf("строк содержания = %d, want 3", len(got))
+		}
+		if got[0].ChapterID != first.ID || got[1].ChapterID != second.ID {
+			t.Fatalf("главы в содержании = [%d %d], want [%d %d] по day",
+				got[0].ChapterID, got[1].ChapterID, first.ID, second.ID)
+		}
+		if got[2].ChapterID != ep.ID || got[2].Title != "Эпилог" {
+			t.Fatalf("последняя строка содержания = %+v, want эпилог {ChapterID:%d Title:%q}",
+				got[2], ep.ID, "Эпилог")
+		}
+	})
 }
