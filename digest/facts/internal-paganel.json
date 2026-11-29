@@ -1,0 +1,327 @@
+{
+  "package": "internal/paganel",
+  "import_path": "tns65/internal/paganel",
+  "loc": {
+    "code": 3108,
+    "test": 2868
+  },
+  "files": [
+    {
+      "file": "internal/paganel/atlas_view.go",
+      "loc": 279,
+      "test": 0
+    },
+    {
+      "file": "internal/paganel/atlas_view_test.go",
+      "loc": 178,
+      "test": 1
+    },
+    {
+      "file": "internal/paganel/calibrate.go",
+      "loc": 181,
+      "test": 0
+    },
+    {
+      "file": "internal/paganel/calibrate_test.go",
+      "loc": 143,
+      "test": 1
+    },
+    {
+      "file": "internal/paganel/corridor.go",
+      "loc": 319,
+      "test": 0
+    },
+    {
+      "file": "internal/paganel/corridor_test.go",
+      "loc": 197,
+      "test": 1
+    },
+    {
+      "file": "internal/paganel/days.go",
+      "loc": 67,
+      "test": 0
+    },
+    {
+      "file": "internal/paganel/days_test.go",
+      "loc": 198,
+      "test": 1
+    },
+    {
+      "file": "internal/paganel/deep_scout.go",
+      "loc": 381,
+      "test": 0
+    },
+    {
+      "file": "internal/paganel/deep_scout_test.go",
+      "loc": 262,
+      "test": 1
+    },
+    {
+      "file": "internal/paganel/doc.go",
+      "loc": 4,
+      "test": 0
+    },
+    {
+      "file": "internal/paganel/forge_ring.go",
+      "loc": 434,
+      "test": 0
+    },
+    {
+      "file": "internal/paganel/forge_ring_test.go",
+      "loc": 292,
+      "test": 1
+    },
+    {
+      "file": "internal/paganel/geomodel.go",
+      "loc": 176,
+      "test": 0
+    },
+    {
+      "file": "internal/paganel/geomodel_test.go",
+      "loc": 110,
+      "test": 1
+    },
+    {
+      "file": "internal/paganel/localmode.go",
+      "loc": 78,
+      "test": 0
+    },
+    {
+      "file": "internal/paganel/localmode_test.go",
+      "loc": 131,
+      "test": 1
+    },
+    {
+      "file": "internal/paganel/player_map.go",
+      "loc": 92,
+      "test": 0
+    },
+    {
+      "file": "internal/paganel/player_map_test.go",
+      "loc": 164,
+      "test": 1
+    },
+    {
+      "file": "internal/paganel/position.go",
+      "loc": 199,
+      "test": 0
+    },
+    {
+      "file": "internal/paganel/position_test.go",
+      "loc": 180,
+      "test": 1
+    },
+    {
+      "file": "internal/paganel/prefilter.go",
+      "loc": 91,
+      "test": 0
+    },
+    {
+      "file": "internal/paganel/prefilter_test.go",
+      "loc": 147,
+      "test": 1
+    },
+    {
+      "file": "internal/paganel/ring_journal.go",
+      "loc": 107,
+      "test": 0
+    },
+    {
+      "file": "internal/paganel/ring_journal_test.go",
+      "loc": 123,
+      "test": 1
+    },
+    {
+      "file": "internal/paganel/rings.go",
+      "loc": 170,
+      "test": 0
+    },
+    {
+      "file": "internal/paganel/rings_test.go",
+      "loc": 156,
+      "test": 1
+    },
+    {
+      "file": "internal/paganel/scout.go",
+      "loc": 148,
+      "test": 0
+    },
+    {
+      "file": "internal/paganel/scout_route.go",
+      "loc": 178,
+      "test": 0
+    },
+    {
+      "file": "internal/paganel/scout_route_test.go",
+      "loc": 283,
+      "test": 1
+    },
+    {
+      "file": "internal/paganel/scout_test.go",
+      "loc": 187,
+      "test": 1
+    },
+    {
+      "file": "internal/paganel/settings.go",
+      "loc": 109,
+      "test": 0
+    },
+    {
+      "file": "internal/paganel/threshold.go",
+      "loc": 95,
+      "test": 0
+    },
+    {
+      "file": "internal/paganel/threshold_test.go",
+      "loc": 117,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "AtlasViewPrompt",
+    "BuildAtlasView",
+    "BuildRing",
+    "CollectRingJournal",
+    "CurrentRing",
+    "DefaultPaganelConfig",
+    "DefaultScoutConfig",
+    "EnqueueRing",
+    "EnsureRingForPlace",
+    "EnsureRingOnEdge",
+    "FictionDistance",
+    "FinishRing",
+    "ForgePrompt",
+    "ForgeRing",
+    "HeroNearEdge",
+    "LoadDeepScout",
+    "LoadGeomodel",
+    "LoadPaganelConfig",
+    "LoadRoutedScout",
+    "MarkHeroPlaceKnown",
+    "MarkPlaceKnown",
+    "NearEdge",
+    "NewBudget",
+    "NewDaysCalc",
+    "NewDeepScout",
+    "NewLocalMode",
+    "NewPrefilter",
+    "NewScout",
+    "PlaceBeyondEdge",
+    "PromoteDrafts",
+    "ReadBuildBudget",
+    "ReadDayNorm",
+    "ReadHeroPosition",
+    "ReadPlayerMap",
+    "ReadRing",
+    "ReadTravelMode",
+    "RealDays",
+    "RecordCorridor",
+    "ScoutTask",
+    "SetCensor",
+    "SetHeroPlace",
+    "SetSlot",
+    "ShiftHeroPosition",
+    "ShiftMixedCanvas",
+    "StartRing",
+    "TypeFriction",
+    "UpdateRingCounters",
+    "ValidPathType",
+    "WorldDBPath"
+  ],
+  "wiring_external_callers": {
+    "AtlasViewPrompt": 0,
+    "BuildAtlasView": 1,
+    "BuildRing": 0,
+    "CollectRingJournal": 1,
+    "CurrentRing": 0,
+    "DefaultPaganelConfig": 1,
+    "DefaultScoutConfig": 0,
+    "EnqueueRing": 0,
+    "EnsureRingForPlace": 0,
+    "EnsureRingOnEdge": 0,
+    "FictionDistance": 0,
+    "FinishRing": 0,
+    "ForgePrompt": 0,
+    "ForgeRing": 0,
+    "HeroNearEdge": 0,
+    "LoadDeepScout": 2,
+    "LoadGeomodel": 0,
+    "LoadPaganelConfig": 1,
+    "LoadRoutedScout": 0,
+    "MarkHeroPlaceKnown": 0,
+    "MarkPlaceKnown": 0,
+    "NearEdge": 0,
+    "NewBudget": 0,
+    "NewDaysCalc": 0,
+    "NewDeepScout": 0,
+    "NewLocalMode": 0,
+    "NewPrefilter": 0,
+    "NewScout": 0,
+    "PlaceBeyondEdge": 0,
+    "PromoteDrafts": 0,
+    "ReadBuildBudget": 0,
+    "ReadDayNorm": 0,
+    "ReadHeroPosition": 0,
+    "ReadPlayerMap": 0,
+    "ReadRing": 0,
+    "ReadTravelMode": 1,
+    "RealDays": 0,
+    "RecordCorridor": 0,
+    "ScoutTask": 0,
+    "SetCensor": 0,
+    "SetHeroPlace": 0,
+    "SetSlot": 0,
+    "ShiftHeroPosition": 0,
+    "ShiftMixedCanvas": 0,
+    "StartRing": 0,
+    "TypeFriction": 0,
+    "UpdateRingCounters": 0,
+    "ValidPathType": 0,
+    "WorldDBPath": 0
+  },
+  "internal_imports": [
+    "tns65/internal/censor",
+    "tns65/internal/db",
+    "tns65/internal/geo",
+    "tns65/internal/journal",
+    "tns65/internal/models",
+    "tns65/internal/prompts",
+    "tns65/internal/providercfg",
+    "tns65/internal/providerroute",
+    "tns65/internal/sediment",
+    "tns65/internal/workshop"
+  ],
+  "importers": [
+    "cmd/tns65/main.go",
+    "internal/webapi/handlers_map.go",
+    "internal/webapi/handlers_mcp.go",
+    "internal/webapi/handlers_settings.go",
+    "internal/webapi/scout_wiring.go"
+  ],
+  "importers_test": [
+    "internal/birth/deep_scout_test.go",
+    "internal/webapi/handlers_map_test.go",
+    "internal/webapi/handlers_mcp_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 19,
+    "recent_subjects": [
+      "feat(pack): внешний файл промптов packs/ru/prompts.json",
+      "Э5 Паганель в игре — разведка по режиму походов через маршрут",
+      "DEC-4 Глубокая разведка Паганеля при рождении — живой прогон + обязательное логирование",
+      "fix: P0-волна линта — 31 находка: 22 правки + 9 осознанных nolint (bodyclose/nilerr/errcheck/errorlint/rowserrcheck/ineffassign/staticcheck/gocritic/govet); build/vet/test зелёные",
+      "T-06-14 Префильтр Паганеля для оседания",
+      "T-06-13 Вьюпорт Атласа: данные для UI-05",
+      "T-06-12 Карта игрока-атлас: известные места",
+      "T-06-11 Режим «только локально»",
+      "T-06-10 Разведка наружу: выключатель, тайм-аут, бюджет",
+      "T-06-09 Коридор и достройка: отдельный бюджет",
+      "T-06-08 Ковка кольца: draft-записи Паганеля и промоушен",
+      "T-06-07 Журнал колец для вкладки MCP",
+      "T-06-06 Порог кольца: триггер «ближе двух дней до края»",
+      "T-06-05 Кольца: очередь, текущая работа, прогресс",
+      "T-06-04 Положение игрока и сдвиг событием"
+    ]
+  }
+}
