@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"tns65/internal/book"
 	"tns65/internal/testkit"
 	"tns65/internal/workshop"
 )
@@ -248,6 +249,26 @@ func TestDigest(t *testing.T) {
 
 		if st.DigestSummary == "" {
 			t.Fatal("сводка не сформирована при сработавшем отложенном событии")
+		}
+	})
+
+	t.Run("события сводки несут день мира из часов", func(t *testing.T) {
+		p, _ := newTestPipeline(t)
+		st := &TurnState{
+			Input:    TurnInput{SessionID: 1, PlayerText: "Я вернулся.", At: time.Now()},
+			Reply:    "Он ждёт.",
+			Absence:  AbsenceReport{DeferredFired: 1},
+			WorldMin: 2 * book.DayMinutes,
+		}
+		if err := (&digestStage{db: p.DB}).Run(context.Background(), st); err != nil {
+			t.Fatalf("digest: %v", err)
+		}
+		var day int64
+		if err := p.DB.QueryRow(`SELECT day FROM events WHERE kind = ?`, digestEventKind).Scan(&day); err != nil {
+			t.Fatalf("day digest: %v", err)
+		}
+		if day != 3 {
+			t.Fatalf("день события digest = %d, want 3 (день мира из часов)", day)
 		}
 	})
 }

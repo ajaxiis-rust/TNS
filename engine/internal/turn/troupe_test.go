@@ -86,13 +86,20 @@ func TestTroupe(t *testing.T) {
 		tr := NewTroupe(p.DB)
 
 		// Показанное ружьё зарегистрировано, но не заряжено.
-		if err := tr.RegisterGun(gun{CharacterID: 7, Label: "крючок"}); err != nil {
+		if err := tr.RegisterGun(gun{CharacterID: 7, Label: "крючок"}, 3); err != nil {
 			t.Fatalf("RegisterGun: %v", err)
+		}
+		var day int64
+		if err := p.DB.QueryRow(`SELECT day FROM events WHERE kind = ?`, gunKind).Scan(&day); err != nil {
+			t.Fatalf("day ружья: %v", err)
+		}
+		if day != 3 {
+			t.Fatalf("день ружья = %d, want 3", day)
 		}
 
 		// Планирование нового элемента сначала находит незаряженное ружьё и не
 		// вводит новый элемент.
-		g, err := tr.NextElement("")
+		g, err := tr.NextElement("", 3)
 		if err != nil {
 			t.Fatalf("NextElement: %v", err)
 		}
@@ -110,6 +117,12 @@ func TestTroupe(t *testing.T) {
 		}
 		if n != 1 {
 			t.Fatalf("ружей в реестре = %d, want 1", n)
+		}
+		// Переиспользованное ружьё отмечено выстрелившим и больше не выдаётся.
+		if _, _, ok, err := tr.FirstUnfiredGun(); err != nil {
+			t.Fatalf("FirstUnfiredGun: %v", err)
+		} else if ok {
+			t.Fatal("переиспользованное ружьё осталось незаряженным")
 		}
 	})
 }
@@ -303,7 +316,7 @@ func TestWeaverGunPlan(t *testing.T) {
 	t.Run("незаряженное ружьё возвращается в сцену по имени лица", func(t *testing.T) {
 		p, _ := newTestPipeline(t)
 		tr := NewTroupe(p.DB)
-		if err := tr.RegisterGun(gun{CharacterID: 7, Label: "крючок"}); err != nil {
+		if err := tr.RegisterGun(gun{CharacterID: 7, Label: "крючок"}, 2); err != nil {
 			t.Fatalf("RegisterGun: %v", err)
 		}
 

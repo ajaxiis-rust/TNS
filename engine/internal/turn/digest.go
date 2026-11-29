@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"tns65/internal/book"
 	"tns65/internal/db"
 )
 
@@ -66,7 +67,7 @@ func buildDigest(report AbsenceReport, absentFor time.Duration, cfg TimeConfig) 
 // writeDigestEvents пишет сводку и вести в events оперативной базы мира хэндлом
 // core: сводка — одно событие digest, вести возврата — одно событие news со
 // списком текстов.
-func writeDigestEvents(h *db.Handle, d Digest) error {
+func writeDigestEvents(h *db.Handle, d Digest, day int64) error {
 	if h == nil {
 		return nil
 	}
@@ -80,8 +81,8 @@ func writeDigestEvents(h *db.Handle, d Digest) error {
 			return err
 		}
 		if _, err := h.Exec("events",
-			`INSERT INTO events (day, kind, payload_json, source) VALUES (0, ?, ?, ?)`,
-			digestEventKind, string(payload), eventSourceCore); err != nil {
+			`INSERT INTO events (day, kind, payload_json, source) VALUES (?, ?, ?, ?)`,
+			day, digestEventKind, string(payload), eventSourceCore); err != nil {
 			return err
 		}
 	}
@@ -91,8 +92,8 @@ func writeDigestEvents(h *db.Handle, d Digest) error {
 			return err
 		}
 		if _, err := h.Exec("events",
-			`INSERT INTO events (day, kind, payload_json, source) VALUES (0, ?, ?, ?)`,
-			newsEventKind, string(payload), eventSourceCore); err != nil {
+			`INSERT INTO events (day, kind, payload_json, source) VALUES (?, ?, ?, ?)`,
+			day, newsEventKind, string(payload), eventSourceCore); err != nil {
 			return err
 		}
 	}
@@ -123,7 +124,7 @@ func (s *digestStage) Run(ctx context.Context, st *TurnState) error {
 	if d.Summary == "" && len(d.News) == 0 {
 		return nil
 	}
-	if err := writeDigestEvents(s.db, d); err != nil {
+	if err := writeDigestEvents(s.db, d, book.DayOfWorld(st.WorldMin)); err != nil {
 		return err
 	}
 	st.DigestSummary = d.Summary

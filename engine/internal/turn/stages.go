@@ -851,7 +851,7 @@ func (s *executeStage) weaverReply(ctx context.Context, st *TurnState) (string, 
 	// сначала берётся незаряженное ружьё, лишь потом вводится новый элемент;
 	// сцена получает его строкой плана. Сбой реестра — событие, ход не валится.
 	if st.Troupe != nil && st.Troupe.db != nil {
-		if g, err := st.Troupe.NextElement(""); err != nil {
+		if g, err := st.Troupe.NextElement("", book.DayOfWorld(st.WorldMin)); err != nil {
 			if s.logger != nil {
 				_ = s.logger.Event("turn", journal.EventTurnStage,
 					journal.Field{Key: "stage", Value: "execute"},

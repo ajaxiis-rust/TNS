@@ -447,56 +447,69 @@ func (t *Troupe) RecordMeeting(characterID int64, reaction string) error {
 
 // RegisterGun регистрирует показанный элемент (ружьё) событием events
 // (LT-16.3). Всё показанное игроку попадает в реестр до ввода нового элемента.
-func (t *Troupe) RegisterGun(g gun) error {
+func (t *Troupe) RegisterGun(g gun, day int64) error {
 	payload, err := json.Marshal(g)
 	if err != nil {
 		return err
 	}
 	_, err = t.db.Exec("events",
-		`INSERT INTO events (day, kind, payload_json, source) VALUES (0, ?, ?, ?)`,
-		gunKind, string(payload), gunSource)
+		`INSERT INTO events (day, kind, payload_json, source) VALUES (?, ?, ?, ?)`,
+		day, gunKind, string(payload), gunSource)
 	return err
 }
 
-// FirstUnfiredGun возвращает первое незаряженное ружьё реестра; false, если все
-// показанные элементы уже заряжены (или реестр пуст).
-func (t *Troupe) FirstUnfiredGun() (gun, bool, error) {
-	rows, err := t.db.Query(`SELECT payload_json FROM events WHERE kind = ? ORDER BY id`, gunKind)
+// FirstUnfiredGun возвращает первое незаряженное ружьё реестра вместе с id его
+// события events; false, если все показанные элементы уже заряжены (или реестр
+// пуст).
+func (t *Troupe) FirstUnfiredGun() (gun, int64, bool, error) {
+	rows, err := t.db.Query(`SELECT id, payload_json FROM events WHERE kind = ? ORDER BY id`, gunKind)
 	if err != nil {
-		return gun{}, false, err
+		return gun{}, 0, false, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var raw string
-		if err := rows.Scan(&raw); err != nil {
-			return gun{}, false, err
+		var (
+			id  int64
+			raw string
+		)
+		if err := rows.Scan(&id, &raw); err != nil {
+			return gun{}, 0, false, err
 		}
 		var g gun
 		if err := json.Unmarshal([]byte(raw), &g); err != nil {
-			return gun{}, false, err
+			return gun{}, 0, false, err
 		}
 		if !g.Fired {
-			return g, true, nil
+			return g, id, true, nil
 		}
 	}
-	return gun{}, false, rows.Err()
+	return gun{}, 0, false, rows.Err()
 }
 
 // NextElement — планирование нового элемента (LT-16.3): Селектор сначала ищет
 // незаряженное ружьё и лишь потом вводит новый элемент. Возвращает показанное
-// ружьё (переиспользовано) или, если свободных нет, регистрирует и возвращает
-// новый элемент.
-func (t *Troupe) NextElement(label string) (gun, error) {
+// ружьё (переиспользовано, отмечено выстрелившим) или, если свободных нет,
+// регистрирует и возвращает новый элемент.
+func (t *Troupe) NextElement(label string, day int64) (gun, error) {
 	if label == "" {
 		label = gunLabelNew
 	}
-	if g, ok, err := t.FirstUnfiredGun(); err != nil {
+	if g, id, ok, err := t.FirstUnfiredGun(); err != nil {
 		return gun{}, err
 	} else if ok {
+		g.Fired = true
+		payload, err := json.Marshal(g)
+		if err != nil {
+			return gun{}, err
+		}
+		if _, err := t.db.Exec("events",
+			`UPDATE events SET payload_json = ? WHERE id = ?`, string(payload), id); err != nil {
+			return gun{}, err
+		}
 		return g, nil
 	}
 	g := gun{Label: label}
-	return g, t.RegisterGun(g)
+	return g, t.RegisterGun(g, day)
 }
 
 // detectMentions — имена труппы, названные в реплике (по регистронезависимому
