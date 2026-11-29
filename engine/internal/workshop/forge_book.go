@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"tns65/internal/cast"
 	"tns65/internal/db"
 	"tns65/internal/deepread"
+	"tns65/internal/lemmarpc"
 	"tns65/internal/models"
 	"tns65/internal/namepool"
 	"tns65/internal/structural"
@@ -44,16 +46,23 @@ type ForgeBookResult struct {
 type ForgeBookOptions struct {
 	Families []structural.Family
 	Progress func(done, total int)
+	// Stage — текущая фаза ковки: «чанки» перед циклом кусков, «карта книги»
+	// перед сборкой карты и «разбор книги» перед разбором; внутри разбора фазы
+	// идут через deepread.RunInput.Stage. nil — фазы не сообщаются.
+	Stage func(name string)
 	// Deepread — прогнать разбор книги после цикла чанков (T-14-13): разбор
 	// пишет векторы в literary.db, таблица vectors приходит миграцией shared.
 	Deepread bool
+	// PackDir — каталог пака книги (профиль карты, словарь описаний и
+	// лемматизатор); пусто — packs/ru от корня экземпляра.
+	PackDir string
 }
 
 // RunForgeBook куёт одну книгу (P11 §5.6): разбор входа, регистрация книги в
 // реестре, по чанку — ForgeComposition с origin forge-book:<book_id>:<n>,
-// привязка book_id и вектор чанка в vectors (owner_table='bank_pool'). Прогресс
-// репортится по мере чанков; повторный запуск по origin не дублирует ни записи
-// банка, ни векторы.
+// привязка book_id и вектор чанка в vectors (owner_table='bank_pool'), затем
+// карта книги (P12 §5.9) и, по флагу, разбор. Прогресс репортится по мере
+// чанков; повторный запуск по origin не дублирует ни записи банка, ни векторы.
 func RunForgeBook(ctx context.Context, world, lit *db.Handle, inputPath string, opts ForgeBookOptions) (ForgeBookResult, error) {
 	var res ForgeBookResult
 	if ctx == nil {
@@ -90,6 +99,9 @@ func RunForgeBook(ctx context.Context, world, lit *db.Handle, inputPath string, 
 		report(0)
 		return res, nil
 	}
+	if opts.Stage != nil {
+		opts.Stage("чанки")
+	}
 
 	for i, chunk := range parsed.Chunks {
 		// Теги разбора уже есть при повторной ковке знакомой книги; на первой
@@ -116,7 +128,18 @@ func RunForgeBook(ctx context.Context, world, lit *db.Handle, inputPath string, 
 		}
 		report(i + 1)
 	}
+	// Карта книги собирается сразу за чанками и до разбора: герои, упоминания и
+	// роли вырастают из тех же кусков, что получает разбор.
+	if opts.Stage != nil {
+		opts.Stage("карта книги")
+	}
+	if err := buildBookCast(lit, bookID, parsed.Chunks, opts); err != nil {
+		return res, fmt.Errorf("workshop: карта книги %d: %w", bookID, err)
+	}
 	if opts.Deepread {
+		if opts.Stage != nil {
+			opts.Stage("разбор книги")
+		}
 		runChunks := make([]deepread.RunChunk, len(parsed.Chunks))
 		for i, chunk := range parsed.Chunks {
 			runChunks[i] = deepread.RunChunk{Ord: i, Chapter: chunk.Chapter, Text: chunk.Text}
@@ -126,6 +149,7 @@ func RunForgeBook(ctx context.Context, world, lit *db.Handle, inputPath string, 
 			Author:   parsed.Meta.Author,
 			Chunks:   runChunks,
 			Embedder: embedderForge(),
+			Stage:    opts.Stage,
 		}); err != nil {
 			return res, fmt.Errorf("workshop: разбор книги %d: %w", bookID, err)
 		}
@@ -146,6 +170,75 @@ func RunForgeBook(ctx context.Context, world, lit *db.Handle, inputPath string, 
 		return res, fmt.Errorf("workshop: пул имён книги %d: %w", bookID, err)
 	}
 	return res, nil
+}
+
+// buildBookCast собирает карту книги (P12 §5.9, МК-2) и пишет её в
+// литературную базу. Куски берутся из входа ковки с теми же номерами ord, что
+// получит разбор, поэтому строки book_chunk у карты и разбора общие.
+// Лемматизатор — резидент пака через deepread.OpenRun: второй процесс не
+// поднимается, и при отказе резидента карта собирается по заглавным.
+func buildBookCast(lit *db.Handle, bookID int64, chunks []Chunk, opts ForgeBookOptions) error {
+	packDir := opts.PackDir
+	if packDir == "" {
+		root := editEngineRoot()
+		if root == "" {
+			return nil
+		}
+		packDir = filepath.Join(root, "packs", forgeBookLang)
+	}
+
+	castChunks := make([]cast.Chunk, len(chunks))
+	for i, chunk := range chunks {
+		castChunks[i] = cast.Chunk{Ord: int64(i), Chapter: chunk.Chapter, Text: chunk.Text}
+	}
+	// Версия словаря — та же, что у разбора книги: ключ пересчёта карты.
+	dictVersion, err := deepread.DictVersion(packDir)
+	if err != nil {
+		dictVersion = ""
+	}
+
+	var lemmatizer cast.Lemmatizer
+	run, err := deepread.OpenRun(packDir)
+	switch {
+	case err == nil:
+		defer func() { _ = run.Close() }()
+		lemmatizer = castLemmatizer{run: run}
+	case !errors.Is(err, deepread.ErrNoResident):
+		return fmt.Errorf("workshop: лемматизатор карты книги: %w", err)
+	}
+
+	_, err = cast.Build(lit, cast.BuildOptions{
+		BookID:      bookID,
+		Chunks:      castChunks,
+		PackDir:     packDir,
+		DictVersion: dictVersion,
+		Lemmatizer:  lemmatizer,
+		// Карта книги пишет события в тот же журнал станка, что и ковка.
+		Logger: loggerOf(),
+	})
+	return err
+}
+
+// castLemmatizer переводит разбор прогона deepread в контракт cast.Lemmatizer:
+// текст лемматизирует резидент OpenRun. Теги резидент прогона не отдаёт —
+// кандидат остаётся по заглавной букве и лемме.
+type castLemmatizer struct{ run *deepread.Run }
+
+func (l castLemmatizer) Lemmatize(text string) ([]lemmarpc.Token, error) {
+	lemmas, err := l.run.Lemmatize(text)
+	if err != nil {
+		return nil, err
+	}
+	tokens := make([]lemmarpc.Token, len(lemmas))
+	for i, lemma := range lemmas {
+		tokens[i] = lemmarpc.Token{
+			Form:   lemma.Form,
+			Lemma:  lemma.Lemma,
+			Pos:    lemma.POS,
+			Parses: lemma.Parses,
+		}
+	}
+	return tokens, nil
 }
 
 // ensureForgeBook находит строку реестра книги по имени (не книгу игрока) или

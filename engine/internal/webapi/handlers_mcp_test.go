@@ -229,6 +229,38 @@ func TestForgeDash(t *testing.T) {
 	}
 }
 
+// TestForgeStageCard — «Проверка» T-22-12: фаза ковки пишется в карточку сырья
+// и видна в дашборде MCP, пока книга в статусе forging.
+func TestForgeStageCard(t *testing.T) {
+	seedMcpWorld(t)
+	writeTestManifest(t, []sourceManifest{
+		{ID: "book.txt", Name: "book.txt", Format: "txt", Status: sourceStatusForging},
+	})
+
+	if err := SetForgeStage("alpha", "book.txt", "карта книги"); err != nil {
+		t.Fatalf("SetForgeStage: %v", err)
+	}
+	items, err := readSourceManifest("alpha")
+	if err != nil {
+		t.Fatalf("readSourceManifest: %v", err)
+	}
+	if len(items) != 1 || items[0].Phase != "карта книги" {
+		t.Fatalf("фаза карточки = %+v, want «карта книги»", items)
+	}
+
+	rr := mcpRequest(t, handleMcpDash, http.MethodGet, mcpDashPath+"?world=alpha", nil, "")
+	if rr.Code != http.StatusOK {
+		t.Fatalf("GET %s: status = %d, want 200; body=%s", mcpDashPath, rr.Code, rr.Body.String())
+	}
+	var out mcpDashResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
+		t.Fatalf("bad JSON: %v", err)
+	}
+	if out.Phase != "карта книги" {
+		t.Fatalf("phase дашборда = %q, want «карта книги»", out.Phase)
+	}
+}
+
 // TestBookImport — «Проверка» T-08-08: импорт txt/md/fb2, повторный импорт того
 // же файла — отказ, дублей нет; запуск ковки идёт однозадачным запуском через
 // рой (ForgeBookSpec → forgeLaunch), а не заказом очереди мастерской.

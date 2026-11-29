@@ -107,6 +107,9 @@ type sourceManifest struct {
 	// Error — причина отказа конвейера (IMP-8): пустая строка значит «ошибки
 	// нет», непустая уходит в карточку и в журнал станка дословно.
 	Error string `json:"error"`
+	// Phase — текущая фаза ковки («чанки», «карта книги», «разбор книги»):
+	// по одному проценту не видно, на чём стоит книга.
+	Phase string `json:"phase,omitempty"`
 	// LLMCalls/LLMErrors — сколько раз за прогон звали модель и сколько
 	// вызовов отказало (T-22-04): в карточке видно, шла обработка через модель
 	// или словарями. LastLLMError/LastErrorAt — роль, текст и время последнего
@@ -162,6 +165,7 @@ type mcpDashResponse struct {
 	World   string        `json:"world"`
 	Queue   int           `json:"queue"`
 	Current float64       `json:"current"`
+	Phase   string        `json:"phase,omitempty"`
 	Stats   mcpForgeStats `json:"stats"`
 }
 
@@ -214,8 +218,20 @@ func handleMcpDash(w http.ResponseWriter, r *http.Request) {
 		World:   slug,
 		Queue:   countQueuedSources(items),
 		Current: current,
+		Phase:   currentForgePhase(items),
 		Stats:   stats,
 	})
+}
+
+// currentForgePhase — фаза книги, которая куётся сейчас («чанки», «карта
+// книги», «разбор книги»). Пусто, если работы нет или фаза ещё не сообщена.
+func currentForgePhase(items []sourceManifest) string {
+	for _, it := range items {
+		if it.Status == sourceStatusForging {
+			return it.Phase
+		}
+	}
+	return ""
 }
 
 // openMcpReaders открывает оперативную и литературную базы мира только на чтение.
@@ -492,6 +508,33 @@ func SetForgeProgress(slug, name string, progress float64) error {
 		}
 		items[i].Status = sourceStatusForging
 		items[i].Progress = progress
+		changed = true
+	}
+	if !changed {
+		return nil
+	}
+	if err := writeSourceManifest(slug, items); err != nil {
+		return err
+	}
+	broadcastMcp(slug, "forge")
+	return nil
+}
+
+// SetForgeStage пишет в карточку книги текущую фазу ковки («чанки», «карта
+// книги», «разбор книги»): по одному проценту не видно, на чём стоит книга.
+// Вызывается задачей ковки из колбэка ForgeBookOptions.Stage; ошибка записи
+// ковку не гасит.
+func SetForgeStage(slug, name, phase string) error {
+	items, err := readSourceManifest(slug)
+	if err != nil {
+		return err
+	}
+	changed := false
+	for i := range items {
+		if items[i].Name != name || items[i].Phase == phase {
+			continue
+		}
+		items[i].Phase = phase
 		changed = true
 	}
 	if !changed {

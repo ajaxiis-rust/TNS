@@ -148,6 +148,68 @@ func TestForgeBookCastFixture(t *testing.T) {
 	}
 }
 
+// TestForgeBookCastMap — «Проверка» T-22-12: карта книги собирается между
+// чанками и разбором, строки book_character и forge_log kind='cast' пишутся,
+// фазы ковки сообщаются по порядку.
+func TestForgeBookCastMap(t *testing.T) {
+	dir := t.TempDir()
+	worldPath := filepath.Join(dir, "world.db")
+	litPath := filepath.Join(dir, "literary.db")
+	newDB(t, worldPath, "world", "shared")
+	newDB(t, litPath, "literary", "shared")
+
+	world, err := db.OpenWriterAs(worldPath, db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(world): %v", err)
+	}
+	defer world.Close()
+	lit, err := db.OpenWriterAs(litPath, db.DBLiterary, db.WriterForge, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(literary): %v", err)
+	}
+	defer lit.Close()
+
+	input := writeChunksTXT(t, []workshop.Chunk{
+		{Chapter: "Глава 1", Text: "Сегодня вошёл Иван во дворец. Потом Иван молчал."},
+		{Chapter: "Глава 2", Text: "У двери видели Ивана. Ивану было страшно."},
+	})
+
+	slot := testkit.NewFakeSlot()
+	slot.SetResponse(workshop.ComposeRole,
+		`{"family_primary":"","pattern_secondary":"","technique":"","moral_stance":"","inversion":false}`)
+	workshop.SetSlot(slot)
+	defer workshop.SetSlot(nil)
+	workshop.SetEmbedder(testkit.NewFakeEmbed())
+	defer workshop.SetEmbedder(nil)
+
+	var stages []string
+	res, err := workshop.RunForgeBook(context.Background(), world, lit, input, workshop.ForgeBookOptions{
+		Families: composeFamilies(),
+		Deepread: true,
+		Stage:    func(name string) { stages = append(stages, name) },
+	})
+	if err != nil {
+		t.Fatalf("RunForgeBook: %v", err)
+	}
+	if got := countForgeRows(t, lit, `SELECT COUNT(*) FROM book_character WHERE book_id = ?`, res.BookID); got == 0 {
+		t.Fatal("book_character пуст: карта книги не собрана")
+	}
+	if got := countForgeRows(t, lit, `SELECT COUNT(*) FROM forge_log WHERE kind = 'cast' AND status = 'done'`); got != 1 {
+		t.Fatalf("строк forge_log cast/done = %d, want 1", got)
+	}
+	// Порядок фаз: чанки → карта книги → разбор книги (дальше фазы разбора).
+	want := []string{"чанки", "карта книги", "разбор книги"}
+	pos := 0
+	for _, stage := range stages {
+		if pos < len(want) && stage == want[pos] {
+			pos++
+		}
+	}
+	if pos != len(want) {
+		t.Fatalf("фазы ковки = %v, want по порядку %v", stages, want)
+	}
+}
+
 // TestForgeBookChunkLimit — лимит чанка (T-12-11): глава длиннее MaxChunkRunes
 // режется на куски, короткие главы не трогаются.
 func TestForgeBookChunkLimit(t *testing.T) {
