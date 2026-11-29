@@ -125,6 +125,7 @@ window.I18N = {
   "mcp.books.title": "Книги-источники",
   "mcp.books.import": "Импорт",
   "mcp.books.forge": "Запустить ковку",
+  "mcp.books.stop": "Остановить ковку",
   "mcp.books.empty": "Книг пока нет.",
   "mcp.books.chapters": "глав",
   "mcp.books.templates": "шаблонов",

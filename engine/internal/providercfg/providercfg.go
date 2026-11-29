@@ -30,6 +30,9 @@ type Provider struct {
 	BaseURL      string
 	DefaultModel string
 	Models       []string // курируемый список; пусто — список читается у провайдера
+	// ReasoningEffort — необязательная подсказка рассуждений openai-провайдера
+	// (low/medium/high); пусто — дефолт провайдера, явный gen_reasoning главнее.
+	ReasoningEffort string
 }
 
 // Model — запись справочника цен [[models]].
@@ -96,7 +99,8 @@ func Load(path string) Config {
 }
 
 // Parse разбирает подмножество TOML, нужное реестру: секцию [defaults], массив
-// таблиц [[providers]] (name, label, protocol, base_url, default_model, models)
+// таблиц [[providers]] (name, label, protocol, base_url, default_model, models,
+// reasoning_effort)
 // и массив таблиц [[models]] (id, display_name, input_usd_per_m,
 // output_usd_per_m, note). Неизвестные секции и ключи игнорируются, битые
 // строки пропускаются.
@@ -199,6 +203,8 @@ func applyProviderField(p *Provider, key, val string) {
 		p.DefaultModel = unquote(val)
 	case "models":
 		p.Models = parseStringArray(val)
+	case "reasoning_effort":
+		p.ReasoningEffort = strings.ToLower(strings.TrimSpace(unquote(val)))
 	}
 }
 

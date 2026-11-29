@@ -1,6 +1,7 @@
 package swarm
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -121,6 +122,35 @@ func TestTaskLifecycle(t *testing.T) {
 	after := listDir(t, stateDir)
 	if !reflect.DeepEqual(before, after) {
 		t.Fatalf("каталог состояния изменился:\n before=%v\n after=%v", before, after)
+	}
+}
+
+// TestLaunchContextCancel — отмена контекста (T-23-03) гасит задачу роя
+// (SIGTERM): работа не начинается, а ошибка оборачивает context.Canceled.
+func TestLaunchContextCancel(t *testing.T) {
+	logger, _ := newTestLogger(t)
+
+	work := filepath.Join(t.TempDir(), "work.marker")
+	// Работа начнётся только через 5 с; отмена должна погасить задачу раньше.
+	spec := taskSpec(t, "1.0.0", work, 5000)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		cancel()
+	}()
+
+	start := time.Now()
+	_, err := LaunchContext(ctx, logger, spec, "1.0.0")
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("LaunchContext err = %v, want context.Canceled", err)
+	}
+	if elapsed := time.Since(start); elapsed >= 5*time.Second {
+		t.Fatalf("LaunchContext ждал %v — задача не погашена", elapsed)
+	}
+	if _, err := os.Stat(work); !os.IsNotExist(err) {
+		t.Fatalf("маркер работы создан (работа началась): stat err = %v", err)
 	}
 }
 

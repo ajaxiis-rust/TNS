@@ -92,6 +92,7 @@
     mcpImportFile: "mcp-import-file",
     mcpImportSubmit: "mcp-import-submit",
     mcpForge: "mcp-forge",
+    mcpForgeStop: "mcp-forge-stop",
     mcpBooks: "mcp-books",
     mcpRings: "mcp-rings",
     mcpTools: "mcp-tools",
@@ -1703,6 +1704,10 @@
     if (forge) {
       forge.addEventListener("click", startMcpForge);
     }
+    var stop = byId(IDS.mcpForgeStop);
+    if (stop) {
+      stop.addEventListener("click", stopMcpForge);
+    }
     var books = byId(IDS.mcpBooks);
     if (books) {
       books.addEventListener("click", onMcpBooksClick);
@@ -1880,6 +1885,22 @@
         box.textContent = err.message;
       }
     });
+  }
+
+  // «Остановить ковку» (T-23-03): рой получает SIGTERM, карточки возвращаются
+  // в очередь; без идущей ковки кнопка чинит застрявшие карточки.
+  function stopMcpForge() {
+    apiJSON("/api/mcp/forge/stop?world=" + encodeURIComponent(activeSlugValue()), { method: "POST" })
+      .then(function (data) {
+        renderMcpSources(data);
+        loadMcpData();
+      })
+      .catch(function (err) {
+        var box = byId(IDS.mcpBooks);
+        if (box) {
+          box.textContent = err.message;
+        }
+      });
   }
 
   // «Перековать» (IMP-8): карточки с ошибкой, у которых файл сырья на месте,

@@ -1,6 +1,7 @@
 package webapi
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"tns65/internal/db"
@@ -27,13 +29,14 @@ import (
 // выкованное.
 
 const (
-	mcpDashPath    = "/api/mcp/dash"
-	mcpSourcesPath = "/api/mcp/sources"
-	mcpImportPath  = "/api/mcp/import"
-	mcpForgePath   = "/api/mcp/forge"
-	mcpReforgePath = "/api/mcp/reforge"
-	mcpSourcePath  = "/api/mcp/source"
-	mcpRingsPath   = "/api/mcp/rings"
+	mcpDashPath      = "/api/mcp/dash"
+	mcpSourcesPath   = "/api/mcp/sources"
+	mcpImportPath    = "/api/mcp/import"
+	mcpForgePath     = "/api/mcp/forge"
+	mcpForgeStopPath = "/api/mcp/forge/stop"
+	mcpReforgePath   = "/api/mcp/reforge"
+	mcpSourcePath    = "/api/mcp/source"
+	mcpRingsPath     = "/api/mcp/rings"
 )
 
 // Статусы карточки книги-источника (UI-07.3): в очереди / куется N% / готова /
@@ -61,9 +64,65 @@ const mcpTopic = "mcp"
 
 // forgeLaunch — запуск одной ковки через рой (T-05-06, шаг 4): одна ковка —
 // один однозадачный запуск swarm-task forge-book. Точка подмены для тестов.
-type forgeLaunchFunc func(logger *journal.Logger, spec swarm.Spec, coreVersion string) (swarm.Result, error)
+type forgeLaunchFunc func(ctx context.Context, logger *journal.Logger, spec swarm.Spec, coreVersion string) (swarm.Result, error)
 
-var forgeLaunch forgeLaunchFunc = swarm.Launch
+var forgeLaunch forgeLaunchFunc = swarm.LaunchContext
+
+// forgeStopWait — сколько ждать возврата обработчика запуска после отмены:
+// рой получает SIGTERM (T-23-03), SIGKILL — через свой killDelay.
+const forgeStopWait = 15 * time.Second
+
+// forgeRun — идущая ковка (T-23-03): отмена контекста гасит рой, done
+// закрывается, когда обработчик запуска вернул текущую карточку в очередь.
+type forgeRun struct {
+	mu     sync.Mutex
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+var activeForge forgeRun
+
+// beginForge регистрирует запуск; false — ковка уже идёт.
+func beginForge(cancel context.CancelFunc) bool {
+	activeForge.mu.Lock()
+	defer activeForge.mu.Unlock()
+	if activeForge.cancel != nil {
+		return false
+	}
+	activeForge.cancel = cancel
+	activeForge.done = make(chan struct{})
+	return true
+}
+
+// endForge снимает регистрацию запуска и будит ожидающих стопа.
+func endForge() {
+	activeForge.mu.Lock()
+	done := activeForge.done
+	activeForge.cancel = nil
+	activeForge.done = nil
+	activeForge.mu.Unlock()
+	if done != nil {
+		close(done)
+	}
+}
+
+// stopForge отменяет идущую ковку и ждёт возврата обработчика запуска;
+// stopped=false, если ковки нет.
+func stopForge() bool {
+	activeForge.mu.Lock()
+	cancel := activeForge.cancel
+	done := activeForge.done
+	activeForge.mu.Unlock()
+	if cancel == nil {
+		return false
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(forgeStopWait):
+	}
+	return true
+}
 
 // broadcastMcp рассылает событие изменения MCP-данных подписчикам топика mcp.
 func broadcastMcp(slug, eventType string) {
@@ -587,7 +646,7 @@ func SetForgeSlotStats(slug, name string, stats workshop.SlotStats) error {
 
 // handleMcpForge — POST /api/mcp/forge: запускает ковку всех книг в очереди.
 // Каждая книга — отдельный однозадачный запуск через рой (ForgeBookSpec →
-// swarm.Launch), как forge-card (T-05-06); очередь мастерской не трогается.
+// swarm.LaunchContext), как forge-card (T-05-06); очередь мастерской не трогается.
 func handleMcpForge(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		World string `json:"world"`
@@ -605,6 +664,15 @@ func handleMcpForge(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
 		return
 	}
+	// T-23-03: у запуска есть контекст — кнопка стопа отменяет его, рой
+	// получает SIGTERM, текущая карточка возвращается в очередь.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if !beginForge(cancel) {
+		writeError(w, http.StatusConflict, codeConflict, "forge already running")
+		return
+	}
+	defer endForge()
 	// IMP-13: миграции схемы доносятся до баз мира до запуска ковки — старый
 	// мир получает таблицы новых волн (0006) без перерождения.
 	if err := ensureWorldSchema(slug); err != nil {
@@ -629,6 +697,10 @@ func handleMcpForge(w http.ResponseWriter, r *http.Request) {
 		if items[i].Status != sourceStatusQueued {
 			continue
 		}
+		if ctx.Err() != nil {
+			// Стоп до начала карточки: она остаётся в очереди.
+			break
+		}
 		items[i].Status = sourceStatusForging
 		items[i].Progress = 0
 		if err := writeSourceManifest(slug, items); err != nil {
@@ -639,7 +711,16 @@ func handleMcpForge(w http.ResponseWriter, r *http.Request) {
 			InputPath: filepath.Join(mcpSourcesDir(slug), items[i].Name),
 			WorldSlug: slug,
 		})
-		if _, err := forgeLaunch(mcpLogger, spec, version.Version); err != nil {
+		if _, err := forgeLaunch(ctx, mcpLogger, spec, version.Version); err != nil {
+			if errors.Is(err, context.Canceled) {
+				// Рой остановлен кнопкой: карточка снова в очереди, остаток
+				// очереди не запускаем.
+				items[i].Status = sourceStatusQueued
+				items[i].Progress = 0
+				items[i].Error = ""
+				changed = true
+				break
+			}
 			items[i].Status = sourceStatusError
 			items[i].Progress = 0
 			items[i].Error = err.Error()
@@ -660,6 +741,49 @@ func handleMcpForge(w http.ResponseWriter, r *http.Request) {
 		}
 		broadcastMcp(slug, "forge")
 	}
+	writeJSON(w, http.StatusOK, mcpSourcesResponse{World: slug, Sources: items})
+}
+
+// handleMcpForgeStop — POST /api/mcp/forge/stop?world=<slug> (T-23-03):
+// отменяет контекст идущего роя — ребёнок получает SIGTERM, карточки
+// возвращаются в очередь. Без идущей ковки кнопка чинит застрявшие
+// forging-карточки: любая такая карточка снова в очереди.
+func handleMcpForgeStop(w http.ResponseWriter, r *http.Request) {
+	slug := strings.TrimSpace(r.URL.Query().Get("world"))
+	if slug == "" {
+		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
+		return
+	}
+	if !mcpWorldReady(slug) {
+		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
+		return
+	}
+	stopped := stopForge()
+	items, err := readSourceManifest(slug)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, codeInternal, "source manifest read failed")
+		return
+	}
+	changed := false
+	for i := range items {
+		if items[i].Status != sourceStatusForging {
+			continue
+		}
+		items[i].Status = sourceStatusQueued
+		items[i].Progress = 0
+		items[i].Error = ""
+		changed = true
+	}
+	if changed {
+		if err := writeSourceManifest(slug, items); err != nil {
+			writeError(w, http.StatusInternalServerError, codeInternal, "source manifest write failed")
+			return
+		}
+		broadcastMcp(slug, "forge")
+	}
+	logMcpEvent(journal.EventForgeStop,
+		journal.Field{Key: "world", Value: slug},
+		journal.Field{Key: "running", Value: strconv.FormatBool(stopped)})
 	writeJSON(w, http.StatusOK, mcpSourcesResponse{World: slug, Sources: items})
 }
 

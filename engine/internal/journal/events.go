@@ -49,6 +49,9 @@ const (
 	EventSourceError       = "source.error"
 	EventSourceWarning     = "source.warning"
 	EventForgeLaunchFailed = "forge.launch_failed"
+	// Стоп ковки (T-23-03): кнопка остановила рой или вернула в очередь
+	// застрявшие карточки — в журнале видно, идёт ли ещё ковка.
+	EventForgeStop = "forge.stop"
 	// Гибридная статика веба (IMP-12): источник фронта (disk|embed) и файлы,
 	// чей sha256 разошёлся с манифестом сборки — фронт новее бинарника.
 	EventWebStaticSource = "web.static.source"

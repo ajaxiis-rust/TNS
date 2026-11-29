@@ -2,6 +2,7 @@ package webapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"mime/multipart"
 	"net/http"
@@ -314,7 +315,7 @@ func TestBookImport(t *testing.T) {
 	// Запуск ковки — реальный однозадачный запуск через рой, а не строка
 	// workshop_queue. Фейковый лаунчер фиксирует Spec и возвращает успех.
 	var gotSpec *swarm.Spec
-	forgeLaunch = func(_ *journal.Logger, spec swarm.Spec, coreVersion string) (swarm.Result, error) {
+	forgeLaunch = func(_ context.Context, _ *journal.Logger, spec swarm.Spec, coreVersion string) (swarm.Result, error) {
 		gotSpec = &spec
 		return swarm.Result{PID: 1, Output: []byte("{}")}, nil
 	}
@@ -862,5 +863,100 @@ func TestMcpForgeMigratesWorld(t *testing.T) {
 		if err := lit.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n); err != nil {
 			t.Fatalf("таблица %s после «Ковать»: %v", table, err)
 		}
+	}
+}
+
+// TestMcpForgeStop — «Проверка» T-23-03: стоп отменяет контекст роя, текущая
+// карточка возвращается в очередь, остаток очереди не запускается.
+func TestMcpForgeStop(t *testing.T) {
+	seedMcpWorld(t)
+
+	if err := writeSourceManifest("alpha", []sourceManifest{
+		{ID: "one.txt", Name: "one.txt", Format: "txt", Status: sourceStatusQueued},
+		{ID: "two.txt", Name: "two.txt", Format: "txt", Status: sourceStatusQueued},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	started := make(chan struct{}, 1)
+	canceled := make(chan struct{}, 1)
+	launches := 0
+	forgeLaunch = func(ctx context.Context, _ *journal.Logger, _ swarm.Spec, _ string) (swarm.Result, error) {
+		launches++
+		started <- struct{}{}
+		<-ctx.Done()
+		canceled <- struct{}{}
+		return swarm.Result{}, ctx.Err()
+	}
+
+	forgeDone := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		body, _ := json.Marshal(map[string]string{"world": "alpha"})
+		forgeDone <- mcpRequest(t, handleMcpForge, http.MethodPost, mcpForgePath, body, "application/json")
+	}()
+	<-started
+
+	rr := mcpRequest(t, handleMcpForgeStop, http.MethodPost, mcpForgeStopPath+"?world=alpha", nil, "")
+	if rr.Code != http.StatusOK {
+		t.Fatalf("POST forge/stop: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
+	}
+	var out mcpSourcesResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
+		t.Fatalf("bad JSON: %v", err)
+	}
+	if len(out.Sources) != 2 {
+		t.Fatalf("источников после стопа = %d, want 2", len(out.Sources))
+	}
+	for _, s := range out.Sources {
+		if s.Status != sourceStatusQueued {
+			t.Fatalf("карточка %s после стопа = %q, want queued", s.Name, s.Status)
+		}
+	}
+	select {
+	case <-canceled:
+	default:
+		t.Fatal("рой не получил отмену контекста")
+	}
+
+	forgeRR := <-forgeDone
+	if forgeRR.Code != http.StatusOK {
+		t.Fatalf("POST forge после стопа: status = %d; body=%s", forgeRR.Code, forgeRR.Body.String())
+	}
+	if launches != 1 {
+		t.Fatalf("запусков роя = %d, want 1 (очередь после стопа не идёт)", launches)
+	}
+}
+
+// TestMcpForgeStopRepairsStuck — без идущей ковки кнопка возвращает в очередь
+// застрявшие forging-карточки (T-23-03).
+func TestMcpForgeStopRepairsStuck(t *testing.T) {
+	seedMcpWorld(t)
+
+	if err := writeSourceManifest("alpha", []sourceManifest{
+		{ID: "stuck.txt", Name: "stuck.txt", Format: "txt", Status: sourceStatusForging, Progress: 0.6, Error: "старая ошибка"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if rr := mcpRequest(t, handleMcpForgeStop, http.MethodPost, mcpForgeStopPath, nil, ""); rr.Code != http.StatusBadRequest {
+		t.Fatalf("стоп без мира: status = %d, want 400", rr.Code)
+	}
+	if rr := mcpRequest(t, handleMcpForgeStop, http.MethodPost, mcpForgeStopPath+"?world=ghost", nil, ""); rr.Code != http.StatusNotFound {
+		t.Fatalf("стоп на чужом мире: status = %d, want 404", rr.Code)
+	}
+
+	rr := mcpRequest(t, handleMcpForgeStop, http.MethodPost, mcpForgeStopPath+"?world=alpha", nil, "")
+	if rr.Code != http.StatusOK {
+		t.Fatalf("POST forge/stop: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
+	}
+	var out mcpSourcesResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
+		t.Fatalf("bad JSON: %v", err)
+	}
+	if len(out.Sources) != 1 {
+		t.Fatalf("источников = %d, want 1", len(out.Sources))
+	}
+	if s := out.Sources[0]; s.Status != sourceStatusQueued || s.Progress != 0 || s.Error != "" {
+		t.Fatalf("застрявшая карточка после стопа = %+v, want queued без ошибки", s)
 	}
 }

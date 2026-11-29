@@ -2,6 +2,7 @@ package models
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -136,5 +137,41 @@ func TestOpenAIChunkText(t *testing.T) {
 		if got != c.want || ok != c.ok {
 			t.Fatalf("%s → %q/%v, want %q/%v", c.line, got, ok, c.want, c.ok)
 		}
+	}
+}
+
+// TestOpenAIProviderReasoningEffort — reasoning_effort из providers.toml
+// (T-23-03) уходит в тело запроса, пока gen_reasoning не задан; явный бюджет
+// рассуждений главнее подсказки провайдера.
+func TestOpenAIProviderReasoningEffort(t *testing.T) {
+	allowLoopback(t)
+	srv, bodies := requestBodies(t)
+	defer srv.Close()
+
+	c, err := NewOpenAIClient(srv.URL, "deepseek-chat", "")
+	if err != nil {
+		t.Fatalf("NewOpenAIClient: %v", err)
+	}
+	c.SetReasoningEffort(" LOW ")
+
+	ch, err := c.StreamParams(context.Background(), "промпт", GenerateParams{})
+	if err != nil {
+		t.Fatalf("StreamParams: %v", err)
+	}
+	drainCh(ch)
+
+	var effort string
+	if err := json.Unmarshal((<-bodies)["reasoning_effort"], &effort); err != nil || effort != "low" {
+		t.Fatalf("reasoning_effort = %q/%v, want low", effort, err)
+	}
+
+	// Явный gen_reasoning главнее подсказки провайдера.
+	ch, err = c.StreamParams(context.Background(), "промпт", GenerateParams{Reasoning: intPtr(0)})
+	if err != nil {
+		t.Fatalf("StreamParams с бюджетом: %v", err)
+	}
+	drainCh(ch)
+	if err := json.Unmarshal((<-bodies)["reasoning_effort"], &effort); err != nil || effort != "none" {
+		t.Fatalf("reasoning_effort при бюджете 0 = %q/%v, want none", effort, err)
 	}
 }

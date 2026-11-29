@@ -3,6 +3,7 @@ package swarm
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,9 +12,13 @@ import (
 	"os/exec"
 	"runtime"
 	"syscall"
+	"time"
 
 	"tns65/internal/journal"
 )
+
+// killDelay — срок между SIGTERM и SIGKILL при отмене контекста запуска.
+const killDelay = 5 * time.Second
 
 // Spec — описание однозадачного запуска роя: бинарник задачи, аргументы и
 // дополнительные переменные окружения (EnvPackageVersion добавляет ядро).
@@ -36,7 +41,20 @@ type Result struct {
 // версию. При расхождении процесс гасится, в журнал пишется swarm.version_mismatch,
 // работа не начинается и возвращается ErrVersionMismatch.
 func Launch(logger *journal.Logger, spec Spec, coreVersion string) (Result, error) {
-	cmd := exec.Command(spec.Cmd, spec.Args...)
+	return LaunchContext(context.Background(), logger, spec, coreVersion)
+}
+
+// LaunchContext — Launch с отменой (T-23-03): по отмене ctx задача получает
+// SIGTERM, через killDelay — SIGKILL, если не вышла; возвращается ошибка,
+// оборачивающая ctx.Err(). Отмена до рукопожатия не считается расхождением
+// версий: работа просто не начинается.
+func LaunchContext(ctx context.Context, logger *journal.Logger, spec Spec, coreVersion string) (Result, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	cmd := exec.CommandContext(ctx, spec.Cmd, spec.Args...)
+	cmd.Cancel = func() error { return killProcess(cmd.Process) }
+	cmd.WaitDelay = killDelay
 	cmd.Env = append(os.Environ(), spec.Env...)
 	cmd.Env = append(cmd.Env, EnvPackageVersion+"="+coreVersion)
 	cmd.Stdin = nil
@@ -58,24 +76,37 @@ func Launch(logger *journal.Logger, spec Spec, coreVersion string) (Result, erro
 	}
 
 	br := bufio.NewReader(stdout)
+	// canceledErr — ошибка отмены для путей после уборки процесса.
+	canceledErr := func() error {
+		if cerr := ctx.Err(); cerr != nil {
+			return fmt.Errorf("swarm: task %s: %w", spec.Name, cerr)
+		}
+		return nil
+	}
 	line, err := br.ReadBytes('\n')
 	if err != nil && !errors.Is(err, io.EOF) {
 		_ = killProcess(cmd.Process)
 		_ = cmd.Wait()
 		_ = closeWriter(stderr)
+		if cerr := canceledErr(); cerr != nil {
+			return Result{}, cerr
+		}
 		return Result{}, fmt.Errorf("swarm: task %s: read handshake: %w", spec.Name, err)
 	}
 
 	var hs Handshake
 	if err := json.Unmarshal(bytes.TrimSpace(line), &hs); err != nil || hs.Version != coreVersion {
-		got := hs.Version
-		if got == "" {
-			got = string(bytes.TrimSpace(line))
-		}
 		_ = killProcess(cmd.Process)
 		_, _ = io.Copy(io.Discard, br)
 		_ = cmd.Wait()
 		_ = closeWriter(stderr)
+		if cerr := canceledErr(); cerr != nil {
+			return Result{}, cerr
+		}
+		got := hs.Version
+		if got == "" {
+			got = string(bytes.TrimSpace(line))
+		}
 		logMismatch(logger, spec.Name, coreVersion, got)
 		return Result{}, ErrVersionMismatch
 	}
@@ -84,6 +115,9 @@ func Launch(logger *journal.Logger, spec Spec, coreVersion string) (Result, erro
 	if err != nil {
 		waitErr := cmd.Wait()
 		_ = closeWriter(stderr)
+		if cerr := canceledErr(); cerr != nil {
+			return Result{}, cerr
+		}
 		if waitErr != nil {
 			return Result{}, fmt.Errorf("swarm: task %s: %w", spec.Name, waitErr)
 		}
@@ -92,6 +126,9 @@ func Launch(logger *journal.Logger, spec Spec, coreVersion string) (Result, erro
 
 	if err := cmd.Wait(); err != nil {
 		_ = closeWriter(stderr)
+		if cerr := canceledErr(); cerr != nil {
+			return Result{}, cerr
+		}
 		return Result{}, fmt.Errorf("swarm: task %s: %w", spec.Name, err)
 	}
 	_ = closeWriter(stderr)

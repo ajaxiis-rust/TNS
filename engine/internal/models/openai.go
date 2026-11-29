@@ -28,6 +28,7 @@ type OpenAIClient struct {
 	model    string
 	key      string
 	name     string // имя провайдера для журнала вызовов (ProviderSlot).
+	effort   string // reasoning_effort провайдера из providers.toml (T-23-03).
 
 	mu    sync.Mutex
 	limit string // остаток лимита запросов из заголовков последнего ответа.
@@ -61,6 +62,12 @@ func (c *OpenAIClient) SetProvider(name string) { c.name = name }
 
 // ProviderName — имя провайдера для журнала вызовов; пусто — не задано.
 func (c *OpenAIClient) ProviderName() string { return c.name }
+
+// SetReasoningEffort задаёт reasoning_effort провайдера из providers.toml
+// (T-23-03): подсказка уходит, пока gen_reasoning не задан.
+func (c *OpenAIClient) SetReasoningEffort(effort string) {
+	c.effort = strings.ToLower(strings.TrimSpace(effort))
+}
 
 // LimitRemaining — остаток лимита запросов из заголовков ответа провайдера;
 // пусто, если провайдер лимита не отдал.
@@ -125,7 +132,7 @@ func (c *OpenAIClient) StreamParams(ctx context.Context, prompt string, params G
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	effort := ""
+	effort := c.effort
 	if params.Reasoning != nil {
 		effort = reasoningEffort(*params.Reasoning)
 	}
