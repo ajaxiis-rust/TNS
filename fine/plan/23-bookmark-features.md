@@ -27,6 +27,8 @@ T-22 — перенос баз, психотипа и карты книги. С�
 - Проверка: `cd engine && go test ./internal/models ./internal/providerroute
   ./internal/webapi -count=1` — PASS.
 
+> ✅ закрыт 2026-11-29 — коммит 29d4d93 (402 снимает провайдера с маршрута, цепочка идёт дальше; ревью 1/3).
+
 ### T-23-02. Разбор JSON-потока Gemini
 
 - Суть: `streamGenerateContent` Gemini отдаёт JSON-массив, а не SSE-строки;
