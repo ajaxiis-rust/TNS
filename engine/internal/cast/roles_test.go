@@ -25,7 +25,13 @@ func roleForms() map[string]fakeLemma {
 }
 
 func roleOpts() cast.RoleOptions {
-	return cast.RoleOptions{Lemmatizer: fakeLemmatizer{forms: roleForms()}}
+	return cast.RoleOptions{}
+}
+
+// roleSentences — предложения кусков, размеченные фикстурным лемматизатором.
+func roleSentences(t *testing.T, chunks []cast.Chunk) cast.Sentences {
+	t.Helper()
+	return sentences(t, chunks, fakeLemmatizer{forms: roleForms()})
 }
 
 // sneaky — кандидат-фикстура: Снейп, лемма «снейп».
@@ -42,7 +48,7 @@ func TestRolesBySegments(t *testing.T) {
 		{Ord: 3, Chapter: "Глава 3", Text: "Снейп спас Гарри."},
 	}
 
-	rs, err := cast.ChunkRoles(chunks, sneaky(), cast.DefaultRoleDict(), roleOpts())
+	rs, err := cast.ChunkRoles(roleSentences(t, chunks), sneaky(), cast.DefaultRoleDict(), roleOpts())
 	if err != nil {
 		t.Fatalf("ChunkRoles: %v", err)
 	}
@@ -88,7 +94,7 @@ func TestRolesEmptyRole(t *testing.T) {
 		{Ord: 1, Chapter: "Глава 1", Text: "Снейп вошёл в зал. Гарри сказал слово."},
 	}
 
-	rs, err := cast.ChunkRoles(chunks, sneaky(), cast.DefaultRoleDict(), roleOpts())
+	rs, err := cast.ChunkRoles(roleSentences(t, chunks), sneaky(), cast.DefaultRoleDict(), roleOpts())
 	if err != nil {
 		t.Fatalf("ChunkRoles: %v", err)
 	}
@@ -106,7 +112,7 @@ func TestRolesNegation(t *testing.T) {
 		{Ord: 1, Chapter: "Глава 1", Text: "Снейп не угрожал Гарри."},
 	}
 
-	rs, err := cast.ChunkRoles(chunks, sneaky(), cast.DefaultRoleDict(), roleOpts())
+	rs, err := cast.ChunkRoles(roleSentences(t, chunks), sneaky(), cast.DefaultRoleDict(), roleOpts())
 	if err != nil {
 		t.Fatalf("ChunkRoles: %v", err)
 	}
@@ -124,7 +130,7 @@ func TestRolesDisputedResolver(t *testing.T) {
 	}
 
 	// Без слота: первый по алфавиту маркер — антагонист.
-	rs, err := cast.ChunkRoles(chunks, sneaky(), cast.DefaultRoleDict(), roleOpts())
+	rs, err := cast.ChunkRoles(roleSentences(t, chunks), sneaky(), cast.DefaultRoleDict(), roleOpts())
 	if err != nil {
 		t.Fatalf("ChunkRoles: %v", err)
 	}
@@ -133,9 +139,8 @@ func TestRolesDisputedResolver(t *testing.T) {
 	}
 
 	// Слот решает в пользу союзника.
-	rs, err = cast.ChunkRoles(chunks, sneaky(), cast.DefaultRoleDict(), cast.RoleOptions{
-		Lemmatizer: fakeLemmatizer{forms: roleForms()},
-		Resolver:   pickResolver{role: cast.RoleAlly},
+	rs, err = cast.ChunkRoles(roleSentences(t, chunks), sneaky(), cast.DefaultRoleDict(), cast.RoleOptions{
+		Resolver: pickResolver{role: cast.RoleAlly},
 	})
 	if err != nil {
 		t.Fatalf("ChunkRoles(resolver): %v", err)
@@ -145,9 +150,8 @@ func TestRolesDisputedResolver(t *testing.T) {
 	}
 
 	// Отказ слота: маркеры остаются (антагонист).
-	rs, err = cast.ChunkRoles(chunks, sneaky(), cast.DefaultRoleDict(), cast.RoleOptions{
-		Lemmatizer: fakeLemmatizer{forms: roleForms()},
-		Resolver:   pickResolver{err: errors.New("слот отказал")},
+	rs, err = cast.ChunkRoles(roleSentences(t, chunks), sneaky(), cast.DefaultRoleDict(), cast.RoleOptions{
+		Resolver: pickResolver{err: errors.New("слот отказал")},
 	})
 	if err != nil {
 		t.Fatalf("ChunkRoles(отказ): %v", err)

@@ -69,6 +69,12 @@ type BuildOptions struct {
 	PackDir     string
 	DictVersion string
 	Lemmatizer  Lemmatizer
+	// Resolver — слот разбора спорных ролей (D-031): ничья маркеров решается
+	// им; nil — побеждает первый по алфавиту, а ничья пишется в журнал станка.
+	Resolver RoleResolver
+	// Names — готовый список имён пака (D-037): подтверждает встреченные имена
+	// и добавляет пропущенные; пусто — скан работает только по тексту.
+	Names []string
 	// Limit — потолок героев карты; 0 — defaultBuildLimit.
 	Limit int
 	// Now — момент записи в forge_log; пусто — текущее время.
@@ -160,6 +166,7 @@ func Build(lit *db.Handle, opts BuildOptions) (BuildReport, error) {
 	cands, err := Scan(opts.Chunks, ScanOptions{
 		Lemmatizer:   opts.Lemmatizer,
 		Profile:      profile,
+		Names:        opts.Names,
 		NameFamilies: families,
 	})
 	if err != nil {
@@ -242,12 +249,28 @@ func buildRows(opts BuildOptions, cands []Candidate) ([]castRow, int, error) {
 	if err != nil {
 		return nil, 0, err
 	}
+	// Токенизация — один проход на книгу (D-033): готовые предложения получают
+	// и описания, и роли, а не лемматизируются заново на каждом герое.
+	sents, err := TokenizeSentences(opts.Chunks, opts.Lemmatizer)
+	if err != nil {
+		emitError(opts.Logger, "sentences", err)
+		return nil, 0, err
+	}
 	described := make([]Described, 0, len(cands))
 	if dict != nil {
-		described, err = Describe(opts.Chunks, cands, dict, DescribeOptions{Lemmatizer: opts.Lemmatizer})
+		described, err = Describe(sents, cands, dict, DescribeOptions{})
 		if err != nil {
 			emitError(opts.Logger, "describe", err)
 			return nil, 0, err
+		}
+	}
+
+	roleOpts := RoleOptions{Resolver: opts.Resolver}
+	if opts.Resolver == nil {
+		roleOpts.OnTie = func(name string, tied []Role) {
+			emitEvent(opts.Logger, journal.EventCastTie,
+				journal.Field{Key: "hero", Value: name},
+				journal.Field{Key: "roles", Value: roleNames(tied)})
 		}
 	}
 
@@ -257,9 +280,7 @@ func buildRows(opts BuildOptions, cands []Candidate) ([]castRow, int, error) {
 		if i < len(described) && described[i].Name == c.Name {
 			row.traits = described[i].Traits
 		}
-		crs, err := ChunkRoles(opts.Chunks, c, DefaultRoleDict(), RoleOptions{
-			Lemmatizer: opts.Lemmatizer,
-		})
+		crs, err := ChunkRoles(sents, c, DefaultRoleDict(), roleOpts)
 		if err != nil {
 			emitError(opts.Logger, "roles", err)
 			return nil, 0, err
@@ -268,6 +289,15 @@ func buildRows(opts BuildOptions, cands []Candidate) ([]castRow, int, error) {
 		rows = append(rows, row)
 	}
 	return rows, len(described), nil
+}
+
+// roleNames перечисляет роли ничьей через запятую для поля события журнала.
+func roleNames(roles []Role) string {
+	names := make([]string, len(roles))
+	for i, r := range roles {
+		names[i] = string(r)
+	}
+	return strings.Join(names, ",")
 }
 
 // writeCastRow пишет героя карты, его упоминания по кускам и роли отрезками.
@@ -445,10 +475,11 @@ func textHash(text string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// rowStatus — статус героя карты: порог упоминаний подтверждает героя, остальные
-// пишутся кандидатами — в characters мира идёт только топ подтверждённых.
+// rowStatus — статус героя карты: порог упоминаний или готовый список имён
+// подтверждает героя, остальные пишутся кандидатами — в characters мира идёт
+// только топ подтверждённых.
 func rowStatus(c Candidate) string {
-	if c.Mentions >= confirmMentions {
+	if c.Mentions >= confirmMentions || c.Imported {
 		return StatusConfirmed
 	}
 	return StatusCandidate

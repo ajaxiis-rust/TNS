@@ -64,9 +64,8 @@ func TestCastCeilings(t *testing.T) {
 		{Ord: 2, Chapter: "Глава 2", Text: "Ефрем угрожал. Мара была седой и высокой. Огар был тучный снова."},
 	}
 
-	got, err := cast.Describe(chunks, capped, dict, cast.DescribeOptions{
-		Lemmatizer: fakeLemmatizer{forms: ceilingForms()},
-	})
+	sents := sentences(t, chunks, fakeLemmatizer{forms: ceilingForms()})
+	got, err := cast.Describe(sents, capped, dict, cast.DescribeOptions{})
 	if err != nil {
 		t.Fatalf("Describe: %v", err)
 	}
@@ -75,9 +74,7 @@ func TestCastCeilings(t *testing.T) {
 	}
 
 	for _, c := range capped {
-		if _, err := cast.ChunkRoles(chunks, c, cast.DefaultRoleDict(), cast.RoleOptions{
-			Lemmatizer: fakeLemmatizer{forms: ceilingForms()},
-		}); err != nil {
+		if _, err := cast.ChunkRoles(sents, c, cast.DefaultRoleDict(), cast.RoleOptions{}); err != nil {
 			t.Fatalf("ChunkRoles(%s): %v", c.Name, err)
 		}
 	}

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"tns65/internal/cast"
 	"tns65/internal/db"
 	"tns65/internal/library"
 )
@@ -162,75 +163,24 @@ func castByShelf(lit *db.Handle) map[string]libraryCast {
 	return out
 }
 
-// readBookCast читает героев книги и их роли из literary.db. Описание —
-// свободный текст, при пустом — внешность (как в cast.DescriptionText).
+// readBookCast читает карту книги через API пакета cast (D-032): описание —
+// свободный текст, при пустом — внешность, роли — по отрезкам. Ошибка чтения —
+// пустая карта: полка показывает прочитанное, а не ломается.
 func readBookCast(lit *db.Handle, bookID int64) libraryCast {
-	c := libraryCast{Characters: []libraryCastCharacter{}}
-	rows, err := lit.Query(
-		`SELECT c.id, c.name, c.description, c.appearance, COALESCE(r.role, '')
-		 FROM book_character c
-		 LEFT JOIN book_character_role r ON r.character_id = c.id
-		 WHERE c.book_id = ?
-		 ORDER BY c.id, r.from_chunk, r.id`, bookID)
-	if err != nil {
-		return c
-	}
-	defer rows.Close()
-
-	idx := map[int64]int{}
-	for rows.Next() {
-		var id int64
-		var name, desc, appearance, role string
-		if err := rows.Scan(&id, &name, &desc, &appearance, &role); err != nil {
-			continue
-		}
-		i, ok := idx[id]
-		if !ok {
-			i = len(c.Characters)
-			idx[id] = i
-			d := desc
-			if d == "" {
-				d = appearance
-			}
-			c.Characters = append(c.Characters, libraryCastCharacter{
-				Name:        name,
-				Description: d,
-				Roles:       []string{},
-			})
-		}
-		if role != "" {
-			c.Characters[i].Roles = append(c.Characters[i].Roles, role)
-		}
-	}
-	_ = rows.Err() // ошибка чтения гасится: карта показывает прочитанное.
-	if len(c.Characters) == 0 {
-		return c
-	}
-	c.Quick = true
-	for i := range c.Characters {
-		c.Characters[i].Roles = dedupeStrings(c.Characters[i].Roles)
-		if len(c.Characters[i].Roles) > 0 {
+	entries := cast.BookCast(lit, bookID)
+	c := libraryCast{Characters: make([]libraryCastCharacter, 0, len(entries))}
+	for _, e := range entries {
+		c.Characters = append(c.Characters, libraryCastCharacter{
+			Name:        e.Name,
+			Description: e.Description,
+			Roles:       e.Roles,
+		})
+		if len(e.Roles) > 0 {
 			c.Full = true
 		}
 	}
+	c.Quick = len(c.Characters) > 0
 	return c
-}
-
-// dedupeStrings убирает повторы ролей, сохраняя порядок первого вхождения.
-func dedupeStrings(in []string) []string {
-	if len(in) == 0 {
-		return nil
-	}
-	seen := make(map[string]struct{}, len(in))
-	out := make([]string, 0, len(in))
-	for _, s := range in {
-		if _, dup := seen[s]; dup {
-			continue
-		}
-		seen[s] = struct{}{}
-		out = append(out, s)
-	}
-	return out
 }
 
 // handleLibraryDelete — DELETE /api/library/books/{id}: убирает книгу с полки.

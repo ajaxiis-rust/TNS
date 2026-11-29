@@ -8,6 +8,7 @@ import (
 	"tns65/internal/cast"
 	"tns65/internal/db"
 	"tns65/internal/journal"
+	"tns65/internal/lemmarpc"
 )
 
 // castEvents — приёмник событий карты книги: имена событий журнала станка.
@@ -98,6 +99,18 @@ func countCastRows(t *testing.T, lit *db.Handle, query string, args ...any) int 
 		t.Fatalf("COUNT: %v", err)
 	}
 	return n
+}
+
+// countLemmatizer считает вызовы лемматизатора: токенизация должна идти одним
+// проходом на книгу, а не заново на каждом герое (D-033).
+type countLemmatizer struct {
+	fakeLemmatizer
+	calls int
+}
+
+func (c *countLemmatizer) Lemmatize(text string) ([]lemmarpc.Token, error) {
+	c.calls++
+	return c.fakeLemmatizer.Lemmatize(text)
 }
 
 // heroByName читает героя карты по имени книги.
@@ -335,6 +348,95 @@ func TestCastFormsField(t *testing.T) {
 	}
 	if count == 0 {
 		t.Fatal("карта книги пуста: строк карты нет")
+	}
+}
+
+// TestBuildTokenizesOnce — «Проверка» D-033: описания и роли получают готовые
+// предложения, поэтому лемматизатор зовётся по разу на кусок скана и на
+// предложение, а не умноженно на число героев.
+func TestBuildTokenizesOnce(t *testing.T) {
+	lit := newLit(t)
+	defer lit.Close()
+	bookID := insertBook(t, lit, "Один разбор")
+
+	lem := &countLemmatizer{fakeLemmatizer: fakeLemmatizer{forms: buildForms()}}
+	opts := buildOptions(bookID, "dict-1")
+	opts.Lemmatizer = lem
+	if _, err := cast.Build(lit, opts); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	// Три куска скана и семь предложений трёх глав карты (2+3+2).
+	const wantCalls = 3 + 7
+	if lem.calls != wantCalls {
+		t.Errorf("вызовов лемматизатора = %d, want %d: текст лемматизируется заново на герое", lem.calls, wantCalls)
+	}
+}
+
+// TestBuildTieResolver — «Проверка» D-031: ничья маркеров без слота пишется в
+// журнал станка и решается по алфавиту, слот выбирает роль сам.
+func TestBuildTieResolver(t *testing.T) {
+	lit := newLit(t)
+	defer lit.Close()
+	bookID := insertBook(t, lit, "Спор ролей")
+
+	chunks := []cast.Chunk{{Ord: 0, Chapter: "Глава 1", Text: "Снейп угрожал и спас Гарри."}}
+	logger, events := newCastJournal(t)
+	opts := cast.BuildOptions{
+		BookID:      bookID,
+		Chunks:      chunks,
+		PackDir:     "../../packs/ru",
+		DictVersion: "dict-1",
+		Lemmatizer:  fakeLemmatizer{forms: buildForms()},
+		Logger:      logger,
+	}
+	if _, err := cast.Build(lit, opts); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	roles := heroRoles(t, lit, heroByName(t, lit, bookID, "Снейп").ID)
+	if len(roles) != 1 || roles[0] != string(cast.RoleAntagonist) {
+		t.Fatalf("роль без слота = %v, want [%s] (первый по алфавиту)", roles, cast.RoleAntagonist)
+	}
+	if !events.has(journal.EventCastTie) {
+		t.Errorf("ничья ролей не записана в журнал станка: %v", events.names)
+	}
+
+	events.reset()
+	opts.DictVersion = "dict-2"
+	opts.Resolver = pickResolver{role: cast.RoleAlly}
+	if _, err := cast.Build(lit, opts); err != nil {
+		t.Fatalf("Build(резолвер): %v", err)
+	}
+	roles = heroRoles(t, lit, heroByName(t, lit, bookID, "Снейп").ID)
+	if len(roles) != 1 || roles[0] != string(cast.RoleAlly) {
+		t.Errorf("роль со слотом = %v, want [%s]", roles, cast.RoleAlly)
+	}
+	if events.has(journal.EventCastTie) {
+		t.Errorf("при подключённом слоте ничья пишется в журнал: %v", events.names)
+	}
+}
+
+// TestBuildNamesList — «Проверка» D-037: готовый список имён подтверждает
+// встреченного героя и добавляет пропущенного.
+func TestBuildNamesList(t *testing.T) {
+	lit := newLit(t)
+	defer lit.Close()
+	bookID := insertBook(t, lit, "Список имён")
+
+	opts := buildOptions(bookID, "dict-1")
+	opts.Names = []string{"Седрик", "Гарри"}
+	rep, err := cast.Build(lit, opts)
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	if rep.Characters != 5 {
+		t.Errorf("героев = %d, want 5 (четыре из текста и Седрик из списка)", rep.Characters)
+	}
+	cedric := heroByName(t, lit, bookID, "Седрик")
+	if cedric.Status != cast.StatusConfirmed || cedric.Mentions != 0 {
+		t.Errorf("Седрик = status %q, mentions %d; want confirmed без упоминаний", cedric.Status, cedric.Mentions)
+	}
+	if got := heroByName(t, lit, bookID, "Гарри").Status; got != cast.StatusConfirmed {
+		t.Errorf("Гарри из текста = %q, want %q (импорт подтверждает встреченное имя)", got, cast.StatusConfirmed)
 	}
 }
 

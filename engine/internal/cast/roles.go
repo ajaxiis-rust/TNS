@@ -113,8 +113,6 @@ type RoleResolver interface {
 
 // RoleOptions — параметры выбора ролей.
 type RoleOptions struct {
-	// Lemmatizer — клиент лемматизации; nil — деградация по формам без лемм.
-	Lemmatizer Lemmatizer
 	// SentenceWindow — окно предложений вокруг упоминания (±N); 0 — дефолт.
 	SentenceWindow int
 	// NegWindow — окно токенов отрицания «не» перед маркером; 0 — дефолт.
@@ -126,6 +124,9 @@ type RoleOptions struct {
 	Resolver RoleResolver
 	// Context — контекст вызова резолвера; nil — context.Background.
 	Context context.Context
+	// OnTie — получатель спорных случаев: имя героя и роли, набравшие поровну.
+	// nil — ничьи не сообщаются; сборка карты пишет их в журнал станка (D-031).
+	OnTie func(name string, tied []Role)
 }
 
 // RoleEvidence — основание выбора роли: сырая форма маркера и цитата.
@@ -146,10 +147,11 @@ type ChunkRole struct {
 // ChunkRoles выбирает роль героя в каждом куске по словарным маркерам, без
 // слота (P12 §5.9 п.5). Вокруг каждого упоминания берётся окно ±SentenceWindow
 // предложений, леммы-глаголы сверяются со словарём ролей; отрицание «не» в окне
-// NegWindow токенов гасит маркер. Ничья между ролями — спорный случай: решает
-// Resolver, при отказе остаётся первый по алфавиту маркер. Результат
+// NegWindow токенов гасит маркер. Предложения приходят готовыми: текст книги
+// токенизируется один раз на сборку. Ничья между ролями — спорный случай:
+// решает Resolver, при отказе остаётся первый по алфавиту маркер. Результат
 // детерминирован.
-func ChunkRoles(chunks []Chunk, c Candidate, dict *RoleDict, opts RoleOptions) ([]ChunkRole, error) {
+func ChunkRoles(sents Sentences, c Candidate, dict *RoleDict, opts RoleOptions) ([]ChunkRole, error) {
 	if dict == nil {
 		return nil, fmt.Errorf("cast: словарь ролей не задан")
 	}
@@ -174,27 +176,16 @@ func ChunkRoles(chunks []Chunk, c Candidate, dict *RoleDict, opts RoleOptions) (
 		lemma = strings.ToLower(strings.TrimSpace(c.Name))
 	}
 
-	out := make([]ChunkRole, 0, len(chunks))
-	for _, ch := range chunks {
-		cr, err := chunkRole(ch, c.Name, lemma, dict, opts)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, cr)
+	out := make([]ChunkRole, 0, len(sents.chunks))
+	for _, dc := range sents.chunks {
+		out = append(out, chunkRole(dc, c.Name, lemma, dict, opts))
 	}
 	return out, nil
 }
 
-// chunkRole выбирает роль героя в одном куске.
-func chunkRole(ch Chunk, name, lemma string, dict *RoleDict, opts RoleOptions) (ChunkRole, error) {
-	var sents []descSentence
-	for _, s := range splitSentences(ch.Text) {
-		toks, err := scanTokens(opts.Lemmatizer, s)
-		if err != nil {
-			return ChunkRole{}, err
-		}
-		sents = append(sents, descSentence{text: s, tokens: toks})
-	}
+// chunkRole выбирает роль героя в одном куске по готовым предложениям.
+func chunkRole(dc chunkSentences, name, lemma string, dict *RoleDict, opts RoleOptions) ChunkRole {
+	sents := dc.sents
 
 	inWindow := make([]bool, len(sents))
 	anyMention := false
@@ -215,9 +206,9 @@ func chunkRole(ch Chunk, name, lemma string, dict *RoleDict, opts RoleOptions) (
 		}
 	}
 
-	cr := ChunkRole{Ord: ch.Ord}
+	cr := ChunkRole{Ord: dc.chunk.Ord}
 	if !anyMention {
-		return cr, nil
+		return cr
 	}
 
 	counts := map[Role]int{}
@@ -246,9 +237,9 @@ func chunkRole(ch Chunk, name, lemma string, dict *RoleDict, opts RoleOptions) (
 		}
 	}
 
-	cr.Role, cr.Confidence = pickRole(counts, name, ch.Text, opts)
+	cr.Role, cr.Confidence = pickRole(counts, name, dc.chunk.Text, opts)
 	cr.Evidence = sortRoleEvidence(evidence)
-	return cr, nil
+	return cr
 }
 
 // pickRole сводит счётчики маркеров куска к одной роли. Нет сигнала — пустая
@@ -283,7 +274,11 @@ func pickRole(counts map[Role]int, name, chunkText string, opts RoleOptions) (Ro
 		return tied[0], conf
 	}
 
-	// Спорный случай: слот решает, отказ — маркеры остаются (первый по алфавиту).
+	// Спорный случай: получатель ничьей видит роли, слот решает, отказ — маркеры
+	// остаются (первый по алфавиту).
+	if opts.OnTie != nil {
+		opts.OnTie(name, tied)
+	}
 	if opts.Resolver != nil {
 		if role, err := opts.Resolver.ResolveRole(opts.Context, name, chunkText, tied); err == nil && ValidRole(string(role)) {
 			return role, conf

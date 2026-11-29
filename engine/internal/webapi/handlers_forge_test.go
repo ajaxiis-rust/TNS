@@ -247,7 +247,7 @@ func TestAtlasForgePromotesFanfic(t *testing.T) {
 	shelfID := importShelfBook(t, dir, "hp.txt",
 		"Глава 1. Встреча\nТекст первой главы.\n")
 	seedFanficWorld(t, dir, "hp-world", shelfID)
-	seedConfirmedCast(t, dir, "hp-world", 20)
+	sourceBookID := seedConfirmedCast(t, dir, "hp-world", 20)
 
 	h := NewHandler(Config{})
 	rr := forgeRequest(t, h, "hp-world")
@@ -286,5 +286,14 @@ func TestAtlasForgePromotesFanfic(t *testing.T) {
 	}
 	if named != 16 {
 		t.Errorf("именных героев = %d, want 16", named)
+	}
+
+	// Повторный промоушен идемпотентен (D-036): прежние именные убираются перед
+	// вставкой, дублей нет.
+	if err := promoteFanficCast("hp-world", sourceBookID); err != nil {
+		t.Fatalf("promoteFanficCast (повтор): %v", err)
+	}
+	if n := worldCharacters(t, dir, "hp-world"); n != 112 {
+		t.Errorf("characters после повторного промоушена = %d, want 112", n)
 	}
 }

@@ -121,7 +121,7 @@ func TestLocalCastMap(t *testing.T) {
 		t.Fatalf("героев после потолка = %d, want ≤ %d", len(cands), maxTestCharacters)
 	}
 
-	described, err := cast.Describe(chunks, cands, loadRuDict(t), cast.DescribeOptions{})
+	described, err := cast.Describe(sentences(t, chunks, nil), cands, loadRuDict(t), cast.DescribeOptions{})
 	if err != nil {
 		t.Fatalf("Describe: %v", err)
 	}
@@ -129,7 +129,7 @@ func TestLocalCastMap(t *testing.T) {
 		t.Fatalf("описано %d героев, want %d", len(described), len(cands))
 	}
 	for _, c := range cands {
-		if _, err := cast.ChunkRoles(chunks, c, cast.DefaultRoleDict(), cast.RoleOptions{}); err != nil {
+		if _, err := cast.ChunkRoles(sentences(t, chunks, nil), c, cast.DefaultRoleDict(), cast.RoleOptions{}); err != nil {
 			t.Fatalf("ChunkRoles(%s): %v", c.Name, err)
 		}
 	}

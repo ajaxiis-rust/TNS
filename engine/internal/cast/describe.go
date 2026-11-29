@@ -55,8 +55,6 @@ type Described struct {
 
 // DescribeOptions — параметры извлечения описаний.
 type DescribeOptions struct {
-	// Lemmatizer — клиент лемматизации; nil — деградация по формам без лемм.
-	Lemmatizer Lemmatizer
 	// SentenceWindow — окно предложений вокруг упоминания (±N); 0 — дефолт.
 	SentenceWindow int
 	// NegWindow — окно токенов отрицания «не» перед маркером; 0 — дефолт.
@@ -108,12 +106,48 @@ type descSentence struct {
 	tokens []lemmarpc.Token
 }
 
+// chunkSentences — кусок и его предложения: роли считаются по куску.
+type chunkSentences struct {
+	chunk Chunk
+	sents []descSentence
+}
+
+// Sentences — предложения кусков с токенами лемматизатора: один проход
+// токенизации на книгу (D-033). Готовый вход Describe и ChunkRoles, чтобы один
+// и тот же текст не лемматизировался заново на каждом герое.
+type Sentences struct {
+	all    []descSentence
+	chunks []chunkSentences
+}
+
+// TokenizeSentences режет куски на предложения и лемматизирует их одним
+// проходом; пустые предложения пропускаются. Порядок предложений — порядок
+// кусков книги: Describe берёт их общим потоком, ChunkRoles — по кускам.
+func TokenizeSentences(chunks []Chunk, lem Lemmatizer) (Sentences, error) {
+	var out Sentences
+	out.chunks = make([]chunkSentences, 0, len(chunks))
+	for _, ch := range chunks {
+		var sents []descSentence
+		for _, s := range splitSentences(ch.Text) {
+			toks, err := scanTokens(lem, s)
+			if err != nil {
+				return Sentences{}, err
+			}
+			sents = append(sents, descSentence{text: s, tokens: toks})
+		}
+		out.all = append(out.all, sents...)
+		out.chunks = append(out.chunks, chunkSentences{chunk: ch, sents: sents})
+	}
+	return out, nil
+}
+
 // Describe собирает описания героев словарём, без слота (P12 §5.9, шаг 4).
 // Вокруг каждого упоминания берётся окно ±SentenceWindow предложений, леммы
 // сверяются со словарём; значение оси засчитывается при двух и более попаданиях,
-// отрицание «не» в окне NegWindow токенов гасит маркер. Результат детерминирован:
-// повторный прогон по тем же кускам даёт то же описание.
-func Describe(chunks []Chunk, cands []Candidate, dict *DescribeDict, opts DescribeOptions) ([]Described, error) {
+// отрицание «не» в окне NegWindow токенов гасит маркер. Предложения приходят
+// готовыми: текст токенизируется один раз на книгу. Результат детерминирован:
+// повторный прогон по тем же предложениям даёт то же описание.
+func Describe(sents Sentences, cands []Candidate, dict *DescribeDict, opts DescribeOptions) ([]Described, error) {
 	if dict == nil {
 		return nil, fmt.Errorf("cast: словарь описаний не задан")
 	}
@@ -127,20 +161,9 @@ func Describe(chunks []Chunk, cands []Candidate, dict *DescribeDict, opts Descri
 		opts.NegWindow = defaultNegWindow
 	}
 
-	var sents []descSentence
-	for _, ch := range chunks {
-		for _, s := range splitSentences(ch.Text) {
-			toks, err := scanTokens(opts.Lemmatizer, s)
-			if err != nil {
-				return nil, err
-			}
-			sents = append(sents, descSentence{text: s, tokens: toks})
-		}
-	}
-
 	out := make([]Described, 0, len(cands))
 	for _, c := range cands {
-		out = append(out, describeOne(sents, c, dict, opts))
+		out = append(out, describeOne(sents.all, c, dict, opts))
 	}
 	return out, nil
 }

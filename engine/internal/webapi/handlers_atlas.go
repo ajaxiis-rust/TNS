@@ -400,19 +400,33 @@ func promoteFanficCast(slug string, bookID int64) error {
 	if len(codes) == 0 || len(estates) == 0 {
 		return errors.New("webapi: пачка пуста (нет кодов психотипа или сословий)")
 	}
+	cards := make([]birth.Card, len(top))
+	raws := make([]string, len(top))
 	for i, c := range top {
-		card := promotedCard(slug, c, i, codes, estates)
-		raw, err := json.Marshal(card)
+		cards[i] = promotedCard(slug, c, i, codes, estates)
+		raw, err := json.Marshal(cards[i])
 		if err != nil {
 			return err
 		}
-		if _, err := world.Exec("characters",
-			`INSERT INTO characters (name, psychotype, estate, card_json) VALUES (?, ?, ?, ?)`,
-			c.Name, card.Psychotype, card.Estate, string(raw)); err != nil {
-			return err
-		}
+		raws[i] = string(raw)
 	}
-	return nil
+	// Именные герои прежнего промоушена убираются перед вставкой одной
+	// транзакцией (D-036): повторная ковка и открытие мира не растят дублей.
+	return world.Tx(db.WriterCore, func(tx *db.Tx) error {
+		for _, c := range top {
+			if _, err := tx.Exec("characters", `DELETE FROM characters WHERE name = ?`, c.Name); err != nil {
+				return err
+			}
+		}
+		for i, c := range top {
+			if _, err := tx.Exec("characters",
+				`INSERT INTO characters (name, psychotype, estate, card_json) VALUES (?, ?, ?, ?)`,
+				c.Name, cards[i].Psychotype, cards[i].Estate, raws[i]); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // promotedCard собирает карточку именного героя: психотип и сословие — по

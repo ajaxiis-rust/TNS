@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 
 	"tns65/internal/cast"
@@ -15,6 +16,10 @@ import (
 	"tns65/internal/namepool"
 	"tns65/internal/structural"
 )
+
+// castNamesFile — готовый список имён пака для сборки карты книги (D-037):
+// известный фандом подтверждает имена до автопоиска по тексту.
+const castNamesFile = "names_list.txt"
 
 // ForgeBookStatusReady — статус выкованной книги в реестре (P11 §5.2).
 const ForgeBookStatusReady = "ready"
@@ -196,6 +201,11 @@ func buildBookCast(lit *db.Handle, bookID int64, chunks []Chunk, opts ForgeBookO
 	if err != nil {
 		dictVersion = ""
 	}
+	// Готовый список имён пака (D-037): файла нет — скан работает по тексту.
+	names, err := cast.LoadNames(filepath.Join(packDir, castNamesFile))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("workshop: список имён карты книги: %w", err)
+	}
 
 	var lemmatizer cast.Lemmatizer
 	run, err := deepread.OpenRun(packDir)
@@ -213,6 +223,7 @@ func buildBookCast(lit *db.Handle, bookID int64, chunks []Chunk, opts ForgeBookO
 		PackDir:     packDir,
 		DictVersion: dictVersion,
 		Lemmatizer:  lemmatizer,
+		Names:       names,
 		// Карта книги пишет события в тот же журнал станка, что и ковка.
 		Logger: loggerOf(),
 	})

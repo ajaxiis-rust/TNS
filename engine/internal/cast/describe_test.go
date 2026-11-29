@@ -44,6 +44,23 @@ func describeCands(names ...string) []cast.Candidate {
 	return out
 }
 
+// sentences — предложения кусков, размеченные заданным лемматизатором:
+// Describe и ChunkRoles получают готовый разбор (D-033).
+func sentences(t *testing.T, chunks []cast.Chunk, lem cast.Lemmatizer) cast.Sentences {
+	t.Helper()
+	sents, err := cast.TokenizeSentences(chunks, lem)
+	if err != nil {
+		t.Fatalf("TokenizeSentences: %v", err)
+	}
+	return sents
+}
+
+// describeSentences — предложения фикстуры описаний.
+func describeSentences(t *testing.T, chunks []cast.Chunk) cast.Sentences {
+	t.Helper()
+	return sentences(t, chunks, fakeLemmatizer{forms: describeForms()})
+}
+
 func findDescribed(got []cast.Described, name string) *cast.Described {
 	for i := range got {
 		if got[i].Name == name {
@@ -77,9 +94,8 @@ func TestDescribeWindowExtraction(t *testing.T) {
 	dict := loadRuDict(t)
 	chunks := []cast.Chunk{{Ord: 1, Chapter: "Глава 1", Text: "Снейп вошёл в зал. Он был высокий, тучный. Высокий тучный человек осмотрел комнату."}}
 
-	got, err := cast.Describe(chunks, describeCands("Снейп"), dict, cast.DescribeOptions{
-		Lemmatizer: fakeLemmatizer{forms: describeForms()},
-	})
+	sents := describeSentences(t, chunks)
+	got, err := cast.Describe(sents, describeCands("Снейп"), dict, cast.DescribeOptions{})
 	if err != nil {
 		t.Fatalf("Describe: %v", err)
 	}
@@ -104,9 +120,8 @@ func TestDescribeNegation(t *testing.T) {
 	dict := loadRuDict(t)
 	chunks := []cast.Chunk{{Ord: 1, Chapter: "Глава 1", Text: "Снейп вошёл в зал. Он был не тучный. Снейп снова был не тучный."}}
 
-	got, err := cast.Describe(chunks, describeCands("Снейп"), dict, cast.DescribeOptions{
-		Lemmatizer: fakeLemmatizer{forms: describeForms()},
-	})
+	sents := describeSentences(t, chunks)
+	got, err := cast.Describe(sents, describeCands("Снейп"), dict, cast.DescribeOptions{})
 	if err != nil {
 		t.Fatalf("Describe: %v", err)
 	}
@@ -127,9 +142,8 @@ func TestDescribeNeighborNotAttributed(t *testing.T) {
 	text := "Снейп вошёл в зал. Снейп сел. Дальше. Ещё. И ещё. Гарри был высокий. Гарри был высокий и тучный. Конец."
 	chunks := []cast.Chunk{{Ord: 1, Chapter: "Глава 1", Text: text}}
 
-	got, err := cast.Describe(chunks, describeCands("Снейп", "Гарри"), dict, cast.DescribeOptions{
-		Lemmatizer: fakeLemmatizer{forms: describeForms()},
-	})
+	sents := describeSentences(t, chunks)
+	got, err := cast.Describe(sents, describeCands("Снейп", "Гарри"), dict, cast.DescribeOptions{})
 	if err != nil {
 		t.Fatalf("Describe: %v", err)
 	}
@@ -155,13 +169,14 @@ func TestDescribeNeighborNotAttributed(t *testing.T) {
 func TestDescribeDeterministic(t *testing.T) {
 	dict := loadRuDict(t)
 	chunks := []cast.Chunk{{Ord: 1, Chapter: "Глава 1", Text: "Снейп был высокий. Высокий Снейп вошёл. Он был не тучный, а худой."}}
-	opts := cast.DescribeOptions{Lemmatizer: fakeLemmatizer{forms: describeForms()}}
+	sents := describeSentences(t, chunks)
+	opts := cast.DescribeOptions{}
 
-	first, err := cast.Describe(chunks, describeCands("Снейп"), dict, opts)
+	first, err := cast.Describe(sents, describeCands("Снейп"), dict, opts)
 	if err != nil {
 		t.Fatalf("Describe (первый прогон): %v", err)
 	}
-	second, err := cast.Describe(chunks, describeCands("Снейп"), dict, opts)
+	second, err := cast.Describe(sents, describeCands("Снейп"), dict, opts)
 	if err != nil {
 		t.Fatalf("Describe (второй прогон): %v", err)
 	}
@@ -175,9 +190,8 @@ func TestDescribeHabitVerb(t *testing.T) {
 	dict := loadRuDict(t)
 	chunks := []cast.Chunk{{Ord: 1, Chapter: "Глава 1", Text: "Снейп курил трубку. Снейп снова курил у окна."}}
 
-	got, err := cast.Describe(chunks, describeCands("Снейп"), dict, cast.DescribeOptions{
-		Lemmatizer: fakeLemmatizer{forms: describeForms()},
-	})
+	sents := describeSentences(t, chunks)
+	got, err := cast.Describe(sents, describeCands("Снейп"), dict, cast.DescribeOptions{})
 	if err != nil {
 		t.Fatalf("Describe: %v", err)
 	}
