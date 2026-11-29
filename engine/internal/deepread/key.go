@@ -219,6 +219,102 @@ func WriteRunLog(lit *db.Handle, key Key, chunks int, now string) error {
 	})
 }
 
+// statusRunning — статус начатого и не завершённого прогона разбора в forge_log.
+const statusRunning = "running"
+
+// runRecordRow — последняя строка forge_log с ключом разбора: id, ключ и статус.
+type runRecordRow struct {
+	ID     int64
+	Key    Key
+	Status string
+}
+
+// lastRunRecord читает последнюю строку forge_log с ключом разбора (D-039,
+// T-26-03): записи done и running, task которых разбирается в RunRecord.
+// Сводки и прочие строки без ключа пропускаются — как в FindRun.
+func lastRunRecord(lit *db.Handle) (runRecordRow, bool, error) {
+	if lit == nil {
+		return runRecordRow{}, false, ErrNoStore
+	}
+	rows, err := lit.Query(
+		`SELECT id, task, status FROM forge_log WHERE kind = ? AND status IN (?, ?) ORDER BY id DESC`,
+		KindDeepread, statusDone, statusRunning)
+	if err != nil {
+		return runRecordRow{}, false, fmt.Errorf("deepread: журнал разбора: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var (
+			id           int64
+			task, status string
+		)
+		if err := rows.Scan(&id, &task, &status); err != nil {
+			return runRecordRow{}, false, fmt.Errorf("deepread: журнал разбора: %w", err)
+		}
+		var rec RunRecord
+		if err := json.Unmarshal([]byte(task), &rec); err != nil || !rec.Key.Valid() {
+			continue
+		}
+		return runRecordRow{ID: id, Key: rec.Key, Status: status}, true, nil
+	}
+	if err := rows.Err(); err != nil {
+		return runRecordRow{}, false, fmt.Errorf("deepread: журнал разбора: %w", err)
+	}
+	return runRecordRow{}, false, nil
+}
+
+// writeRunMarker пишет running-строку forge_log с текущим ключом: по ней
+// следующий прогон после обрыва отличает докрутку от переписывания (D-039,
+// T-26-03). Возвращает id строки — успешный прогон её снимает.
+func writeRunMarker(lit *db.Handle, key Key, chunks int, now string) (int64, error) {
+	if lit == nil {
+		return 0, ErrNoStore
+	}
+	if !key.Valid() {
+		return 0, fmt.Errorf("deepread: ключ разбора неполон: %s", key)
+	}
+	if now == "" {
+		now = time.Now().UTC().Format(time.RFC3339)
+	}
+	task, err := json.Marshal(RunRecord{Key: key, Chunks: chunks})
+	if err != nil {
+		return 0, fmt.Errorf("deepread: отметка разбора: %w", err)
+	}
+
+	var id int64
+	err = lit.Tx(db.WriterForge, func(tx *db.Tx) error {
+		res, err := tx.Exec("forge_log",
+			`INSERT INTO forge_log (kind, task, status, started_at, finished_at, log_path, package_version) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			KindDeepread, string(task), statusRunning, now, "", "", version.Version)
+		if err != nil {
+			return err
+		}
+		id, err = res.LastInsertId()
+		return err
+	})
+	if err != nil {
+		return 0, fmt.Errorf("deepread: отметка разбора: %w", err)
+	}
+	return id, nil
+}
+
+// dropRunMarker снимает отметку начатого прогона: завершённый прогон отмечается
+// строкой done из RunOnce, а оборванный оставляет отметку следующей попытке.
+func dropRunMarker(lit *db.Handle, id int64) error {
+	if lit == nil {
+		return ErrNoStore
+	}
+	if id <= 0 {
+		return nil
+	}
+	return lit.Tx(db.WriterForge, func(tx *db.Tx) error {
+		_, err := tx.Exec("forge_log",
+			`DELETE FROM forge_log WHERE id = ? AND status = ?`, id, statusRunning)
+		return err
+	})
+}
+
 // RunOnce — гейт идемпотентности разбора (D-20.3, T-14-11): прогон с ключом,
 // уже отмеченным в журнале ковки статусом done, пропускается с причиной
 // «неизменный ключ»; иначе выполняется run и по завершении пишется строка

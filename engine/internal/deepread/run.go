@@ -240,6 +240,13 @@ func RunPipeline(lit, world *db.Handle, in RunInput) (RunReport, error) {
 // литературной базы. Слой, чьи строки уже на месте, повторно не пишется —
 // прогон после обрыва продолжается с первого недописанного слоя.
 func runLayers(lit, world *db.Handle, in RunInput, chunks []runChunk, packDir, configPath string, key Key, now string) (Summary, error) {
+	// Режим слоёв (D-039, T-26-03): ключ последнего записанного прогона не
+	// совпал с текущим — «переписывание», готовность по старым строкам не
+	// считается; ключ совпал после обрыва — «докрутка» с первого недописанного.
+	rewrite, markerID, err := layersMode(lit, key, chunks, now)
+	if err != nil {
+		return Summary{}, err
+	}
 	dicts, err := LoadDictionaries(packDir)
 	if err != nil {
 		return Summary{}, err
@@ -330,7 +337,7 @@ func runLayers(lit, world *db.Handle, in RunInput, chunks []runChunk, packDir, c
 	if err != nil {
 		return Summary{}, err
 	}
-	if !tagsDone {
+	if rewrite || !tagsDone {
 		if err := WriteChunkTags(lit, tags); err != nil {
 			return Summary{}, err
 		}
@@ -357,7 +364,7 @@ func runLayers(lit, world *db.Handle, in RunInput, chunks []runChunk, packDir, c
 	if err != nil {
 		return Summary{}, err
 	}
-	if !charsDone || !profilesDone {
+	if rewrite || !charsDone || !profilesDone {
 		if err := WriteCharacterLayers(lit, groups, now); err != nil {
 			return Summary{}, err
 		}
@@ -380,7 +387,7 @@ func runLayers(lit, world *db.Handle, in RunInput, chunks []runChunk, packDir, c
 	if err != nil {
 		return Summary{}, err
 	}
-	if !scenesDone {
+	if rewrite || !scenesDone {
 		if err := WriteScenes(lit, scenes, now); err != nil {
 			return Summary{}, err
 		}
@@ -405,7 +412,7 @@ func runLayers(lit, world *db.Handle, in RunInput, chunks []runChunk, packDir, c
 	if err != nil {
 		return Summary{}, err
 	}
-	if !styleDone {
+	if rewrite || !styleDone {
 		if err := WriteBookStyle(lit, in.BookID, style, now); err != nil {
 			return Summary{}, err
 		}
@@ -466,7 +473,48 @@ func runLayers(lit, world *db.Handle, in RunInput, chunks []runChunk, packDir, c
 		}
 	}
 
+	// Слои дописаны: отметка начатого прогона больше не нужна, завершённый
+	// прогон отмечается строкой done из RunOnce.
+	if err := dropRunMarker(lit, markerID); err != nil {
+		return Summary{}, err
+	}
+
 	return summarize(lit, in.BookID, counter.calls, ratingCfg)
+}
+
+// layersMode решает, как прогон обходится со слоями (D-039, T-26-03):
+// «переписывание» — ключ последнего записанного прогона не совпал с текущим,
+// записи нет или текст чанка в book_chunk изменился; тогда слои пишутся заново
+// поверх старых строк, и начатый прогон отмечается running-строкой forge_log.
+// Совпавший ключ — «докрутка»: слои продолжаются по готовности строк, отметка
+// прежней попытки возвращается, чтобы её снял успешный прогон.
+func layersMode(lit *db.Handle, key Key, chunks []runChunk, now string) (bool, int64, error) {
+	last, found, err := lastRunRecord(lit)
+	if err != nil {
+		return false, 0, err
+	}
+	if found && last.Key.Equal(key) && !chunksTextChanged(chunks) {
+		if last.Status == statusRunning {
+			return false, last.ID, nil
+		}
+		return false, 0, nil
+	}
+	id, err := writeRunMarker(lit, key, len(chunks), now)
+	if err != nil {
+		return false, 0, err
+	}
+	return true, id, nil
+}
+
+// chunksTextChanged — хотя бы один чанк разошёлся с хешем своей строки
+// book_chunk: текст книги правили, слои по нему устарели.
+func chunksTextChanged(chunks []runChunk) bool {
+	for _, chunk := range chunks {
+		if chunk.TextChanged {
+			return true
+		}
+	}
+	return false
 }
 
 // callCounter считает вызовы слота спорных вопросов для сводки.
@@ -481,12 +529,15 @@ func (c *callCounter) Generate(ctx context.Context, role, prompt string) (string
 	return c.inner.Generate(ctx, role, prompt)
 }
 
-// runChunk — разрешённый чанк прогона: строка карты и текст.
+// runChunk — разрешённый чанк прогона: строка карты и текст. TextChanged —
+// текст разошёлся с хешем строки book_chunk (D-039, T-26-03): слои по такой
+// строке устарели и пересчитываются.
 type runChunk struct {
-	ID      int64
-	Ord     int
-	Chapter string
-	Text    string
+	ID          int64
+	Ord         int
+	Chapter     string
+	Text        string
+	TextChanged bool
 }
 
 // resolveChunks ставит чанки на строки book_chunk по (book_id, ord): готовый ID
@@ -505,39 +556,54 @@ func resolveChunks(lit *db.Handle, bookID int64, chunks []RunChunk) ([]runChunk,
 		if out[i].ID > 0 {
 			continue
 		}
-		id, err := chunkRowID(lit, bookID, chunk.Ord, chunk.Text, chunk.Chapter)
+		id, changed, err := chunkRowID(lit, bookID, chunk.Ord, chunk.Text, chunk.Chapter)
 		if err != nil {
 			return nil, err
 		}
 		out[i].ID = id
+		out[i].TextChanged = changed
 	}
 	sort.SliceStable(out, func(a, b int) bool { return out[a].Ord < out[b].Ord })
 	return out, nil
 }
 
 // chunkRowID находит строку book_chunk по (book_id, ord) или заводит её; хеш
-// текста хранится в строке, сам текст в базе не дублируется.
-func chunkRowID(lit *db.Handle, bookID int64, ord int, text, chapter string) (int64, error) {
-	var id int64
+// текста хранится в строке, сам текст в базе не дублируется. Существующая
+// строка сверяется по text_hash (D-039, T-26-03): расхождение — текст книги
+// правили, хеш и глава строки перезаписываются, а прогон получает сигнал
+// «текст менялся».
+func chunkRowID(lit *db.Handle, bookID int64, ord int, text, chapter string) (int64, bool, error) {
+	var (
+		id     int64
+		stored string
+	)
 	err := lit.QueryRow(
-		`SELECT id FROM book_chunk WHERE book_id = ? AND ord = ?`, bookID, ord).Scan(&id)
+		`SELECT id, text_hash FROM book_chunk WHERE book_id = ? AND ord = ?`, bookID, ord).Scan(&id, &stored)
 	if err == nil {
-		return id, nil
+		hash := TextHash(text)
+		if stored == hash {
+			return id, false, nil
+		}
+		if _, err := lit.Exec("book_chunk",
+			`UPDATE book_chunk SET text_hash = ?, chapter = ? WHERE id = ?`, hash, chapter, id); err != nil {
+			return 0, false, fmt.Errorf("deepread: хеш чанка %d/%d: %w", bookID, ord, err)
+		}
+		return id, true, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
-		return 0, fmt.Errorf("deepread: строка чанка %d/%d: %w", bookID, ord, err)
+		return 0, false, fmt.Errorf("deepread: строка чанка %d/%d: %w", bookID, ord, err)
 	}
 	res, err := lit.Exec("book_chunk",
 		`INSERT INTO book_chunk (book_id, ord, chapter, text_hash) VALUES (?, ?, ?, ?)`,
 		bookID, ord, chapter, TextHash(text))
 	if err != nil {
-		return 0, fmt.Errorf("deepread: строка чанка %d/%d: %w", bookID, ord, err)
+		return 0, false, fmt.Errorf("deepread: строка чанка %d/%d: %w", bookID, ord, err)
 	}
 	id, err = res.LastInsertId()
 	if err != nil {
-		return 0, fmt.Errorf("deepread: строка чанка %d/%d: %w", bookID, ord, err)
+		return 0, false, fmt.Errorf("deepread: строка чанка %d/%d: %w", bookID, ord, err)
 	}
-	return id, nil
+	return id, false, nil
 }
 
 // joinChunkTexts склеивает текст книги из чанков: ключ пересчёта и стилевой

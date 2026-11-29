@@ -491,3 +491,218 @@ func countRunSummaries(t *testing.T, lit *db.Handle) int {
 	}
 	return n
 }
+
+// TestRunPipelineRelayersOnKey — T-26-03 (D-039): готовность слоёв привязана к
+// ключу пересчёта, а не к числу строк. Правка куска перезаписывает хеш строки
+// book_chunk и переписывает теги, сцены и стиль; смена модели эмбеддинга
+// пересчитывает центроиды; повторный прогон с тем же ключом после обрыва
+// продолжает слои (докрутка), а не считает старые строки новой книгой.
+func TestRunPipelineRelayersOnKey(t *testing.T) {
+	root := findEngineRoot()
+	if root == "" {
+		t.Fatal("корень движка не найден")
+	}
+	packDir := filepath.Join(root, "packs", "ru")
+	if residentBinary(t, packDir) == "" {
+		t.Skip("бинарник резидента лемматизатора недоступен")
+	}
+
+	lit, bookID := newTestLiterary(t)
+	world := newTestWorld(t)
+
+	texts := []string{
+		"Золотой дворец стоял на холме. Иван молчал от страха.",
+		"Золотого дворца сияли окна. Иван ждал.",
+		"Иван вышел из дворца. Он шёл тихо и задумчиво.",
+		"Спустя день Тёмный лес шумел вокруг. Марья бежала.",
+		"Тёмный лес молчал. Марья стояла тихо.",
+		"Марья слушала лес. Она думала задумчиво.",
+		"Спустя два дня Золотой дворец опустел. Иван вернулся тихо.",
+		"Золотой дворец затих. Иван и Марья молчали задумчиво.",
+	}
+	chunkIDs := insertKeyChunks(t, lit, world, bookID, texts)
+	insertRunCharacter(t, lit, bookID, "Иван", map[int]int64{0: 2, 1: 3, 2: 1}, chunkIDs)
+	insertRunCharacter(t, lit, bookID, "Марья", map[int]int64{3: 2, 4: 3, 5: 1}, chunkIDs)
+
+	configA := writeRunConfig(t, "model-a")
+	chunks := runChunksByOrd(texts)
+	run := func(configPath, now string) deepread.RunReport {
+		t.Helper()
+		report, err := deepread.RunPipeline(lit, world, deepread.RunInput{
+			BookID:     bookID,
+			Chunks:     chunks,
+			PackDir:    packDir,
+			ConfigPath: configPath,
+			Slot:       testkit.NewFakeSlot(),
+			Now:        now,
+		})
+		if err != nil {
+			t.Fatalf("RunPipeline (%s): %v", now, err)
+		}
+		return report
+	}
+
+	if first := run(configA, "2026-11-29T00:00:00Z"); first.Skipped {
+		t.Fatalf("первый прогон пропущен: %s", first.Reason)
+	}
+	tagsBefore := scalarInt(t, lit, `SELECT COALESCE(MAX(rowid), 0) FROM book_chunk_tag`)
+	if tagsBefore == 0 {
+		t.Fatal("первый прогон не написал теги")
+	}
+	if got := scalarText(t, lit, `SELECT COALESCE(MIN(created_at), '') FROM vectors WHERE owner_table = ?`,
+		deepread.SceneVectorTable); got != "2026-11-29T00:00:00Z" {
+		t.Fatalf("первый прогон: векторы сцен created_at %q", got)
+	}
+
+	// Правка куска: прогон по тому же ord замечает расхождение хеша и
+	// переписывает слои, а не оставляет старые строки готовыми.
+	edited := append([]string(nil), texts...)
+	edited[0] = "Золотой дворец погас на холме. Иван молчал от страха."
+	chunks = runChunksByOrd(edited)
+	if second := run(configA, "2026-11-29T01:00:00Z"); second.Skipped {
+		t.Fatalf("после правки куска прогон пропущен: %s", second.Reason)
+	}
+	if got, want := scalarText(t, lit, `SELECT text_hash FROM book_chunk WHERE id = ?`, chunkIDs[0]),
+		deepread.TextHash(edited[0]); got != want {
+		t.Errorf("text_hash правленого куска = %q, want %q", got, want)
+	}
+	if got := scalarInt(t, lit, `SELECT COALESCE(MIN(rowid), 0) FROM book_chunk_tag`); got <= tagsBefore {
+		t.Errorf("теги не переписаны: min rowid %d при прежнем максимуме %d", got, tagsBefore)
+	}
+	if got := scalarText(t, lit, `SELECT COALESCE(MIN(created_at), '') FROM vectors WHERE owner_table = ?`,
+		deepread.SceneVectorTable); got != "2026-11-29T01:00:00Z" {
+		t.Errorf("сцены не переписаны: векторы сцен created_at %q", got)
+	}
+	if got := scalarText(t, lit, `SELECT computed_at FROM book_style WHERE book_id = ?`, bookID); got != "2026-11-29T01:00:00Z" {
+		t.Errorf("стиль не переписан: computed_at %q", got)
+	}
+
+	// Обрыв после слоёв: в журнале осталась только running-отметка ключа,
+	// строки done и сводки нет. Прогон по тому же ключу идёт докруткой.
+	marker := newestRunTask(t, lit)
+	if _, err := lit.Exec("forge_log", `DELETE FROM forge_log WHERE kind = ?`, deepread.KindDeepread); err != nil {
+		t.Fatalf("очистка forge_log: %v", err)
+	}
+	if _, err := lit.Exec("forge_log",
+		`INSERT INTO forge_log (kind, task, status, started_at, finished_at, log_path, package_version) VALUES (?, ?, 'running', '2026-11-29T01:00:00Z', '', '', '')`,
+		deepread.KindDeepread, marker); err != nil {
+		t.Fatalf("INSERT отметки прогона: %v", err)
+	}
+	tagsAfter := scalarInt(t, lit, `SELECT COALESCE(MAX(rowid), 0) FROM book_chunk_tag`)
+	if third := run(configA, "2026-11-29T02:00:00Z"); third.Skipped {
+		t.Fatalf("прогон после обрыва пропущен: %s", third.Reason)
+	}
+	if got := scalarInt(t, lit, `SELECT COALESCE(MAX(rowid), 0) FROM book_chunk_tag`); got != tagsAfter {
+		t.Errorf("докрутка переписала теги: max rowid %d, было %d", got, tagsAfter)
+	}
+	if got := scalarText(t, lit, `SELECT COALESCE(MIN(created_at), '') FROM vectors WHERE owner_table = ?`,
+		deepread.SceneVectorTable); got != "2026-11-29T01:00:00Z" {
+		t.Errorf("докрутка переписала сцены: векторы сцен created_at %q", got)
+	}
+	if got := scalarText(t, lit, `SELECT computed_at FROM book_style WHERE book_id = ?`, bookID); got != "2026-11-29T01:00:00Z" {
+		t.Errorf("докрутка переписала стиль: computed_at %q", got)
+	}
+	if n := countRows(t, lit, `SELECT COUNT(*) FROM forge_log WHERE kind = ? AND status = 'running'`, deepread.KindDeepread); n != 0 {
+		t.Errorf("отметок running после успешного прогона = %d, want 0", n)
+	}
+
+	// Смена модели эмбеддинга — новый ключ: центроиды и стиль пересчитываются.
+	configB := writeRunConfig(t, "model-b")
+	if fourth := run(configB, "2026-11-29T03:00:00Z"); fourth.Skipped {
+		t.Fatalf("после смены модели эмбеддинга прогон пропущен: %s", fourth.Reason)
+	}
+	if got := scalarText(t, lit, `SELECT MIN(created_at) FROM vectors WHERE owner_table = ?`,
+		deepread.CharacterVectorTable); got != "2026-11-29T03:00:00Z" {
+		t.Errorf("центроиды не пересчитаны: created_at %q", got)
+	}
+	if got := scalarText(t, lit, `SELECT computed_at FROM book_style WHERE book_id = ?`, bookID); got != "2026-11-29T03:00:00Z" {
+		t.Errorf("стиль не переписан после смены модели: computed_at %q", got)
+	}
+}
+
+// insertKeyChunks раскладывает чанки книги с настоящим хешем текста: прогон
+// находит строку по (book_id, ord) и сверяет text_hash.
+func insertKeyChunks(t *testing.T, lit, world *db.Handle, bookID int64, texts []string) []int64 {
+	t.Helper()
+	ids := insertSceneChunks(t, lit, world, bookID, texts)
+	for i, id := range ids {
+		if _, err := lit.Exec("book_chunk",
+			`UPDATE book_chunk SET text_hash = ? WHERE id = ?`, deepread.TextHash(texts[i]), id); err != nil {
+			t.Fatalf("UPDATE book_chunk.text_hash %d: %v", i, err)
+		}
+	}
+	return ids
+}
+
+// runChunksByOrd — чанки прогона без готовых id: строки book_chunk ищутся по
+// номеру, поэтому прогон сверяет хеш текста с базой.
+func runChunksByOrd(texts []string) []deepread.RunChunk {
+	chunks := make([]deepread.RunChunk, len(texts))
+	for i, text := range texts {
+		chunks[i] = deepread.RunChunk{Ord: i, Chapter: "1", Text: text}
+	}
+	return chunks
+}
+
+// writeRunConfig пишет файл конфигурации с моделью эмбеддинга: смена модели
+// меняет ключ пересчёта разбора.
+func writeRunConfig(t *testing.T, model string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("llm:\n  embed_model: "+model+"\n"), 0o644); err != nil {
+		t.Fatalf("WriteFile(config): %v", err)
+	}
+	return path
+}
+
+// scalarInt — одно целое значение запроса.
+func scalarInt(t *testing.T, h *db.Handle, query string, args ...any) int64 {
+	t.Helper()
+	var n int64
+	if err := h.QueryRow(query, args...).Scan(&n); err != nil {
+		t.Fatalf("SELECT (%s): %v", query, err)
+	}
+	return n
+}
+
+// scalarText — одно текстовое значение запроса.
+func scalarText(t *testing.T, h *db.Handle, query string, args ...any) string {
+	t.Helper()
+	var s string
+	if err := h.QueryRow(query, args...).Scan(&s); err != nil {
+		t.Fatalf("SELECT (%s): %v", query, err)
+	}
+	return s
+}
+
+// newestRunTask — task последней строки разбора с ключом (RunRecord): по нему
+// тест воспроизводит обрыв прогона после слоёв.
+func newestRunTask(t *testing.T, lit *db.Handle) string {
+	t.Helper()
+	rows, err := lit.Query(
+		`SELECT task FROM forge_log WHERE kind = ? AND status = 'done' ORDER BY id DESC`, deepread.KindDeepread)
+	if err != nil {
+		t.Fatalf("SELECT forge_log: %v", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			t.Fatalf("Scan forge_log: %v", err)
+		}
+		var rec struct {
+			Key struct {
+				TextHash string `json:"text_hash"`
+			} `json:"key"`
+		}
+		if err := json.Unmarshal([]byte(raw), &rec); err != nil || rec.Key.TextHash == "" {
+			continue
+		}
+		return raw
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("forge_log rows: %v", err)
+	}
+	t.Fatal("строка разбора с ключом в forge_log не найдена")
+	return ""
+}
