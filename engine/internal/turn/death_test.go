@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"testing"
 	"time"
+
+	"tns65/internal/selector"
 )
 
 // TestSecrets — тайны (T-03-19, «Проверка»): тайна назначена после рождения с
@@ -90,6 +92,40 @@ func TestSecrets(t *testing.T) {
 			t.Fatalf("флаги после хода = намекать %v, раскрывать %v; want true, false", got.Hint, got.Reveal)
 		}
 	})
+}
+
+// TestSelectAssignsSecret — D-054: на уникальной сцене Селектор назначает
+// названному лицу первую свободную тайну полотна.
+func TestSelectAssignsSecret(t *testing.T) {
+	p, _ := newTestPipeline(t)
+	if _, err := p.DB.Exec("characters",
+		`INSERT INTO characters (id, name, psychotype, estate, card_json) VALUES (3, 'Иван', 'ENTJ', 'купец', '{}')`); err != nil {
+		t.Fatalf("insert characters: %v", err)
+	}
+
+	st := &TurnState{
+		Input:   TurnInput{SessionID: 1, PlayerText: "Иван, ты мне дорог."},
+		Roster:  &Roster{NPCs: []NPC{{ID: 3, Name: "Иван"}}},
+		Prepath: Prepath{Mood: "радость"},
+	}
+	stage := &selectStage{db: p.DB, weaver: &fakeProseSlot{}}
+	if err := stage.Run(context.Background(), st); err != nil {
+		t.Fatalf("select: %v", err)
+	}
+	if st.Path != string(selector.PathWeaver) {
+		t.Fatalf("путь = %q, want weaver", st.Path)
+	}
+
+	sec, ok, err := NewSecrets(p.DB).Assigned(3)
+	if err != nil {
+		t.Fatalf("Assigned: %v", err)
+	}
+	if !ok || sec.Name == "" {
+		t.Fatal("тайна не назначена")
+	}
+	if len(st.Secrets) != 1 || st.Secrets[0].CharacterID != 3 {
+		t.Fatalf("тайны в памяти хода = %+v, want одна у лица 3", st.Secrets)
+	}
 }
 
 // TestDeathThreshold — порог смерти (T-03-19, «Проверка»): при здоровье героя 2%

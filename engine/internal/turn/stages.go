@@ -109,6 +109,10 @@ type TurnState struct {
 	// предлагает меню «принять финал / переиграть / новый мир»; Open — меню
 	// предложено в этом ходе.
 	Finale FinaleMenu
+	// ChapterClosed — реплика закрывает главу сном или обмороком (D-019):
+	// предпуть дал короткий ответ и пропуск исполнения, сама глава закрывается
+	// на коммите после записи хода.
+	ChapterClosed bool
 	// WillHook — завещание героя в мире есть (T-19-03): стадия выбора пути читает
 	// его как крючок следующей сцены; мир сам решает, как его использовать.
 	WillHook bool
@@ -145,7 +149,8 @@ func (p *Pipeline) stages() []Stage {
 		shuttle = bank.New(p.LitDB, p.Clock, nil, nil)
 	}
 	return []Stage{
-		&returnStage{db: p.DB, clock: p.Clock, lastActive: p.LastActive},
+		&returnStage{db: p.DB, clock: p.Clock, lastActive: p.LastActive,
+			slot: workshop.GenerationSlot(), logger: p.Logger},
 		&cutStage{logger: p.Logger},
 		&troupeStage{db: p.DB, lit: p.LitDB, logger: p.Logger},
 		&secretStage{db: p.DB},
@@ -153,7 +158,7 @@ func (p *Pipeline) stages() []Stage {
 		&prepathStage{db: p.DB},
 		&compositionStage{lit: p.LitDB, world: p.DriftDB, logger: p.Logger},
 		&confirmStage{configPath: "config.yaml"},
-		&selectStage{db: p.DB, weaver: p.Weaver, bank: shuttle},
+		&selectStage{db: p.DB, weaver: p.Weaver, bank: shuttle, logger: p.Logger},
 		&feedbackStage{db: p.DB, logger: p.Logger},
 		&executeStage{weaver: p.Weaver, bank: shuttle, logger: p.Logger},
 		&timejumpStage{db: p.DB},
@@ -177,11 +182,19 @@ type returnStage struct {
 	db         *db.Handle
 	clock      ClockSource
 	lastActive time.Time
+	// slot — слот разбора первой реплики главы (D-023); nil — генератор
+	// мастерской не подключён, разбор пропускается.
+	slot   book.Slot
+	logger *journal.Logger
 }
 
 func (*returnStage) Name() string { return "return" }
 
 func (s *returnStage) Run(_ context.Context, st *TurnState) error {
+	// Глубокий разбор первой реплики (D-023): один вызов слота на главу,
+	// повторные реплики читают сохранённый результат (book.DeepRead мемоизирован).
+	s.deepRead(st)
+
 	if s.lastActive.IsZero() {
 		return nil
 	}
@@ -196,6 +209,58 @@ func (s *returnStage) Run(_ context.Context, st *TurnState) error {
 	st.Absence = rep
 	st.AbsentFor = now.Sub(s.lastActive)
 	return nil
+}
+
+// deepRead зовёт разбор первой реплики открытой главы хода (D-023). Ошибка
+// разбора — деградация без отказа: ход идёт прежним путём, реплика не теряется.
+func (s *returnStage) deepRead(st *TurnState) {
+	if s.db == nil || st.Command != nil || strings.TrimSpace(st.Input.PlayerText) == "" {
+		return
+	}
+	slot := s.slot
+	if slot == nil {
+		slot = workshop.GenerationSlot()
+	}
+	if slot == nil {
+		return
+	}
+	ch, ok, err := openChapterForSession(s.db, st.Input.SessionID)
+	if err != nil || !ok {
+		return
+	}
+	if _, err := book.DeepRead(s.db, ch, st.Input.PlayerText,
+		book.DefaultDeepReadConfig(), slot, s.logger); err != nil {
+		// Сбой разбора (нет слота, нечитаемый ответ) ход не валит.
+		return
+	}
+}
+
+// openChapterForSession ищет открытую главу, привязанную к сессии хода: связь
+// главы и сессии держит ядро (колонки в book_chapters нет), поэтому глава
+// выбирается среди открытых при открытой сессии с этим id.
+func openChapterForSession(h *db.Handle, sessionID int64) (book.Chapter, bool, error) {
+	if h == nil || sessionID <= 0 {
+		return book.Chapter{}, false, nil
+	}
+	var ch book.Chapter
+	var status, kind string
+	err := h.QueryRow(
+		`SELECT c.id, c.day, c.title, c.status, c.kind
+		 FROM book_chapters c, sessions s
+		 WHERE c.status = ? AND s.ended_at IS NULL AND s.id = ?
+		 ORDER BY c.id DESC LIMIT 1`,
+		string(book.StatusOpen), sessionID).
+		Scan(&ch.ID, &ch.Day, &ch.Title, &status, &kind)
+	if errors.Is(err, sql.ErrNoRows) {
+		return book.Chapter{}, false, nil
+	}
+	if err != nil {
+		return book.Chapter{}, false, err
+	}
+	ch.Status = book.ChapterStatus(status)
+	ch.Kind = book.ChapterKind(kind)
+	ch.SessionID = sessionID
+	return ch, true, nil
 }
 
 // cutStage — резка реплики (T-03-02): сегменты по знакам препинания, лемматизация
@@ -353,11 +418,21 @@ type prepathStage struct {
 
 func (*prepathStage) Name() string { return "prepath" }
 
+// chapterSleepReply и chapterFaintReply — короткий ответ на закрытие главы
+// явной репликой игрока (D-019): генерация в этом ходе не вызывается.
+const (
+	chapterSleepReply = "Ты засыпаешь. День закончен, глава книги закрыта."
+	chapterFaintReply = "Ты теряешь сознание. Глава книги закрыта."
+)
+
 func (s *prepathStage) Run(_ context.Context, st *TurnState) error {
 	lex := s.lexicon
 	if lex == nil {
 		lex = loadDefaultLexicon()
 	}
+	// Явное закрытие главы (D-019) — до генерации пути: сон или обморок
+	// закрывают день, ответ даётся кодом.
+	s.closeChapterOnSleep(st, bookCloseLexicon(lex))
 	binder := s.binder
 	if binder == nil {
 		roster := Roster{}
@@ -370,6 +445,10 @@ func (s *prepathStage) Run(_ context.Context, st *TurnState) error {
 	lemmas := collectLemmas(st.Cut)
 	intent := hypothesizeIntent(lemmas, lex)
 	mood := detectMood(st.Input.PlayerText, lemmas, lex)
+	// Вердикты издёвки и флирта (D-050) — в живом предпути, после настроения:
+	// словари пакета спрашиваются один раз на реплику и живут в памяти хода.
+	sarcasm := lex.DetectSarcasm(st.Input.PlayerText)
+	flirt := lex.DetectFlirt(st.Input.PlayerText)
 	frame := s.assembleFrame(st)
 	sel := preselect(intent, mood)
 	template := promptTemplate(sel)
@@ -394,6 +473,8 @@ func (s *prepathStage) Run(_ context.Context, st *TurnState) error {
 	st.Prepath = Prepath{
 		Intent:        intent,
 		Mood:          mood,
+		Sarcasm:       sarcasm,
+		Flirt:         flirt,
 		Frame:         frame,
 		Preselect:     sel,
 		Template:      template,
@@ -404,6 +485,42 @@ func (s *prepathStage) Run(_ context.Context, st *TurnState) error {
 	st.HypothesisLemmas = intentLemmas(lex, intent.Name)
 	st.Bindings = append(st.Bindings, bindings...)
 	return nil
+}
+
+// closeChapterOnSleep распознаёт закрытие главы явной репликой игрока (D-019):
+// DetectClose по лексикону сон/обморок, короткий ответ и флаг ChapterClosed.
+// Durable-запись здесь запрещена — главу закрывает commitStage после записи хода.
+func (s *prepathStage) closeChapterOnSleep(st *TurnState, lex *book.Lexicon) bool {
+	if lex == nil || st.Command != nil || st.Lemmatizer == nil {
+		return false
+	}
+	intent, ok, err := book.DetectClose(st.Lemmatizer, lex, st.Input.PlayerText)
+	if err != nil || !ok {
+		return false
+	}
+	// Закрывать нечего, если у сессии нет открытой главы: ход идёт обычным путём.
+	if _, found, err := openChapterForSession(s.db, st.Input.SessionID); err != nil || !found {
+		return false
+	}
+	st.ChapterClosed = true
+	st.Reply = chapterSleepReply
+	if intent == book.UnconsciousIntent {
+		st.Reply = chapterFaintReply
+	}
+	return true
+}
+
+// bookCloseLexicon переводит лексикон намерений хода в форму book для
+// распознавания закрытия главы: файл лексикона у пакетов общий, типы разные.
+func bookCloseLexicon(lex *Lexicon) *book.Lexicon {
+	if lex == nil || len(lex.Intents) == 0 {
+		return nil
+	}
+	out := &book.Lexicon{Intents: make([]book.IntentEntry, 0, len(lex.Intents))}
+	for _, e := range lex.Intents {
+		out.Intents = append(out.Intents, book.IntentEntry{Intent: e.Intent, Lemmas: e.Lemmas, Verbs: e.Verbs})
+	}
+	return out
 }
 
 // intentLemmas возвращает леммы и глаголы намерения из лексикона — гипотезу,
@@ -477,6 +594,11 @@ func (s *confirmStage) Run(ctx context.Context, st *TurnState) error {
 		}
 	}
 	st.Confirm = confirm(ctx, st, cfg)
+	// Явное закрытие главы — механическое намерение: считаем его подтверждённым,
+	// чтобы закрывающая реплика дошла до журнала хода (D-019).
+	if st.ChapterClosed {
+		st.Confirm.Decision = DecisionConfirmed
+	}
 	return nil
 }
 
@@ -492,6 +614,7 @@ type selectStage struct {
 	saw       *selector.Saw // Пила (T-03-06); nil — рекомендации нет.
 	sawThread int64         // нить отношений для шага Пилы (0 — дефолт).
 	sawLink   selector.MoodLink
+	logger    *journal.Logger // журнал станка; nil — сбой назначения тайны не пишется.
 }
 
 func (*selectStage) Name() string { return "select" }
@@ -518,6 +641,54 @@ func (s *selectStage) Run(_ context.Context, st *TurnState) error {
 	st.Path = string(dec.Path)
 	st.SawRecommendation = selector.RecommendationCode(rec)
 	st.SelectorDecision = dec.Encode()
+	// Тайна лица — распоряжение Селектора (D-054): уникальная сцена (путь Ткача)
+	// с названным лицом даёт ему первую свободную тайну полотна.
+	if err := s.assignSecret(st, dec); err != nil && s.logger != nil {
+		_ = s.logger.Event("turn", "turn.secret_assign_fail",
+			journal.Field{Key: "err", Value: err.Error()})
+	}
+	return nil
+}
+
+// assignSecret назначает тайну лицу труппы (D-054): только на пути Ткача,
+// только лицу без тайны и только если в полотне осталась свободная тайна.
+// Ошибка записи ход не валит — тайна необязательна.
+func (s *selectStage) assignSecret(st *TurnState, dec selector.Decision) error {
+	if s.db == nil || st.Roster == nil || st.ChapterClosed || dec.Path != selector.PathWeaver {
+		return nil
+	}
+	secrets := NewSecrets(s.db)
+	taken := make(map[string]bool, len(st.Secrets))
+	for _, a := range st.Secrets {
+		taken[a.Secret.Name] = true
+	}
+	// Названное лицо — цель первого выбора; если реплика никого не назвала,
+	// тайна достаётся первому лицу труппы без тайны.
+	targets := detectMentions(*st.Roster, st.Input.PlayerText)
+	if len(targets) == 0 {
+		targets = st.Roster.NPCs
+	}
+	for _, npc := range targets {
+		if npc.ID == heroCharacterID || npc.Deity || npc.Name == "" {
+			continue
+		}
+		if _, ok, err := secrets.Assigned(npc.ID); err != nil {
+			return err
+		} else if ok {
+			continue
+		}
+		for _, sec := range secretCanvas {
+			if taken[sec.Name] {
+				continue
+			}
+			if err := secrets.Assign(npc.ID, sec); err != nil {
+				return err
+			}
+			st.Secrets = append(st.Secrets, AssignedSecret{CharacterID: npc.ID, Secret: sec})
+			return nil
+		}
+		return nil
+	}
 	return nil
 }
 
@@ -581,6 +752,11 @@ func (*executeStage) Name() string { return "execute" }
 func (s *executeStage) Run(ctx context.Context, st *TurnState) error {
 	if st.Command != nil {
 		st.Reply = commandReply(st.Command.Name)
+		return nil
+	}
+	// Глава закрыта сном или обмороком (D-019): предпуть уже дал короткий ответ,
+	// генерация пути не нужна.
+	if st.ChapterClosed {
 		return nil
 	}
 	// Неподтверждённый смысл — переспрос нейтральной записью (T-03-04, шаг 2).
@@ -937,11 +1113,20 @@ func (*commitStage) Name() string { return "commit" }
 
 func (s *commitStage) Run(_ context.Context, st *TurnState) error {
 	st.LatencyMS = time.Since(st.StartedAt).Milliseconds()
+	committed := shouldCommit(st)
 	if err := commitTurn(st, s.db, s.FailTable); err != nil {
 		return err
 	}
 	if s.db == nil {
 		return nil
+	}
+	// Явное закрытие главы (D-019) — после записи закрывающего хода: Chapter.Close
+	// закрывает главу, сессию и ставит заказ редактуры. Порядок убирает гонку
+	// воркера редактуры с ещё не записанной репликой.
+	if committed && st.ChapterClosed {
+		if err := closeChapterAfterCommit(s.db, st); err != nil {
+			s.logAfterCommit("chapter_close", err)
+		}
 	}
 	// После успешного хода выбранная семья композиции бумпит счётчики дрейфа
 	// одной транзакцией core (T-10-11, шаг 6). Запись идёт после коммита: её
@@ -967,4 +1152,19 @@ func (s *commitStage) logAfterCommit(step string, err error) {
 		journal.Field{Key: "stage", Value: "commit"},
 		journal.Field{Key: "step", Value: step},
 		journal.Field{Key: "error", Value: err.Error()})
+}
+
+// closeChapterAfterCommit закрывает главу закрывающего хода (D-019): Chapter.Close
+// переводит главу в closed, закрывает её сессию и ставит заказ редактуры. Ход
+// уже записан, поэтому заказ не обгоняет закрывающую реплику.
+func closeChapterAfterCommit(h *db.Handle, st *TurnState) error {
+	ch, found, err := openChapterForSession(h, st.Input.SessionID)
+	if err != nil || !found {
+		return err
+	}
+	now := st.StartedAt
+	if now.IsZero() {
+		now = time.Now()
+	}
+	return ch.Close(h, now.UTC().Format(time.RFC3339))
 }

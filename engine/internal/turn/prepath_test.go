@@ -6,7 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"tns65/internal/book"
 	"tns65/internal/testkit"
 )
 
@@ -178,4 +180,141 @@ func findBinding(bindings []Binding, token string) *Binding {
 		}
 	}
 	return nil
+}
+
+// TestChapterClosesOnSleepAfterCommit — D-019: предпуть только распознаёт сон,
+// даёт короткий ответ и пропускает исполнение; глава закрывается на коммите
+// после записи закрывающего хода.
+func TestChapterClosesOnSleepAfterCommit(t *testing.T) {
+	p, _ := newTestPipeline(t)
+	ch, err := book.OpenChapter(p.DB, 1, "2026-10-27T08:00:00Z")
+	if err != nil {
+		t.Fatalf("OpenChapter: %v", err)
+	}
+	lex := loadRealLexicon(t)
+
+	st := &TurnState{
+		Input:      TurnInput{SessionID: ch.SessionID, PlayerText: "Мы легли спать"},
+		StartedAt:  time.Date(2026, 10, 27, 22, 0, 0, 0, time.UTC),
+		Lemmatizer: wordLemmatizer{},
+	}
+	if err := (&prepathStage{db: p.DB, lexicon: lex}).Run(context.Background(), st); err != nil {
+		t.Fatalf("prepath: %v", err)
+	}
+	if !st.ChapterClosed {
+		t.Fatal("сон не распознан")
+	}
+	if st.Reply != chapterSleepReply {
+		t.Fatalf("ответ = %q, want %q", st.Reply, chapterSleepReply)
+	}
+	// Предпуть — только чтение: глава открыта, ходов ещё нет.
+	if got := chapterStatus(t, p, ch.ID); got != string(book.StatusOpen) {
+		t.Fatalf("статус главы после предпути = %q, want open", got)
+	}
+	if n := tableCount(t, p, "turns"); n != 0 {
+		t.Fatalf("turns после предпути = %d, want 0", n)
+	}
+	if n := tableCount(t, p, "workshop_queue"); n != 0 {
+		t.Fatalf("очередь мастерской после предпути = %d, want 0", n)
+	}
+
+	// Политика Confirm: закрывающее намерение форсируется подтверждённым, даже
+	// когда словарный голос не набрал порог (у хода нет резки).
+	if err := (&confirmStage{Config: DefaultConfirmConfig()}).Run(context.Background(), st); err != nil {
+		t.Fatalf("confirm: %v", err)
+	}
+	if !st.Confirm.Confirmed() {
+		t.Fatalf("закрывающий ход не подтверждён: %+v", st.Confirm)
+	}
+
+	// Исполнение пути не перетирает короткий ответ.
+	if err := (&executeStage{}).Run(context.Background(), st); err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	if st.Reply != chapterSleepReply {
+		t.Fatalf("execute перетёр ответ: %q", st.Reply)
+	}
+
+	// Коммит пишет закрывающий ход и только затем закрывает главу.
+	if err := (&commitStage{db: p.DB}).Run(context.Background(), st); err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+	var player, reply string
+	if err := p.DB.QueryRow(
+		`SELECT player_text, reply_text FROM turns WHERE session_id = ?`, ch.SessionID).
+		Scan(&player, &reply); err != nil {
+		t.Fatalf("SELECT turns: %v", err)
+	}
+	if player != "Мы легли спать" || reply != chapterSleepReply {
+		t.Fatalf("журнал закрывающего хода = (%q, %q)", player, reply)
+	}
+	if got := chapterStatus(t, p, ch.ID); got != string(book.StatusClosed) {
+		t.Fatalf("статус главы после коммита = %q, want closed", got)
+	}
+	var ended int
+	if err := p.DB.QueryRow(`SELECT ended_at IS NOT NULL FROM sessions WHERE id = ?`, ch.SessionID).
+		Scan(&ended); err != nil {
+		t.Fatalf("SELECT sessions.ended_at: %v", err)
+	}
+	if ended == 0 {
+		t.Fatal("сессия закрывающего хода не закрыта")
+	}
+	var edits int
+	if err := p.DB.QueryRow(`SELECT COUNT(*) FROM workshop_queue WHERE kind = 'edit'`).Scan(&edits); err != nil {
+		t.Fatalf("COUNT(workshop_queue edit): %v", err)
+	}
+	if edits != 1 {
+		t.Fatalf("заказов редактуры = %d, want 1", edits)
+	}
+}
+
+// chapterStatus читает статус главы.
+func chapterStatus(t *testing.T, p *Pipeline, chapterID int64) string {
+	t.Helper()
+	var status string
+	if err := p.DB.QueryRow(`SELECT status FROM book_chapters WHERE id = ?`, chapterID).Scan(&status); err != nil {
+		t.Fatalf("SELECT book_chapters.status: %v", err)
+	}
+	return status
+}
+
+// TestPrepathVerdicts — D-050: детекторы издёвки и флирта спрашиваются в живом
+// предпути и сохраняются в состоянии хода.
+func TestPrepathVerdicts(t *testing.T) {
+	p, _ := newTestPipeline(t)
+	lex := loadRealLexicon(t)
+
+	cases := []struct {
+		name      string
+		text      string
+		sarcastic bool
+		flirt     bool
+	}{
+		{"сарказм", "Ну да, конечно, гениально.", true, false},
+		{"флирт", "Ты такая горячая сегодня.", false, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			st := &TurnState{Input: TurnInput{SessionID: 1, PlayerText: tc.text}}
+			if err := (&prepathStage{db: p.DB, lexicon: lex}).Run(context.Background(), st); err != nil {
+				t.Fatalf("prepath: %v", err)
+			}
+			if st.Prepath.Sarcasm.Sarcastic != tc.sarcastic {
+				t.Fatalf("сарказм %q = %+v, want %v", tc.text, st.Prepath.Sarcasm, tc.sarcastic)
+			}
+			if st.Prepath.Flirt.Flirt != tc.flirt {
+				t.Fatalf("флирт %q = %+v, want %v", tc.text, st.Prepath.Flirt, tc.flirt)
+			}
+		})
+	}
+}
+
+// loadRealLexicon читает лексикон языкового пакета ru из корня движка.
+func loadRealLexicon(t *testing.T) *Lexicon {
+	t.Helper()
+	lex, err := LoadLexicon(filepath.Join("..", "..", "packs", "ru"))
+	if err != nil {
+		t.Fatalf("LoadLexicon(packs/ru): %v", err)
+	}
+	return lex
 }

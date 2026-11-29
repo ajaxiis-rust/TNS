@@ -10,8 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"tns65/internal/book"
 	"tns65/internal/db"
 	"tns65/internal/journal"
+	"tns65/internal/testkit"
 )
 
 // newTestPipeline создаёт оперативную базу мира и журнал во временном каталоге
@@ -171,6 +173,40 @@ func stageEvents(t *testing.T, logPath string) []string {
 		}
 	}
 	return names
+}
+
+// TestReturnStageDeepReadOnce — D-023: разбор первой реплики зовётся в начале
+// хода один раз на главу; повторная реплика читает сохранённый результат.
+func TestReturnStageDeepReadOnce(t *testing.T) {
+	p, _ := newTestPipeline(t)
+	ch, err := book.OpenChapter(p.DB, 1, "2026-10-27T08:00:00Z")
+	if err != nil {
+		t.Fatalf("OpenChapter: %v", err)
+	}
+
+	slot := testkit.NewFakeSlot()
+	slot.SetResponse(book.DeepReadRole,
+		`{"intent":{"value":"найти брата","quote":"найти брата","confidence":0.9}}`)
+
+	stage := &returnStage{db: p.DB, slot: slot, logger: p.Logger}
+	for _, text := range []string{"Хочу найти брата.", "Я всё ещё ищу."} {
+		st := &TurnState{Input: TurnInput{
+			SessionID: ch.SessionID, PlayerText: text, At: time.Now(),
+		}}
+		if err := stage.Run(context.Background(), st); err != nil {
+			t.Fatalf("return(%q): %v", text, err)
+		}
+	}
+	if got := slot.Calls(); got != 1 {
+		t.Fatalf("вызовов разбора = %d, want 1", got)
+	}
+	var n int
+	if err := p.DB.QueryRow(`SELECT COUNT(*) FROM deep_reads WHERE chapter_id = ?`, ch.ID).Scan(&n); err != nil {
+		t.Fatalf("COUNT(deep_reads): %v", err)
+	}
+	if n != 1 {
+		t.Fatalf("строк deep_reads = %d, want 1", n)
+	}
 }
 
 func readJournalLines(t *testing.T, path string) []string {

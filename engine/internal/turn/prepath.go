@@ -697,8 +697,14 @@ const (
 // смысла предпуть только читает и готовит: всё это живёт в памяти хода, а в базу
 // попадает на коммите стоп-крана (T-03-05, LT-07.1).
 type Prepath struct {
-	Intent        Intent
-	Mood          string
+	Intent Intent
+	Mood   string
+	// Sarcasm — вердикт детектора издёвки (D-050): словарь сарказма пакета
+	// спрашивается в живом ходе, а не только в тестах.
+	Sarcasm SarcasmVerdict
+	// Flirt — вердикт детектора флирта и эротики (D-050): чат-контур erotic.json
+	// спрашивается в живом ходе; пробитый порог сарказма гасит скор внутри.
+	Flirt         FlirtVerdict
 	Frame         SceneFrame
 	Preselect     Preselect
 	Template      string
