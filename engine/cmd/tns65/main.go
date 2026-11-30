@@ -1478,6 +1478,11 @@ func runForgeBookTask(payloadJSON string) int {
 		return 1
 	}
 
+	// D-104: ребёнок пишет в журнал роя, а не в журнал ядра — engine.log
+	// остаётся с одним писателем (ядро). Журнал открывается до проверок
+	// реестра — отказ ребёнка не теряется.
+	forgeLogger, _ := journal.New(swarmLogPath)
+
 	// D-172: порча реестра семей не выключает композицию молча — ковка книги
 	// отказывает явным сообщением, а не куёт без семей.
 	fams, err := structural.LoadFamilies(filepath.Join(db.BaseRoot, "archetypes.json"))
@@ -1488,9 +1493,6 @@ func runForgeBookTask(payloadJSON string) int {
 
 	// Э3: ковка чанков книги идёт по маршруту sources этого процесса —
 	// отдельный запуск роя собирает слот сам, слот ядра сюда не переходит.
-	// D-104: ребёнок пишет в журнал роя, а не в журнал ядра — engine.log
-	// остаётся с одним писателем (ядро).
-	forgeLogger, _ := journal.New(swarmLogPath)
 	recorder := wireWorkshopSlot(forgeLogger)
 	// T-20-03: ребёнок ковки поднимает клиент эмбеддингов сам — векторы чанков
 	// (writeBankVector) и векторный счёт смыслов разбора живут в этом процессе.
