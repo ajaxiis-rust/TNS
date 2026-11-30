@@ -2,24 +2,22 @@
 
 Exported symbols only. Bodies stripped.
 
-## `_/home/ajaxii/PRJ/TNS65/engine/e2e`
+## `cmd/tns65`
+
+```go
+func (packCensor) Check(text string) (bool, []string)
+func TestForgeBookWritesSharedLiterary(t *testing.T)
+func TestNamePoolFillWritesSharedLiterary(t *testing.T)
+func TestRingStep(t *testing.T)
+```
+
+## `e2e`
 
 ```go
 func TestVerne(t *testing.T)
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/bake`
-
-```go
-func Bake(cfg Config) (error)
-func TestBakeFreezes(t *testing.T)
-func TestBakeIdempotent(t *testing.T)
-struct Config
-var ErrAlreadyBaked
-var ErrNoNarratives
-```
-
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/bank`
+## `internal/bank`
 
 ```go
 const Budget
@@ -39,7 +37,11 @@ func DefaultPatternCache() (*PatternCache)
 func New(reader *db.Handle, clock Clock, slot Slot, binder Binder, opts ...Option) (*Bank)
 func NewPatternCache() (*PatternCache)
 func TestBank(t *testing.T)
+func TestBankDefaultRoutineWithoutOverlap(t *testing.T)
+func TestBankEmptyReturnsErrNoRecord(t *testing.T)
+func TestBankSelectsByTags(t *testing.T)
 func TestScenePattern(t *testing.T)
+func TestScenePatternDefaultFallback(t *testing.T)
 func WithPatternCache(c *PatternCache) (Option)
 interface Binder
 interface Clock
@@ -54,9 +56,13 @@ var ErrNoReader
 var ErrNoRecord
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/birth`
+## `internal/birth`
 
 ```go
+const BankClaim
+const BankHook
+const BankPromise
+const DefaultPacksRoot
 const ExitDuplicate
 const ExitInvalid
 func (*ExitError) Error() (string)
@@ -71,10 +77,13 @@ func (*liveScoutSlot) Stream(ctx context.Context, prompt string) (chan string, e
 func (Code) String() (string)
 func (Layers) PlayerJSON() ([]byte, error)
 func (Layers) PlayerView() (PlayerView)
+func (ProfileLayer) Code() (Code)
+func (fakeSynopsisLemmatizer) Lemmatize(text string) ([]lemmarpc.Token, error)
 func AllCodes() ([]Code)
 func AvailableLangs() ([]string, error)
 func Birth(a *Ancketa, cfg Config) (*Result, error)
 func CheckConsumers(c Consumers, fields []string) (error)
+func DefaultConfig(logger *journal.Logger, lemmatizer Lemmatizer) (Config)
 func DefaultMemoryParams() (MemoryParams)
 func List(root string) ([]World, error)
 func LoadAppearances() ([]string, error)
@@ -87,28 +96,37 @@ func LoadMetrics() ([]Metric, error)
 func LoadVoices() ([]string, error)
 func NewLayers(worldSlug, psychotype string, mem MemoryParams) (Layers)
 func Pack(a *Ancketa) ([]Card, error)
+func ParseAnalysis(raw string) (Analysis, error)
 func ParseCode(s string) (Code, error)
 func ProfileFromCode(code Code, metrics []Metric) (Profile, error)
+func ReadProfile(h *db.Handle) (ProfileLayer, error)
+func StoreAnalysis(world, forge *db.Handle, raw string) (Analysis, error)
 func TestAnchorBench(t *testing.T)
 func TestAnchorForced(t *testing.T)
 func TestAnchorLangFilter(t *testing.T)
+func TestAnchorLemmaBoost(t *testing.T)
 func TestAnchorMaterial(t *testing.T)
 func TestAnchorMaterialMissingNarrative(t *testing.T)
 func TestAnchorNearest(t *testing.T)
 func TestAnchorNoLLM(t *testing.T)
+func TestAnchorSynopsisLemmas(t *testing.T)
 func TestAncketa(t *testing.T)
 func TestAncketaData(t *testing.T)
 func TestAncketaRejectNoFiles(t *testing.T)
 func TestAncketaSourceBook(t *testing.T)
-func TestAncketaSynopsisSentences(t *testing.T)
+func TestAncketaSynopsisLength(t *testing.T)
 func TestAncketaWorldRules(t *testing.T)
 func TestAvailableLangs(t *testing.T)
 func TestBirthBaseRootDefault(t *testing.T)
 func TestBirthCreatesWorld(t *testing.T)
 func TestBirthDescriptionTokens(t *testing.T)
 func TestBirthDuplicateSlug(t *testing.T)
+func TestBirthGazetteerFromSeedRoot(t *testing.T)
+func TestBirthKeepsUnmarkedDir(t *testing.T)
+func TestBirthKeepsWorldWithDB(t *testing.T)
 func TestBirthLocalPreset(t *testing.T)
 func TestBirthOnShippedBases(t *testing.T)
+func TestBirthReplacesCreatingDir(t *testing.T)
 func TestBirthRollback(t *testing.T)
 func TestBirthSourceBookBinding(t *testing.T)
 func TestBirthSourceBookRequired(t *testing.T)
@@ -121,6 +139,7 @@ func TestEmptySynopsis(t *testing.T)
 func TestEstatesCoverAllOrders(t *testing.T)
 func TestFavoriteBooksBirth(t *testing.T)
 func TestFavoriteBooksValidation(t *testing.T)
+func TestGeoSeedDistanceGeo(t *testing.T)
 func TestGeoSeedFiction(t *testing.T)
 func TestGeoSeedMixed(t *testing.T)
 func TestGeoSeedReal(t *testing.T)
@@ -132,18 +151,31 @@ func TestNoProseAtBirthRejectsSeededProse(t *testing.T)
 func TestNpcLayers(t *testing.T)
 func TestPack96(t *testing.T)
 func TestPackDeterministic(t *testing.T)
+func TestParseAnalysis(t *testing.T)
+func TestParseAnalysisStrict(t *testing.T)
 func TestPsychotypeSpace(t *testing.T)
 func TestSeedDeterminism(t *testing.T)
 func TestSeedFill(t *testing.T)
+func TestSharedLiteraryDBOnePerInstance(t *testing.T)
+func TestSharedLiteraryDBSourceBookUpsert(t *testing.T)
+func TestStoreAnalysis(t *testing.T)
+func TestStoreAnalysisInvalid(t *testing.T)
+func TestValidateConsumersTable(t *testing.T)
+func TestValidateForConfigDescription(t *testing.T)
 func TestValidateLang(t *testing.T)
 func TestValidateLangExplicitPath(t *testing.T)
 func TestValidateLangFields(t *testing.T)
 func TestVerifyBaseChecksum(t *testing.T)
 func TestWorldList(t *testing.T)
+func TestWorldListBrokenWorld(t *testing.T)
 func Validate(a *Ancketa) (error)
 func ValidateLang(a *Ancketa) (*FieldError)
 func VerifyBaseChecksum(dbPath string) (error)
 interface DeepScout
+interface Lemmatizer
+struct Analysis
+struct AnalysisPsychotype
+struct AnalysisVoice
 struct Ancketa
 struct Axis
 struct Card
@@ -161,6 +193,7 @@ struct Layers
 struct MemoryParams
 struct Metric
 struct PlayerView
+struct ProfileLayer
 struct Result
 struct StateLayer
 struct ValidationError
@@ -169,14 +202,16 @@ struct WorldFields
 type Code
 type Profile
 var Axes
+var ErrAnalysisContract
 var ErrDuplicateSlug
 var ErrNoWorld
 var Fields
+var SeedRoot
 var WorldFrozenFields
 var WorldReaskedFields
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/book`
+## `internal/book`
 
 ```go
 const AssembleVersion
@@ -192,6 +227,7 @@ const ClaimProposalRole
 const ClaimProposed
 const CloseByLimit
 const CloseByPlayer
+const DayMinutes
 const DeepReadRole
 const DigestMaxSentences
 const DigestMinSentences
@@ -224,7 +260,9 @@ func (Trigger) Tabs() ([]WindowTab)
 func (Trigger) WindowID() (string)
 func (editsLemmatizer) Lemmatize(text string) ([]lemmarpc.Token, error)
 func (sleepLemmatizer) Lemmatize(text string) ([]lemmarpc.Token, error)
-func ApplyPlayerEdits(h *db.Handle, chapterID int64, edits []PlayerEdit) (EditResult, error)
+func ActiveDeepReadConfig() (DeepReadConfig)
+func ActiveWakeConfig() (WakeConfig)
+func ApplyPlayerEdits(h *db.Handle, chapterID int64, edits []PlayerEdit, embedder models.Embedder) (EditResult, error)
 func ApproveClaim(h *db.Handle, claimID int64) (error)
 func AssembleChapter(h *db.Handle, ch Chapter) (error)
 func AutoClose(h *db.Handle, now string, slot Slot) (Chapter, bool, error)
@@ -232,8 +270,10 @@ func BuildDigest(ctx context.Context, h *db.Handle, slot DigestSlot, chapterID i
 func CanPublish(h *db.Handle, chapterID int64) (bool)
 func ClaimDrift(h *db.Handle, claimID int64) (float64, error)
 func CloseIntentOf(lemmas []string, lex *Lexicon) (string, bool)
+func CloseIntents() ([]string)
 func CountDigestSentences(text string) (int)
 func CurrentClaim(h *db.Handle) (Claim, error)
+func DayOfWorld(worldMin int64) (int64)
 func DeepRead(h *db.Handle, ch Chapter, replica string, cfg DeepReadConfig, slot Slot, logger *journal.Logger) (DeepReadResult, error)
 func DefaultDeepReadConfig() (DeepReadConfig)
 func DefaultWakeConfig() (WakeConfig)
@@ -265,35 +305,50 @@ func PrologueText(h *db.Handle) (string, error)
 func ProposeClaim(ctx context.Context, h *db.Handle, slot ClaimSlot, embedder models.Embedder) (Claim, error)
 func Publish(h *db.Handle, chapterID, version int64) (error)
 func ReadyDir(root, slug string) (string)
+func RunEditOrder(ctx context.Context, deps workshop.RunnerDeps, o *workshop.Order) (string, error)
+func RunWakeupOrder(ctx context.Context, deps workshop.RunnerDeps, o *workshop.Order) (string, error)
 func SaveClaim(ctx context.Context, h *db.Handle, embedder models.Embedder, text string, status ClaimStatus) (Claim, error)
 func SaveEpilogue(h *db.Handle, title, text string) (Chapter, error)
 func ScenePeaks(h *db.Handle, sceneID int64) ([]Peak, error)
-func SedimentPriority(h *db.Handle, sceneID int64) (int, error)
+func SetDeepReadConfig(cfg DeepReadConfig)
+func SetWakeConfig(cfg WakeConfig)
 func SplitDigestSentences(text string) ([]string)
 func TestAssemble(t *testing.T)
 func TestAutoClose(t *testing.T)
+func TestAutoCloseAssembles(t *testing.T)
 func TestAutoCloseBeforeLimit(t *testing.T)
 func TestAutoCloseWorldNotesSlot(t *testing.T)
+func TestBookConfigSections(t *testing.T)
 func TestChapterDay(t *testing.T)
 func TestClaim(t *testing.T)
 func TestCloseIntents(t *testing.T)
 func TestDeepRead(t *testing.T)
 func TestDigest(t *testing.T)
+func TestEditPublication(t *testing.T)
 func TestEdits(t *testing.T)
 func TestEpilogue(t *testing.T)
 func TestExport(t *testing.T)
 func TestExportReady(t *testing.T)
 func TestMain(m *testing.M)
+func TestOpenChapterEnqueuesWakeForge(t *testing.T)
 func TestOpenChapterResetsDrift(t *testing.T)
+func TestOpenChapterWorldDay(t *testing.T)
+func TestProposeClaimIdempotent(t *testing.T)
 func TestPublish(t *testing.T)
 func TestPublishGate(t *testing.T)
+func TestRunWakeupOrder(t *testing.T)
+func TestSlotContextDeadline(t *testing.T)
 func TestToc(t *testing.T)
 func TestTrigger(t *testing.T)
 func TestWake(t *testing.T)
 func TestWindow(t *testing.T)
+func TestWindowClaimDrift(t *testing.T)
+func TestWindowRawLogLatestSession(t *testing.T)
 func ValidateClaim(text string) (error)
 func ValidateDigest(text string) (error)
 func WindowTabs() ([]WindowTab)
+func WorldDayAt(h *db.Handle, now time.Time) (int64, bool)
+func WorldStartedAt(h *db.Handle) (int64, time.Time, bool)
 func WriteDigest(h *db.Handle, chapterID int64, digest string) (error)
 interface ClaimSlot
 interface Clock
@@ -332,7 +387,6 @@ type Format
 type PeakKind
 type WakeStatus
 type WindowEntry
-var CloseIntents
 var ErrChapterNotOpen
 var ErrChapterNotProcessed
 var ErrChapterNotPublished
@@ -354,9 +408,11 @@ var ErrTextNotProcessed
 var ErrWakeHooks
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/cast`
+## `internal/cast`
 
 ```go
+const KindCast
+const ReasonUnchangedKey
 const RoleAlly
 const RoleAntagonist
 const RoleAuthority
@@ -368,28 +424,45 @@ const RoleTrickster
 const RoleVictim
 const StatusCandidate
 const StatusConfirmed
+func (*countLemmatizer) Lemmatize(text string) ([]lemmarpc.Token, error)
 func (BookCharacter) DescriptionText() (string)
 func (fakeLemmatizer) Lemmatize(text string) ([]lemmarpc.Token, error)
 func (pickResolver) ResolveRole(_ context.Context, _, _ string, _ []cast.Role) (cast.Role, error)
+func (punctLemmatizer) Lemmatize(text string) ([]lemmarpc.Token, error)
+func BookCast(lit *db.Handle, bookID int64) ([]CastEntry)
+func Build(lit *db.Handle, opts BuildOptions) (BuildReport, error)
 func CharacterByID(lit *db.Handle, id int64) (BookCharacter, error)
 func ChunkByOrd(lit *db.Handle, bookID, ord int64) (BookChunk, error)
-func ChunkRoles(chunks []Chunk, c Candidate, dict *RoleDict, opts RoleOptions) ([]ChunkRole, error)
+func ChunkRoles(sents Sentences, c Candidate, dict *RoleDict, opts RoleOptions) ([]ChunkRole, error)
 func DefaultRoleDict() (*RoleDict)
-func Describe(chunks []Chunk, cands []Candidate, dict *DescribeDict, opts DescribeOptions) ([]Described, error)
-func DescriptionByName(lit *db.Handle, name string) (string, bool)
+func Describe(sents Sentences, cands []Candidate, dict *DescribeDict, opts DescribeOptions) ([]Described, error)
+func DescriptionByName(lit *db.Handle, bookID int64, name string) (string, bool, error)
+func FoldNameFamilies(cands []Candidate, families NameFamilies) ([]Candidate)
+func FoldNameForms(cands []Candidate) ([]Candidate)
 func InsertCharacter(lit *db.Handle, c BookCharacter) (int64, error)
 func InsertChunk(lit *db.Handle, c BookChunk) (int64, error)
 func InsertMention(lit *db.Handle, m BookMention) (error)
 func InsertRole(lit *db.Handle, r BookRole) (int64, error)
 func LoadDescriptions(path string) (*DescribeDict, error)
+func LoadNameFamilies(path string) (NameFamilies, error)
 func LoadNames(path string) ([]string, error)
 func MergeRoles(rs []ChunkRole) ([]BookRole)
+func NameStem(lemma, lang string) (string)
+func NameStemShort(lemma, lang string) (string)
 func Profile(lang string) (LangProfile, bool)
 func PromoteTopConfirmed(lit *db.Handle, bookID int64, n int) ([]BookCharacter, error)
 func RoleAt(segs []BookRole, ord int64) (Role)
 func RoleList() ([]Role)
 func Scan(chunks []Chunk, opts ScanOptions) ([]Candidate, error)
+func TestAliasAcceptanceFixture(t *testing.T)
+func TestBookCast(t *testing.T)
+func TestBuildCastMap(t *testing.T)
+func TestBuildConfirmMentions(t *testing.T)
+func TestBuildNamesList(t *testing.T)
+func TestBuildTieResolver(t *testing.T)
+func TestBuildTokenizesOnce(t *testing.T)
 func TestCastCeilings(t *testing.T)
+func TestCastFormsField(t *testing.T)
 func TestCastStore(t *testing.T)
 func TestDescribeDeterministic(t *testing.T)
 func TestDescribeHabitVerb(t *testing.T)
@@ -398,6 +471,19 @@ func TestDescribeNegation(t *testing.T)
 func TestDescribeNeighborNotAttributed(t *testing.T)
 func TestDescribeWindowExtraction(t *testing.T)
 func TestDescriptionByName(t *testing.T)
+func TestDescriptionByNameBookScope(t *testing.T)
+func TestDescriptionByNameReadError(t *testing.T)
+func TestFoldGenderGuard(t *testing.T)
+func TestFoldNameForms(t *testing.T)
+func TestFoldShortStem(t *testing.T)
+func TestFoldShortStemNoChunk(t *testing.T)
+func TestFoldShortStemSharedChunk(t *testing.T)
+func TestNameFamiliesFold(t *testing.T)
+func TestNameFamiliesMissingFile(t *testing.T)
+func TestNameFamiliesNoCrossFamily(t *testing.T)
+func TestNameStem(t *testing.T)
+func TestPackNamesFamilies(t *testing.T)
+func TestPromoteKeepsForms(t *testing.T)
 func TestPromoteTopConfirmed(t *testing.T)
 func TestPromoteTopConfirmedEmpty(t *testing.T)
 func TestRoleListValid(t *testing.T)
@@ -406,8 +492,22 @@ func TestRolesDisputedResolver(t *testing.T)
 func TestRolesEmptyRole(t *testing.T)
 func TestRolesNegation(t *testing.T)
 func TestScanCandidates(t *testing.T)
+func TestScanCommonCensusDrops(t *testing.T)
+func TestScanCommonCensusKeepsName(t *testing.T)
+func TestScanCommonNoise(t *testing.T)
+func TestScanCommonStoplist(t *testing.T)
+func TestScanFullNameJoins(t *testing.T)
+func TestScanFullNameKeepsSingles(t *testing.T)
+func TestScanFullNameNeedsRepeat(t *testing.T)
+func TestScanGluesNameForms(t *testing.T)
 func TestScanImportsNames(t *testing.T)
+func TestScanPatronymicAloneKept(t *testing.T)
+func TestScanPatronymicAttaches(t *testing.T)
+func TestScanPatronymicNoDuplicate(t *testing.T)
+func TestScanSentenceStartNoise(t *testing.T)
+func TestScanShortNames(t *testing.T)
 func TestScanWithoutLemmatizer(t *testing.T)
+func TokenizeSentences(chunks []Chunk, lem Lemmatizer) (Sentences, error)
 func ValidRole(s string) (bool)
 interface Lemmatizer
 interface RoleResolver
@@ -415,7 +515,10 @@ struct BookCharacter
 struct BookChunk
 struct BookMention
 struct BookRole
+struct BuildOptions
+struct BuildReport
 struct Candidate
+struct CastEntry
 struct Chunk
 struct ChunkRole
 struct DescribeAxis
@@ -427,13 +530,15 @@ struct RoleDict
 struct RoleEvidence
 struct RoleOptions
 struct ScanOptions
+struct Sentences
 struct TraitEvidence
+type NameFamilies
 type Role
 var ErrCharacterNotFound
 var ErrChunkNotFound
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/censor`
+## `internal/censor`
 
 ```go
 func (*Checker) Check(text string) (bool, []string)
@@ -443,6 +548,7 @@ func (errLemmatizer) Lemmatize(string) ([]lemmarpc.Token, error)
 func (fakeLemmatizer) Lemmatize(text string) ([]lemmarpc.Token, error)
 func Check(text string, lang string) (bool, []string)
 func Close()
+func HasNameTag(tags []string) (bool)
 func IsRefusal(text, lang string) (bool, string)
 func LoadRefusals(packDir string) ([]string, error)
 func LoadStoplist(packDir string) ([]string, error)
@@ -452,6 +558,7 @@ func NewDetector(markers []string) (*Detector)
 func TestCheck(t *testing.T)
 func TestCheckErr(t *testing.T)
 func TestCheckerCache(t *testing.T)
+func TestHasNameTag(t *testing.T)
 func TestLemmaForms(t *testing.T)
 func TestLoadStoplistProfile(t *testing.T)
 func TestLoadStoplistProfileMissing16(t *testing.T)
@@ -460,13 +567,29 @@ func TestRealProfileCensor(t *testing.T)
 func TestRealRefusals(t *testing.T)
 func TestRealStoplistProfile(t *testing.T)
 func TestRefusal(t *testing.T)
+func TestRefusalCachePerLanguage(t *testing.T)
 func TestStoplistGolden(t *testing.T)
 interface Lemmatizer
 struct Checker
 struct Detector
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/core`
+## `internal/configyaml`
+
+```go
+func (Section) Field(key string) (string)
+func (Section) List(key string) ([]string)
+func Load(path, name string) (Section, error)
+func Parse(data, name string) (Section, error)
+func Scalar(v string) (string)
+func TestListStopsAtNextKey(t *testing.T)
+func TestLoad(t *testing.T)
+func TestParseSection(t *testing.T)
+func TestScalar(t *testing.T)
+struct Section
+```
+
+## `internal/core`
 
 ```go
 const WorkshopSlots
@@ -476,6 +599,7 @@ func (*Scheduler) WorkshopBusy() (int)
 func (*Scheduler) WorkshopWaiting() (int)
 func (*TurnGuard) End()
 func NewScheduler() (*Scheduler)
+func TestNewSchedulerKeepsGOMAXPROCS(t *testing.T)
 func TestNoImportCycles(t *testing.T)
 func TestTurnPriority(t *testing.T)
 struct Scheduler
@@ -483,7 +607,7 @@ struct TurnGuard
 var DefaultScheduler
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/db`
+## `internal/db`
 
 ```go
 const DBBase
@@ -507,6 +631,7 @@ func OpenReader(path string) (*sql.DB, error)
 func OpenReaderAs(path string, dbName DB, writer Writer, logger *journal.Logger) (*Handle, error)
 func OpenWriter(path string) (*sql.DB, error)
 func OpenWriterAs(path string, dbName DB, writer Writer, logger *journal.Logger) (*Handle, error)
+func TestBankTagsBackfill(t *testing.T)
 func TestBaseRootDefault(t *testing.T)
 func TestBaseRootParametrized(t *testing.T)
 func TestBaseSchema(t *testing.T)
@@ -518,8 +643,11 @@ func TestLiteraryDeepreadSchema(t *testing.T)
 func TestLiteraryGefestRename(t *testing.T)
 func TestLiterarySchema(t *testing.T)
 func TestLiteraryVectors(t *testing.T)
+func TestPoolNamesSchema(t *testing.T)
 func TestTxRollback(t *testing.T)
+func TestWorldPlacesNameUniqueMigration(t *testing.T)
 func TestWorldSchema(t *testing.T)
+func TestWorldWorkshopQueueFieldsMigration(t *testing.T)
 func TestWriterMap(t *testing.T)
 func TestWriterMapCoverage(t *testing.T)
 struct ForeignWriterError
@@ -532,9 +660,11 @@ var ErrForeignWriter
 var WorldsRoot
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/deepread`
+## `internal/deepread`
 
 ```go
+const AliasMergeByCosine
+const AliasMergeBySlot
 const AnswerBoundaryJoin
 const AnswerBoundarySplit
 const AnswerMergeDifferent
@@ -550,11 +680,13 @@ const DisputeBoundary
 const DisputeCategory
 const DisputeEmpty
 const DisputeFailed
+const DisputeLowConfidence
 const DisputeMerge
 const DisputeRole
 const DisputeSense
 const DisputeSlotRole
 const DisputeUncertain
+const EventDeepreadDispute
 const EventDeepreadSlot
 const FeatureAvgSentenceLen
 const FeatureDialogueShare
@@ -603,7 +735,10 @@ func (*Run) Err() (error)
 func (*Run) Lemmatize(text string) ([]Lemma, error)
 func (*TimeLexicon) Markers(chunk SalienceChunk) ([]string)
 func (*callCounter) Generate(ctx context.Context, role, prompt string) (string, error)
+func (*ctxSlot) Generate(ctx context.Context, _, _ string) (string, error)
 func (*mapSlot) Generate(_ context.Context, role, prompt string) (string, error)
+func (*promptRecorder) Generate(_ context.Context, _, prompt string) (string, error)
+func (*windowEmbed) Embed(ctx context.Context, text string) ([]float32, error)
 func (DisputeOutcome) AppliedTag() (ChunkTag, bool)
 func (Key) Equal(other Key) (bool)
 func (Key) String() (string)
@@ -611,8 +746,9 @@ func (Key) Valid() (bool)
 func ApplyBoundaries(set *BookScenes, outcomes []DisputeOutcome) (error)
 func ApplyDecision(lit *db.Handle, out DisputeOutcome) (error)
 func AskSenseDisputes(lit *db.Handle, key Key, questions []SenseQuestion, cfg DisputeConfig, slot DisputeSlot, logger *journal.Logger, now string) ([]SenseOutcome, error)
+func AskSenseDisputesContext(ctx context.Context, timeout time.Duration, lit *db.Handle, key Key, questions []SenseQuestion, cfg DisputeConfig, slot DisputeSlot, logger *journal.Logger, now string) ([]SenseOutcome, error)
 func AttachWindowLemmas(cands []CharacterCandidate, chunks []SalienceChunk)
-func AttachWindowVectors(lit, world *db.Handle, bookID int64, cands []CharacterCandidate) (error)
+func AttachWindowVectors(lit, world *db.Handle, bookID int64, cands []CharacterCandidate, chunks []SalienceChunk, cfg CharacterConfig, emb models.Embedder) (error)
 func BuildBookMap(ctx context.Context, lit *db.Handle, in MapInput) (*BookMap, error)
 func BuildBookStyle(in StyleInput) (*BookStyle, error)
 func BuildCharacters(lit, world *db.Handle, in CharacterInput) ([]CharacterGroup, []DisputedAlias, error)
@@ -625,6 +761,7 @@ func CategoryID(key string) (int)
 func Centroid(windows []CharacterWindow) ([]float32)
 func Cosine(a, b []float32) (float64)
 func DefaultCharacterConfig() (CharacterConfig)
+func DefaultDeepreadConfig() (DeepreadConfig)
 func DefaultDisputeConfig() (DisputeConfig)
 func DefaultRatingConfig() (RatingConfig)
 func DefaultSalienceConfig() (SalienceConfig)
@@ -633,9 +770,9 @@ func DictVersion(packDir string) (string, error)
 func DramaScore(text string, salience map[string]float64) (float64)
 func FindRun(lit *db.Handle, key Key) (RunRecord, bool, error)
 func IDF(chunks []SalienceChunk) (map[string]float64)
-func LoadBookMap(lit *db.Handle, bookID int64) (*BookMap, bool, error)
 func LoadCharacterCandidates(lit *db.Handle, bookID int64) ([]CharacterCandidate, error)
 func LoadCharacterConfig(path string) (CharacterConfig, error)
+func LoadDeepreadConfig(path string) (DeepreadConfig, error)
 func LoadDictionaries(packDir string) (map[string]*Dictionary, error)
 func LoadDictionary(packDir, key string) (*Dictionary, error)
 func LoadDisputeConfig(path string) (DisputeConfig, error)
@@ -645,7 +782,7 @@ func LoadMapSource(lit *db.Handle, bookID int64) (*MapSource, error)
 func LoadRatingConfig(path string) (RatingConfig, error)
 func LoadSalienceConfig(path string) (SalienceConfig, error)
 func LoadSenseCatalog(packDir string) (SenseCatalog, error)
-func LoadSenseLayer(packDir string, cfg SalienceConfig) (*SenseLayer, error)
+func LoadSenseLayer(packDir string, cfg SalienceConfig, embed ...models.Embedder) (*SenseLayer, error)
 func LoadSenses(packDir string) (*senses.Dictionary, error)
 func LoadStagingConfig(path string) (StagingConfig, error)
 func LoadStyles(packDir string) (*Styles, error)
@@ -654,10 +791,12 @@ func MapRole(mode MapMode) (string, error)
 func MergeCharacters(cands []CharacterCandidate, dict *EmotionDictionary, cfg CharacterConfig) ([]CharacterGroup, []DisputedAlias, error)
 func NewKey(packDir, configPath, bookText string) (Key, error)
 func OpenRun(packDir string) (*Run, error)
+func ParseDeepread(data string) (DeepreadConfig, error)
 func RankDisputes(questions []DisputeQuestion)
 func RankSenseDisputes(questions []SenseQuestion)
 func RemainingDisputeConfig(cfg DisputeConfig, senseQuestions int) (DisputeConfig)
 func ResolveDisputes(questions []DisputeQuestion, cfg DisputeConfig, slot DisputeSlot, logger *journal.Logger) ([]DisputeOutcome, error)
+func ResolveDisputesContext(ctx context.Context, timeout time.Duration, questions []DisputeQuestion, cfg DisputeConfig, slot DisputeSlot, logger *journal.Logger) ([]DisputeOutcome, error)
 func RunOnce(lit *db.Handle, key Key, run func(...)) (RunOutcome, error)
 func RunPipeline(lit, world *db.Handle, in RunInput) (RunReport, error)
 func SenseDictionaries(dicts map[string]*Dictionary, outcomes []SenseOutcome) (map[string]*Dictionary)
@@ -669,29 +808,46 @@ func TestBuildBookMap(t *testing.T)
 func TestBuildBookMapDegradation(t *testing.T)
 func TestBuildBookMapEmpty(t *testing.T)
 func TestCharacterCentroids(t *testing.T)
+func TestCharacterConfigKeys(t *testing.T)
 func TestDeepreadKey(t *testing.T)
 func TestDictGates(t *testing.T)
 func TestDisputeBudget(t *testing.T)
+func TestDisputeContext(t *testing.T)
+func TestDisputeMinConfidence(t *testing.T)
+func TestDisputePromptTable(t *testing.T)
 func TestEroticSeverity(t *testing.T)
 func TestEroticSeverityValidation(t *testing.T)
 func TestGoldenPrecision(t *testing.T)
 func TestLemmas(t *testing.T)
 func TestLoadMapSource(t *testing.T)
 func TestMapRoleByTravelMode(t *testing.T)
+func TestMergeAliasPolicy(t *testing.T)
+func TestMergeMinMentionsGuard(t *testing.T)
+func TestParseDeepread(t *testing.T)
 func TestRunPipeline(t *testing.T)
+func TestRunPipelinePromptTables(t *testing.T)
+func TestRunPipelineRelayersOnKey(t *testing.T)
+func TestRunPipelineWindows(t *testing.T)
 func TestSalienceBands(t *testing.T)
 func TestSalienceParses(t *testing.T)
 func TestScenes(t *testing.T)
 func TestSenseDispute(t *testing.T)
 func TestSenseDisputeBudget(t *testing.T)
+func TestSensePromptTable(t *testing.T)
 func TestSenseSalience(t *testing.T)
+func TestSenseVectorLayer(t *testing.T)
 func TestSeverityWeights(t *testing.T)
 func TestStaging(t *testing.T)
 func TestStyle(t *testing.T)
+func TestWindowFallbackChunkVector(t *testing.T)
+func TestWindowSkipsBelowGuard(t *testing.T)
+func TestWindowTextParagraphs(t *testing.T)
+func TestWindowVectorsSplitSameChunk(t *testing.T)
 func TextHash(text string) (string)
 func ValidPOS(pos string) (bool)
 func WriteBookStyle(lit *db.Handle, bookID int64, style *BookStyle, now string) (error)
 func WriteCharacterCentroids(lit *db.Handle, groups []CharacterGroup, now string) (error)
+func WriteCharacterLayers(lit *db.Handle, groups []CharacterGroup, now string) (error)
 func WriteCharacterProfiles(lit *db.Handle, groups []CharacterGroup) (error)
 func WriteChunkTags(lit *db.Handle, tags []ChunkTags) (error)
 func WriteDictAnchors(lit *db.Handle, anchors []DictAnchor, now string) (error)
@@ -711,6 +867,7 @@ struct CharacterWindow
 struct ChunkDrama
 struct ChunkTag
 struct ChunkTags
+struct DeepreadConfig
 struct DictAnchor
 struct Dictionary
 struct DisputeConfig
@@ -758,6 +915,7 @@ struct StyleLabel
 struct Styles
 struct Summary
 struct TimeLexicon
+type AliasMergeMode
 type DisputeKind
 type DisputeState
 type EmotionProfile
@@ -773,7 +931,7 @@ var POSTags
 var StyleLabels
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/embedserver`
+## `internal/embedserver`
 
 ```go
 const DefaultContext
@@ -793,7 +951,7 @@ struct Spec
 struct Status
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/geo`
+## `internal/geo`
 
 ```go
 const DefaultDayNormKm
@@ -818,11 +976,18 @@ struct Path
 struct Place
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/journal`
+## `internal/journal`
 
 ```go
 const EventAnchorForced
 const EventBaseCorrupt
+const EventCastDescribe
+const EventCastError
+const EventCastScan
+const EventCastSkip
+const EventCastStart
+const EventCastTie
+const EventCastWrite
 const EventChildDegraded
 const EventChildOutput
 const EventChildStopped
@@ -834,6 +999,7 @@ const EventEditorDigestRefuse
 const EventEditorDigestReply
 const EventEmbedFail
 const EventForgeLaunchFailed
+const EventForgeStop
 const EventLemmaFail
 const EventNetgateDeny
 const EventPortgateDeny
@@ -857,12 +1023,14 @@ const EventTurnPath
 const EventTurnSawRecommendation
 const EventTurnSelectorDecision
 const EventTurnStage
+const EventTurnTroupeLookup
 const EventTurnTrust
 const EventWebAccess
 const EventWebStaticDrift
 const EventWebStaticSource
 const FieldRegistryChanged
 const LevelInfo
+func (*Logger) Close() (error)
 func (*Logger) Event(source, event string, fields ...Field) (error)
 func (*Logger) OnEvent(fn func(...))
 func (*Logger) Write(p []byte) (int, error)
@@ -872,13 +1040,17 @@ func New(path string) (*Logger, error)
 func Pipe(name string, w io.Writer) (io.Writer, error)
 func TestChildOutput(t *testing.T)
 func TestEventsUnique(t *testing.T)
+func TestOnEventMultipleObservers(t *testing.T)
+func TestRegistrySharedAndClose(t *testing.T)
+func TestRotateFailureKeepsWriting(t *testing.T)
 func TestRotation(t *testing.T)
 struct Field
 struct Logger
+var ErrClosed
 var ErrNoWriter
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/langpack`
+## `internal/langpack`
 
 ```go
 func (*BrokenFilesError) Error() (string)
@@ -904,7 +1076,7 @@ struct Pool
 type TranslateFunc
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/lemmarpc`
+## `internal/lemmarpc`
 
 ```go
 func (*Client) Close() (error)
@@ -914,6 +1086,7 @@ func NewClient(binary string, logger *journal.Logger) (*Client)
 func ReadRequest(r *bufio.Reader) (*Request, error)
 func ReadResponse(r *bufio.Reader) (*Response, error)
 func TestClient(t *testing.T)
+func TestClientHungResident(t *testing.T)
 func TestGoldenLemmaru(t *testing.T)
 func TestProtocol(t *testing.T)
 func WriteRequest(w io.Writer, id int, text string) (error)
@@ -926,7 +1099,7 @@ struct Token
 var ErrTimeout
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/library`
+## `internal/library`
 
 ```go
 const ManifestName
@@ -942,6 +1115,7 @@ func Import(root, name string, data []byte) (Book, error)
 func Load(root string) ([]Book, error)
 func ManifestPath(root string) (string)
 func Save(root string, books []Book) (error)
+func TestConcurrentImportKeepsAll(t *testing.T)
 func TestDelete(t *testing.T)
 func TestDeleteNotFound(t *testing.T)
 func TestImportFB2(t *testing.T)
@@ -949,12 +1123,43 @@ func TestImportLaysFile(t *testing.T)
 func TestImportUniqueID(t *testing.T)
 func TestImportUnsupportedFormat(t *testing.T)
 func TestLoadMissingManifest(t *testing.T)
+func TestUpdateReadModifyWrite(t *testing.T)
+func Update(root string, fn func(...)) (error)
 struct Book
 var ErrNotFound
 var ErrUnsupportedFormat
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/models`
+## `internal/llmparams`
+
+```go
+const ReasoningUnset
+func EmbedClient(cfg Config, logger *journal.Logger) (models.Embedder, error)
+func LoadRoleConfigs(path string) (map[string]RoleConfig, error)
+func LoadSettings(path string) (Config)
+func Params(role string) (models.GenerateParams)
+func ParseRoleConfig(raw string) (RoleConfig, bool)
+func ParseSettings(data string) (Config)
+func Prompts(role string) (string)
+func ReadRoleConfigs(h *db.Handle) (map[string]RoleConfig, error)
+func Resolve(cfg Config, role *RoleConfig) (models.GenerateParams)
+func RoleConfigKey(role string) (string)
+func SetConfig(c Config)
+func SetRoleConfigs(m map[string]RoleConfig)
+func TestEmbedClient(t *testing.T)
+func TestEmbedClientTimeout(t *testing.T)
+func TestParamsSnapshot(t *testing.T)
+func TestParseRoleConfig(t *testing.T)
+func TestParseSettingsEmbed(t *testing.T)
+func TestParseSettingsKeys(t *testing.T)
+func TestParseSettingsScalars(t *testing.T)
+func TestResolvePriority(t *testing.T)
+func Timeout() (time.Duration)
+struct Config
+struct RoleConfig
+```
+
+## `internal/models`
 
 ```go
 const DefaultEmbedModel
@@ -972,11 +1177,14 @@ func (*Client) Embed(ctx context.Context, text string) ([]float32, error)
 func (*OpenAIClient) LimitRemaining() (string)
 func (*OpenAIClient) ProviderName() (string)
 func (*OpenAIClient) SetProvider(name string)
+func (*OpenAIClient) SetReasoningEffort(effort string)
 func (*OpenAIClient) Stream(ctx context.Context, prompt string) (chan string, error)
+func (*OpenAIClient) StreamParams(ctx context.Context, prompt string, params GenerateParams) (chan string, error)
 func (*ProviderClient) LimitRemaining() (string)
 func (*ProviderClient) ProviderName() (string)
 func (*ProviderClient) SetProvider(name string)
 func (*ProviderClient) Stream(ctx context.Context, prompt string) (chan string, error)
+func (*ProviderClient) StreamParams(ctx context.Context, prompt string, params GenerateParams) (chan string, error)
 func (*Usage) AddCall(n int64)
 func (*Usage) AddCost(n int64)
 func (*Usage) AddTokens(n int64)
@@ -984,9 +1192,12 @@ func (*Weaver) LimitRemaining() (string)
 func (*Weaver) ProviderName() (string)
 func (*Weaver) SetProvider(name string)
 func (*Weaver) Stream(ctx context.Context, prompt string) (chan string, error)
+func (*Weaver) StreamParams(ctx context.Context, prompt string, params GenerateParams) (chan string, error)
 func (*countWriter) Write(p []byte) (int, error)
 func (*fakeChat) Stream(ctx context.Context, _ string) (chan string, error)
 func (*fetchServer) ServeHTTP(w http.ResponseWriter, r *http.Request)
+func (*geminiDataReader) Read(p []byte) (int, error)
+func (GenerateParams) Empty() (bool)
 func (fatalErr) Error() (string)
 func (fatalErr) Unwrap() (error)
 func AppendCall(path string, rec CallRecord) (error)
@@ -1001,9 +1212,13 @@ func LoadSlotsConfig(path string) (SlotsConfig, error)
 func ModelFor(p Provider) (string)
 func ModelSettingsKey(p Provider) (string)
 func NewClient(embedURL string, logger *journal.Logger, model ...string) (*Client, error)
+func NewClientTimeout(embedURL string, logger *journal.Logger, timeout time.Duration, model ...string) (*Client, error)
 func NewOpenAIClient(baseURL, model, apiKey string) (*OpenAIClient, error)
+func NewOpenAIClientTimeout(baseURL, model, apiKey string, timeout time.Duration) (*OpenAIClient, error)
 func NewProviderClient(baseURL, model, apiKey string) (*ProviderClient, error)
+func NewProviderClientTimeout(baseURL, model, apiKey string, timeout time.Duration) (*ProviderClient, error)
 func NewWeaver(weaverURL string) (*Weaver, error)
+func NewWeaverTimeout(weaverURL string, timeout time.Duration) (*Weaver, error)
 func ProviderByName(name string) (Provider)
 func ProviderPresets() ([]Provider)
 func ReadCalls(path string) ([]CallRecord)
@@ -1017,17 +1232,25 @@ func TestFetchNoRange(t *testing.T)
 func TestFetchRangedParallel(t *testing.T)
 func TestFetchResumeFromPart(t *testing.T)
 func TestFetchRetriesExhausted(t *testing.T)
+func TestGeminiRequestParams(t *testing.T)
+func TestGeminiStreamJSON(t *testing.T)
 func TestListOpenAIModels(t *testing.T)
 func TestNewOpenAIClientRejectsBadURL(t *testing.T)
 func TestOpenAIChunkText(t *testing.T)
+func TestOpenAIProviderReasoningEffort(t *testing.T)
+func TestOpenAIRequestParams(t *testing.T)
 func TestOpenAIStream(t *testing.T)
 func TestOpenAIStreamKeyRejected(t *testing.T)
+func TestOpenAITimeout(t *testing.T)
 func TestPresetDefault(t *testing.T)
 func TestProviderContract(t *testing.T)
 func TestProviderDeniedHost(t *testing.T)
 func TestWeaverCancellation(t *testing.T)
+func TestWeaverInstructionNoInternalRoles(t *testing.T)
 func TestWeaverPath(t *testing.T)
 func TestWeaverRejectsTokens(t *testing.T)
+func TestWeaverRequestParams(t *testing.T)
+func TestWeaverTimeout(t *testing.T)
 interface Chat
 interface Embedder
 struct CallRecord
@@ -1035,6 +1258,7 @@ struct Client
 struct DownloadProgress
 struct DownloadResult
 struct DownloadSpec
+struct GenerateParams
 struct OpenAIClient
 struct ProviderClient
 struct SlotsConfig
@@ -1044,15 +1268,46 @@ type Provider
 var CallJournalPath
 var ErrNetwork
 var ErrProviderKeyRejected
+var ErrProviderOutOfCredit
 var ErrProviderRefused
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/netgate`
+## `internal/namepool`
+
+```go
+const CultureDE
+const CultureEN
+const CultureES
+const CultureFR
+const CultureIT
+const CultureJP
+const CulturePL
+const CultureRU
+const CultureUS
+const CultureZH
+func DescRating(description, appearance string) (int)
+func Fill(lit *db.Handle) (int, error)
+func NameCulture(name string) (string)
+func Pick(lit *db.Handle, worldCulture string, taken map[string]bool) (string, int64, bool)
+func TestDescRating(t *testing.T)
+func TestFill(t *testing.T)
+func TestFillEmptyNames(t *testing.T)
+func TestFillNilHandle(t *testing.T)
+func TestFillUpdatesRow(t *testing.T)
+func TestNameCulture(t *testing.T)
+func TestPick(t *testing.T)
+func TestWorldCulture(t *testing.T)
+func WorldCulture(title, description, synopsis string) (string)
+```
+
+## `internal/netgate`
 
 ```go
 func Client(host string) (*http.Client)
+func ClientTimeout(host string, timeout time.Duration) (*http.Client)
 func Load(path string) (error)
 func Local(addr string) (*http.Client)
+func LocalTimeout(addr string, timeout time.Duration) (*http.Client)
 func SetLogger(l *journal.Logger)
 func TestDeny(t *testing.T)
 func TestLoadQuotedWildcard(t *testing.T)
@@ -1063,7 +1318,7 @@ func TestWildcardSuffix(t *testing.T)
 var ErrDeniedHost
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/paganel`
+## `internal/paganel`
 
 ```go
 const BuildBudgetDefault
@@ -1098,6 +1353,8 @@ func (*DaysCalc) Days(from, to Place) (float64)
 func (*DeepScout) Provider() (string)
 func (*DeepScout) Run(ctx context.Context, topics []string) (string, error)
 func (*DeepScout) Spent() (int)
+func (*ForgeRing) Forge() (ForgeOutput, error)
+func (*ForgeRing) Promote() (PromotionResult, error)
 func (*LocalMode) ForgeCalls() (int)
 func (*LocalMode) ForgeGate() (bool)
 func (*LocalMode) ForgeIsLocal() (bool)
@@ -1111,24 +1368,19 @@ func (*Prefilter) Keep(scene sediment.Scene) (bool)
 func (*RoutedScout) Fetch(ctx context.Context, h *db.Handle, topic string) (string, error)
 func (*RoutedScout) Routed(mode TravelMode) (bool)
 func (*RoutedScout) Run(ctx context.Context, mode TravelMode, topics []string) (string, error)
-func (*Scout) Fetch(ctx context.Context, topic string) (string, error)
-func (*Scout) SetBudget(b *Budget)
-func (*Scout) SetClock(c scoutClock)
-func (*Scout) SetURL(url string)
-func (*Scout) Spent() (int)
-func (*fireClock) After(time.Duration) (chan time.Time)
+func (*deadlineSlot) Generate(ctx context.Context, _, _ string) (string, error)
 func (*liveSlot) LimitRemaining() (string)
 func (*liveSlot) ProviderName() (string)
 func (*liveSlot) Stream(ctx context.Context, prompt string) (chan string, error)
 func (Path) FrictionValue() (float64)
 func (TravelMode) Valid() (bool)
+func (blockingSlot) Generate(ctx context.Context, _, _ string) (string, error)
 func (censorAdapter) Check(text string) (bool, []string)
 func (fakeCensor) Check(text string) (bool, []string)
 func (prefilterCensor) Check(string) (bool, []string)
-func (realScoutClock) After(d time.Duration) (chan time.Time)
 func AtlasViewPrompt(v AtlasView) (string)
 func BuildAtlasView(h *db.Handle) (AtlasView, error)
-func BuildRing(forge *db.Handle, b *Budget) (ForgeOutput, error)
+func BuildRing(forge *db.Handle, b *Budget, slot Slot, cen Censor) (ForgeOutput, error)
 func CollectRingJournal(h *db.Handle) (RingJournal, error)
 func CurrentRing(h *db.Handle) (Ring, error)
 func DefaultPaganelConfig() (PaganelConfig)
@@ -1139,7 +1391,7 @@ func EnsureRingOnEdge(h *db.Handle, cfg PaganelConfig) (bool, error)
 func FictionDistance(phrase string, dayNormKm float64) (float64, error)
 func FinishRing(h *db.Handle, id int64, progress float64) (Ring, error)
 func ForgePrompt(hero HeroPosition, h *db.Handle) (string)
-func ForgeRing(forge *db.Handle) (ForgeOutput, error)
+func HasPendingRing(h *db.Handle) (bool, error)
 func HeroNearEdge(h *db.Handle, days float64) (bool, error)
 func LoadDeepScout(configPath, providersPath, settingsPath, usagePath string, logger *journal.Logger) (*DeepScout)
 func LoadGeomodel(root, slug string) (*Geomodel, error)
@@ -1151,23 +1403,25 @@ func NearEdge(h *db.Handle, thresholdKm float64) (bool, error)
 func NewBudget(limits BudgetLimits) (*Budget)
 func NewDaysCalc(dayNormKm float64, gm *Geomodel) (*DaysCalc, error)
 func NewDeepScout(cfg DeepScoutConfig, slot ScoutSlot) (*DeepScout)
+func NewForgeRing(h *db.Handle, slot Slot, cen Censor) (*ForgeRing)
 func NewLocalMode(preset workshop.Provider) (*LocalMode)
 func NewPrefilter(h *db.Handle) (*Prefilter, error)
-func NewScout(cfg ScoutConfig, client *http.Client) (*Scout)
+func NextQueuedRing(h *db.Handle) (Ring, bool, error)
 func PlaceBeyondEdge(h *db.Handle, x, y, days float64) (bool, error)
-func PromoteDrafts(forge *db.Handle) (PromotionResult, error)
+func QueueRingTriggers(h *db.Handle, cfg PaganelConfig, heroPlaceID int64) (error)
 func ReadBuildBudget(path string) (int, error)
 func ReadDayNorm(h *db.Handle) (float64, error)
 func ReadHeroPosition(h *db.Handle) (HeroPosition, error)
+func ReadPlaceCoords(h *db.Handle, placeID int64) (float64, float64, error)
 func ReadPlayerMap(h *db.Handle) ([]PlayerMapPlace, error)
 func ReadRing(h *db.Handle, id int64) (Ring, error)
 func ReadTravelMode(h *db.Handle) (TravelMode, error)
 func RealDays(from, to Place, dayNormKm float64) (float64)
 func RecordCorridor(core *db.Handle, plan CorridorPlan) (Corridor, error)
+func RequeueRing(h *db.Handle, id int64) (Ring, error)
 func ScoutTask(mode TravelMode) (providerroute.Task, error)
-func SetCensor(c Censor)
 func SetHeroPlace(h *db.Handle, placeID int64) (HeroPosition, error)
-func SetSlot(s Slot)
+func SetLogger(l *journal.Logger)
 func ShiftHeroPosition(h *db.Handle, dx, dy float64) (HeroPosition, error)
 func ShiftMixedCanvas(places []MixedPlace, dx, dy float64) ([]MixedPlace)
 func StartRing(h *db.Handle, id int64) (Ring, error)
@@ -1179,18 +1433,22 @@ func TestDeepScoutBudget(t *testing.T)
 func TestDeepScoutErrorsLogged(t *testing.T)
 func TestDeepScoutLiveCall(t *testing.T)
 func TestForgeRing(t *testing.T)
+func TestForgeRingTimeout(t *testing.T)
 func TestGeomodel(t *testing.T)
 func TestLoadDeepScout(t *testing.T)
+func TestLoadPaganelConfig(t *testing.T)
 func TestLocalMode(t *testing.T)
+func TestPaganelUnknownKey(t *testing.T)
 func TestPlayerMap(t *testing.T)
 func TestPosition(t *testing.T)
 func TestPrefilterImpl(t *testing.T)
 func TestRingJournal(t *testing.T)
+func TestRingQueue(t *testing.T)
+func TestRingTriggerGuard(t *testing.T)
 func TestRings(t *testing.T)
 func TestRoutedScoutTimeout(t *testing.T)
 func TestRoutedScoutTravelModeRoute(t *testing.T)
 func TestRoutedScoutWithoutKeys(t *testing.T)
-func TestScout(t *testing.T)
 func TestThreshold(t *testing.T)
 func TypeFriction(pathType string) (float64)
 func UpdateRingCounters(h *db.Handle, id int64, c RingCounters) (Ring, error)
@@ -1212,6 +1470,7 @@ struct DaysCalc
 struct DeepScout
 struct DeepScoutConfig
 struct ForgeOutput
+struct ForgeRing
 struct ForgeStats
 struct ForgedPath
 struct ForgedPlace
@@ -1231,22 +1490,19 @@ struct RingCounters
 struct RingJournal
 struct RingJournalEntry
 struct RoutedScout
-struct Scout
 struct ScoutConfig
 struct Stop
 struct Waypoint
 type TravelMode
 var ErrBuildBudgetExhausted
 var ErrForgeDisabled
-var ErrScoutBudgetExhausted
-var ErrScoutDisabled
 var ErrScoutNoAnswer
 var ErrScoutNoSlot
 var ErrScoutNotRouted
 var ErrScoutTimeout
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/portgate`
+## `internal/portgate`
 
 ```go
 const ExitDeny
@@ -1264,7 +1520,33 @@ struct Whitelist
 var ErrDenied
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/providercfg`
+## `internal/prompts`
+
+```go
+const FileName
+func (Table) ForRole(role, key, def string) (string)
+func (Table) Render(role, key, def string, vars map[string]any) (string)
+func (Table) Text(key, def string) (string)
+func ForRole(role, key, def string) (string)
+func Load(dir string) (error)
+func LoadTable(dir string) (Table, error)
+func Render(role, key, def string, vars map[string]any) (string)
+func Set(m map[string]string)
+func Substitute(tmpl string, vars map[string]any) (string)
+func TestBrokenFile(t *testing.T)
+func TestFallbackWithoutFile(t *testing.T)
+func TestJSONShape(t *testing.T)
+func TestLoadFile(t *testing.T)
+func TestLoadTableKeepsGlobal(t *testing.T)
+func TestManifestPin(t *testing.T)
+func TestRenderValues(t *testing.T)
+func TestRoleOverride(t *testing.T)
+func TestTablesIsolated(t *testing.T)
+func Text(key, def string) (string)
+type Table
+```
+
+## `internal/providercfg`
 
 ```go
 const ProtocolGemini
@@ -1289,7 +1571,7 @@ struct Provider
 type Protocol
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/providerroute`
+## `internal/providerroute`
 
 ```go
 const LocalProvider
@@ -1304,10 +1586,12 @@ const TaskSourcesMap
 func (*RoutedProseSlot) LimitRemaining() (string)
 func (*RoutedProseSlot) ProviderName() (string)
 func (*RoutedProseSlot) Stream(ctx context.Context, prompt string) (chan string, error)
+func (*RoutedProseSlot) StreamParams(ctx context.Context, prompt string, params models.GenerateParams) (chan string, error)
 func (*Router) Slot(task Task) (*RoutedProseSlot)
 func (*fakeClient) LimitRemaining() (string)
 func (*fakeClient) ProviderName() (string)
-func (*fakeClient) Stream(_ context.Context, _ string) (chan string, error)
+func (*fakeClient) Stream(ctx context.Context, prompt string) (chan string, error)
+func (*fakeClient) StreamParams(_ context.Context, _ string, params models.GenerateParams) (chan string, error)
 func (*retryAfterFake) Error() (string)
 func (*retryAfterFake) RetryAfter() (time.Duration)
 func (Settings) RouteFor(task Task) (Route)
@@ -1330,10 +1614,12 @@ func TestRouterAfterFirstChunkNoRepeat(t *testing.T)
 func TestRouterAllFail(t *testing.T)
 func TestRouterClientBuildFailure(t *testing.T)
 func TestRouterFailover(t *testing.T)
+func TestRouterForwardsParams(t *testing.T)
 func TestRouterKeyRejectedUntilRestart(t *testing.T)
 func TestRouterLocalLast(t *testing.T)
 func TestRouterNoFailoverOn400(t *testing.T)
 func TestRouterNoProvider(t *testing.T)
+func TestRouterOutOfCreditUntilRestart(t *testing.T)
 func TestRouterQuarantine429(t *testing.T)
 func TestRouterRetryAfterQuarantine(t *testing.T)
 func TestRouterRotation(t *testing.T)
@@ -1351,7 +1637,20 @@ var ErrExhausted
 var ErrNoProvider
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/sediment`
+## `internal/psychotype`
+
+```go
+const MetaKey
+func MatrixOf(names []string, profile map[string]float64) (Matrix)
+func Read(h *db.Handle) (Matrix)
+func TestMatrixDefault(t *testing.T)
+func TestMatrixDeterministic(t *testing.T)
+func TestReadMatrix(t *testing.T)
+func TestReadMatrixBroken(t *testing.T)
+type Matrix
+```
+
+## `internal/sediment`
 
 ```go
 const EscalationNone
@@ -1396,7 +1695,7 @@ func MarkNeedsReview(text string) (string)
 func NewPipeline(embedder models.Embedder, slot Slot, censor Censor, logger *journal.Logger, prefilters ...Prefilter) (*Pipeline)
 func ParseToken(s string) (Token, error)
 func SceneSignals(h *db.Handle, sceneID int64) ([]Signal, error)
-func SignalGate(signals []Signal) (int, error)
+func SignalGate(signals []Signal) (error)
 func SlotTokens() ([]Token)
 func TestAutocritic(t *testing.T)
 func TestClean(t *testing.T)
@@ -1436,7 +1735,7 @@ var ErrTrustEscalation
 var ErrUnknownSlotToken
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/selector`
+## `internal/selector`
 
 ```go
 const MoodCounterpoint
@@ -1499,7 +1798,7 @@ type Recommendation
 type Rule
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/senses`
+## `internal/senses`
 
 ```go
 const DefaultEmbedWeight
@@ -1531,7 +1830,7 @@ struct VectorLayer
 var Categories
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/structural`
+## `internal/structural`
 
 ```go
 const DefaultDriftForbidAfter
@@ -1571,7 +1870,7 @@ var MoralStances
 var Techniques
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/supervisor`
+## `internal/supervisor`
 
 ```go
 const DefaultPollInterval
@@ -1627,11 +1926,13 @@ var ErrNotReady
 var ErrStopped
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/swarm`
+## `internal/swarm`
 
 ```go
 const EnvPackageVersion
 func Launch(logger *journal.Logger, spec Spec, coreVersion string) (Result, error)
+func LaunchContext(ctx context.Context, logger *journal.Logger, spec Spec, coreVersion string) (Result, error)
+func TestLaunchContextCancel(t *testing.T)
 func TestMain(m *testing.M)
 func TestTaskLifecycle(t *testing.T)
 func TestVersionMismatch(t *testing.T)
@@ -1641,7 +1942,7 @@ struct Spec
 var ErrVersionMismatch
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/testkit`
+## `internal/testkit`
 
 ```go
 const EmbedDim
@@ -1679,7 +1980,7 @@ var ErrCallLimit
 var ErrTimeout
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/textlimit`
+## `internal/textlimit`
 
 ```go
 const CyrillicWeight
@@ -1699,16 +2000,18 @@ func TestCheckBoundary(t *testing.T)
 func TestCheckCustomLimit(t *testing.T)
 func TestEstimateLanguages(t *testing.T)
 func TestLoadConfig(t *testing.T)
+func TestLoadConfigScalars(t *testing.T)
 func TestTokenLimitJSConstants(t *testing.T)
 func TestTokenLimitJSExecution(t *testing.T)
 struct Limits
 struct TooLongError
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/turn`
+## `internal/turn`
 
 ```go
 const BranchBank
+const BranchHoroscope
 const BranchWeaver
 const DecisionConfirmed
 const DecisionMargin
@@ -1745,19 +2048,22 @@ func (*SlotBinder) Bind(template string, mentions []Mention, sceneID, chapterID 
 func (*SlotBinder) DetectMentions(text string) ([]Mention)
 func (*SlotBinder) Roster() (Roster)
 func (*TimeDetector) Detect(text string) (TimeSpan, bool)
-func (*Troupe) BookDescription(name string) (string, bool)
-func (*Troupe) FirstUnfiredGun() (gun, bool, error)
+func (*Troupe) BookDescription(name string) (string, bool, error)
+func (*Troupe) FirstUnfiredGun() (gun, int64, bool, error)
 func (*Troupe) LoadRoster() (Roster, error)
-func (*Troupe) NextElement(label string) (gun, error)
+func (*Troupe) NextElement(label string, day int64) (gun, error)
 func (*Troupe) RecordMeeting(characterID int64, reaction string) (error)
-func (*Troupe) RegisterGun(g gun) (error)
+func (*Troupe) RegisterGun(g gun, day int64) (error)
 func (*Troupe) Spawn(characterID int64) (NPC, error)
+func (*Troupe) WithJournal(logger *journal.Logger) (*Troupe)
 func (*Troupe) WithLiterary(lit *db.Handle) (*Troupe)
 func (*Troupe) WithNamePool(baseDBPath, lang string) (*Troupe)
+func (*Troupe) WithWorldCulture(culture string, sourceBook bool) (*Troupe)
 func (*WorldClock) ElapsedMinutes() (int64)
 func (*WorldClock) Now() (int64)
 func (*auditStage) Name() (string)
 func (*auditStage) Run(_ context.Context, st *TurnState) (error)
+func (*captureNewsSlot) Generate(_ context.Context, role, prompt string) (string, error)
 func (*commitStage) Name() (string)
 func (*commitStage) Run(_ context.Context, st *TurnState) (error)
 func (*compositionStage) Name() (string)
@@ -1786,6 +2092,8 @@ func (*positionStage) Name() (string)
 func (*positionStage) Run(_ context.Context, st *TurnState) (error)
 func (*prepathStage) Name() (string)
 func (*prepathStage) Run(_ context.Context, st *TurnState) (error)
+func (*psychotypeDriftStage) Name() (string)
+func (*psychotypeDriftStage) Run(_ context.Context, st *TurnState) (error)
 func (*returnStage) Name() (string)
 func (*returnStage) Run(_ context.Context, st *TurnState) (error)
 func (*runawayClock) After(d time.Duration) (chan time.Time)
@@ -1808,6 +2116,7 @@ func (FeedbackPlan) RollbackReady() (bool)
 func (constEmbed) Embed(_ context.Context, _ string) ([]float32, error)
 func (fakeConfirmEmbed) Embed(_ context.Context, _ string) ([]float32, error)
 func (fakeLemmatizer) Lemmatize(text string) ([]lemmarpc.Token, error)
+func (passSedimentCensor) Check(string) (bool, []string)
 func (realClock) After(d time.Duration) (chan time.Time)
 func (realClock) Now() (time.Time)
 func (wallClock) After(d time.Duration) (chan time.Time)
@@ -1816,23 +2125,35 @@ func ChooseFinale(h *db.Handle, path FinalePath, epilogue, peak, now string) (Fi
 func DefaultConfirmConfig() (ConfirmConfig)
 func DefaultNewsSceneConfig() (NewsSceneConfig)
 func DefaultTimeConfig() (TimeConfig)
+func EarlyVectors(ctx context.Context, emb models.Embedder, text string) ([][]float32)
+func FireDeferred(h *db.Handle, worldMin int64) (int, error)
 func LoadConfirmConfig(path string) (ConfirmConfig, error)
 func LoadLexicon(dir string) (*Lexicon, error)
 func LoadTimeConfig(path string) (TimeConfig, error)
 func LoadTimeDetector(dir string) (*TimeDetector, error)
+func MatchSceneHoroscope(ctx context.Context, world, literary *db.Handle, sceneID int64, text string, emb models.Embedder, candidate SedimentCandidate) (string, error)
 func NewSecrets(h *db.Handle) (*Secrets)
 func NewSlotBinder(r Roster) (*SlotBinder)
 func NewTroupe(h *db.Handle) (*Troupe)
 func NewWorldClock(startMin int64, src ClockSource) (*WorldClock)
+func NewWorldClockAt(startMin int64, origin time.Time, src ClockSource) (*WorldClock)
 func PickPoolName(basePath, lang string, taken map[string]bool) (string, error)
 func ProviderSlot(def providercfg.Provider, apiKey, model string) (ProseSlot, error)
+func ProviderSlotTimeout(def providercfg.Provider, apiKey, model string, timeout time.Duration) (ProseSlot, error)
 func SecretFor(name string) (Secret, bool)
+func SetRingQueueHook(hook RingQueueHook)
 func SpeechAllowed(tags []string, speech string) (bool)
 func TestAbsence(t *testing.T)
 func TestAudit(t *testing.T)
+func TestBankPicksRecordByScenePhrase(t *testing.T)
+func TestChapterClosesOnSleepAfterCommit(t *testing.T)
+func TestCommitStageAfterCommitFailure(t *testing.T)
 func TestCommitTurnWritesPosition(t *testing.T)
+func TestCommitTurnWritesWorldDay(t *testing.T)
 func TestCompositionBookBoost(t *testing.T)
+func TestCompositionFamiliesFromRoot(t *testing.T)
 func TestCompositionStage(t *testing.T)
+func TestConfigSectionsSharedFormat(t *testing.T)
 func TestConfirm(t *testing.T)
 func TestConfirmConfigLoaded(t *testing.T)
 func TestCut(t *testing.T)
@@ -1841,8 +2162,10 @@ func TestDeathThreshold(t *testing.T)
 func TestDetectMoodPack(t *testing.T)
 func TestDetectMoodVectors(t *testing.T)
 func TestDigest(t *testing.T)
+func TestDigestSpawn(t *testing.T)
 func TestFeedbackEscalation(t *testing.T)
 func TestFinaleMenu(t *testing.T)
+func TestFireDeferred(t *testing.T)
 func TestFlirtDefaults(t *testing.T)
 func TestFlirtDictionaryGate(t *testing.T)
 func TestFlirtRealPack(t *testing.T)
@@ -1854,31 +2177,61 @@ func TestNewsSceneDegradation(t *testing.T)
 func TestNewsSceneDelivery(t *testing.T)
 func TestNewsScenePrompt(t *testing.T)
 func TestNewsSceneRegistered(t *testing.T)
+func TestObservePsychotype(t *testing.T)
+func TestPackDirFromConfig(t *testing.T)
+func TestPipelineBookPoolNames(t *testing.T)
 func TestPipelineDelivers(t *testing.T)
+func TestPipelineOnChunk(t *testing.T)
 func TestPosition(t *testing.T)
 func TestPrepath(t *testing.T)
+func TestPrepathBindsHeroPlace(t *testing.T)
 func TestPrepathDetectMoodSignals(t *testing.T)
+func TestPrepathLexiconFromPackDir(t *testing.T)
+func TestPrepathVerdicts(t *testing.T)
 func TestProviderSlotProtocols(t *testing.T)
+func TestPsychotypeDriftAccumulates(t *testing.T)
+func TestPsychotypeDriftChanceGate(t *testing.T)
+func TestPsychotypeDriftDoesNotBlockTurn(t *testing.T)
+func TestPsychotypeDriftMovesMetrics(t *testing.T)
+func TestPsychotypeDriftNeutral(t *testing.T)
+func TestPsychotypeDriftPreservesBirthSnapshot(t *testing.T)
+func TestPsychotypeMatrixFromWorldMeta(t *testing.T)
+func TestPsychotypeMatrixTurn(t *testing.T)
 func TestReadHeroBodyStats(t *testing.T)
+func TestReturnStageDeepReadOnce(t *testing.T)
+func TestRingQueueHook(t *testing.T)
 func TestSarcasmBroken(t *testing.T)
 func TestSarcasmCoefficients(t *testing.T)
 func TestSarcasmMarkers(t *testing.T)
 func TestSarcasmOptional(t *testing.T)
 func TestSarcasmRealPack(t *testing.T)
+func TestSceneCategoryTags(t *testing.T)
 func TestSecrets(t *testing.T)
+func TestSedimentCandidateTagsReachBank(t *testing.T)
+func TestSelectAssignsSecret(t *testing.T)
 func TestSelectorTurns(t *testing.T)
 func TestSilenceThreshold(t *testing.T)
 func TestSlashCommands(t *testing.T)
 func TestSlotBinder(t *testing.T)
 func TestStopCrane(t *testing.T)
 func TestStream(t *testing.T)
+func TestStreamOnChunk(t *testing.T)
+func TestStreamSceneOnChunk(t *testing.T)
+func TestTimeDetectorFromPackDir(t *testing.T)
 func TestTimeJump(t *testing.T)
 func TestTroupe(t *testing.T)
 func TestTroupeBookDescription(t *testing.T)
+func TestTroupeBookDescriptionReadError(t *testing.T)
+func TestTroupeBookPoolNames(t *testing.T)
 func TestTroupeStage(t *testing.T)
 func TestWeaverCallJournal(t *testing.T)
+func TestWeaverGeoGate(t *testing.T)
+func TestWeaverGunPlan(t *testing.T)
 func TestWillSaved(t *testing.T)
 func TestWillSignal(t *testing.T)
+func TestWorldMinute(t *testing.T)
+func TestWorldNaming(t *testing.T)
+func WorldMinute(w *WorldClock, clock ClockSource) (int64)
 interface Clock
 interface ClockSource
 interface Lemmatizer
@@ -1921,7 +2274,6 @@ struct NewsScene
 struct NewsSceneConfig
 struct Pipeline
 struct Place
-struct PlaceCoord
 struct Portion
 struct PositionShift
 struct Prepath
@@ -1953,16 +2305,19 @@ struct WorldClock
 type FinalePath
 type HeroToolKind
 type Preselect
+type RingQueueHook
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/version`
+## `internal/version`
 
 ```go
+func String() (string)
+func TestVersionStamp(t *testing.T)
 var BuildDate
 var Version
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/webapi`
+## `internal/webapi`
 
 ```go
 const DefaultHost
@@ -1976,6 +2331,10 @@ func (*Server) Close() (error)
 func (*Server) Hub() (*Hub)
 func (*Server) Listen() (error)
 func (*Server) Serve() (error)
+func (*Server) Service() (*Service)
+func (*Service) ModelChildName(role string) (string)
+func (*Service) SetScheduler(sched WorkshopScheduler)
+func (*Service) StartTelegram(ctx context.Context, cfg TunnelConfig, logger *journal.Logger) (error)
 func (*TelegramBot) ForwardChat(ctx context.Context, text string) (int64, error)
 func (*TelegramBot) GetUpdates(ctx context.Context, offset int64) ([]telegramUpdate, error)
 func (*TelegramBot) Poll(ctx context.Context) (error)
@@ -1983,15 +2342,22 @@ func (*TelegramBot) PollOnce(ctx context.Context, offset int64) (int64, error)
 func (*TelegramBot) SendChat(ctx context.Context, text string) (error)
 func (*TelegramBot) SendNews(ctx context.Context, text string) (error)
 func (*TelegramBot) SubscribeNews(ctx context.Context, onNews func(...)) (error)
+func (*countingEmbedder) Calls() (int)
+func (*countingEmbedder) Embed(context.Context, string) ([]float32, error)
+func (*gatedChunkSlot) Stream(_ context.Context, _ string) (chan string, error)
 func (*router) ServeHTTP(w http.ResponseWriter, r *http.Request)
 func (*statusWriter) Hijack() (net.Conn, *bufio.ReadWriter, error)
 func (*statusWriter) Write(b []byte) (int, error)
 func (*statusWriter) WriteHeader(code int)
 func (TunnelConfig) Command() ([]string)
 func (TunnelConfig) Validate() (error)
+func (chatTestLemmatizer) Lemmatize(text string) ([]lemmarpc.Token, error)
+func (chelnokClock) After(time.Duration) (chan time.Time)
+func (horoscopeEmbed) Embed(context.Context, string) ([]float32, error)
 func (passCensor) Check(string) (bool, []string)
 func (wallChatClock) After(d time.Duration) (chan time.Time)
 func (wallChatClock) Now() (time.Time)
+func ChatLastActive(svc *Service, slug string) (time.Time)
 func DefaultPackLemmatizer(logger *journal.Logger) (turn.Lemmatizer)
 func DefaultTunnelConfig() (TunnelConfig)
 func Listen(host string, port int) (net.Listener, error)
@@ -2001,28 +2367,28 @@ func LoadConfig(path string) (Config, error)
 func LoadTunnelConfig(path string) (TunnelConfig, error)
 func LogTelegramConnect(logger *journal.Logger, cfg TunnelConfig)
 func LogTunnelConnect(logger *journal.Logger, cfg TunnelConfig)
-func ModelChildName(role string) (string)
-func ModelChildren() ([]supervisor.Config)
-func New(cfg Config) (*Server)
-func NewHandler(cfg Config) (http.Handler)
+func ModelChildren(svc *Service) ([]supervisor.Config)
+func New(cfg Config, deps Deps) (*Server)
+func NewHandler(cfg Config, deps Deps) (http.Handler)
 func NewHub() (*Hub)
+func NewService(d Deps) (*Service)
 func NewTelegramBot(cfg TunnelConfig, logger *journal.Logger) (*TelegramBot)
-func SetChatLemmatizer(l turn.Lemmatizer)
-func SetChatWeaver(s turn.ProseSlot)
-func SetForgeProgress(slug, name string, progress float64) (error)
-func SetModelChildStop(f func(...))
-func SetModelChildSwitch(f func(...))
-func SetModelLogger(l *journal.Logger)
-func StartTelegram(ctx context.Context, cfg TunnelConfig, logger *journal.Logger) (error)
+func NewTelegramBotAt(cfg TunnelConfig, logger *journal.Logger, base string) (*TelegramBot)
+func SetForgeProgress(root string, hub *Hub, slug, name string, progress float64) (error)
+func SetForgeSlotStats(root string, hub *Hub, slug, name string, stats workshop.SlotStats) (error)
+func SetForgeStage(root string, hub *Hub, slug, name, phase string) (error)
 func TestActiveWorldAutoSelectSingle(t *testing.T)
 func TestActiveWorldNoAutoSelectTwoWorlds(t *testing.T)
 func TestActiveWorldRestart(t *testing.T)
 func TestActiveWorldRestoreBroken(t *testing.T)
+func TestAppJSRoutes(t *testing.T)
 func TestAtlasBirth(t *testing.T)
+func TestAtlasBirthConfigLemmatizer(t *testing.T)
 func TestAtlasBirthFanficSourceBook(t *testing.T)
 func TestAtlasBirthFieldErrors(t *testing.T)
 func TestAtlasBirthOptions(t *testing.T)
 func TestAtlasDelete(t *testing.T)
+func TestAtlasDeleteKeepsSharedLiterary(t *testing.T)
 func TestAtlasForgeFanfic(t *testing.T)
 func TestAtlasForgeNoFanfic(t *testing.T)
 func TestAtlasForgeNoModel(t *testing.T)
@@ -2031,6 +2397,10 @@ func TestAtlasList(t *testing.T)
 func TestAtlasReplay(t *testing.T)
 func TestAtlasSwitch(t *testing.T)
 func TestBookDigest(t *testing.T)
+func TestBookEditsApply(t *testing.T)
+func TestBookEditsBadRequest(t *testing.T)
+func TestBookEditsPublishBridge(t *testing.T)
+func TestBookEditsRejected(t *testing.T)
 func TestBookExport(t *testing.T)
 func TestBookImport(t *testing.T)
 func TestBookImportBroken(t *testing.T)
@@ -2046,11 +2416,19 @@ func TestChannelPutRoundTrip(t *testing.T)
 func TestChannelQuotedEmptyToken(t *testing.T)
 func TestChannelRejectsBadInput(t *testing.T)
 func TestChannelStatusesUseGlyphs(t *testing.T)
+func TestChatHoroscopeTopicChange(t *testing.T)
+func TestChatLastActiveGetter(t *testing.T)
+func TestChatSceneHoroscope(t *testing.T)
 func TestChatState(t *testing.T)
 func TestChatStateHeroHealthAndPlace(t *testing.T)
+func TestChatStatePrologue(t *testing.T)
 func TestChatStateReturnNews(t *testing.T)
 func TestChatStateReturnNewsAfterAbsence(t *testing.T)
+func TestChatWorldClock(t *testing.T)
+func TestChelnokBank(t *testing.T)
+func TestChelnokWakeup(t *testing.T)
 func TestChildEmbedRollback(t *testing.T)
+func TestChildModelLLMFlags(t *testing.T)
 func TestChildModelSpecs(t *testing.T)
 func TestChildStartAfterInstall(t *testing.T)
 func TestCoeffsJournal(t *testing.T)
@@ -2069,12 +2447,15 @@ func TestDayNormKmTunable(t *testing.T)
 func TestDegradationCounter(t *testing.T)
 func TestEmbedDim1024(t *testing.T)
 func TestEmbedModelInstallsIntoEmbedDir(t *testing.T)
+func TestFinaleHandler(t *testing.T)
 func TestFirstRunCompletesAtStep4(t *testing.T)
 func TestFirstRunNoFileHashing(t *testing.T)
 func TestFirstRunRejectsBadStep(t *testing.T)
 func TestFirstRunStartsIncomplete(t *testing.T)
 func TestFirstRunStepIdempotent(t *testing.T)
 func TestForgeDash(t *testing.T)
+func TestForgeStageCard(t *testing.T)
+func TestGenThreadsDefault(t *testing.T)
 func TestHealth(t *testing.T)
 func TestHealthWord(t *testing.T)
 func TestLLMSettingsConfig(t *testing.T)
@@ -2085,6 +2466,7 @@ func TestLibraryDeleteNotFound(t *testing.T)
 func TestLibraryImportAndList(t *testing.T)
 func TestLibraryImportUnsupported(t *testing.T)
 func TestLibraryListCast(t *testing.T)
+func TestLitDBPathShared(t *testing.T)
 func TestLlamaInstallConflictWithoutNetgate(t *testing.T)
 func TestLlamaInstallDetectEmpty(t *testing.T)
 func TestLlamaInstallDetectsCandidateBinary(t *testing.T)
@@ -2099,6 +2481,8 @@ func TestLoopbackOnly(t *testing.T)
 func TestMain(m *testing.M)
 func TestMapViewport(t *testing.T)
 func TestMcpForgeMigratesWorld(t *testing.T)
+func TestMcpForgeStop(t *testing.T)
+func TestMcpForgeStopRepairsStuck(t *testing.T)
 func TestModelAdoptBadRequests(t *testing.T)
 func TestModelAdoptBusyRole(t *testing.T)
 func TestModelAdoptFile(t *testing.T)
@@ -2119,8 +2503,10 @@ func TestMonitorRolesAndLimit(t *testing.T)
 func TestNoAuth(t *testing.T)
 func TestNoWorldWriteRoutes(t *testing.T)
 func TestParseCommand(t *testing.T)
+func TestParseConfigSection(t *testing.T)
 func TestParseMemTotalKB(t *testing.T)
 func TestParseTunnelUnquotes(t *testing.T)
+func TestParseWeb(t *testing.T)
 func TestProviderCardsDynamicProvider(t *testing.T)
 func TestProviderCardsReadProvidersFileLive(t *testing.T)
 func TestProviderCatalogMissingFile(t *testing.T)
@@ -2136,6 +2522,8 @@ func TestProviderQuota(t *testing.T)
 func TestProviderRoutesAPI(t *testing.T)
 func TestProviderRoutesWarnings(t *testing.T)
 func TestRelationGraph(t *testing.T)
+func TestResolveWorldHandlersAgree(t *testing.T)
+func TestResolveWorldOneCriterion(t *testing.T)
 func TestRingsCard(t *testing.T)
 func TestRolePromptsPersisted(t *testing.T)
 func TestRouteTable(t *testing.T)
@@ -2143,6 +2531,7 @@ func TestRouteTableLimits(t *testing.T)
 func TestRouteTablePaths(t *testing.T)
 func TestSceneSignal(t *testing.T)
 func TestServeStatic(t *testing.T)
+func TestSetAtlasEmbed(t *testing.T)
 func TestSettingsBindingForget(t *testing.T)
 func TestSettingsBindingsValidated(t *testing.T)
 func TestSettingsGetWithoutWorld(t *testing.T)
@@ -2151,6 +2540,7 @@ func TestSettingsSections(t *testing.T)
 func TestSettingsSupervisorStatus(t *testing.T)
 func TestSlotBindings(t *testing.T)
 func TestSourceReforge(t *testing.T)
+func TestSourceReprocess(t *testing.T)
 func TestSplitReply(t *testing.T)
 func TestStartTelegramLifecycle(t *testing.T)
 func TestStartTelegramNotConfigured(t *testing.T)
@@ -2178,15 +2568,23 @@ func TestTunablesRoute(t *testing.T)
 func TestTunablesWrite(t *testing.T)
 func TestTunnelOutboundOnly(t *testing.T)
 func TestTurnEndpoint(t *testing.T)
+func TestTurnEndpointEmbedder(t *testing.T)
 func TestTurnEndpointTooLong(t *testing.T)
+func TestTurnOpensChapter(t *testing.T)
 func TestTurnStream(t *testing.T)
+func TestTurnWritesPsychotypeMatrix(t *testing.T)
 func TestUITextsWithoutStationSlang(t *testing.T)
+func TestWSAcceptKnownKey(t *testing.T)
+func TestWSClientHandshake(t *testing.T)
+func TestWSFrameRoundTrip(t *testing.T)
+func TestWSServerResponse(t *testing.T)
 func TestWireWorldRating(t *testing.T)
 func TestWizardCheckDotHasNoCircle(t *testing.T)
 func TestWizardScreenServed(t *testing.T)
 func TestWizardStationChecksUseGlyphs(t *testing.T)
 func TestWizardTextsForOwner(t *testing.T)
 func TestWriteSettingsKeysMode(t *testing.T)
+interface WorkshopScheduler
 struct BookCensorCut
 struct BookChapter
 struct BookRawLogEntry
@@ -2194,8 +2592,10 @@ struct BookTab
 struct BookTocEntry
 struct BookWindow
 struct Config
+struct Deps
 struct Hub
 struct Server
+struct Service
 struct TelegramBot
 struct TunnelConfig
 struct WSMessage
@@ -2204,23 +2604,20 @@ var ErrHostNotAllowed
 var ErrNoActiveWorld
 var ErrTelegramNotConfigured
 var ErrWSHandshake
-var StopTelegram
-var SupervisorStatus
-var TelegramRestart
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/internal/workshop`
+## `internal/workshop`
 
 ```go
 const BookStatusPlayer
 const CastRole
 const ComposeRole
-const DefaultArcsPath
+const DailyBlanksMax
+const DailyBlanksMin
 const DefaultLuck
 const DefaultProvider
-const DeferredFired
-const DeferredKindCorridorStop
-const DeferredPending
+const DigestMaxSentences
+const DigestMinSentences
 const EditorDigestRole
 const EditorRole
 const EpochRole
@@ -2245,11 +2642,8 @@ const KindSediment
 const KindStyle
 const KindWakeup
 const MaxChunkRunes
-const PauseHeavy
-const PauseLight
-const PauseMedium
-const PauseNight
-const PauseNone
+const MetaKeyAnalysis
+const MetaKeyForgePlan
 const ProviderGeminiFlash
 const ProviderGeminiPro
 const ProviderLocal
@@ -2266,57 +2660,81 @@ const StatusDone
 const StatusFailed
 const StatusQueued
 const StatusRunning
-const StepHeavy
-const StepLight
 const StyleBlockHeader
 const StyleRole
-func (*DeferredTimer) CorridorStop(dueDay int64) (error)
-func (*DeferredTimer) FireDue() (int, error)
+const TargetEvening
+const TargetMorning
+const TargetTomorrow
+func (*HoroscopeMatch) BankText(lit *db.Handle) (string, error)
 func (*LocalSource) Fetch(_ context.Context, topic string) (string, error)
 func (*Luck) Draw() (float64)
 func (*Luck) Get() (float64, error)
 func (*Luck) LoadCheckpoint() (Checkpoint, bool, error)
 func (*Luck) Restore(c Checkpoint)
 func (*Luck) Roll(p float64) (Roll, error)
+func (*Luck) RollCheckpoint(p float64) (Roll, error)
 func (*Luck) SaveCheckpoint() (error)
 func (*Luck) Set(v float64) (error)
 func (*Luck) Snapshot() (Checkpoint)
 func (*Order) RequeueAllowed() (bool)
 func (*PauseTimer) MarkActive()
+func (*PauseTimer) Now() (time.Time)
+func (*PauseTimer) SetLastActive(at time.Time)
 func (*PauseTimer) Silence() (time.Duration)
-func (*PauseTimer) Step(chapterClosed bool) (PauseStep)
 func (*RoutedWorkshopSlot) Generate(ctx context.Context, role, prompt string) (string, error)
+func (*RoutedWorkshopSlot) GenerateParams(ctx context.Context, role, prompt string, params models.GenerateParams) (string, error)
 func (*RoutedWorkshopSlot) RouteRoles(routes RouteSlot, roles ...string) (*RoutedWorkshopSlot)
+func (*Scheduler) Idle() (time.Duration)
 func (*Scheduler) MarkActive()
-func (*Scheduler) Next() (*Order, error)
-func (*Scheduler) Run(ctx context.Context) (error)
-func (*Scheduler) SetChapterClosed(closed bool)
+func (*Scheduler) Next(chapterClosed bool) (*Order, error)
+func (*Scheduler) Now() (time.Time)
+func (*Scheduler) Prune(ctx context.Context) (error)
+func (*Scheduler) Run(ctx context.Context, chapterClosed bool) (error)
+func (*Scheduler) SetLastActive(at time.Time)
+func (*Scheduler) SetOrderRunners(runners map[Kind]OrderRunner, deps RunnerDeps)
 func (*Scheduler) SetSedimentRunner(run SedimentRunFunc)
-func (*Scheduler) Step() (PauseStep)
+func (*SlotRecorder) Generate(ctx context.Context, role, prompt string) (string, error)
+func (*SlotRecorder) GenerateParams(ctx context.Context, role, prompt string, params models.GenerateParams) (string, error)
+func (*SlotRecorder) Stats() (SlotStats)
+func (*birthSlot) Generate(_ context.Context, role, prompt string) (string, error)
 func (*bookMapRoleSlot) Generate(ctx context.Context, role, prompt string) (string, error)
 func (*countingCensor) Calls() (int)
 func (*countingCensor) Check(text string) (bool, []string)
 func (*countingSource) Fetch(_ context.Context, _ string) (string, error)
-func (*fakeRouteSlot) Stream(_ context.Context, prompt string) (chan string, error)
+func (*fakeRouteSlot) StreamParams(_ context.Context, prompt string, params models.GenerateParams) (chan string, error)
 func (*ladderSlot) Generate(_ context.Context, _ string, prompt string) (string, error)
+func (*paramsRecSlot) GenerateParams(ctx context.Context, role, prompt string, params models.GenerateParams) (string, error)
+func (*paramsSlot) GenerateParams(ctx context.Context, role, prompt string, params models.GenerateParams) (string, error)
+func (*probeSlot) Generate(_ context.Context, _, _ string) (string, error)
+func (*promptSlot) Calls() (int)
+func (*promptSlot) Generate(_ context.Context, role, prompt string) (string, error)
+func (*promptSlot) LastPrompt(role string) (string)
+func (*promptSlot) SetResponse(role, text string)
 func (*recordSlot) Generate(_ context.Context, role, _ string) (string, error)
 func (*roleCountingSlot) Generate(ctx context.Context, role, prompt string) (string, error)
 func (*scriptedSlot) Generate(_ context.Context, _, _ string) (string, error)
+func (ForgePlan) Admit(t ForgeTarget) (bool)
+func (ForgePlan) Planned(t ForgeTarget) (bool)
 func (ResearchSourceFunc) Fetch(ctx context.Context, topic string) (string, error)
+func (castLemmatizer) Lemmatize(text string) ([]lemmarpc.Token, error)
 func (censorAdapter) Check(text string) (bool, []string)
 func (checkerCensor) Check(text string) (bool, []string)
 func (epochCensor) Check(text string) (bool, []string)
+func (failingSlot) Generate(context.Context, string, string) (string, error)
 func (fakeCensor) Check(text string) (bool, []string)
 func (fakeEditLemmatizer) Lemmatize(text string) ([]lemmarpc.Token, error)
+func (okSlot) Generate(context.Context, string, string) (string, error)
 func (passCensor) Check(string) (bool, []string)
-func (realDeferredClock) Now() (time.Time)
 func (realPauseClock) Now() (time.Time)
 func ActiveRating() (string)
+func ApplyForgePlan(h *db.Handle, night bool, now time.Time) (int, error)
 func BookByID(lit *db.Handle, id int64) (Book, error)
-func CanRun(k Kind, orderStep Step, pause PauseStep) (bool)
+func Cancel(h *db.Handle, id int64) (error)
 func ClassifyFamily(text string, fams []structural.Family) (string)
 func CollectSamples(world *db.Handle, cfg StyleConfig) ([]StyleSample, error)
 func Compose(ctx context.Context, lit *db.Handle, text string, fams []structural.Family, codeFamily string) (structural.Composition, error)
+func CountDigestSentences(text string) (int)
+func CurrentSceneTopic(h *db.Handle, sessionID int64) (SceneTopic, error)
 func DefaultHoroscopeMatchConfig() (HoroscopeMatchConfig)
 func DefaultManipulationConfig() (ManipulationConfig)
 func DefaultStyleConfig() (StyleConfig)
@@ -2326,15 +2744,19 @@ func DeriveEpoch(description string) (string)
 func DetectManipulation(turns []string, cfg ManipulationConfig) (ManipulationReport)
 func EditChapter(ctx context.Context, world *db.Handle, slot Slot, chapterID int64) (EditorResult, error)
 func EditorRoles() ([]string)
-func Enqueue(h *db.Handle, kind Kind, step Step, provider Provider, payload any) (error)
+func Enqueue(h *db.Handle, kind Kind, provider Provider, payload any) (error)
 func EnqueueBirthOrders(h *db.Handle) (error)
 func EnqueueEditorTask(world *db.Handle, chapterID int64) (int64, error)
 func EnsureBook(lit *db.Handle, name string) (int64, error)
-func EnsureComplementOrder(h *db.Handle, arc Arc, sceneID int64, pause PauseStep) (bool, error)
+func EnsureComplementDemand(h *db.Handle, arcs []Arc, heavy bool) (int, error)
+func EnsureComplementOrder(h *db.Handle, arc Arc, sceneID int64, heavy bool) (bool, error)
+func EnsureEpochDemand(h *db.Handle) (bool, error)
 func EnsureHoroscopeOrder(h *db.Handle, payload HoroscopePayload) (bool, error)
 func EnsurePlayerBook(lit *db.Handle, name, lang string) (int64, error)
+func EnsureStyleDemand(h *db.Handle) (bool, error)
 func EpochFromWorld(world *db.Handle) (string, error)
 func EpochPrompt(epoch, material string) (string)
+func ExecuteBirthOrders(ctx context.Context, deps RunnerDeps, o *Order) (string, error)
 func FactCheck(world *db.Handle, lit *db.Handle, facts []sediment.Fact) ([]string, error)
 func ForgeBankRecord(world *db.Handle, lit *db.Handle, m ForgeMaterial) (int64, error)
 func ForgeBookSpec(exe string, p ForgeBookPayload) (swarm.Spec)
@@ -2344,52 +2766,71 @@ func ForgeEpoch(ctx context.Context, world *db.Handle, lit *db.Handle, source Re
 func GenSlot(p Provider) (string)
 func GenerateWithRetry(ctx context.Context, lit *db.Handle, opts GenerateOptions, prompt PromptFunc) (string, error)
 func GenerationSlot() (Slot)
+func HasHoroscope(lit *db.Handle, sceneID int64) (bool, error)
 func HasMoralBlock(reply string) (bool)
+func HeavyWindow(idle time.Duration, chapterClosed bool) (bool)
 func HoroscopePrompt(p HoroscopePayload) (string)
 func InsertBook(lit *db.Handle, b Book) (int64, error)
-func KindHasProse(k Kind) (bool)
-func KindPriority(k Kind) (int)
-func LoadArcs(path string) ([]Arc, error)
+func JSONContract(fields []FieldSpec) (string)
+func LiveHoroscopeTopic(h *db.Handle) (SceneTopic, bool, error)
+func LoadArcs() ([]Arc, error)
 func LoadHoroscopeMatchConfig(path string) (HoroscopeMatchConfig, error)
 func LoadRollEvents(h *db.Handle) ([]RollEvent, error)
 func LoadStyleConfig(path string) (StyleConfig, error)
 func MatchHoroscope(world, literary *db.Handle, sceneID int64, early [][]float32, cfg HoroscopeMatchConfig) (*HoroscopeMatch, error)
-func NewDeferredTimer(h *db.Handle, clock DeferredClock) (*DeferredTimer)
+func MetaKeyFor(k Kind) (string, bool)
 func NewLocalSource(world *db.Handle, books []string) (*LocalSource, error)
 func NewLuck(h *db.Handle, slug string) (*Luck)
+func NewOrderRunners() (map[Kind]OrderRunner)
 func NewPauseTimer(c PauseClock) (*PauseTimer)
 func NewRoutedWorkshopSlot(routes RouteSlot) (*RoutedWorkshopSlot)
 func NewScheduler(h *db.Handle, clock PauseClock, slot Slot, logger *journal.Logger) (*Scheduler)
 func NewSedimentRunner(lit *db.Handle, pipeline *sediment.Pipeline) (SedimentRunFunc)
+func NewSlotRecorder(inner Slot) (*SlotRecorder)
+func NightWindow(idle time.Duration, chapterClosed bool) (bool)
 func NormalizeBookFile(path string) (Transcode, error)
 func ParseBookInput(path string) (*ParsedBook, error)
-func PauseStepFor(silence time.Duration, chapterClosed bool) (PauseStep)
+func ParseJSONOutput(out string, dst any) (error)
+func PlanForge(night bool, made, queued int) (ForgePlan)
 func Presets() ([]Preset)
 func ProviderForRating(rating string, requested Provider) (Provider)
 func ProviderForWorld(world *db.Handle, requested Provider) (Provider, error)
 func ReadEpochReference(lit *db.Handle) ([]EpochReference, error)
 func ReconcileComplement(h *db.Handle, arcs []Arc) (error)
 func RecordRoll(h *db.Handle, day int, p float64, r Roll) (error)
-func RemeltScene(lit *db.Handle, sceneID int64) (int64, error)
+func RemeltScene(lit *db.Handle, sceneID int64, tags ...string) (int64, error)
 func ReplayRolls(c Checkpoint, events []RollEvent) (int)
 func ResolveCastRole(ctx context.Context, lit *db.Handle, name, chunkText string, tied []string) (string, error)
+func RollCheckpoint(h *db.Handle, slug string, p float64) (Roll, error)
+func RunComplementOrder(ctx context.Context, deps RunnerDeps, o *Order) (string, error)
+func RunEditorOrder(ctx context.Context, deps RunnerDeps, o *Order) (string, error)
 func RunEditorTask(ctx context.Context, world *db.Handle, slot Slot, task *EditorQueueTask) (EditorResult, error)
+func RunEpochOrder(ctx context.Context, deps RunnerDeps, _ *Order) (string, error)
 func RunForgeBook(ctx context.Context, world, lit *db.Handle, inputPath string, opts ForgeBookOptions) (ForgeBookResult, error)
-func RunForgeCard(literary *db.Handle, payload ComplementPayload) (string, error)
-func RunHoroscopeForge(world *db.Handle, literary *db.Handle, payload HoroscopePayload) (int64, error)
-func RunPythia(world *db.Handle, literary *db.Handle, day int) (error)
+func RunForgeCard(ctx context.Context, literary *db.Handle, payload ComplementPayload) (string, error)
+func RunHoroscopeForge(ctx context.Context, world *db.Handle, literary *db.Handle, payload HoroscopePayload) (int64, error)
+func RunHoroscopeOrder(ctx context.Context, deps RunnerDeps, o *Order) (string, error)
+func RunNightPythia(world, literary *db.Handle, night bool) (error)
+func RunPythia(ctx context.Context, world *db.Handle, literary *db.Handle, day int) (error)
+func RunPythiaOrder(ctx context.Context, deps RunnerDeps, o *Order) (string, error)
 func RunSedimentOrder(ctx context.Context, world *db.Handle, lit *db.Handle, pipeline *sediment.Pipeline, o *Order, logger *journal.Logger) (SedimentOutcome, error)
+func RunStyleOrder(ctx context.Context, deps RunnerDeps, o *Order) (string, error)
 func SetCensor(c Censor)
+func SetDeps(d Deps)
 func SetEmbedder(e models.Embedder)
+func SetFallbackSlot(s Slot)
 func SetLemmatizer(l Lemmatizer)
 func SetLogger(l *journal.Logger)
 func SetRating(rating string)
 func SetScheduler(s *core.Scheduler)
 func SetSlot(s Slot)
-func StepAllowed(orderStep Step, pause PauseStep) (bool)
+func SplitDigestSentences(text string) ([]string)
 func StyleBlock(samples []StyleSample) (string)
 func StylePrompt(base string, samples []StyleSample) (string)
 func StylizeClassic(ctx context.Context, lit *db.Handle, draft string) (int64, error)
+func SyncBankTags(lit *db.Handle, bookID int64) (int, error)
+func TestApplyForgePlan(t *testing.T)
+func TestApplyForgePlanOrder(t *testing.T)
 func TestBirthOrders(t *testing.T)
 func TestBookCharsetNormalize(t *testing.T)
 func TestBookMapFallsBackToSourcesRoute(t *testing.T)
@@ -2399,59 +2840,105 @@ func TestBookRegistry(t *testing.T)
 func TestBuildDigestThroughEditorRoute(t *testing.T)
 func TestChunkBoundaries(t *testing.T)
 func TestComplement(t *testing.T)
-func TestDeferred(t *testing.T)
+func TestComplementHeavyDemand(t *testing.T)
+func TestComposeJSONContract(t *testing.T)
+func TestComposeOffRegistrySecondary(t *testing.T)
+func TestConfigLoadersSharedParse(t *testing.T)
+func TestConfigSectionSameParse(t *testing.T)
+func TestConfigUnknownKeyJournal(t *testing.T)
 func TestEditCensor(t *testing.T)
+func TestEditCensorNameTags(t *testing.T)
 func TestEditChapterThroughEditorRoute(t *testing.T)
 func TestEditor(t *testing.T)
 func TestEditorJournal(t *testing.T)
 func TestEditorJournalRefuse(t *testing.T)
 func TestEditorQueue(t *testing.T)
+func TestEditorRejectsShortDigest(t *testing.T)
 func TestEditorRetry(t *testing.T)
+func TestEnsureDemandWorldMetaReadError(t *testing.T)
+func TestEnsureEpochStyleDemand(t *testing.T)
 func TestEpoch(t *testing.T)
+func TestExecuteBirthOrders(t *testing.T)
+func TestExecuteBirthOrdersNoSlot(t *testing.T)
+func TestExecuteBirthOrdersSlotFailure(t *testing.T)
+func TestExecuteBirthOrdersStoreAnalysis(t *testing.T)
+func TestExecuteBirthOrdersStoreAnalysisFailure(t *testing.T)
 func TestForgeBookCastFixture(t *testing.T)
+func TestForgeBookCastMap(t *testing.T)
 func TestForgeBookChunkLimit(t *testing.T)
 func TestForgeBookDeepreadSeparateStores(t *testing.T)
 func TestForgeBookIgnoresCensor(t *testing.T)
 func TestForgeBookThroughSourcesRoute(t *testing.T)
 func TestForgeBookWithoutKeys(t *testing.T)
+func TestForgeBookWritesChunkTags(t *testing.T)
 func TestForgeComposition(t *testing.T)
 func TestForgeInput(t *testing.T)
 func TestForgePipeline(t *testing.T)
+func TestForgePlanDayNight(t *testing.T)
+func TestGenerateJSONOutputNoFrame(t *testing.T)
+func TestGenerateWithRetryForwardsParams(t *testing.T)
 func TestGenerateWithRetryLadder(t *testing.T)
+func TestGenerateWithRetryParamsFromConfig(t *testing.T)
 func TestGenerateWithRetryTwoPass(t *testing.T)
 func TestGlobalLuck(t *testing.T)
+func TestHoroscopeBranchBankText(t *testing.T)
 func TestHoroscopeForge(t *testing.T)
 func TestHoroscopeMatch(t *testing.T)
+func TestJSONContract(t *testing.T)
 func TestManipulationDetect(t *testing.T)
+func TestOrderRunnerRegistry(t *testing.T)
 func TestParseFB2CharsetReader(t *testing.T)
 func TestParseFB2DeclarationLie(t *testing.T)
+func TestParseJSONOutput(t *testing.T)
 func TestPauseBoundaries(t *testing.T)
+func TestPauseFromLastActive(t *testing.T)
 func TestPauseSteps(t *testing.T)
 func TestProviderForRating(t *testing.T)
 func TestProviderForWorldRating18RestrictsToLocal(t *testing.T)
 func TestPythia(t *testing.T)
+func TestQueueKeyDedup(t *testing.T)
 func TestQueueKinds(t *testing.T)
 func TestRatingProfiles(t *testing.T)
 func TestReplayEvents(t *testing.T)
 func TestResolveCastRole(t *testing.T)
 func TestResolveCastRoleNoSlot(t *testing.T)
 func TestResolveCastRoleRefusal(t *testing.T)
+func TestRollCheckpointAdvances(t *testing.T)
 func TestRoutedWorkshopSlotEditorRoles(t *testing.T)
 func TestRoutedWorkshopSlotFailover(t *testing.T)
 func TestRoutedWorkshopSlotNoKeys(t *testing.T)
 func TestRoutedWorkshopSlotOneRequestOneModel(t *testing.T)
 func TestRunHoroscopeForgeRating18UsesLocalSlot(t *testing.T)
+func TestSchedulerKindDispatch(t *testing.T)
+func TestSchedulerNightPythia(t *testing.T)
 func TestSchedulerOrder(t *testing.T)
+func TestSchedulerOrderFailure(t *testing.T)
+func TestSchedulerOrderLifecycle(t *testing.T)
+func TestSchedulerPrune(t *testing.T)
+func TestSchedulerSedimentOutcome(t *testing.T)
+func TestSchedulerUnregisteredKindFails(t *testing.T)
+func TestSchedulerWorker(t *testing.T)
+func TestSchedulerWorkerNoWorld(t *testing.T)
+func TestSedimentRemelt(t *testing.T)
 func TestSedimentRun(t *testing.T)
+func TestSlotRecorderCountsCalls(t *testing.T)
+func TestSlotRecorderCountsFailures(t *testing.T)
+func TestSlotRecorderPassesParams(t *testing.T)
+func TestSlotRecorderWithoutSlot(t *testing.T)
 func TestStyle(t *testing.T)
+func TestSyncBankTags(t *testing.T)
+func TestValidateDigest(t *testing.T)
+func TestWorkshopDeps(t *testing.T)
 func TestWorldRating(t *testing.T)
 func Validate(world *db.Handle, before, after string) (bool, string)
+func ValidateDigest(text string) (error)
 func Weight(p, luck float64) (float64)
 func WorldRating(world *db.Handle) (string, error)
 func WriteComplementCard(world *db.Handle, cardJSON string) (error)
+func WriteComplementCardIfAbsent(world *db.Handle, cardJSON string) (error)
 interface Censor
-interface DeferredClock
 interface Lemmatizer
+interface ParamsSlot
 interface PauseClock
 interface ResearchSource
 interface RouteSlot
@@ -2464,16 +2951,22 @@ struct Checkpoint
 struct Chunk
 struct ComplementPayload
 struct ComposeOutput
-struct DeferredTimer
+struct Deps
 struct EditorEdit
 struct EditorQueuePayload
 struct EditorQueueTask
 struct EditorResult
+struct EpochOutput
 struct EpochReference
+struct FieldSpec
+struct ForgeBlank
 struct ForgeBookOptions
 struct ForgeBookPayload
 struct ForgeBookResult
 struct ForgeMaterial
+struct ForgePlan
+struct ForgePlanEntry
+struct ForgePlanOrder
 struct GenerateOptions
 struct HoroscopeBranch
 struct HoroscopeMatch
@@ -2488,30 +2981,37 @@ struct Order
 struct ParsedBook
 struct PauseTimer
 struct Preset
+struct PythiaOrderPayload
 struct PythiaOutput
 struct Roll
 struct RollEvent
 struct RoutedWorkshopSlot
+struct RunnerDeps
+struct SceneTopic
 struct Scheduler
 struct SedimentOrderPayload
+struct SlotRecorder
+struct SlotStats
 struct StyleConfig
+struct StyleOrderPayload
 struct StyleSample
 struct Transcode
-type DeferredStatus
+type ForgeTarget
 type Format
 type Kind
-type PauseStep
+type OrderRunner
 type PromptFunc
 type Provider
 type ResearchSourceFunc
 type SedimentOutcome
 type SedimentRunFunc
 type Status
-type Step
 var DefaultSedimentRun
 var ErrBookNotFound
 var ErrCensorReject
+var ErrDigestSentences
 var ErrForgeDegraded
+var ErrHoroscopeBranchNotBank
 var ErrRemeltNotUnchecked
 var ErrRouteNotWired
 var ErrUnknownCharset
@@ -2520,7 +3020,7 @@ var Kinds
 var MoralMarkers
 ```
 
-## `_/home/ajaxii/PRJ/TNS65/engine/web`
+## `web`
 
 ```go
 var FS
