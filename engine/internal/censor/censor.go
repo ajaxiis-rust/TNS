@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"tns65/internal/enginepath"
 	"tns65/internal/lemmarpc"
 )
 
@@ -99,7 +100,16 @@ var (
 // engineRootOnce — корень движка вычисляется один раз, а не обходом каталогов
 // на каждый вызов (E-01). В staging-папке без go.mod корнем становится рабочий
 // каталог: пакеты, базы и словари раскладываются рядом с бинарником движка.
-var engineRootOnce = sync.OnceValue(instanceRoot)
+var engineRootOnce = sync.OnceValue(func() string {
+	if root, err := enginepath.Root(); err == nil {
+		return root
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	return cwd
+})
 
 // Close останавливает кэшированных резидентов лемматизатора и очищает кэш.
 func Close() {
@@ -231,36 +241,4 @@ func packLemmatizerBinary(packDir string) string {
 		return name
 	}
 	return filepath.Join(packDir, filepath.FromSlash(name))
-}
-
-// findEngineRoot поднимается от рабочего каталога до каталога с go.mod.
-func findEngineRoot() string {
-	dir, err := os.Getwd()
-	if err != nil {
-		return ""
-	}
-	for {
-		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
-			return dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return ""
-		}
-		dir = parent
-	}
-}
-
-// instanceRoot — корень работающего экземпляра: в репозитории это каталог с
-// go.mod (движок), в развёрнутой папке без go.mod — рабочий каталог, рядом с
-// которым лежат base/, packs/ и state/. Пакетные пути считаются от него.
-func instanceRoot() string {
-	if root := findEngineRoot(); root != "" {
-		return root
-	}
-	cwd, err := os.Getwd()
-	if err != nil {
-		return ""
-	}
-	return cwd
 }

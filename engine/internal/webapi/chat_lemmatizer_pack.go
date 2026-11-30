@@ -3,6 +3,7 @@
 package webapi
 
 import (
+	"tns65/internal/enginepath"
 	"tns65/internal/journal"
 	"tns65/internal/lemmarpc"
 	"tns65/internal/turn"
@@ -13,7 +14,8 @@ import (
 // пакета — тот же формат, что читает цензор. Пакета или записи нет — nil, чат
 // деградирует до прежнего поведения без лемм.
 func DefaultPackLemmatizer(logger *journal.Logger) turn.Lemmatizer {
-	bin := chatPackLemmatizerBinary(instanceRoot(), "ru")
+	root, _ := enginepath.Root()
+	bin := chatPackLemmatizerBinary(root, "ru")
 	if bin == "" {
 		return nil
 	}

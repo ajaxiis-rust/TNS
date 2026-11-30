@@ -15,6 +15,7 @@ import (
 
 	"github.com/AlexMaxy/gomorphy"
 
+	"tns65/internal/enginepath"
 	"tns65/internal/lemmarpc"
 )
 
@@ -136,8 +137,14 @@ func resolveDict(flagValue string) string {
 			return dir
 		}
 	}
-	if root := findEngineRoot(); root != "" {
+	if root, err := enginepath.Root(); err == nil {
 		return filepath.Join(root, "packs", "ru", "lemmatizer")
+	}
+	// запуск из чужого рабочего каталога: подъём от папки бинарника
+	if exe, err := os.Executable(); err == nil {
+		if root, err := enginepath.RootFrom(filepath.Dir(exe)); err == nil {
+			return filepath.Join(root, "packs", "ru", "lemmatizer")
+		}
 	}
 	return ""
 }
@@ -146,34 +153,4 @@ func resolveDict(flagValue string) string {
 func dictPresent(dir string) bool {
 	_, err := os.Stat(filepath.Join(dir, "meta.json"))
 	return err == nil
-}
-
-// findEngineRoot поднимается от рабочего каталога (затем от каталога бинарника)
-// до каталога с go.mod и возвращает его; пустая строка — корень не найден.
-func findEngineRoot() string {
-	if dir, err := os.Getwd(); err == nil {
-		if root := walkUp(dir); root != "" {
-			return root
-		}
-	}
-	if exe, err := os.Executable(); err == nil {
-		if root := walkUp(filepath.Dir(exe)); root != "" {
-			return root
-		}
-	}
-	return ""
-}
-
-// walkUp поднимается от dir к родителям до каталога с go.mod.
-func walkUp(dir string) string {
-	for {
-		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
-			return dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return ""
-		}
-		dir = parent
-	}
 }

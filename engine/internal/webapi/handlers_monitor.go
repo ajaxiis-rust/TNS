@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"tns65/internal/enginepath"
 	"tns65/internal/journal"
 	"tns65/internal/models"
 	"tns65/internal/providercfg"
@@ -144,7 +145,8 @@ func (sv *Service) monitorSlots() []monitorSlot {
 // generationProvider — имя провайдера слота генерации из секции slots
 // config.yaml; пусто — конфигурация не прочитана.
 func generationProvider() string {
-	cfg, err := models.LoadSlotsConfig(filepath.Join(instanceRoot(), "config.yaml"))
+	root, _ := enginepath.Root()
+	cfg, err := models.LoadSlotsConfig(filepath.Join(root, "config.yaml"))
 	if err != nil {
 		return ""
 	}

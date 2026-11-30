@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"tns65/internal/db"
+	"tns65/internal/enginepath"
 	"tns65/internal/journal"
 	"tns65/internal/llmparams"
 	"tns65/internal/models"
@@ -621,7 +622,11 @@ func joinChunkTexts(chunks []runChunk) string {
 // рабочий каталог).
 func resolveRunPaths(packDir, configPath string) (string, string, error) {
 	if packDir == "" || configPath == "" {
-		root := engineRoot()
+		root, err := enginepath.Root()
+		if err != nil {
+			// развёрнутая поставка без go.mod: пути от рабочего каталога
+			root, _ = os.Getwd()
+		}
 		if packDir == "" {
 			packDir = filepath.Join(root, "packs", "ru")
 		}
@@ -633,26 +638,6 @@ func resolveRunPaths(packDir, configPath string) (string, string, error) {
 		return "", "", fmt.Errorf("deepread: пак разбора %s: %w", packDir, err)
 	}
 	return packDir, configPath, nil
-}
-
-// engineRoot поднимается от рабочего каталога до каталога с go.mod; найденного
-// нет — рабочий каталог (поставка без go.mod).
-func engineRoot() string {
-	start, err := os.Getwd()
-	if err != nil {
-		return ""
-	}
-	dir := start
-	for {
-		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
-			return dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return start
-		}
-		dir = parent
-	}
 }
 
 // chunkTagsComplete — теги всех чанков книги уже разложены: одна строка на

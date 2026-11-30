@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"tns65/internal/enginepath"
 )
 
 // fixtureRefusals пишет фикстуру refusals.txt с фразами-маркерами из целевой
@@ -70,7 +72,7 @@ func TestRefusal(t *testing.T) {
 // TestRealRefusals — приёмка T-12-06 на реальном packs/ru/refusals.txt: отказ
 // модели ловится, реплика героя отказом не считается.
 func TestRealRefusals(t *testing.T) {
-	root := findEngineRoot()
+	root, _ := enginepath.Root()
 	if root == "" {
 		t.Skip("корень движка не найден — пакет недоступен")
 	}

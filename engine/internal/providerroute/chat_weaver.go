@@ -3,9 +3,9 @@
 package providerroute
 
 import (
-	"os"
 	"path/filepath"
 
+	"tns65/internal/enginepath"
 	"tns65/internal/journal"
 	"tns65/internal/providercfg"
 	"tns65/internal/turn"
@@ -17,7 +17,10 @@ import (
 // конфигурации — nil и событие slot.wiring_fail в журнал: чат деградирует до
 // статической заготовки, но это видно в журнале.
 func DefaultChatWeaver(logger *journal.Logger) turn.ProseSlot {
-	root := instanceRoot()
+	// корень экземпляра: каталог с go.mod, а в развёрнутой папке без go.mod —
+	// рабочий каталог, рядом с которым лежат config.yaml, settings.toml,
+	// providers.toml (пути ниже становятся относительными)
+	root, _ := enginepath.Root()
 	return ChatWeaver(
 		filepath.Join(root, "config.yaml"),
 		filepath.Join(root, "settings.toml"),
@@ -35,26 +38,6 @@ func ChatWeaver(configPath, settingsPath, providersPath string, logger *journal.
 		return nil
 	}
 	return NewRouter(cfg, providercfg.Load(providersPath), logger).Slot(TaskChat)
-}
-
-// instanceRoot — корень работающей папки: каталог с go.mod, а в развёрнутой
-// папке без go.mod — рабочий каталог, рядом с которым лежат config.yaml,
-// settings.toml и providers.toml.
-func instanceRoot() string {
-	dir, err := os.Getwd()
-	if err != nil {
-		return ""
-	}
-	for {
-		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
-			return dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return ""
-		}
-		dir = parent
-	}
 }
 
 // logSlotWiringFail пишет в журнал, что слот прозы не собрался из маршрута.

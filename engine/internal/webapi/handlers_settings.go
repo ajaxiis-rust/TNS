@@ -1916,7 +1916,7 @@ func modelFileDigest(path string) (string, int64, error) {
 // «куда сохранить файл» для скачивания браузером. Путь считается из того же
 // modelDir, куда движок кладёт файлы, поэтому подсказка всегда совпадает с
 // местом установки (в том числе в развёрнутом экземпляре без go.mod, где
-// instanceRoot() пуст).
+// корень экземпляра пуст).
 func (sv *Service) modelRoleDirs() map[string]string {
 	dirs := make(map[string]string, len(generationModelRoles)+1)
 	put := func(role string) {

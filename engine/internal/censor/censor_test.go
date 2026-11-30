@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"tns65/internal/enginepath"
 	"tns65/internal/lemmarpc"
 )
 
@@ -194,7 +195,7 @@ func TestCheckerCache(t *testing.T) {
 // словаря с лемматизатором («ё»/«е», словоформа вместо леммы) — иначе стоп-слово
 // тихо перестаёт ловиться. Без бинарника tns65-lemmaru тест пропускается.
 func TestStoplistGolden(t *testing.T) {
-	root := findEngineRoot()
+	root, _ := enginepath.Root()
 	if root == "" {
 		t.Skip("корень движка не найден — golden пакета недоступен")
 	}
@@ -322,7 +323,7 @@ func TestLoadStoplistProfileMissing16(t *testing.T) {
 // TestRealStoplistProfile — реальный словарь пакета: база больше не заглушка из
 // служебных слов, а файл 16+ существует и усиливает базу (T-12-05).
 func TestRealStoplistProfile(t *testing.T) {
-	root := findEngineRoot()
+	root, _ := enginepath.Root()
 	if root == "" {
 		t.Skip("корень движка не найден — пакет недоступен")
 	}
@@ -368,7 +369,7 @@ func TestRealStoplistProfile(t *testing.T) {
 // TestRealProfileCensor — на реальном резиденте пакета: обычная проза проходит,
 // брань из базы отклоняется, слово 16+ ловится только в профиле 16+ (T-12-05).
 func TestRealProfileCensor(t *testing.T) {
-	root := findEngineRoot()
+	root, _ := enginepath.Root()
 	if root == "" {
 		t.Skip("корень движка не найден")
 	}

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"tns65/internal/db"
+	"tns65/internal/enginepath"
 	"tns65/internal/journal"
 	"tns65/internal/structural"
 )
@@ -141,7 +142,7 @@ func deliveryRoot() string {
 			}
 		}
 	}
-	if root := findEngineRoot(); root != "" {
+	if root, err := enginepath.Root(); err == nil {
 		return root
 	}
 	cwd, err := os.Getwd()
@@ -149,25 +150,6 @@ func deliveryRoot() string {
 		return ""
 	}
 	return cwd
-}
-
-// findEngineRoot поднимается от рабочего каталога до каталога с go.mod — корень
-// движка, от которого считается base/archetypes.json.
-func findEngineRoot() string {
-	dir, err := os.Getwd()
-	if err != nil {
-		return ""
-	}
-	for {
-		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
-			return dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return ""
-		}
-		dir = parent
-	}
 }
 
 // dramaCandidate — кандидат композиции из bank_pool с числами дрейфа.

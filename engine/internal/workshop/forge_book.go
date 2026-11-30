@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 
 	"tns65/internal/cast"
 	"tns65/internal/db"
 	"tns65/internal/deepread"
+	"tns65/internal/enginepath"
 	"tns65/internal/lemmarpc"
 	"tns65/internal/models"
 	"tns65/internal/namepool"
@@ -185,7 +187,10 @@ func RunForgeBook(ctx context.Context, world, lit *db.Handle, inputPath string, 
 func buildBookCast(lit *db.Handle, bookID int64, chunks []Chunk, opts ForgeBookOptions) error {
 	packDir := opts.PackDir
 	if packDir == "" {
-		root := editEngineRoot()
+		root, _ := enginepath.Root()
+		if root == "" {
+			root, _ = os.Getwd() // развёрнутая папка без go.mod — рабочий каталог
+		}
 		if root == "" {
 			return nil
 		}

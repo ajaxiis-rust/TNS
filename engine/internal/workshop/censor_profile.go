@@ -9,11 +9,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sync"
 
 	"tns65/internal/censor"
 	"tns65/internal/db"
+	"tns65/internal/enginepath"
 	"tns65/internal/lemmarpc"
 )
 
@@ -118,7 +120,10 @@ var (
 // buildRatingCensor собирает чекер профиля рейтинга из пакета ru; nil — пакет
 // или резидент лемматизатора недоступны (fail-closed).
 func buildRatingCensor(rating string) *censor.Checker {
-	root := editEngineRoot()
+	root, _ := enginepath.Root()
+	if root == "" {
+		root, _ = os.Getwd() // развёрнутая папка без go.mod — рабочий каталог
+	}
 	if root == "" {
 		return nil
 	}

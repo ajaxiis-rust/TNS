@@ -13,6 +13,7 @@ import (
 
 	"tns65/internal/censor"
 	"tns65/internal/db"
+	"tns65/internal/enginepath"
 	"tns65/internal/lemmarpc"
 )
 
@@ -49,7 +50,10 @@ func editLemmatizer() Lemmatizer {
 
 // defaultEditLemOnce — резидент пакета ru собирается один раз на процесс.
 var defaultEditLemOnce = sync.OnceValue(func() Lemmatizer {
-	root := editEngineRoot()
+	root, _ := enginepath.Root()
+	if root == "" {
+		root, _ = os.Getwd() // развёрнутая папка без go.mod — рабочий каталог
+	}
 	if root == "" {
 		return nil
 	}
@@ -62,32 +66,6 @@ var defaultEditLemOnce = sync.OnceValue(func() Lemmatizer {
 
 func defaultEditLemmatizer() Lemmatizer {
 	return defaultEditLemOnce()
-}
-
-// editEngineRoot — корень экземпляра: репозиторий по go.mod, развёрнутая папка
-// без go.mod — рабочий каталог (base/, packs/ лежат рядом с бинарником).
-func editEngineRoot() string {
-	if dir, err := os.Getwd(); err == nil {
-		if root := walkUp(dir); root != "" {
-			return root
-		}
-		return dir
-	}
-	return ""
-}
-
-// walkUp поднимается от dir к родителям до каталога с go.mod.
-func walkUp(dir string) string {
-	for {
-		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
-			return dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return ""
-		}
-		dir = parent
-	}
 }
 
 // editPackBinary возвращает путь бинарника лемматизатора из manifest.json
