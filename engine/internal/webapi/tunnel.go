@@ -265,8 +265,8 @@ func NewTelegramBot(cfg TunnelConfig, logger *journal.Logger) *TelegramBot {
 }
 
 // NewTelegramBotAt собирает бота на исходящих клиентах: наружу — через единый
-// сетевой гейт (netgate.Client, F-05), к loopback-серверу — напрямую
-// (netgate.Local, F-04.2). base — база Bot API (e2e подменяет её фейком).
+// сетевой гейт (netgate.ClientTimeout, F-05), к loopback-серверу — напрямую
+// (netgate.LocalTimeout, F-04.2). base — база Bot API (e2e подменяет её фейком).
 func NewTelegramBotAt(cfg TunnelConfig, logger *journal.Logger, base string) *TelegramBot {
 	base = strings.TrimRight(base, "/")
 	if base == "" {
@@ -274,13 +274,11 @@ func NewTelegramBotAt(cfg TunnelConfig, logger *journal.Logger, base string) *Te
 	}
 	var tg *http.Client
 	if base == "https://"+telegramAPIHost {
-		tg = netgate.Client(telegramAPIHost)
+		tg = netgate.ClientTimeout(telegramAPIHost, telegramRequestTimeout)
 	} else {
-		tg = netgate.Local(localAddr(base))
+		tg = netgate.LocalTimeout(localAddr(base), telegramRequestTimeout)
 	}
-	tg.Timeout = telegramRequestTimeout
-	loc := netgate.Local(localAddr(cfg.Local))
-	loc.Timeout = telegramRequestTimeout
+	loc := netgate.LocalTimeout(localAddr(cfg.Local), telegramRequestTimeout)
 	return &TelegramBot{
 		cfg:          cfg,
 		logger:       logger,

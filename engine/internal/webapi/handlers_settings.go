@@ -966,7 +966,7 @@ func validLLMAddr(addr string) bool {
 func readLLMSettings(path string, keys map[string]string) llmSettings {
 	cfg := defaultLLMSettings()
 	if data, err := os.ReadFile(path); err == nil {
-		parseLLMSection(string(data), &cfg)
+		applyLLMSettings(&cfg, llmparams.ParseSettings(string(data)))
 	}
 	cfg.Gen.KeySet = keys[llmGenKey] != ""
 	cfg.Embed.KeySet = keys[llmEmbedKey] != ""
@@ -982,78 +982,52 @@ func defaultLLMSettings() llmSettings {
 	}
 }
 
-// parseLLMSection разбирает топ-ключ `llm:` в config.yaml.
-func parseLLMSection(data string, cfg *llmSettings) {
-	fields, err := parseConfigSection(data, "llm")
-	if err != nil {
-		return
+// applyLLMSettings переносит разобранную секцию llm: (единственный читатель —
+// llmparams.ParseSettings) в форму экрана настроек. Nil-поле и пустая строка
+// llmparams означают «ключа нет»: остаётся заводское значение экрана.
+func applyLLMSettings(cfg *llmSettings, src llmparams.Config) {
+	if src.GenAddr != "" {
+		cfg.Gen.Addr = src.GenAddr
 	}
-	for key, raw := range fields {
-		value := unquoteScalar(raw)
-		switch key {
-		case "gen_addr":
-			cfg.Gen.Addr = value
-		case "gen_model":
-			cfg.Gen.Model = value
-		case "gen_timeout":
-			cfg.Gen.Timeout = value
-		case "gen_max_tokens":
-			if n, err := strconv.ParseInt(value, 10, 64); err == nil {
-				cfg.Gen.MaxTokens = n
-			}
-		case "gen_temperature":
-			if f, err := strconv.ParseFloat(value, 64); err == nil {
-				cfg.Gen.Temperature = f
-			}
-		case "gen_top_p":
-			if f, err := strconv.ParseFloat(value, 64); err == nil {
-				cfg.Gen.TopP = f
-			}
-		case "gen_top_k":
-			if n, err := strconv.Atoi(value); err == nil {
-				cfg.Gen.TopK = n
-			}
-		case "gen_reasoning":
-			if n, err := strconv.Atoi(value); err == nil {
-				cfg.Gen.Reasoning = n
-			}
-		case "gen_retries":
-			if n, err := strconv.Atoi(value); err == nil {
-				cfg.Gen.Retries = n
-			}
-		case "gen_concurrency":
-			if n, err := strconv.Atoi(value); err == nil {
-				cfg.Gen.Concurrency = n
-			}
-		case "gen_ctx":
-			if n, err := strconv.Atoi(value); err == nil {
-				cfg.Gen.Ctx = n
-			}
-		case "gen_threads":
-			if n, err := strconv.Atoi(value); err == nil {
-				cfg.Gen.Threads = n
-			}
-		case "gen_parallel":
-			if n, err := strconv.Atoi(value); err == nil {
-				cfg.Gen.Parallel = n
-			}
-		case "embed_addr":
-			cfg.Embed.Addr = value
-		case "embed_model":
-			cfg.Embed.Model = value
-		case "embed_timeout":
-			cfg.Embed.Timeout = value
-		case "embed_threads":
-			if n, err := strconv.Atoi(value); err == nil {
-				cfg.Embed.Threads = n
-			}
-		case "local":
-			if b, err := strconv.ParseBool(value); err == nil {
-				cfg.Local = b
-			}
-		case "sampling":
-			cfg.Sampling = value
-		}
+	cfg.Gen.Model = src.GenModel
+	if src.Timeout > 0 {
+		cfg.Gen.Timeout = src.Timeout.String()
+	}
+	if src.MaxTokens != nil {
+		cfg.Gen.MaxTokens = int64(*src.MaxTokens)
+	}
+	if src.Temperature != nil {
+		cfg.Gen.Temperature = *src.Temperature
+	}
+	if src.TopP != nil {
+		cfg.Gen.TopP = *src.TopP
+	}
+	if src.TopK != nil {
+		cfg.Gen.TopK = *src.TopK
+	}
+	if src.Reasoning != nil {
+		cfg.Gen.Reasoning = *src.Reasoning
+	}
+	cfg.Gen.Retries = src.Retries
+	if src.Concurrency > 0 {
+		cfg.Gen.Concurrency = src.Concurrency
+	}
+	cfg.Gen.Ctx = src.Ctx
+	cfg.Gen.Threads = src.Threads
+	cfg.Gen.Parallel = src.Parallel
+	if src.EmbedAddr != "" {
+		cfg.Embed.Addr = src.EmbedAddr
+	}
+	cfg.Embed.Model = src.EmbedModel
+	if src.EmbedTimeout > 0 {
+		cfg.Embed.Timeout = src.EmbedTimeout.String()
+	}
+	cfg.Embed.Threads = src.EmbedThreads
+	if src.Local != nil {
+		cfg.Local = *src.Local
+	}
+	if src.Sampling != "" {
+		cfg.Sampling = src.Sampling
 	}
 }
 

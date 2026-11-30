@@ -87,6 +87,20 @@ func TestTunnelOutboundOnly(t *testing.T) {
 	}
 }
 
+// TestTelegramClientTimeout — оба клиента бота несут потолок
+// telegramRequestTimeout: без него зависший ответ Telegram (getUpdates или
+// sendMessage) навсегда блокирует long poll. Ветка наружного клиента
+// проверяется отдельно — фейковая база в остальных тестах идёт через loopback.
+func TestTelegramClientTimeout(t *testing.T) {
+	bot := NewTelegramBotAt(TunnelConfig{Local: "http://127.0.0.1:8720"}, nil, "https://"+telegramAPIHost)
+	if bot.telegram.Timeout != telegramRequestTimeout {
+		t.Fatalf("telegram client timeout = %v, want %v", bot.telegram.Timeout, telegramRequestTimeout)
+	}
+	if bot.local.Timeout != telegramRequestTimeout {
+		t.Fatalf("local client timeout = %v, want %v", bot.local.Timeout, telegramRequestTimeout)
+	}
+}
+
 // TestParseTunnelUnquotes — кавычки YAML снимаются: `""` становится пустой
 // строкой (канал не настроен), одинарные и двойные кавычки токена снимаются.
 func TestParseTunnelUnquotes(t *testing.T) {

@@ -79,19 +79,29 @@ func LoadRoleConfigs(path string) (map[string]RoleConfig, error) {
 	return ReadRoleConfigs(h)
 }
 
-// Config — параметры генерации станка из config.yaml секции `llm:`. nil-поле
-// означает «ключа нет»: соответствующее поле запроса не отправляется, модель
-// работает на своём дефолте.
+// Config — секция `llm:` config.yaml: параметры генерации слота и станка.
+// nil-поле означает «ключа нет»: соответствующее поле запроса не отправляется,
+// модель работает на своём дефолте.
 type Config struct {
+	GenAddr      string        // gen_addr: адрес слота генерации
+	GenModel     string        // gen_model: имя модели генерации
 	Timeout      time.Duration // gen_timeout: тайм-аут HTTP-клиента слота
 	MaxTokens    *int          // gen_max_tokens; 0 — без ограничения (не отправлять)
 	Temperature  *float64      // gen_temperature
 	TopP         *float64      // gen_top_p; 0 — не отправлять
 	TopK         *int          // gen_top_k; 0 — не отправлять
 	Reasoning    *int          // gen_reasoning: -1 — не отправлять, 0 — выключить, >0 — бюджет
+	Retries      int           // gen_retries: повторы запроса слота; 0 — без повторов
+	Concurrency  int           // gen_concurrency: параллельные запросы слота; 0 — ключа нет
+	Ctx          int           // gen_ctx: контекст llama-server; 0 — дефолт 8192
+	Threads      int           // gen_threads: потоки llama-server; 0 — дефолт ядра−1
+	Parallel     int           // gen_parallel: параллель llama-server; 0 — дефолт 1
 	EmbedAddr    string        // embed_addr: адрес эмбеддера BGE-M3; "" — эмбеддер не подключён
 	EmbedModel   string        // embed_model: имя эмбеддинг-модели; "" — DefaultEmbedModel
 	EmbedTimeout time.Duration // embed_timeout: тайм-аут HTTP-клиента эмбеддера
+	EmbedThreads int           // embed_threads: потоки llama-server эмбеддера; 0 — дефолт 4
+	Local        *bool         // local: локальные вычисления; nil — ключа нет (экран берёт «да»)
+	Sampling     string        // sampling: режим семплирования (greedy/top_p)
 }
 
 // LoadSettings читает секцию llm из config.yaml; файла нет — пустая настройка
@@ -113,6 +123,10 @@ func ParseSettings(data string) Config {
 	}
 	for key, value := range sec.Fields {
 		switch key {
+		case "gen_addr":
+			cfg.GenAddr = value
+		case "gen_model":
+			cfg.GenModel = value
 		case "gen_timeout":
 			if d, err := time.ParseDuration(value); err == nil && d > 0 {
 				cfg.Timeout = d
@@ -137,6 +151,26 @@ func ParseSettings(data string) Config {
 			if n, err := strconv.Atoi(value); err == nil && n >= 0 {
 				cfg.Reasoning = &n
 			}
+		case "gen_retries":
+			if n, err := strconv.Atoi(value); err == nil && n >= 0 {
+				cfg.Retries = n
+			}
+		case "gen_concurrency":
+			if n, err := strconv.Atoi(value); err == nil && n > 0 {
+				cfg.Concurrency = n
+			}
+		case "gen_ctx":
+			if n, err := strconv.Atoi(value); err == nil && n >= 0 {
+				cfg.Ctx = n
+			}
+		case "gen_threads":
+			if n, err := strconv.Atoi(value); err == nil && n >= 0 {
+				cfg.Threads = n
+			}
+		case "gen_parallel":
+			if n, err := strconv.Atoi(value); err == nil && n >= 0 {
+				cfg.Parallel = n
+			}
 		case "embed_addr":
 			cfg.EmbedAddr = value
 		case "embed_model":
@@ -145,6 +179,16 @@ func ParseSettings(data string) Config {
 			if d, err := time.ParseDuration(value); err == nil && d > 0 {
 				cfg.EmbedTimeout = d
 			}
+		case "embed_threads":
+			if n, err := strconv.Atoi(value); err == nil && n >= 0 {
+				cfg.EmbedThreads = n
+			}
+		case "local":
+			if b, err := strconv.ParseBool(value); err == nil {
+				cfg.Local = &b
+			}
+		case "sampling":
+			cfg.Sampling = value
 		}
 	}
 	return cfg

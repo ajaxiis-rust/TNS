@@ -142,6 +142,40 @@ func TestParseSettingsEmbed(t *testing.T) {
 	}
 }
 
+// TestParseSettingsSlots — остальная часть секции llm: слоты, флаги
+// llama-server и переключатели станка (один читатель секции для webapi).
+func TestParseSettingsSlots(t *testing.T) {
+	cfg := ParseSettings("llm:\n" +
+		"  gen_addr: \":5001\"\n" +
+		"  gen_model: \"weaver-q4\"\n" +
+		"  gen_retries: 2\n" +
+		"  gen_concurrency: 3\n" +
+		"  gen_ctx: 16384\n" +
+		"  gen_threads: 3\n" +
+		"  gen_parallel: 2\n" +
+		"  embed_threads: 4\n" +
+		"  local: false\n" +
+		"  sampling: top_p\n")
+	if cfg.GenAddr != ":5001" || cfg.GenModel != "weaver-q4" {
+		t.Fatalf("слот генерации = %+v", cfg)
+	}
+	if cfg.Retries != 2 || cfg.Concurrency != 3 || cfg.Ctx != 16384 || cfg.Threads != 3 || cfg.Parallel != 2 {
+		t.Fatalf("флаги генерации = %+v", cfg)
+	}
+	if cfg.EmbedThreads != 4 || cfg.Sampling != "top_p" {
+		t.Fatalf("эмбеддер/семплирование = %+v", cfg)
+	}
+	if cfg.Local == nil || *cfg.Local {
+		t.Fatalf("local = %v, want указатель на false", cfg.Local)
+	}
+
+	// Ключа local нет — nil: экран берёт заводское «локально».
+	cfg = ParseSettings("llm:\n  gen_ctx: -1\n")
+	if cfg.Local != nil || cfg.Ctx != 0 {
+		t.Fatalf("пустые ключи = %+v", cfg)
+	}
+}
+
 // TestEmbedClient — пустой адрес даёт nil без падения; адрес+модель собирают
 // клиент, который передаёт embed_model в тело запроса.
 func TestEmbedClient(t *testing.T) {

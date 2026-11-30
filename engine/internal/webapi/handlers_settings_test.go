@@ -190,8 +190,12 @@ func TestEmbedDim1024(t *testing.T) {
 func TestLLMSettingsUnquotesAddr(t *testing.T) {
 	seedSettingsWorld(t)
 
-	cfg := defaultLLMSettings()
-	parseLLMSection("llm:\n  gen_addr: \":5001\"\n", &cfg)
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	body := []byte("llm:\n  gen_addr: \":5001\"\n")
+	if err := os.WriteFile(path, body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := readLLMSettings(path, nil)
 	if cfg.Gen.Addr != ":5001" {
 		t.Fatalf("gen_addr = %q, want :5001", cfg.Gen.Addr)
 	}
