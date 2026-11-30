@@ -3,6 +3,7 @@ package supervisor
 import (
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -68,6 +69,18 @@ func (p *fakeProcess) Wait() error {
 }
 
 func (p *fakeProcess) Stop() error {
+	p.stopOnce.Do(func() {
+		close(p.stopCh)
+		if p.runner != nil {
+			p.runner.recordStop(p.name)
+		}
+	})
+	return nil
+}
+
+// Kill — эскалация после потолка остановки (D-174): тестовый процесс
+// завершается так же, как по Stop.
+func (p *fakeProcess) Kill() error {
 	p.stopOnce.Do(func() {
 		close(p.stopCh)
 		if p.runner != nil {
@@ -192,11 +205,19 @@ func TestRestart(t *testing.T) {
 
 	// После аварийного выхода появляется перезапуск.
 	waitFor(t, func() bool { return runner.startCount() >= 2 })
+	// Готовность второго запуска обнуляет текущий счётчик (D-178).
+	waitFor(t, func() bool {
+		sts := s.Status()
+		return len(sts) == 1 && sts[0].Healthy
+	})
 
 	s.Stop()
 
-	if s.children[0].degraded.Load() < 1 {
-		t.Fatalf("счётчик деградаций = %d, want >= 1", s.children[0].degraded.Load())
+	if got := s.children[0].degraded.Load(); got != 0 {
+		t.Fatalf("текущий счётчик деградаций = %d, want 0 после готовности", got)
+	}
+	if got := s.children[0].failures.Load(); got != 1 {
+		t.Fatalf("история падений = %d, want 1", got)
 	}
 
 	data, err := os.ReadFile(logPath)
@@ -569,4 +590,144 @@ func TestStatus(t *testing.T) {
 	}
 
 	s.Stop()
+}
+
+// stubbornProcess игнорирует SIGTERM и выходит только по Kill (D-174).
+type stubbornProcess struct {
+	stopCh   chan struct{}
+	stopOnce sync.Once
+	killed   atomic.Bool
+}
+
+func (p *stubbornProcess) Wait() error { <-p.stopCh; return nil }
+func (p *stubbornProcess) Stop() error { return nil }
+func (p *stubbornProcess) Kill() error {
+	p.killed.Store(true)
+	p.stopOnce.Do(func() { close(p.stopCh) })
+	return nil
+}
+
+// singleRunner отдаёт предсозданный процесс и сигналит о старте.
+type singleRunner struct {
+	proc    Process
+	started chan struct{}
+	once    sync.Once
+}
+
+func (r *singleRunner) Start(Config, io.Writer, io.Writer) (Process, error) {
+	r.once.Do(func() { close(r.started) })
+	return r.proc, nil
+}
+
+// TestStopTimeoutKills — потолок остановки: процесс, игнорирующий Stop, добит
+// Kill, а не висит до бесконечности (D-174).
+func TestStopTimeoutKills(t *testing.T) {
+	logger, _ := newTestLogger(t)
+	proc := &stubbornProcess{stopCh: make(chan struct{})}
+	runner := &singleRunner{proc: proc, started: make(chan struct{})}
+
+	s := New(logger, []Config{{Name: "res", Cmd: "fake", StopTimeout: time.Second}},
+		WithClock(newFakeClock()), WithRunner(runner),
+		WithReady(func(Config) error { return nil }))
+	go s.Run()
+
+	select {
+	case <-runner.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("ребёнок не запустился")
+	}
+	waitFor(t, func() bool {
+		sts := s.Status()
+		return len(sts) == 1 && sts[0].Healthy
+	})
+
+	s.Stop()
+
+	if !proc.killed.Load() {
+		t.Fatal("процесс, переживший Stop, не добит Kill")
+	}
+}
+
+// TestCheckHealthTimeout — зависший health-эндпоинт обрывается тайм-аутом из
+// poll_interval, а не держит опрос готовности (D-175).
+func TestCheckHealthTimeout(t *testing.T) {
+	blocked := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	defer blocked.Close()
+
+	start := time.Now()
+	err := CheckHealth(Config{
+		Port:         portOf(t, blocked.URL),
+		HealthPath:   "/health",
+		PollInterval: 100 * time.Millisecond,
+	})
+	if err == nil {
+		t.Fatal("CheckHealth(зависший эндпоинт) = nil, want ошибку тайм-аута")
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("health-запрос ждал %v, want не дольше интервала опроса", elapsed)
+	}
+	var ne net.Error
+	if !errors.As(err, &ne) || !ne.Timeout() {
+		t.Fatalf("ошибка = %v, want тайм-аут", err)
+	}
+}
+
+// TestChildJournalClosed — смена модели закрывает журнал прежнего ребёнка и не
+// копит дескрипторы (D-176).
+func TestChildJournalClosed(t *testing.T) {
+	logger, _ := newTestLogger(t)
+	llamaLog := filepath.Join(t.TempDir(), "llama.log")
+
+	runner := &fakeRunner{}
+	runner.makeProc = func(name string) *fakeProcess {
+		return &fakeProcess{name: name, runner: runner, crashCh: make(chan error, 1), stopCh: make(chan struct{})}
+	}
+
+	s := New(logger, []Config{{Name: "llama", Cmd: "fake", LogPath: llamaLog}},
+		WithClock(newFakeClock()), WithRunner(runner),
+		WithReady(func(Config) error { return nil }))
+	go s.Run()
+	waitFor(t, func() bool { return runner.startCount() >= 1 })
+
+	s.mu.Lock()
+	old := s.children[0]
+	s.mu.Unlock()
+
+	if err := s.SwitchModel("llama", []string{"-m", "b.gguf"}); err != nil {
+		t.Fatalf("SwitchModel: %v", err)
+	}
+	if err := old.jlog.Event("test", "after.close"); !errors.Is(err, journal.ErrClosed) {
+		t.Fatalf("журнал прежнего ребёнка не закрыт: err = %v", err)
+	}
+
+	s.Stop()
+}
+
+// TestChildLogOpenErrorEvent — ошибка открытия журнала ребёнка не глотается,
+// а уходит событием в общий журнал (D-176).
+func TestChildLogOpenErrorEvent(t *testing.T) {
+	logger, logPath := newTestLogger(t)
+	badPath := t.TempDir() // каталог вместо файла: journal.New не откроет
+
+	runner := &fakeRunner{}
+	runner.makeProc = func(name string) *fakeProcess {
+		return &fakeProcess{name: name, runner: runner, crashCh: make(chan error, 1), stopCh: make(chan struct{})}
+	}
+
+	s := New(logger, []Config{{Name: "llama", Cmd: "fake", LogPath: badPath}},
+		WithClock(newFakeClock()), WithRunner(runner),
+		WithReady(func(Config) error { return nil }))
+	go s.Run()
+	waitFor(t, func() bool { return runner.startCount() >= 1 })
+	s.Stop()
+
+	data, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("read journal: %v", err)
+	}
+	if !strings.Contains(string(data), "child.degraded") || !strings.Contains(string(data), badPath) {
+		t.Fatalf("в журнале нет события об ошибке открытия журнала ребёнка:\n%s", data)
+	}
 }

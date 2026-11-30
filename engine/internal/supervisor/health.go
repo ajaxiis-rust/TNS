@@ -3,6 +3,7 @@ package supervisor
 import (
 	"fmt"
 	"io"
+	"time"
 
 	"tns65/internal/netgate"
 )
@@ -20,7 +21,7 @@ func CheckHealth(spec Config) error {
 	if spec.Port == 0 || spec.HealthPath == "" {
 		return nil
 	}
-	client := netgate.Local(fmt.Sprintf("127.0.0.1:%d", spec.Port))
+	client := netgate.LocalTimeout(fmt.Sprintf("127.0.0.1:%d", spec.Port), healthTimeout(spec))
 	defer client.CloseIdleConnections()
 
 	url := fmt.Sprintf("http://127.0.0.1:%d%s", spec.Port, spec.HealthPath)
@@ -34,6 +35,18 @@ func CheckHealth(spec Config) error {
 		return fmt.Errorf("supervisor: health %s: status %d", url, resp.StatusCode)
 	}
 	return nil
+}
+
+// healthTimeout — тайм-аут health-запроса: интервал опроса, иначе ready_timeout
+// (D-175). Зависший эндпоинт не держит опрос готовности дольше одного интервала.
+func healthTimeout(spec Config) time.Duration {
+	if spec.PollInterval > 0 {
+		return spec.PollInterval
+	}
+	if spec.ReadyTimeout > 0 {
+		return spec.ReadyTimeout
+	}
+	return DefaultPollInterval
 }
 
 // defaultReady — health-запрос loopback-резидента (шаг 2).

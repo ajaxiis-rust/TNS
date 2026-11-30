@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -32,11 +33,18 @@ type child struct {
 	sup      *Supervisor
 	spec     Config
 	degraded atomic.Int64
+	// failures — история падений за жизнь ребёнка: не сбрасывается при
+	// готовности, в отличие от degraded (D-178).
+	failures atomic.Int64
 	healthy  atomic.Bool
 
 	mu        sync.Mutex
 	proc      Process
 	logWriter io.Writer
+	// jlog — журнал ребёнка (state/journal/<name>.log): закрывается в
+	// terminate, чтобы смена модели не копила дескрипторы (D-176).
+	jlog     *journal.Logger
+	jlogOnce sync.Once
 
 	done      chan struct{}
 	stopCh    chan struct{}
@@ -54,9 +62,16 @@ func newChild(sup *Supervisor, spec Config) *child {
 		readyCh: make(chan struct{}),
 	}
 	// Отдельный файл журнала ребёнка (state/journal/llama.log, T-12-19).
+	// Ошибка открытия не глотается: ребёнок продолжит писать в общий журнал,
+	// а причина уйдёт событием (D-176).
 	if spec.LogPath != "" {
 		if l, err := journal.New(spec.LogPath); err == nil {
+			c.jlog = l
 			c.logWriter = l
+		} else if sup.logger != nil {
+			_ = sup.logger.Event("supervisor", journal.EventChildDegraded,
+				journal.Field{Key: "child", Value: spec.Name},
+				journal.Field{Key: "error", Value: err.Error()})
 		}
 	}
 	return c
@@ -126,6 +141,9 @@ func (c *child) run() {
 		ready, stopping := c.waitReady()
 		if ready {
 			c.healthy.Store(true)
+			// Рабочая готовность обнуляет текущий счётчик: пауза после
+			// следующего падения снова начинается с 5 с (D-178).
+			c.degraded.Store(0)
 		}
 
 		var exitErr error
@@ -220,6 +238,9 @@ func pauseFor(n int) time.Duration {
 }
 
 // terminate останавливает текущий процесс ребёнка и ждёт завершения его цикла.
+// Ожидание ограничено StopTimeout: упрямца, пережившего SIGTERM, добивает Kill,
+// иначе остановка висела бы до конца процесса (D-174). Журнал ребёнка
+// закрывается после выхода цикла (D-176).
 func (c *child) terminate() {
 	c.stop()
 	c.mu.Lock()
@@ -228,7 +249,36 @@ func (c *child) terminate() {
 	if proc != nil {
 		_ = proc.Stop()
 	}
-	<-c.done
+	select {
+	case <-c.done:
+	case <-c.sup.clock.After(c.stopTimeout()):
+		// Процесс мог появиться после остановки цикла: читаем его заново.
+		c.mu.Lock()
+		proc = c.proc
+		c.mu.Unlock()
+		if proc != nil {
+			_ = proc.Kill()
+		}
+		<-c.done
+	}
+	c.closeJournal()
+}
+
+// stopTimeout — потолок ожидания остановки с учётом значения по умолчанию.
+func (c *child) stopTimeout() time.Duration {
+	if c.spec.StopTimeout > 0 {
+		return c.spec.StopTimeout
+	}
+	return DefaultStopTimeout
+}
+
+// closeJournal закрывает файл журнала ребёнка; повторный вызов — бездействие.
+func (c *child) closeJournal() {
+	c.jlogOnce.Do(func() {
+		if c.jlog != nil {
+			_ = c.jlog.Close()
+		}
+	})
 }
 
 // stop гасит цикл ребёнка (его собственный stopCh), не трогая надзирателя.
@@ -251,7 +301,12 @@ func (c *child) setProc(p Process) {
 	c.mu.Unlock()
 }
 
-func (c *child) incDegraded() { c.degraded.Add(1) }
+// incDegraded фиксирует деградацию: текущий счётчик (для пауз) и историю
+// падений за жизнь ребёнка (D-178).
+func (c *child) incDegraded() {
+	c.degraded.Add(1)
+	c.failures.Add(1)
+}
 
 // snapshot — снимок состояния ребёнка для Status (T-12-19).
 func (c *child) snapshot() ChildStatus {
@@ -289,7 +344,8 @@ func (c *child) logDegraded(err error) {
 	}
 	_ = c.sup.logger.Event("supervisor", journal.EventChildDegraded,
 		journal.Field{Key: "child", Value: c.spec.Name},
-		journal.Field{Key: "error", Value: reason})
+		journal.Field{Key: "error", Value: reason},
+		journal.Field{Key: "failures", Value: strconv.FormatInt(c.failures.Load(), 10)})
 }
 
 // logStopped пишет событие child.stopped (шаг 4).
@@ -339,6 +395,14 @@ func (p *execProcess) Stop() error {
 		}
 	})
 	return nil
+}
+
+// Kill добивает процесс, не вышедший после SIGTERM за StopTimeout (D-174).
+func (p *execProcess) Kill() error {
+	if p.cmd.Process == nil {
+		return nil
+	}
+	return p.cmd.Process.Kill()
 }
 
 // signalProcess останавливает процесс: SIGTERM на unix, Kill на Windows

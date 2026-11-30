@@ -2,8 +2,11 @@ package supervisor
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
+	"syscall"
 )
 
 // ErrAlreadyRunning — ядро уже запущено: замок занят другим процессом. main.go
@@ -29,11 +32,27 @@ func Acquire(path string) (*Lock, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := lockFile(f); err != nil {
+	if err := lockFileFn(f); err != nil {
 		_ = f.Close()
-		return nil, ErrAlreadyRunning
+		if lockBusy(err) {
+			return nil, ErrAlreadyRunning
+		}
+		// Прочие сбои замка не выдаются за второй экземпляр ядра (D-179).
+		return nil, fmt.Errorf("supervisor: lock %s: %w", path, err)
 	}
 	return &Lock{file: f}, nil
+}
+
+// lockFileFn — точка подмены в тестах: проверяются не-«занятые» сбои замка.
+var lockFileFn = lockFile
+
+// lockBusy — замок занят другим процессом: flock(2) отдаёт EWOULDBLOCK,
+// LockFileEx на Windows — ERROR_LOCK_VIOLATION (33) (D-179).
+func lockBusy(err error) bool {
+	if errors.Is(err, syscall.EWOULDBLOCK) {
+		return true
+	}
+	return runtime.GOOS == "windows" && errors.Is(err, syscall.Errno(33))
 }
 
 // Release снимает замок и закрывает файл. Идемпотентен; nil-приёмник — бездействие.

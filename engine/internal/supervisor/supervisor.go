@@ -18,6 +18,9 @@ import (
 const (
 	DefaultReadyTimeout = 600 * time.Second
 	DefaultPollInterval = 2 * time.Second
+	// DefaultStopTimeout — потолок ожидания остановки ребёнка: после него
+	// SIGTERM-упрямца добивает Kill (D-174).
+	DefaultStopTimeout = 10 * time.Second
 )
 
 // Config — один резидент-ребёнок из секции children (шаг 1). Интервал и тайм-аут
@@ -31,6 +34,9 @@ type Config struct {
 	LogPath      string
 	ReadyTimeout time.Duration
 	PollInterval time.Duration
+	// StopTimeout — сколько ждать выхода после SIGTERM, прежде чем добить
+	// процесс Kill (D-174).
+	StopTimeout time.Duration
 }
 
 // Clock — источник времени надзирателя. Тесты подменяют реальные часы
@@ -58,6 +64,8 @@ type Process interface {
 	Wait() error
 	// Stop останавливает процесс (SIGTERM на unix, Kill на Windows). Идемпотентен.
 	Stop() error
+	// Kill добивает процесс, не вышедший после Stop за StopTimeout (D-174).
+	Kill() error
 }
 
 // Option настраивает Supervisor; используется тестами для инжекции часов,
@@ -166,6 +174,9 @@ func normalize(spec Config) Config {
 	}
 	if spec.PollInterval <= 0 {
 		spec.PollInterval = DefaultPollInterval
+	}
+	if spec.StopTimeout <= 0 {
+		spec.StopTimeout = DefaultStopTimeout
 	}
 	return spec
 }

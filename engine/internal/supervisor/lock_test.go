@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -111,4 +112,25 @@ func TestSecondInstance(t *testing.T) {
 		t.Fatalf("Acquire после аварийного выхода: %v", err)
 	}
 	_ = again.Release()
+}
+
+// TestLockErrorNotBusy — сбой замка не по «занято» не выдаётся за второй
+// экземпляр ядра (D-179): возвращается обёрнутая причина.
+func TestLockErrorNotBusy(t *testing.T) {
+	orig := lockFileFn
+	lockFileFn = func(*os.File) error { return errors.New("flock: input/output error") }
+	defer func() { lockFileFn = orig }()
+
+	lockPath := filepath.Join(t.TempDir(), "state", "tns65.lock")
+	l, err := Acquire(lockPath)
+	if l != nil {
+		_ = l.Release()
+		t.Fatal("Acquire вернул замок при сбое lockFile")
+	}
+	if errors.Is(err, ErrAlreadyRunning) {
+		t.Fatalf("сбой замка выдан за второй экземпляр: %v", err)
+	}
+	if err == nil || !strings.Contains(err.Error(), "input/output error") {
+		t.Fatalf("err = %v, want обёрнутую причину", err)
+	}
 }
