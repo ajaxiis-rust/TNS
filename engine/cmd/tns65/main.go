@@ -401,7 +401,7 @@ func supervisorHasChild(s *supervisor.Supervisor, name string) bool {
 
 func runLang(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("tns65 lang: missing command (list)")
+		return fmt.Errorf("tns65 lang: missing command (list, build, rollback, pin)")
 	}
 	switch args[0] {
 	case "list":
@@ -409,14 +409,133 @@ func runLang(args []string) error {
 			return fmt.Errorf("tns65 lang list: no arguments expected")
 		}
 		return listPacks()
+	case "build":
+		return runLangBuild(args[1:])
+	case "rollback":
+		return runLangRollback(args[1:])
+	case "pin":
+		return runLangPin(args[1:])
 	default:
 		return fmt.Errorf("tns65 lang: unknown command %q", args[0])
 	}
 }
 
+// langPackDir — каталог пакета по флагу --pack; пусто — пакет поставки у
+// корня движка (D-125), корень не найден — от рабочего каталога.
+func langPackDir(pack string) string {
+	if pack != "" {
+		return pack
+	}
+	root, err := enginepath.Root()
+	if err != nil {
+		root, _ = os.Getwd()
+	}
+	return langpack.Dir(root, langpack.DefaultLang)
+}
+
+// poolLines режет текст пула на строки без хвостовой пустой строки.
+func poolLines(text string) []string {
+	text = strings.TrimSuffix(text, "\n")
+	if text == "" {
+		return nil
+	}
+	return strings.Split(text, "\n")
+}
+
+// runLangBuild — подкоманда lang build: собрать версию пакета из текстовых
+// пулов (D-120). Слот перевода в CLI не подключён: сборка идёт passthrough и
+// пишет об этом в журнал сборки.
+func runLangBuild(args []string) error {
+	fs := flag.NewFlagSet("lang build", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	pack := fs.String("pack", "", "каталог пакета")
+	batch := fs.Int("batch", 0, "строк в одном вызове слота перевода")
+	timeout := fs.Duration("timeout", 0, "срок сборки")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	rest := fs.Args()
+	if len(rest) == 0 {
+		return fmt.Errorf("tns65 lang build: нужна версия MAJOR.MINOR.PATCH")
+	}
+	version := rest[0]
+	if len(rest) == 1 {
+		return fmt.Errorf("tns65 lang build: нужны файлы-пулы")
+	}
+	dir := langPackDir(*pack)
+	pools := make([]langpack.Pool, 0, len(rest)-1)
+	for _, name := range rest[1:] {
+		b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
+		if err != nil {
+			return err
+		}
+		pools = append(pools, langpack.Pool{Name: name, Text: poolLines(string(b))})
+	}
+	opts := langpack.BuildOptions{BatchSize: *batch, Timeout: *timeout, Log: os.Stderr}
+	if err := langpack.Build(context.Background(), dir, version, pools, opts); err != nil {
+		return err
+	}
+	fmt.Printf("%s\n", version)
+	return nil
+}
+
+// runLangRollback — подкоманда lang rollback: откат на предыдущую версию с
+// проверкой её сумм (D-120).
+func runLangRollback(args []string) error {
+	fs := flag.NewFlagSet("lang rollback", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	pack := fs.String("pack", "", "каталог пакета")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if len(fs.Args()) != 0 {
+		return fmt.Errorf("tns65 lang rollback: no arguments expected")
+	}
+	version, err := langpack.Rollback(langPackDir(*pack))
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%s (current)\n", version)
+	return nil
+}
+
+// runLangPin — подкоманда lang pin: пересчёт sha256-пинов манифеста через
+// Manifest взамен bash-скрипта (D-124).
+func runLangPin(args []string) error {
+	fs := flag.NewFlagSet("lang pin", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	pack := fs.String("pack", "", "каталог пакета")
+	check := fs.Bool("check", false, "только сверить пины, ничего не писать")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	changed, err := langpack.Pin(langPackDir(*pack), fs.Args(), *check)
+	if err != nil {
+		return err
+	}
+	if *check {
+		for _, name := range changed {
+			fmt.Printf("мимо   %s\n", name)
+		}
+		if len(changed) > 0 {
+			return fmt.Errorf("tns65 lang pin: пины не совпадают: %d", len(changed))
+		}
+		fmt.Println("ok")
+		return nil
+	}
+	for _, name := range changed {
+		fmt.Printf("пин    %s\n", name)
+	}
+	return nil
+}
+
 // listPacks печатает пакеты, версии и текущую (T-01-08, шаг 5).
 func listPacks() error {
-	items, err := langpack.List("packs")
+	root, err := enginepath.Root()
+	if err != nil {
+		root, _ = os.Getwd()
+	}
+	items, err := langpack.List(filepath.Join(root, "packs"))
 	if err != nil {
 		return err
 	}

@@ -16,6 +16,8 @@ type Lemmatizer struct {
 	Protocol string `json:"protocol"`
 	// Binary — путь бинарника резидента; относительный считается от каталога пакета.
 	Binary string `json:"binary,omitempty"`
+	// Dict — путь словаря резидента (D-121): сборка версии не теряет его.
+	Dict string `json:"dict,omitempty"`
 }
 
 // Manifest — манифест языкового пакета (T-01-08, шаг 1).
@@ -67,6 +69,16 @@ func (m *Manifest) verifyFiles(baseDir string) error {
 		return &BrokenFilesError{Files: broken}
 	}
 	return nil
+}
+
+// writeManifest пишет манифест в path машинным JSON (2 пробела, хвостовой
+// перевод строки) — один формат у сборки версии и пересчёта пинов.
+func writeManifest(path string, m *Manifest) error {
+	b, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(b, '\n'), 0o644)
 }
 
 func sha256File(path string) (string, error) {

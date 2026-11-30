@@ -5,11 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // engineRoot возвращает корень engine/ — каталог с go.mod.
@@ -196,44 +196,38 @@ func TestRollbackBrokenTarget(t *testing.T) {
 	}
 }
 
+// TestBuildHasTranslate — сторож перевода (D-126): шаг перевода живёт только в
+// build.go пакета сборки; остальное дерево движка не читается.
 func TestBuildHasTranslate(t *testing.T) {
-	root := engineRoot(t)
-	var hits []string
-	buildHasCall := false
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			return nil
-		}
-		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-			return nil
-		}
-		b, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		if !bytes.Contains(b, []byte("translateSeed")) {
-			return nil
-		}
-		rel, _ := filepath.Rel(root, path)
-		rel = filepath.ToSlash(rel)
-		hits = append(hits, rel)
-		if rel == "internal/langpack/build.go" && bytes.Contains(b, []byte("translateSeed(")) {
-			buildHasCall = true
-		}
-		return nil
-	})
+	entries, err := os.ReadDir(".")
 	if err != nil {
 		t.Fatal(err)
 	}
+	var hits []string
+	buildHasCall := false
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Contains(b, []byte("translateSeed")) {
+			continue
+		}
+		hits = append(hits, name)
+		if name == "build.go" && bytes.Contains(b, []byte("translateSeed(")) {
+			buildHasCall = true
+		}
+	}
 
-	if len(hits) != 1 || hits[0] != "internal/langpack/build.go" {
-		t.Fatalf("вызов перевода должен жить только в internal/langpack/build.go, найден в: %v", hits)
+	if len(hits) != 1 || hits[0] != "build.go" {
+		t.Fatalf("вызов перевода должен жить только в build.go, найден в: %v", hits)
 	}
 	if !buildHasCall {
-		t.Fatal("в internal/langpack/build.go нет вызова translateSeed")
+		t.Fatal("в build.go нет вызова translateSeed")
 	}
 }
 
@@ -311,6 +305,177 @@ func TestBuildTranslateDegrade(t *testing.T) {
 				t.Fatalf("в журнале сборки нет пометки о деградации: %q", log.String())
 			}
 		})
+	}
+}
+
+// TestBuildBatchTranslate — строки уходят в слот пачками (D-123), порядок
+// результата совпадает со входом.
+func TestBuildBatchTranslate(t *testing.T) {
+	dir := t.TempDir()
+	writeBaseManifest(t, dir, "ru")
+
+	var batches [][]string
+	opts := BuildOptions{
+		BatchSize: 2,
+		BatchTranslate: func(_ context.Context, texts []string) ([]string, error) {
+			batches = append(batches, append([]string(nil), texts...))
+			out := make([]string, len(texts))
+			for i, s := range texts {
+				out[i] = "[" + s + "]"
+			}
+			return out, nil
+		},
+	}
+	pools := []Pool{{Name: "stoplist.txt", Text: []string{"a", "b", "c", "d", "e"}}}
+	if err := Build(context.Background(), dir, "1.1.0", pools, opts); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	got := string(mustRead(t, filepath.Join(dir, "versions", "1.1.0", "stoplist.txt")))
+	if want := "[a]\n[b]\n[c]\n[d]\n[e]\n"; got != want {
+		t.Fatalf("содержимое версии: %q, want %q", got, want)
+	}
+	var sizes []int
+	for _, b := range batches {
+		sizes = append(sizes, len(b))
+	}
+	if len(sizes) != 3 || sizes[0] != 2 || sizes[1] != 2 || sizes[2] != 1 {
+		t.Fatalf("пачки: %v, want [2 2 1]", sizes)
+	}
+}
+
+// TestBuildBatchTranslateDegrade — отказ слота пачки не роняет сборку и не
+// теряет строки.
+func TestBuildBatchTranslateDegrade(t *testing.T) {
+	dir := t.TempDir()
+	writeBaseManifest(t, dir, "ru")
+
+	var log bytes.Buffer
+	opts := BuildOptions{
+		BatchSize: 2,
+		Log:       &log,
+		BatchTranslate: func(context.Context, []string) ([]string, error) {
+			return nil, errors.New("модель недоступна")
+		},
+	}
+	pools := []Pool{{Name: "stoplist.txt", Text: []string{"hello", "world"}}}
+	if err := Build(context.Background(), dir, "1.1.0", pools, opts); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	got := string(mustRead(t, filepath.Join(dir, "versions", "1.1.0", "stoplist.txt")))
+	if want := "hello\nworld\n"; got != want {
+		t.Fatalf("passthrough нарушен: %q, want %q", got, want)
+	}
+	if !strings.Contains(log.String(), "слот перевода пачки отказал") {
+		t.Fatalf("в журнале сборки нет пометки об отказе пачки: %q", log.String())
+	}
+}
+
+// TestBuildDeadline — срок сборки обрывает зависший слот (D-123).
+func TestBuildDeadline(t *testing.T) {
+	dir := t.TempDir()
+	writeBaseManifest(t, dir, "ru")
+	opts := BuildOptions{
+		Timeout: 20 * time.Millisecond,
+		Translate: func(ctx context.Context, _ string) (string, error) {
+			<-ctx.Done()
+			return "", ctx.Err()
+		},
+	}
+	err := Build(context.Background(), dir, "1.1.0", []Pool{{Name: "stoplist.txt", Text: []string{"hello"}}}, opts)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Build = %v, want context.DeadlineExceeded", err)
+	}
+}
+
+// TestBuildKeepsLemmatizerFields — версия сохраняет binary и dict манифеста (D-121).
+func TestBuildKeepsLemmatizerFields(t *testing.T) {
+	dir := t.TempDir()
+	want := Lemmatizer{
+		Kind:     "gomorphy",
+		Protocol: "stdio-json",
+		Binary:   "lemmatizer/tns65-lemmaru",
+		Dict:     "packs/ru/lemmatizer",
+	}
+	m := Manifest{ID: "ru", Name: "Русский", Lang: "ru", Version: "1.0.0", Lemmatizer: want, Files: map[string]string{}}
+	if err := writeManifest(filepath.Join(dir, "manifest.json"), &m); err != nil {
+		t.Fatal(err)
+	}
+	if err := Build(context.Background(), dir, "1.1.0", []Pool{{Name: "stoplist.txt", Text: []string{"привет"}}}, BuildOptions{}); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	got, err := LoadManifest(filepath.Join(dir, "versions", "1.1.0", "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Lemmatizer != want {
+		t.Fatalf("лемматизатор версии: %+v, want %+v", got.Lemmatizer, want)
+	}
+}
+
+// TestPin — пересчёт пинов через Manifest (D-124): сверка не пишет, запись
+// обновляет суммы, повторный пересчёт ничего не меняет.
+func TestPin(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "stoplist.txt"), []byte("и\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m := Manifest{ID: "ru", Name: "Русский", Lang: "ru", Version: "1.0.0", Files: map[string]string{"stoplist.txt": strings.Repeat("0", 64)}}
+	if err := writeManifest(filepath.Join(dir, "manifest.json"), &m); err != nil {
+		t.Fatal(err)
+	}
+
+	changed, err := Pin(dir, nil, true)
+	if err != nil {
+		t.Fatalf("Pin check: %v", err)
+	}
+	if len(changed) != 1 || changed[0] != "stoplist.txt" {
+		t.Fatalf("сверка: %v", changed)
+	}
+	if _, err := Open(dir); err == nil {
+		t.Fatal("сверка не должна писать манифест")
+	}
+
+	changed, err = Pin(dir, nil, false)
+	if err != nil {
+		t.Fatalf("Pin: %v", err)
+	}
+	if len(changed) != 1 || changed[0] != "stoplist.txt" {
+		t.Fatalf("запись: %v", changed)
+	}
+	if _, err := Open(dir); err != nil {
+		t.Fatalf("Open после пина: %v", err)
+	}
+
+	changed, err = Pin(dir, nil, false)
+	if err != nil {
+		t.Fatalf("Pin repeat: %v", err)
+	}
+	if len(changed) != 0 {
+		t.Fatalf("повторный пин изменил: %v", changed)
+	}
+}
+
+func TestPinMissingFile(t *testing.T) {
+	dir := t.TempDir()
+	m := Manifest{ID: "ru", Lang: "ru", Version: "1.0.0", Files: map[string]string{"stoplist.txt": strings.Repeat("0", 64)}}
+	if err := writeManifest(filepath.Join(dir, "manifest.json"), &m); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Pin(dir, nil, false); err == nil {
+		t.Fatal("ожидался отказ: файла нет")
+	}
+}
+
+func TestPinUnknownName(t *testing.T) {
+	dir := t.TempDir()
+	m := Manifest{ID: "ru", Lang: "ru", Version: "1.0.0", Files: map[string]string{}}
+	if err := writeManifest(filepath.Join(dir, "manifest.json"), &m); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Pin(dir, []string{"absent.txt"}, false); err == nil {
+		t.Fatal("ожидался отказ: имени нет в манифесте")
 	}
 }
 

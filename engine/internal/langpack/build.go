@@ -2,12 +2,12 @@ package langpack
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -21,11 +21,26 @@ type Pool struct {
 // Слот принадлежит станку и вызывается только сборкой пакета.
 type TranslateFunc func(ctx context.Context, text string) (string, error)
 
-// BuildOptions — зависимости сборки: слот перевода и журнал сборки.
-// Нулевое значение — сборка без перевода (passthrough), деградация без отказа.
+// BatchTranslateFunc — слот перевода пачки строк одним вызовом модели (D-123):
+// порядок и длина результата совпадают со входом.
+type BatchTranslateFunc func(ctx context.Context, texts []string) ([]string, error)
+
+// DefaultBatchSize — строк в одной пачке, когда BatchSize не задан.
+const DefaultBatchSize = 32
+
+// DefaultBuildTimeout — срок сборки, когда Timeout не задан (D-123): зависший
+// вызов слота не держит сборку бесконечно.
+const DefaultBuildTimeout = 10 * time.Minute
+
+// BuildOptions — зависимости сборки: слоты перевода, размер пачки, срок и
+// журнал сборки. Нулевое значение — сборка без перевода (passthrough),
+// деградация без отказа.
 type BuildOptions struct {
-	Translate TranslateFunc
-	Log       io.Writer
+	Translate      TranslateFunc
+	BatchTranslate BatchTranslateFunc
+	BatchSize      int
+	Timeout        time.Duration
+	Log            io.Writer
 }
 
 // cyrillicLangs — языки пакетов с кириллической письменностью.
@@ -53,6 +68,77 @@ func translateSeed(ctx context.Context, s, lang string, opts BuildOptions) strin
 	if strings.TrimSpace(out) == "" {
 		buildLog(opts.Log, "слот перевода вернул пустую строку: строка оставлена как есть")
 		return s
+	}
+	return out
+}
+
+// translatePool переводит строки пула пачками (D-123): строки на языке пакета
+// слоту не отдаются. Пачка уходит в слот пачки одним вызовом; слота пачки нет
+// или он отказал — запасной путь по строке. Срок сборки проверяется между
+// пачками и после последней.
+func translatePool(ctx context.Context, text []string, lang string, opts BuildOptions) ([]string, error) {
+	out := make([]string, len(text))
+	var pending []int
+	for i, s := range text {
+		if s == "" || inLanguage(s, lang) {
+			out[i] = s
+			continue
+		}
+		pending = append(pending, i)
+	}
+
+	size := opts.BatchSize
+	if size <= 0 {
+		size = DefaultBatchSize
+	}
+	for start := 0; start < len(pending); start += size {
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("langpack: build: %w", err)
+		}
+		end := start + size
+		if end > len(pending) {
+			end = len(pending)
+		}
+		idx := pending[start:end]
+		lines := make([]string, len(idx))
+		for j, k := range idx {
+			lines[j] = text[k]
+		}
+
+		if opts.BatchTranslate != nil {
+			res, err := opts.BatchTranslate(ctx, lines)
+			if err == nil && len(res) != len(lines) {
+				err = fmt.Errorf("слот вернул %d строк на %d", len(res), len(lines))
+			}
+			if err == nil {
+				for j, k := range idx {
+					out[k] = acceptTranslation(text[k], res[j], opts)
+				}
+				continue
+			}
+			buildLog(opts.Log, "слот перевода пачки отказал (%v): строки оставлены как есть", err)
+			for _, k := range idx {
+				out[k] = text[k]
+			}
+			continue
+		}
+
+		for _, k := range idx {
+			out[k] = translateSeed(ctx, text[k], lang, opts)
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("langpack: build: %w", err)
+	}
+	return out, nil
+}
+
+// acceptTranslation принимает ответ слота пачки: пустая строка — деградация
+// без отказа, исходная строка остаётся.
+func acceptTranslation(src, out string, opts BuildOptions) string {
+	if strings.TrimSpace(out) == "" {
+		buildLog(opts.Log, "слот перевода вернул пустую строку: строка оставлена как есть")
+		return src
 	}
 	return out
 }
@@ -95,6 +181,13 @@ func Build(ctx context.Context, packDir, version string, pools []Pool, opts Buil
 	if err := validateVersion(version); err != nil {
 		return err
 	}
+	timeout := opts.Timeout
+	if timeout <= 0 {
+		timeout = DefaultBuildTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
 	base, err := LoadManifest(filepath.Join(packDir, "manifest.json"))
 	if err != nil {
 		return err
@@ -107,9 +200,9 @@ func Build(ctx context.Context, packDir, version string, pools []Pool, opts Buil
 
 	files := make(map[string]string, len(pools))
 	for _, p := range pools {
-		out := make([]string, len(p.Text))
-		for i, line := range p.Text {
-			out[i] = translateSeed(ctx, line, base.Lang, opts)
+		out, err := translatePool(ctx, p.Text, base.Lang, opts)
+		if err != nil {
+			return err
 		}
 		data := strings.Join(out, "\n")
 		if data != "" {
@@ -135,11 +228,7 @@ func Build(ctx context.Context, packDir, version string, pools []Pool, opts Buil
 		Lemmatizer: base.Lemmatizer,
 		Files:      files,
 	}
-	b, err := json.MarshalIndent(vm, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(versionDir, "manifest.json"), append(b, '\n'), 0o644); err != nil {
+	if err := writeManifest(filepath.Join(versionDir, "manifest.json"), &vm); err != nil {
 		return err
 	}
 	return writeCurrent(packDir, version)
