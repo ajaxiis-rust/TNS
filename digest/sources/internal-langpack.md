@@ -17,8 +17,20 @@
 // Слот принадлежит станку и вызывается только сборкой пакета.
 → type TranslateFunc func(ctx context.Context, text string) (string, error)
 
-// BuildOptions — зависимости сборки: слот перевода и журнал сборки.
-// Нулевое значение — сборка без перевода (passthrough), деградация без отказа.
+// BatchTranslateFunc — слот перевода пачки строк одним вызовом модели (D-123):
+// порядок и длина результата совпадают со входом.
+→ type BatchTranslateFunc func(ctx context.Context, texts []string) ([]string, error)
+
+// DefaultBatchSize — строк в одной пачке, когда BatchSize не задан.
+→ const DefaultBatchSize = 32
+
+// DefaultBuildTimeout — срок сборки, когда Timeout не задан (D-123): зависший
+// вызов слота не держит сборку бесконечно.
+→ const DefaultBuildTimeout = 10 * time.Minute
+
+// BuildOptions — зависимости сборки: слоты перевода, размер пачки, срок и
+// журнал сборки. Нулевое значение — сборка без перевода (passthrough),
+// деградация без отказа.
 → type BuildOptions struct {
 
 // cyrillicLangs — языки пакетов с кириллической письменностью.
@@ -31,6 +43,16 @@
 // или отказал — деградация без отказа: строка остаётся как есть, в журнал
 // сборки идёт пометка.
 → func translateSeed(ctx context.Context, s, lang string, opts BuildOptions) string {
+
+// translatePool переводит строки пула пачками (D-123): строки на языке пакета
+// слоту не отдаются. Пачка уходит в слот пачки одним вызовом; слота пачки нет
+// или он отказал — запасной путь по строке. Срок сборки проверяется между
+// пачками и после последней.
+→ func translatePool(ctx context.Context, text []string, lang string, opts BuildOptions) ([]string, error) {
+
+// acceptTranslation принимает ответ слота пачки: пустая строка — деградация
+// без отказа, исходная строка остаётся.
+→ func acceptTranslation(src, out string, opts BuildOptions) string {
 
 // inLanguage сообщает, что строка уже на языке пакета: буквы его письменности
 // составляют не меньше половины всех букв строки. Такую строку слот не получает.
@@ -88,6 +110,9 @@
 	// Binary — путь бинарника резидента; относительный считается от каталога пакета.
 → 	Binary string `json:"binary,omitempty"`
 
+	// Dict — путь словаря резидента (D-121): сборка версии не теряет его.
+→ 	Dict string `json:"dict,omitempty"`
+
 // Manifest — манифест языкового пакета (T-01-08, шаг 1).
 → type Manifest struct {
 
@@ -100,6 +125,20 @@
 // verifyFiles сверяет наличие и суммы файлов манифеста относительно baseDir.
 // Расхождение — *BrokenFilesError с перечнем битых файлов.
 → func (m *Manifest) verifyFiles(baseDir string) error {
+
+// writeManifest пишет манифест в path машинным JSON (2 пробела, хвостовой
+// перевод строки) — один формат у сборки версии и пересчёта пинов.
+→ func writeManifest(path string, m *Manifest) error {
+```
+
+### internal/langpack/pin.go
+
+```go
+// Pin пересчитывает sha256-пины файлов манифеста пакета (D-124): суммы
+// считаются через Manifest и JSON-библиотеку, не по тексту файла.
+// names пуст — все файлы манифеста; check — только сверка без записи.
+// Возвращает имена, чьи пины обновлены (в режиме check — не совпали).
+→ func Pin(packDir string, names []string, check bool) ([]string, error) {
 ```
 
 ### internal/langpack/versions.go
@@ -128,8 +167,9 @@
 → func Rollback(packDir string) (string, error) {
 ```
 
-## История коммитов (12)
+## История коммитов (13)
 
+- T-31-01 Языковой пакет: build/rollback, поля манифеста, батчинг, pin, cwd, тест-сторож
 - T-30-05 Языковой пакет из конфигурации во всех шести местах
 - T-30-06 Манифест пакета — одно чтение через langpack
 - T-22-10 Волна cast/scan: словоформы, семьи имён, полные имена

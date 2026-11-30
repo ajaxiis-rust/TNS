@@ -62,7 +62,6 @@
     "internal/llmparams/llmparams.go",
     "internal/models/embed.go",
     "internal/models/fetch.go",
-    "internal/models/provider.go",
     "internal/netgate/gate.go",
     "internal/paganel/config_sections.go",
     "internal/paganel/deep_scout.go",
@@ -109,10 +108,12 @@
     "internal/workshop/sediment_run.go"
   ],
   "importers_test": [
+    "cmd/tns65/swarm_task_test.go",
     "e2e/int12_workshop_test.go",
     "e2e/int3_slot_death_test.go",
     "e2e/int9_morning_test.go",
     "internal/bank/bank_test.go",
+    "internal/bank/state_test.go",
     "internal/birth/anchor_test.go",
     "internal/birth/birth_local_test.go",
     "internal/birth/checksum_test.go",
@@ -122,6 +123,7 @@
     "internal/db/writers_test.go",
     "internal/deepread/dispute_test.go",
     "internal/lemmarpc/client_test.go",
+    "internal/models/embed_test.go",
     "internal/models/provider_test.go",
     "internal/netgate/gate_test.go",
     "internal/paganel/deep_scout_test.go",

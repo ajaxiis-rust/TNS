@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/senses",
   "is_main": false,
   "loc": {
-    "code": 654,
-    "test": 621
+    "code": 727,
+    "test": 692
   },
   "files": [
     {
@@ -19,12 +19,17 @@
     },
     {
       "file": "internal/senses/vectors.go",
-      "loc": 358,
+      "loc": 431,
       "test": 0
     },
     {
+      "file": "internal/senses/vectors_internal_test.go",
+      "loc": 52,
+      "test": 1
+    },
+    {
       "file": "internal/senses/vectors_test.go",
-      "loc": 170,
+      "loc": 189,
       "test": 1
     }
   ],
@@ -32,15 +37,13 @@
     "Categories",
     "Load",
     "LoadContexts",
-    "NewVectorLayer",
-    "WindowText"
+    "NewVectorLayer"
   ],
   "wiring_external_callers": {
     "Categories": 0,
     "Load": 1,
     "LoadContexts": 1,
-    "NewVectorLayer": 1,
-    "WindowText": 0
+    "NewVectorLayer": 1
   },
   "internal_imports": [
     "tns65/internal/models"
@@ -53,8 +56,9 @@
   "importers_test": [],
   "markers": [],
   "git": {
-    "commits": 3,
+    "commits": 4,
     "recent_subjects": [
+      "T-31-10 Чувства: окно омонима, WindowText, кэш векторов, теги хода, имена собственные",
       "T-30-03 Глобальные переменные четырёх пакетов — в зависимости",
       "T-15-03 Центроиды смыслов: слой эмбеддингов",
       "T-15-01 senses.json и триггерный матчер"

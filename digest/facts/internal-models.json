@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/models",
   "is_main": false,
   "loc": {
-    "code": 1833,
-    "test": 1551
+    "code": 1788,
+    "test": 1517
   },
   "files": [
     {
@@ -14,12 +14,12 @@
     },
     {
       "file": "internal/models/embed.go",
-      "loc": 137,
+      "loc": 145,
       "test": 0
     },
     {
       "file": "internal/models/embed_test.go",
-      "loc": 151,
+      "loc": 187,
       "test": 1
     },
     {
@@ -34,12 +34,12 @@
     },
     {
       "file": "internal/models/openai.go",
-      "loc": 279,
+      "loc": 281,
       "test": 0
     },
     {
       "file": "internal/models/openai_test.go",
-      "loc": 177,
+      "loc": 197,
       "test": 1
     },
     {
@@ -54,12 +54,12 @@
     },
     {
       "file": "internal/models/provider.go",
-      "loc": 660,
+      "loc": 600,
       "test": 0
     },
     {
       "file": "internal/models/provider_test.go",
-      "loc": 506,
+      "loc": 404,
       "test": 1
     },
     {
@@ -69,18 +69,17 @@
     },
     {
       "file": "internal/models/weaver.go",
-      "loc": 136,
+      "loc": 141,
       "test": 0
     },
     {
       "file": "internal/models/weaver_test.go",
-      "loc": 137,
+      "loc": 149,
       "test": 1
     }
   ],
   "exported_functions": [
     "AppendCall",
-    "AppendUsage",
     "BuildPrompt",
     "DefaultProviderConfig",
     "DefaultSlotsConfig",
@@ -99,13 +98,10 @@
     "NewWeaver",
     "NewWeaverTimeout",
     "ProviderByName",
-    "ProviderPresets",
-    "ReadCalls",
-    "ResetProvider"
+    "ReadCalls"
   ],
   "wiring_external_callers": {
     "AppendCall": 2,
-    "AppendUsage": 0,
     "BuildPrompt": 1,
     "DefaultProviderConfig": 0,
     "DefaultSlotsConfig": 2,
@@ -124,9 +120,7 @@
     "NewWeaver": 2,
     "NewWeaverTimeout": 1,
     "ProviderByName": 0,
-    "ProviderPresets": 0,
-    "ReadCalls": 2,
-    "ResetProvider": 0
+    "ReadCalls": 2
   },
   "internal_imports": [
     "tns65/internal/configyaml",
@@ -150,7 +144,6 @@
     "internal/embedserver/embedserver.go",
     "internal/llmparams/llmparams.go",
     "internal/paganel/deep_scout.go",
-    "internal/paganel/scout_route.go",
     "internal/providerroute/route.go",
     "internal/providerroute/router.go",
     "internal/providerroute/slot.go",
@@ -158,6 +151,7 @@
     "internal/sediment/vector.go",
     "internal/senses/vectors.go",
     "internal/turn/pipeline.go",
+    "internal/turn/scenetags.go",
     "internal/turn/slots.go",
     "internal/turn/stages.go",
     "internal/turn/stopcrane.go",
@@ -212,8 +206,10 @@
   ],
   "markers": [],
   "git": {
-    "commits": 21,
+    "commits": 23,
     "recent_subjects": [
+      "T-31-06 Модели: мёртвая деградация, пресеты, проверка токенов, нулевой вектор, тайм-аут списка",
+      "T-31-03 Роутер провайдеров + типизированные ошибки провайдера",
       "T-30-03 Глобальные переменные четырёх пакетов — в зависимости",
       "T-30-01 Семь секций config.yaml — на configyaml",
       "T-23-03 Кнопка стопа ковки и reasoning_effort",
@@ -226,9 +222,7 @@
       "DEC-4 Глубокая разведка Паганеля при рождении — живой прогон + обязательное логирование",
       "FIX-4 Мониторинг: limit_remaining и «Роли» не заполняются",
       "feat(providers): OpenAI-совместимые провайдеры — реестр в providers.toml, клиент /chat/completions",
-      "feat(providers): заводские модели и цены — во внешнем providers.toml без пересборки ядра",
-      "feat(providers): выбор модели и справочные цены — список моделей по ключу, запись в settings.toml",
-      "fix: P0-волна линта — 31 находка: 22 правки + 9 осознанных nolint (bodyclose/nilerr/errcheck/errorlint/rowserrcheck/ineffassign/staticcheck/gocritic/govet); build/vet/test зелёные"
+      "feat(providers): заводские модели и цены — во внешнем providers.toml без пересборки ядра"
     ]
   }
 }

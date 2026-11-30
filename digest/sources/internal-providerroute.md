@@ -96,8 +96,10 @@
 → func parseRouteValue(v string) Route {
 
 // readSettingsKeys читает settings.toml как top-level строки key = "value";
-// файла нет — пустая карта (станок стартует, маршрут деградирует).
-→ func readSettingsKeys(path string) map[string]string {
+// файла нет — пустая карта (станок стартует, маршрут деградирует). Сбой чтения
+// и строка без знака `=` — ошибка (D-145): иначе битый файл молча оставляет все
+// внешние маршруты без ключей.
+→ func readSettingsKeys(path string) (map[string]string, error) {
 ```
 
 ### internal/providerroute/router.go
@@ -128,6 +130,10 @@
 // живут в памяти процесса и сбрасываются при перезапуске.
 → type Router struct {
 
+	// endpoints — адрес провайдера для журнала вызовов (D-147): после отката
+	// строка журнала несёт адрес фактического клиента, а не первого в маршруте.
+→ 	endpoints map[string]string
+
 // NewRouter собирает роутер по снимку настроек: маршруты задач с запасными
 // путями и клиенты на startup-значениях ключей и моделей. Имена, которых нет
 // в реестре providers.toml, отбрасываются.
@@ -137,10 +143,23 @@
 // провайдера по кругу, ошибка до первого чанка уходит следующему.
 → func (r *Router) Slot(task Task) *RoutedProseSlot {
 
+// slotEndpoints — адрес каждого провайдера реестра для журнала вызовов:
+// local — запаска :5001, внешние — base_url providers.toml.
+→ func slotEndpoints(cat providercfg.Config) map[string]string {
+
 // knownRoute отбрасывает имена, которых нет в реестре providers.toml: проверка
 // имён при сохранении — задача API маршрутов, на старте такое имя не должно
 // превращаться в клиента.
 → func knownRoute(route Route, cat providercfg.Config) Route {
+
+// BuildRoute собирает маршрут задачи для внешнего сборщика (D-144): запасной
+// путь fallback (key_ref разведки) при пустом маршруте, имена вне реестра
+// providers.toml отбрасываются, local — последним. ok — в маршруте есть
+// доступный провайдер (ключ или local): без него маршрут не подключается.
+→ func BuildRoute(settings Settings, task Task, fallback string, cat providercfg.Config) (Route, bool) {
+
+// routeAvailable — в маршруте есть провайдер с ключом (local ключа не требует).
+→ func routeAvailable(route Route, keys map[string]string) bool {
 
 // slotClientFactory собирает клиента через turn.ProviderSlot: local — локальная
 // запаска :5001, внешние — Gemini generateContent или OpenAI-совместимый вход.
@@ -178,17 +197,11 @@
 // logTask пишет событие с полем задачи.
 → func (r *Router) logTask(event string, task Task, fields ...journal.Field) {
 
-// statusPattern — клиенты models оформляют HTTP-отказ текстом `...: status 429`;
-// отдельного типа ошибки со статусом нет, поэтому статус читается из текста.
-→ var statusPattern = regexp.MustCompile(`status (\d{3})`)
-
-// httpStatus достаёт HTTP-статус из ошибки провайдера; 0 — статуса нет.
+// httpStatus достаёт HTTP-статус отказа провайдера из поля типизированной
+// ошибки (D-143); 0 — статуса нет.
 → func httpStatus(err error) int {
 
-// retryAfterError — ошибка провайдера с заголовком Retry-After.
-→ type retryAfterError interface {
-
-// retryAfter — окно из заголовка Retry-After, если ошибка его несёт.
+// retryAfter — окно из поля Retry-After типизированной ошибки (D-142).
 → func retryAfter(err error) time.Duration {
 
 // failoverAllowed решает, уходит ли запрос следующему провайдеру: сеть,
@@ -233,10 +246,15 @@
 // LimitRemaining — остаток лимита из ответа последнего вызова; пусто —
 // провайдер лимита не отдал.
 → func (s *RoutedProseSlot) LimitRemaining() string {
+
+// Endpoint — адрес провайдера последнего вызова для журнала вызовов (D-147):
+// после отката адрес и имя в строке журнала принадлежат одному клиенту.
+→ func (s *RoutedProseSlot) Endpoint() string {
 ```
 
-## История коммитов (8)
+## История коммитов (9)
 
+- T-31-03 Роутер провайдеров + типизированные ошибки провайдера
 - T-30-04 Один подъём к корню go.mod
 - T-30-01 Семь секций config.yaml — на configyaml
 - T-27-03 WebAPI: сервис с явными зависимостями

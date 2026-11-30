@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/webapi",
   "is_main": false,
   "loc": {
-    "code": 12053,
-    "test": 11541
+    "code": 12134,
+    "test": 11655
   },
   "files": [
     {
@@ -89,22 +89,22 @@
     },
     {
       "file": "internal/webapi/handlers_chat.go",
-      "loc": 847,
+      "loc": 911,
       "test": 0
     },
     {
       "file": "internal/webapi/handlers_chat_test.go",
-      "loc": 1510,
+      "loc": 1552,
       "test": 1
     },
     {
       "file": "internal/webapi/handlers_coeffs.go",
-      "loc": 434,
+      "loc": 432,
       "test": 0
     },
     {
       "file": "internal/webapi/handlers_coeffs_test.go",
-      "loc": 241,
+      "loc": 278,
       "test": 1
     },
     {
@@ -124,7 +124,7 @@
     },
     {
       "file": "internal/webapi/handlers_forge_test.go",
-      "loc": 299,
+      "loc": 333,
       "test": 1
     },
     {
@@ -189,12 +189,12 @@
     },
     {
       "file": "internal/webapi/handlers_provider_models.go",
-      "loc": 352,
+      "loc": 353,
       "test": 0
     },
     {
       "file": "internal/webapi/handlers_provider_models_test.go",
-      "loc": 331,
+      "loc": 332,
       "test": 1
     },
     {
@@ -264,7 +264,7 @@
     },
     {
       "file": "internal/webapi/scout_wiring.go",
-      "loc": 19,
+      "loc": 21,
       "test": 0
     },
     {
@@ -279,7 +279,7 @@
     },
     {
       "file": "internal/webapi/service.go",
-      "loc": 417,
+      "loc": 433,
       "test": 0
     },
     {
@@ -434,6 +434,7 @@
     "tns65/internal/providercfg",
     "tns65/internal/providerroute",
     "tns65/internal/sediment",
+    "tns65/internal/selector",
     "tns65/internal/structural",
     "tns65/internal/supervisor",
     "tns65/internal/swarm",
@@ -451,8 +452,14 @@
   "importers_test": [],
   "markers": [],
   "git": {
-    "commits": 120,
+    "commits": 126,
     "recent_subjects": [
+      "T-31-11 Структура: веса композиции, BumpUsage, ResetScope, загрузка реестра",
+      "T-31-09 Базы: контекст запросов и имя файла миграции",
+      "T-31-08 Банк: кэш узоров, биндер фактов, выборка, счётчик, окно, вытеснение",
+      "T-31-06 Модели: мёртвая деградация, пресеты, проверка токенов, нулевой вектор, тайм-аут списка",
+      "T-31-05 Пила: подключение, граница сцены, нити, webapi-настройки, ошибки, пустой профиль",
+      "T-31-03 Роутер провайдеров + типизированные ошибки провайдера",
       "T-30-05 Языковой пакет из конфигурации во всех шести местах",
       "T-30-07 Секция llm и туннель с тайм-аутом",
       "T-30-04 Один подъём к корню go.mod",
@@ -461,13 +468,7 @@
       "db: удалить пишущие блоки base.db — полка только для чтения (указание владельца)",
       "webapi: лемматизатор и реплики намерения в ходовых тестах (лексикон из st.PackDir, D-093)",
       "T-27-03 WebAPI: сервис с явными зависимостями",
-      "T-27-02 Ход: порции ответа по ходу генерации",
-      "T-27-01 Книга: маршрут правок игрока, форма, карта",
-      "T-26-09 Маршруты окна книги и выбор финала",
-      "T-26-07 Пробуждение: глава и ковка в реплике",
-      "T-26-06 Один путь отложенных событий",
-      "T-25-12 Малые: реестр и закрытие журнала, блокировка импорта полки",
-      "T-25-10 WebAPI: тайм-ауты сервера, фаза ковки, один разбор секций конфигурации"
+      "T-27-02 Ход: порции ответа по ходу генерации"
     ]
   }
 }

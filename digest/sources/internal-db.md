@@ -39,6 +39,17 @@
 // в schema_migrations.
 → func Migrate(db *sql.DB, dirs ...string) error {
 
+// migration — один SQL-файл схемы с каталогом: каталог хранится ради имени
+// виновника в ошибке применения (D-119).
+→ type migration struct {
+
+// file — путь миграции в дереве схемы для сообщения об ошибке.
+→ func (m migration) file() string { return m.dir + "/" + m.name + ".sql" }
+
+// migrateFS — тело Migrate над произвольным деревом схемы; тест подставляет
+// сюда битый DDL, чтобы проверить имя файла в ошибке.
+→ func migrateFS(db *sql.DB, tree fs.FS, dirs ...string) error {
+
 // schemaDirs — каталоги схемы по идентичности базы: оперативная и литературная
 // базы несут общие векторы (shared). Полка base.db миграций не имеет: она
 // поставляется готовой и в игре только читается.
@@ -87,10 +98,20 @@
 // Close закрывает базу.
 → func (h *Handle) Close() error { return h.db.Close() }
 
-// Query — чтение произвольным SQL (запись идёт только через Exec/Tx).
+// QueryContext — чтение произвольным SQL с контекстом вызывающего: отмена
+// контекста снимает запрос, даже если соединение держат файловая система или
+// собрат-писатель (D-117).
+→ func (h *Handle) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+
+// QueryRowContext — чтение одной строки с контекстом вызывающего (D-117).
+→ func (h *Handle) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+
+// Query — чтение произвольным SQL без контекста вызывающего (запись идёт только
+// через Exec/Tx); точки вызова с ctx зовут QueryContext.
 → func (h *Handle) Query(query string, args ...any) (*sql.Rows, error) {
 
-// QueryRow — чтение одной строки.
+// QueryRow — чтение одной строки без контекста вызывающего; точки вызова с ctx
+// зовут QueryRowContext.
 → func (h *Handle) QueryRow(query string, args ...any) *sql.Row {
 ```
 
@@ -104,6 +125,10 @@
 // только чтение, см. BaseRoot (T-10-02). Переменная параметризует корень,
 // чтобы тесты рождения работали в t.TempDir().
 → var WorldsRoot = "world_db"
+
+// WorldDBPath — путь к оперативной базе мира по корню миров и слагу:
+// <root>/worlds/<slug>/<slug>.db (B-01.1). Пустой root — db.WorldsRoot.
+→ func WorldDBPath(root, slug string) string {
 ```
 
 ### internal/db/writers.go
@@ -136,27 +161,56 @@
 	// world db: places, paths, world_meta — forge; остальное — core (D-09.7).
 → 	{DBWorld, "places"}:           WriterForge,
 
+// sharedWriterTables — таблицы с двумя допустимыми писателями: vectors
+// литературной базы пишут разбор (forge) и оседание (sediment), каждая сторона
+// только своими owner_table. Основной писатель таблицы остаётся в writerMap.
+→ var sharedWriterTables = map[writerKey][]Writer{
+
 // writerForTable возвращает допустимого писателя таблицы table базы dbName.
 → func writerForTable(dbName DB, table string) (Writer, bool) {
 
-// Exec выполняет запись в таблицу table. Запись проходит, только если писатель
-// хэндла допущен к table по карте; иначе — ErrForeignWriter и событие
-// db.foreign_writer (шаги 3–4).
+// writerAllowed сообщает, допущен ли писатель writer к таблице table.
+→ func writerAllowed(dbName DB, table string, writer Writer) bool {
+
+// ExecContext выполняет запись в таблицу table с контекстом вызывающего: отмена
+// контекста снимает запрос, даже если соединение держат файловая система или
+// собрат-писатель (D-117). Запись проходит, только если писатель хэндла допущен
+// к table по карте; иначе — ErrForeignWriter и событие db.foreign_writer.
+→ func (h *Handle) ExecContext(ctx context.Context, table, query string, args ...any) (sql.Result, error) {
+
+// Exec выполняет запись в таблицу table без контекста вызывающего; точки вызова
+// с ctx зовут ExecContext. Запись проходит, только если писатель хэндла допущен
+// к table по карте; иначе — ErrForeignWriter и событие db.foreign_writer
+// (шаги 3–4).
 → func (h *Handle) Exec(table, query string, args ...any) (sql.Result, error) {
 
-// Tx — транзакция записей от писателя writer. Каждая запись в fn сверяется
-// с картой; ошибка любой записи откатывает всю транзакцию (шаг 3).
+// BeginTx — транзакция записей от писателя writer с контекстом вызывающего:
+// отмена контекста снимает транзакцию и все её записи (D-117). Каждая запись в
+// fn сверяется с картой; ошибка любой записи откатывает всю транзакцию (шаг 3).
+→ func (h *Handle) BeginTx(ctx context.Context, writer Writer, fn func(tx *Tx) error) error {
+
+// Tx — транзакция записей от писателя writer без контекста вызывающего; точки
+// вызова с ctx зовут BeginTx.
 → func (h *Handle) Tx(writer Writer, fn func(tx *Tx) error) error {
 
 // Tx — транзакционная запись в одну базу.
 → type Tx struct {
 
+// ExecContext выполняет запись в таблицу table внутри транзакции с заданным
+// контекстом, сверяя с картой.
+→ func (tx *Tx) ExecContext(ctx context.Context, table, query string, args ...any) (sql.Result, error) {
+
 // Exec выполняет запись в таблицу table внутри транзакции, сверяя с картой.
+// Контекст — из BeginTx: отмена транзакции снимает и запись.
 → func (tx *Tx) Exec(table, query string, args ...any) (sql.Result, error) {
 ```
 
-## История коммитов (37)
+## История коммитов (41)
 
+- T-31-09 Базы: контекст запросов и имя файла миграции
+- T-31-08 Банк: кэш узоров, биндер фактов, выборка, счётчик, окно, вытеснение
+- T-31-07 Запуск ядра: ошибки сервера, журнал ребёнка, ковка, пути, задачи, гонка, бюджеты
+- T-31-04 Осаждение: вектор дедупа, префильтр, порог, имена событий, границы слов, slots
 - db: удалить пишущие блоки base.db — полка только для чтения (указание владельца)
 - T-28-04 Финал: удаление priority/step, единая постановка и чистка тестов
 - T-28-01 Схема: key, not_before и частичная уникальность живых строк

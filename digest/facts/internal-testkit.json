@@ -63,6 +63,7 @@
   ],
   "importers_test": [
     "cmd/tns65/ring_worker_test.go",
+    "cmd/tns65/swarm_task_test.go",
     "e2e/int12_workshop_test.go",
     "e2e/int4_dimension_test.go",
     "e2e/int9_morning_test.go",
@@ -117,6 +118,7 @@
     "internal/turn/pipeline_test.go",
     "internal/turn/prepath_test.go",
     "internal/turn/safety_test.go",
+    "internal/turn/scenetags_test.go",
     "internal/turn/stream_test.go",
     "internal/turn/timejump_test.go",
     "internal/webapi/handlers_atlas_test.go",

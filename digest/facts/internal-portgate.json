@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/portgate",
   "is_main": false,
   "loc": {
-    "code": 442,
-    "test": 145
+    "code": 533,
+    "test": 251
   },
   "files": [
     {
@@ -14,22 +14,22 @@
     },
     {
       "file": "internal/portgate/portgate.go",
-      "loc": 116,
+      "loc": 147,
       "test": 0
     },
     {
       "file": "internal/portgate/portgate_linux.go",
-      "loc": 227,
+      "loc": 258,
       "test": 0
     },
     {
       "file": "internal/portgate/portgate_test.go",
-      "loc": 145,
+      "loc": 251,
       "test": 1
     },
     {
       "file": "internal/portgate/portgate_windows.go",
-      "loc": 97,
+      "loc": 126,
       "test": 0
     }
   ],
@@ -43,7 +43,7 @@
     "Evaluate": 0,
     "LoadWhitelist": 1,
     "ParseWhitelist": 0,
-    "Run": 1
+    "Run": 2
   },
   "internal_imports": [
     "tns65/internal/configyaml",
@@ -57,8 +57,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 3,
+    "commits": 4,
     "recent_subjects": [
+      "T-31-02 Порт-гейт: повторная проверка, причины отказа, белый список, Windows, UDP",
       "T-30-01 Семь секций config.yaml — на configyaml",
       "T-01-12 Порт-гейт при старте",
       "T-01-02: package layout, import direction, ARCHITECTURE.md contracts (F-12.1, F-12.6)"

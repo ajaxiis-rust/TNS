@@ -4,7 +4,7 @@
   "is_main": false,
   "loc": {
     "code": 200,
-    "test": 147
+    "test": 158
   },
   "files": [
     {
@@ -14,7 +14,7 @@
     },
     {
       "file": "internal/embedserver/embedserver_test.go",
-      "loc": 147,
+      "loc": 158,
       "test": 1
     }
   ],
@@ -39,8 +39,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 2,
+    "commits": 3,
     "recent_subjects": [
+      "P29 стыки после слива: реестр 0012_sediment_slots, ненулевые фикстуры эмбеддеров, порт verne в whitelist",
       "embedserver, compose: чинить ковку книг для реальных моделей",
       "T-12-17 Запуск `:5002`"
     ]

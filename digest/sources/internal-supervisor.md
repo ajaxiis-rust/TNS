@@ -20,7 +20,17 @@
 // child — один резидент под надзором: запуск, лечение и остановка.
 → type child struct {
 
+	// failures — история падений за жизнь ребёнка: не сбрасывается при
+	// готовности, в отличие от degraded (D-178).
+→ 	failures atomic.Int64
+
+	// jlog — журнал ребёнка (state/journal/<name>.log): закрывается в
+	// terminate, чтобы смена модели не копила дескрипторы (D-176).
+→ 	jlog     *journal.Logger
+
 	// Отдельный файл журнала ребёнка (state/journal/llama.log, T-12-19).
+	// Ошибка открытия не глотается: ребёнок продолжит писать в общий журнал,
+	// а причина уйдёт событием (D-176).
 → 	if spec.LogPath != "" {
 
 // run — цикл надзора за одним ребёнком: старт → готовность → ожидание выхода →
@@ -31,6 +41,10 @@
 		// Проверка занятости порта до старта: понятная ошибка вместо тихой
 		// неудачи llama-server (T-12-19).
 → 		if c.spec.Port != 0 {
+
+			// Рабочая готовность обнуляет текущий счётчик: пауза после
+			// следующего падения снова начинается с 5 с (D-178).
+→ 			c.degraded.Store(0)
 
 			// Не готов в срок — гасим и лечим как неудачу (шаг 2).
 → 			_ = proc.Stop()
@@ -58,7 +72,19 @@
 → func pauseFor(n int) time.Duration {
 
 // terminate останавливает текущий процесс ребёнка и ждёт завершения его цикла.
+// Ожидание ограничено StopTimeout: упрямца, пережившего SIGTERM, добивает Kill,
+// иначе остановка висела бы до конца процесса (D-174). Журнал ребёнка
+// закрывается после выхода цикла (D-176).
 → func (c *child) terminate() {
+
+		// Процесс мог появиться после остановки цикла: читаем его заново.
+→ 		c.mu.Lock()
+
+// stopTimeout — потолок ожидания остановки с учётом значения по умолчанию.
+→ func (c *child) stopTimeout() time.Duration {
+
+// closeJournal закрывает файл журнала ребёнка; повторный вызов — бездействие.
+→ func (c *child) closeJournal() {
 
 // stop гасит цикл ребёнка (его собственный stopCh), не трогая надзирателя.
 → func (c *child) stop() {
@@ -66,6 +92,10 @@
 // outputWriter — куда писать stdout/stderr ребёнка: отдельный файл, если задан
 // LogPath, иначе общий журнал надзирателя.
 → func (c *child) outputWriter() io.Writer {
+
+// incDegraded фиксирует деградацию: текущий счётчик (для пауз) и историю
+// падений за жизнь ребёнка (D-178).
+→ func (c *child) incDegraded() {
 
 // snapshot — снимок состояния ребёнка для Status (T-12-19).
 → func (c *child) snapshot() ChildStatus {
@@ -85,6 +115,9 @@
 
 // execProcess — запущенный процесс ОС.
 → type execProcess struct {
+
+// Kill добивает процесс, не вышедший после SIGTERM за StopTimeout (D-174).
+→ func (p *execProcess) Kill() error {
 
 // signalProcess останавливает процесс: SIGTERM на unix, Kill на Windows
 // (SIGTERM в syscall объявлен и на Windows, но os.Process.Signal его не шлёт).
@@ -112,6 +145,10 @@
 // косинус-проверки пулинга.
 → func CheckHealth(spec Config) error {
 
+// healthTimeout — тайм-аут health-запроса: интервал опроса, иначе ready_timeout
+// (D-175). Зависший эндпоинт не держит опрос готовности дольше одного интервала.
+→ func healthTimeout(spec Config) time.Duration {
+
 // defaultReady — health-запрос loopback-резидента (шаг 2).
 → func defaultReady(spec Config) error {
 ```
@@ -131,6 +168,16 @@
 // Acquire создаёт каталог пути и берёт эксклюзивный неблокирующий замок.
 // Второй вызов по тому же пути возвращает ErrAlreadyRunning.
 → func Acquire(path string) (*Lock, error) {
+
+		// Прочие сбои замка не выдаются за второй экземпляр ядра (D-179).
+→ 		return nil, fmt.Errorf("supervisor: lock %s: %w", path, err)
+
+// lockFileFn — точка подмены в тестах: проверяются не-«занятые» сбои замка.
+→ var lockFileFn = lockFile
+
+// lockBusy — замок занят другим процессом: flock(2) отдаёт EWOULDBLOCK,
+// LockFileEx на Windows — ERROR_LOCK_VIOLATION (33) (D-179).
+→ func lockBusy(err error) bool {
 
 // Release снимает замок и закрывает файл. Идемпотентен; nil-приёмник — бездействие.
 → func (l *Lock) Release() error {
@@ -211,9 +258,17 @@
 // чьи поля не заданы в конфигурации (T-01-13, шаг 1).
 → const (
 
+	// DefaultStopTimeout — потолок ожидания остановки ребёнка: после него
+	// SIGTERM-упрямца добивает Kill (D-174).
+→ 	DefaultStopTimeout = 10 * time.Second
+
 // Config — один резидент-ребёнок из секции children (шаг 1). Интервал и тайм-аут
 // инжектируются: тесты масштабируют время, подменяя часы.
 → type Config struct {
+
+	// StopTimeout — сколько ждать выхода после SIGTERM, прежде чем добить
+	// процесс Kill (D-174).
+→ 	StopTimeout time.Duration
 
 // Clock — источник времени надзирателя. Тесты подменяют реальные часы
 // масштабируемыми, чтобы паузы и тайм-ауты не ждали по-настоящему.
@@ -234,6 +289,9 @@
 
 	// Stop останавливает процесс (SIGTERM на unix, Kill на Windows). Идемпотентен.
 → 	Stop() error
+
+	// Kill добивает процесс, не вышедший после Stop за StopTimeout (D-174).
+→ 	Kill() error
 
 // Option настраивает Supervisor; используется тестами для инжекции часов,
 // фабрики процессов и проверки готовности.
@@ -292,8 +350,9 @@
 → func setField(c *Config, key, val string) error {
 ```
 
-## История коммитов (10)
+## История коммитов (11)
 
+- T-31-12 Надзиратель: потолок остановки, health-тайм-аут, журнал ребёнка, счётчик, замок
 - T-30-01 Семь секций config.yaml — на configyaml
 - supervisor: убрать гонку terminate/run при SwitchModel
 - T-21-01 TestNoShortReadyBudget: тест не зависит от занятого порта 5001

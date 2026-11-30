@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/structural",
   "is_main": false,
   "loc": {
-    "code": 571,
-    "test": 503
+    "code": 579,
+    "test": 554
   },
   "files": [
     {
@@ -29,12 +29,12 @@
     },
     {
       "file": "internal/structural/drift.go",
-      "loc": 95,
+      "loc": 103,
       "test": 0
     },
     {
       "file": "internal/structural/drift_test.go",
-      "loc": 125,
+      "loc": 176,
       "test": 1
     },
     {
@@ -77,11 +77,11 @@
   ],
   "wiring_external_callers": {
     "AdjacentPairs": 0,
-    "BumpUsage": 0,
-    "DefaultConfig": 0,
+    "BumpUsage": 2,
+    "DefaultConfig": 2,
     "FamiliesPath": 2,
     "IsAdjacentPair": 0,
-    "LoadCompositionConfig": 0,
+    "LoadCompositionConfig": 1,
     "LoadFamilies": 4,
     "MoralStances": 1,
     "RegistrySHA256": 2,
@@ -112,13 +112,15 @@
     "internal/book/wake_test.go",
     "internal/turn/composition_test.go",
     "internal/turn/stopcrane_test.go",
+    "internal/webapi/handlers_forge_test.go",
     "internal/webapi/handlers_mcp_test.go",
     "internal/workshop/compose_test.go"
   ],
   "markers": [],
   "git": {
-    "commits": 11,
+    "commits": 12,
     "recent_subjects": [
+      "T-31-11 Структура: веса композиции, BumpUsage, ResetScope, загрузка реестра",
       "T-30-03 Глобальные переменные четырёх пакетов — в зависимости",
       "T-30-01 Семь секций config.yaml — на configyaml",
       "fix(structural,docs): user_version 17 и реестр 0017_workshop_queue_drop (хвост T-28-04)",

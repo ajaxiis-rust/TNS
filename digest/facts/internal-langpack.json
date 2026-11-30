@@ -3,13 +3,13 @@
   "import_path": "tns65/internal/langpack",
   "is_main": false,
   "loc": {
-    "code": 444,
-    "test": 424
+    "code": 601,
+    "test": 589
   },
   "files": [
     {
       "file": "internal/langpack/build.go",
-      "loc": 146,
+      "loc": 235,
       "test": 0
     },
     {
@@ -19,7 +19,7 @@
     },
     {
       "file": "internal/langpack/langpack_test.go",
-      "loc": 424,
+      "loc": 589,
       "test": 1
     },
     {
@@ -29,7 +29,12 @@
     },
     {
       "file": "internal/langpack/manifest.go",
-      "loc": 84,
+      "loc": 96,
+      "test": 0
+    },
+    {
+      "file": "internal/langpack/pin.go",
+      "loc": 56,
       "test": 0
     },
     {
@@ -44,15 +49,17 @@
     "List",
     "LoadManifest",
     "Open",
+    "Pin",
     "Rollback"
   ],
   "wiring_external_callers": {
-    "Build": 0,
-    "Dir": 6,
+    "Build": 1,
+    "Dir": 7,
     "List": 1,
     "LoadManifest": 3,
     "Open": 0,
-    "Rollback": 0
+    "Pin": 1,
+    "Rollback": 1
   },
   "internal_imports": [],
   "importers": [
@@ -61,6 +68,7 @@
     "internal/birth/seed.go",
     "internal/censor/censor.go",
     "internal/deepread/run.go",
+    "internal/sediment/pipeline.go",
     "internal/webapi/service.go",
     "internal/workshop/editcensor.go"
   ],
@@ -69,8 +77,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 12,
+    "commits": 13,
     "recent_subjects": [
+      "T-31-01 Языковой пакет: build/rollback, поля манифеста, батчинг, pin, cwd, тест-сторож",
       "T-30-05 Языковой пакет из конфигурации во всех шести местах",
       "T-30-06 Манифест пакета — одно чтение через langpack",
       "T-22-10 Волна cast/scan: словоформы, семьи имён, полные имена",

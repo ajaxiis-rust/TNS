@@ -61,30 +61,44 @@
 → func run(wl Whitelist, logger *journal.Logger, collectFn func() ([]Socket, error)) int {
 
 		// Гейт не смог прочитать сокеты — старт запрещён (закрыт по отказу).
-→ 		return ExitDeny
+		// Причина отказа пишется в журнал, а не остаётся только в коде возврата (D-137).
+→ 		if logger != nil {
 
-// LoadWhitelist читает секцию ports.whitelist из файла конфигурации.
+// LoadWhitelist читает секцию ports.whitelist из файла конфигурации. Запись,
+// которую нельзя разобрать или которая не является loopback, — ошибка, а не
+// молча выпавший порт: иначе список короче написанного (D-138).
 → func LoadWhitelist(path string) (Whitelist, error) {
+
+// validateWhitelist отвергает записи, которые ParseWhitelist пропустил бы
+// молча: имя хоста вместо адреса, опечатку или чужой (не-loopback) адрес.
+→ func validateWhitelist(entries []string) error {
 ```
 
 ### internal/portgate/portgate_linux.go
 
 ```go
 // collectLinux собирает слушающие сокеты процессов ядра и его детей: читает
-// /proc/net/tcp и /proc/net/tcp6, оставляет записи со state LISTEN (0A), чей
-// inode принадлежит ядру или его детям (привязка через /proc/<pid>/fd).
+// /proc/net/tcp, tcp6, udp и udp6, оставляет записи со state LISTEN (0A) для
+// TCP и привязанные, но не подключённые сокеты для UDP; inode каждого сокета
+// привязывается к ядру или его детям через /proc/<pid>/fd (D-140).
 → func collectLinux() ([]Socket, error) {
 
-// matchSockets объединяет записи /proc/net/tcp и /proc/net/tcp6, оставляя
-// слушающие сокеты, чей inode в ours.
-→ func matchSockets(tcp, tcp6 string, ours map[uint64]struct{}) []Socket {
+// matchSockets объединяет записи /proc/net/tcp, tcp6, udp и udp6, оставляя
+// сокеты, чей inode в ours.
+→ func matchSockets(tcp, tcp6, udp, udp6 string, ours map[uint64]struct{}) []Socket {
 
-// parseProcNet разбирает содержимое /proc/net/tcp или /proc/net/tcp6: для строк
-// со state LISTEN (0A), чей inode есть в ours, возвращает локальный адрес.
-→ func parseProcNet(data string, ours map[uint64]struct{}) []netip.AddrPort {
+// parseProcNet разбирает содержимое /proc/net/tcp или /proc/net/udp: для
+// сокетов с inode из ours возвращает локальный адрес. Для TCP (listenOnly)
+// берутся только строки со state LISTEN (0A); для UDP — только не подключённые
+// сокеты (нулевой rem_address).
+→ func parseProcNet(data string, ours map[uint64]struct{}, listenOnly bool) []netip.AddrPort {
 
 		// f[0]=слот, f[1]=local_address, f[2]=rem_address, f[3]=state, f[9]=inode.
-→ 		if len(f) < 10 || f[3] != "0A" {
+→ 		if len(f) < 10 {
+
+// isZeroAddrPort сообщает, что адрес нулевой: у UDP нет состояния LISTEN,
+// поэтому слушающим считается привязанный и не подключённый сокет.
+→ func isZeroAddrPort(field string) bool {
 
 // parseLocalAddr разбирает "local_address" из /proc/net/tcp: HEXIP:HEXPORT.
 → func parseLocalAddr(field string) (netip.AddrPort, error) {
@@ -110,11 +124,22 @@
 ### internal/portgate/portgate_windows.go
 
 ```go
-// collectWindows собирает слушающие сокеты процессов ядра и его детей через `netstat -ano`.
+// netstatTimeout — предел ожидания netstat: зависший netstat не должен вешать
+// старт станка (D-139).
+→ const netstatTimeout = 15 * time.Second
+
+// collectWindows собирает слушающие сокеты процессов ядра и его детей через
+// `netstat -ano`. Состояние TCP не сверяется с локализованной строкой: слушающий
+// сокет — тот, чей удалённый адрес нулевой; строки UDP берутся целиком (D-139,
+// D-140).
 → func collectWindows() ([]Socket, error) {
 
-		// TCP <local> <remote> <state> <pid>.
-→ 		if len(f) < 5 || f[0] != "TCP" || f[3] != "LISTENING" {
+		// TCP <local> <remote> <state> <pid>; UDP <local> <remote> <pid>.
+→ 		var pidField string
+
+// isZeroEndpoint сообщает, что удалённый адрес нулевой (netstat печатает
+// 0.0.0.0:0, [::]:0 или *:* в зависимости от семьи и версии).
+→ func isZeroEndpoint(s string) bool {
 
 // ourPIDs — множество PID ядра и его детей (по дереву процессов Toolhelp).
 → func ourPIDs() map[uint32]struct{} {
@@ -123,8 +148,9 @@
 → func descendantOfWin(pid, root uint32, parents map[uint32]uint32) bool {
 ```
 
-## История коммитов (3)
+## История коммитов (4)
 
+- T-31-02 Порт-гейт: повторная проверка, причины отказа, белый список, Windows, UDP
 - T-30-01 Семь секций config.yaml — на configyaml
 - T-01-12 Порт-гейт при старте
 - T-01-02: package layout, import direction, ARCHITECTURE.md contracts (F-12.1, F-12.6)

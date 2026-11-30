@@ -54,6 +54,10 @@
 ### internal/structural/drift.go
 
 ```go
+// usageWriter — исполнитель записи family_usage: хэндл `core` вне транзакции или
+// транзакция `core`. Оба сверяют вызов с картой писателей (family_usage → core).
+→ type usageWriter interface {
+
 // Области счётчиков дрейфа family_usage (SCR-§3.3, §6.2): chapter-счётчики
 // сбрасываются на границе главы, book-счётчики живут всю книгу.
 → const (
@@ -73,9 +77,10 @@
 → func validScope(scope string) bool {
 
 // BumpUsage увеличивает счётчик семьи в заданной области на единицу (апсерт).
-// Запись идёт через хэндл `core`; чужой хэндл даёт db.ErrForeignWriter по карте
-// писателей (family_usage → core).
-→ func BumpUsage(h *db.Handle, scope, family string, now string) error {
+// Запись идёт через переданный исполнитель: хэндл `core` или транзакция `core`;
+// чужой хэндл даёт db.ErrForeignWriter по карте писателей (family_usage → core).
+// Это единственная запись счётчиков: живой ход зовёт её внутри db.Tx.
+→ func BumpUsage(w usageWriter, scope, family string, now string) error {
 
 // Usage читает счётчики всех семей в области scope. Пустая область — пустая
 // карта без ошибки.
@@ -83,7 +88,7 @@
 
 // ResetScope удаляет все счётчики области scope (граница главы — SCR-§6.2).
 // Запись идёт через хэндл `core`; чужой хэндл даёт db.ErrForeignWriter.
-→ func ResetScope(h *db.Handle, scope, now string) error {
+→ func ResetScope(h *db.Handle, scope string) error {
 ```
 
 ### internal/structural/family.go
@@ -212,8 +217,9 @@
 → func clamp01(v float64) float64 {
 ```
 
-## История коммитов (11)
+## История коммитов (12)
 
+- T-31-11 Структура: веса композиции, BumpUsage, ResetScope, загрузка реестра
 - T-30-03 Глобальные переменные четырёх пакетов — в зависимости
 - T-30-01 Семь секций config.yaml — на configyaml
 - fix(structural,docs): user_version 17 и реестр 0017_workshop_queue_drop (хвост T-28-04)

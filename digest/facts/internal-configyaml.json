@@ -24,12 +24,13 @@
     "Scalar"
   ],
   "wiring_external_callers": {
-    "Load": 7,
+    "Load": 8,
     "Parse": 10,
     "Scalar": 0
   },
   "internal_imports": [],
   "importers": [
+    "cmd/tns65/main.go",
     "internal/book/deepread.go",
     "internal/book/wake.go",
     "internal/llmparams/llmparams.go",

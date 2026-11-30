@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/turn",
   "is_main": false,
   "loc": {
-    "code": 7267,
-    "test": 6983
+    "code": 7627,
+    "test": 7480
   },
   "files": [
     {
@@ -28,6 +28,16 @@
       "test": 1
     },
     {
+      "file": "internal/turn/bankbinder.go",
+      "loc": 80,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/bankbinder_test.go",
+      "loc": 159,
+      "test": 1
+    },
+    {
       "file": "internal/turn/body_stats_test.go",
       "loc": 58,
       "test": 1
@@ -44,12 +54,12 @@
     },
     {
       "file": "internal/turn/composition.go",
-      "loc": 486,
+      "loc": 496,
       "test": 0
     },
     {
       "file": "internal/turn/composition_test.go",
-      "loc": 583,
+      "loc": 622,
       "test": 1
     },
     {
@@ -134,7 +144,7 @@
     },
     {
       "file": "internal/turn/pipeline.go",
-      "loc": 203,
+      "loc": 211,
       "test": 0
     },
     {
@@ -218,13 +228,23 @@
       "test": 1
     },
     {
+      "file": "internal/turn/scene.go",
+      "loc": 174,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/scene_test.go",
+      "loc": 229,
+      "test": 1
+    },
+    {
       "file": "internal/turn/scenetags.go",
-      "loc": 163,
+      "loc": 209,
       "test": 0
     },
     {
       "file": "internal/turn/scenetags_test.go",
-      "loc": 99,
+      "loc": 141,
       "test": 1
     },
     {
@@ -244,17 +264,17 @@
     },
     {
       "file": "internal/turn/stages.go",
-      "loc": 1237,
+      "loc": 1277,
       "test": 0
     },
     {
       "file": "internal/turn/stopcrane.go",
-      "loc": 205,
+      "loc": 207,
       "test": 0
     },
     {
       "file": "internal/turn/stopcrane_test.go",
-      "loc": 360,
+      "loc": 388,
       "test": 1
     },
     {
@@ -325,6 +345,7 @@
     "LoadTimeConfig",
     "LoadTimeDetector",
     "MatchSceneHoroscope",
+    "NewBankBinder",
     "NewSecrets",
     "NewSlotBinder",
     "NewTroupe",
@@ -350,16 +371,17 @@
     "LoadTimeConfig": 0,
     "LoadTimeDetector": 0,
     "MatchSceneHoroscope": 1,
+    "NewBankBinder": 1,
     "NewSecrets": 0,
     "NewSlotBinder": 0,
-    "NewTroupe": 0,
+    "NewTroupe": 1,
     "NewWorldClock": 0,
     "NewWorldClockAt": 2,
     "PickPoolName": 0,
     "ProviderSlot": 1,
     "ProviderSlotTimeout": 1,
     "SecretFor": 0,
-    "SetRingQueueHook": 1,
+    "SetRingQueueHook": 2,
     "SpeechAllowed": 0,
     "WorldMinute": 4
   },
@@ -375,6 +397,7 @@
     "tns65/internal/geo",
     "tns65/internal/journal",
     "tns65/internal/lemmarpc",
+    "tns65/internal/llmparams",
     "tns65/internal/models",
     "tns65/internal/namepool",
     "tns65/internal/prompts",
@@ -400,14 +423,20 @@
     "internal/webapi/service.go"
   ],
   "importers_test": [
+    "cmd/tns65/swarm_task_test.go",
     "e2e/verne_test.go",
     "internal/webapi/handlers_chat_test.go",
     "internal/webapi/handlers_finale_test.go"
   ],
   "markers": [],
   "git": {
-    "commits": 71,
+    "commits": 76,
     "recent_subjects": [
+      "T-31-11 Структура: веса композиции, BumpUsage, ResetScope, загрузка реестра",
+      "T-31-10 Чувства: окно омонима, WindowText, кэш векторов, теги хода, имена собственные",
+      "T-31-09 Базы: контекст запросов и имя файла миграции",
+      "T-31-08 Банк: кэш узоров, биндер фактов, выборка, счётчик, окно, вытеснение",
+      "T-31-05 Пила: подключение, граница сцены, нити, webapi-настройки, ошибки, пустой профиль",
       "T-30-04 Один подъём к корню go.mod",
       "T-30-03 Глобальные переменные четырёх пакетов — в зависимости",
       "T-30-02 Пять клонов parseConfigSection — на configyaml",
@@ -417,12 +446,7 @@
       "T-28-04 Финал: удаление priority/step, единая постановка и чистка тестов",
       "T-27-02 Ход: порции ответа по ходу генерации",
       "T-26-06 Один путь отложенных событий",
-      "T-26-01 Паганель: кольца в живом контуре",
-      "T-25-09 Мастерская: приоритет оседания, спрос эпохи/стиля, удача, исход заказа, DI глобалов",
-      "T-25-08 Turn: одни мировые часы, день мира, пути пакета от конфигурации",
-      "T-25-07 Turn: сдвиг позиции, появление и ружья труппы, гейт промпта гео",
-      "T-25-03 Turn: закрытие главы сном, DeepRead первой реплики, вердикты, тайны",
-      "T-24-04 Каст: узкий запрос справки, словоформы, общий разбор тегов имени"
+      "T-26-01 Паганель: кольца в живом контуре"
     ]
   }
 }

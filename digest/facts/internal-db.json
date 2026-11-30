@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/db",
   "is_main": false,
   "loc": {
-    "code": 491,
-    "test": 2238
+    "code": 578,
+    "test": 2393
   },
   "files": [
     {
@@ -15,6 +15,11 @@
     {
       "file": "internal/db/baseroot_test.go",
       "loc": 25,
+      "test": 1
+    },
+    {
+      "file": "internal/db/context_test.go",
+      "loc": 117,
       "test": 1
     },
     {
@@ -44,7 +49,7 @@
     },
     {
       "file": "internal/db/literary_test.go",
-      "loc": 357,
+      "loc": 363,
       "test": 1
     },
     {
@@ -54,7 +59,7 @@
     },
     {
       "file": "internal/db/migrate.go",
-      "loc": 203,
+      "loc": 217,
       "test": 0
     },
     {
@@ -64,7 +69,7 @@
     },
     {
       "file": "internal/db/open.go",
-      "loc": 83,
+      "loc": 98,
       "test": 0
     },
     {
@@ -74,17 +79,22 @@
     },
     {
       "file": "internal/db/worldroot.go",
-      "loc": 9,
+      "loc": 20,
       "test": 0
     },
     {
+      "file": "internal/db/worldroot_test.go",
+      "loc": 21,
+      "test": 1
+    },
+    {
       "file": "internal/db/writers.go",
-      "loc": 187,
+      "loc": 234,
       "test": 0
     },
     {
       "file": "internal/db/writers_test.go",
-      "loc": 233,
+      "loc": 244,
       "test": 1
     }
   ],
@@ -93,14 +103,16 @@
     "OpenReader",
     "OpenReaderAs",
     "OpenWriter",
-    "OpenWriterAs"
+    "OpenWriterAs",
+    "WorldDBPath"
   ],
   "wiring_external_callers": {
     "Migrate": 1,
     "OpenReader": 15,
-    "OpenReaderAs": 13,
+    "OpenReaderAs": 14,
     "OpenWriter": 2,
-    "OpenWriterAs": 40
+    "OpenWriterAs": 42,
+    "WorldDBPath": 7
   },
   "internal_imports": [
     "tns65/internal/journal"
@@ -180,6 +192,7 @@
     "internal/turn/position.go",
     "internal/turn/psychotype_drift.go",
     "internal/turn/ring_trigger.go",
+    "internal/turn/scene.go",
     "internal/turn/secrets.go",
     "internal/turn/stages.go",
     "internal/turn/stopcrane.go",
@@ -226,7 +239,9 @@
   ],
   "importers_test": [
     "cmd/tns65/ring_worker_test.go",
+    "cmd/tns65/sediment_wire_test.go",
     "cmd/tns65/shared_literary_test.go",
+    "cmd/tns65/swarm_task_test.go",
     "e2e/int12_workshop_test.go",
     "e2e/int1_birth_test.go",
     "e2e/int2_pause_test.go",
@@ -239,6 +254,7 @@
     "e2e/verne_test.go",
     "internal/bank/bank_test.go",
     "internal/bank/pattern_test.go",
+    "internal/bank/state_test.go",
     "internal/birth/analysis_test.go",
     "internal/birth/anchor_test.go",
     "internal/birth/anchorbench_test.go",
@@ -297,6 +313,7 @@
     "internal/turn/psychotype_drift_test.go",
     "internal/turn/psychotype_matrix_test.go",
     "internal/turn/ring_trigger_test.go",
+    "internal/turn/scene_test.go",
     "internal/turn/stream_test.go",
     "internal/turn/tools_test.go",
     "internal/turn/troupe_pool_test.go",
@@ -348,8 +365,12 @@
   ],
   "markers": [],
   "git": {
-    "commits": 37,
+    "commits": 41,
     "recent_subjects": [
+      "T-31-09 Базы: контекст запросов и имя файла миграции",
+      "T-31-08 Банк: кэш узоров, биндер фактов, выборка, счётчик, окно, вытеснение",
+      "T-31-07 Запуск ядра: ошибки сервера, журнал ребёнка, ковка, пути, задачи, гонка, бюджеты",
+      "T-31-04 Осаждение: вектор дедупа, префильтр, порог, имена событий, границы слов, slots",
       "db: удалить пишущие блоки base.db — полка только для чтения (указание владельца)",
       "T-28-04 Финал: удаление priority/step, единая постановка и чистка тестов",
       "T-28-01 Схема: key, not_before и частичная уникальность живых строк",
@@ -360,11 +381,7 @@
       "T-22-05 Миграция literary 0009: pool_names + писатель",
       "fix(bank): теги записей банка из разбора книги + миграция 0008",
       "T-17-06 Гефест в записях литбазы",
-      "T-17-04 Профиль игрока: психотип и привычки",
-      "IMP-13 Ковка книги: свап deepread, цензор без фатала, рейтинг 21+, миграции на открытии",
-      "T-14-03 Миграция 0006: таблицы разбора",
-      "T-14-02 Векторы литературной базы",
-      "T-12-21 Миграция 0005: карта книги"
+      "T-17-04 Профиль игрока: психотип и привычки"
     ]
   }
 }

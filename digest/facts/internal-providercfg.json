@@ -41,6 +41,7 @@
     "internal/webapi/providers_catalog.go"
   ],
   "importers_test": [
+    "internal/providerroute/route_test.go",
     "internal/providerroute/router_test.go",
     "internal/turn/slots_test.go",
     "internal/workshop/bookmap_route_test.go",

@@ -79,6 +79,10 @@
 	// T-01-14: захват замка до старта детей. Второй запуск — код 4.
 → 	lock, err := supervisor.Acquire("state/tns65.lock")
 
+	// Контекст ядра отменяется падением веб-сервера (D-103): ядро без
+	// интерфейса не должно жить с нулевым кодом выхода.
+→ 	coreCtx, cancelCore := context.WithCancel(context.Background())
+
 	// T-01-11: белый список наружных хостов — единственный путь внешнего HTTP
 	// (провайдер, HF, Telegram). Без загрузки список пуст и любой выход наружу
 	// получает netgate.deny.
@@ -106,17 +110,20 @@
 	// сегменты и ранние слова, подтверждение получает векторный голос.
 → 	deps.Embedder = emb
 
-	// T-26-01: триггеры колец Паганеля в живом ходе — после коммита хода кольцо
-	// ставится в очередь, если герой у края карты. Секция paganel читается на
-	// каждый ход, как пороги подтверждения; сбой хука ход не валит.
-→ 	turn.SetRingQueueHook(func(h *db.Handle, heroPlaceID int64) error {
-
 	// Э3: слот мастерской по маршруту sources. Нет слота Ткача (e2e-сборка,
 	// нечитаемый конфиг) — маршруты не собраны, мастерская остаётся без слота.
 → 	var workshopSlot workshop.Slot
 
+	// D-105: триггер колец подключается только при собранной ковке — без слота
+	// кольца не ставятся в очередь, отказ виден событием журнала.
+→ 	wireRingHook(logger, workshopSlot)
+
 	// T-08-02: веб-сервер на loopback — статика из embed и JSON/WS-эндпоинты.
 → 	webCfg, err := webapi.LoadConfig("config.yaml")
+
+	// D-103: неожиданная ошибка веб-сервера останавливает ядро — контекст
+	// отменяется, код выхода ненулевой; строка отказа идёт в журнал и stderr.
+→ 	serveErr := make(chan error, 1)
 
 	// T-08-03/F-04.4: Telegram-бот стартует только когда канал настроен (есть
 	// токен и chat_id). Без настройки старт не блокируется и не падает. Хуки
@@ -130,12 +137,22 @@
 	// supervisor.New; их bin — решённый обнаружением путь llama-server.
 → 	children = appendModelChildren(children, webapi.ModelChildren(svc))
 
+	// D-135: повтор гейта после старта слушателей — веб-сервер уже слушает,
+	// дети надзирателя запущены. Проверка до Listen видела пустой набор, и
+	// белый список ничего не ограничивал.
+→ 	if code := portgate.Run(wl, logger); code != 0 {
+
 	// T-20-04: воркер мастерской — очередь разбирается в живом ходе, а не только
 	// в тестах: раз в минуту он берёт активный мир и отдаёт очередь планировщику.
-→ 	schedCtx, stopSched := context.WithCancel(context.Background())
+→ 	go (&workshopWorker{svc: svc, slot: workshopSlot, forgeSlot: workshopSlot, embedder: emb, logger: logger}).run(coreCtx)
 
 	// T-01-13, шаг 4: по SIGTERM и SIGINT дети гасятся в обратном порядке.
 → 	sig := make(chan os.Signal, 1)
+
+// awaitCoreStop ждёт сигнал остановки или неожиданную ошибку веб-сервера.
+// Ошибка сервера гасит контекст ядра и даёт ненулевой код (D-103); сигнал —
+// штатный нулевой код.
+→ func awaitCoreStop(cancel context.CancelFunc, sig <-chan os.Signal, serveErr <-chan error) (int, error) {
 
 // appendModelChildren добавляет детей по манифестам моделей, не дублируя
 // совпадающие по имени дети из config.yaml (T-13-07, шаг 1).
@@ -150,7 +167,9 @@
 → type childRunner struct {
 
 // switchModel переключает ребёнка роли; если ребёнка ещё нет — поднимает его
-// одиночным надзирателем, не перезапуская ядро.
+// одиночным надзирателем, не перезапуская ядро. Проверка и создание идут под
+// одной блокировкой (D-108): два одновременных переключения не поднимут двух
+// надзирателей на одну роль.
 → func (r *childRunner) switchModel(spec supervisor.Config) error {
 
 // stopChildByName гасит одного ребёнка по имени (удаление модели, T-13-03):
@@ -166,6 +185,26 @@
 
 // supervisorHasChild сообщает, есть ли у надзирателя ребёнок с таким именем.
 → func supervisorHasChild(s *supervisor.Supervisor, name string) bool {
+
+// langPackDir — каталог пакета по флагу --pack; пусто — пакет поставки у
+// корня движка (D-125), корень не найден — от рабочего каталога.
+→ func langPackDir(pack string) string {
+
+// poolLines режет текст пула на строки без хвостовой пустой строки.
+→ func poolLines(text string) []string {
+
+// runLangBuild — подкоманда lang build: собрать версию пакета из текстовых
+// пулов (D-120). Слот перевода в CLI не подключён: сборка идёт passthrough и
+// пишет об этом в журнал сборки.
+→ func runLangBuild(args []string) error {
+
+// runLangRollback — подкоманда lang rollback: откат на предыдущую версию с
+// проверкой её сумм (D-120).
+→ func runLangRollback(args []string) error {
+
+// runLangPin — подкоманда lang pin: пересчёт sha256-пинов манифеста через
+// Manifest взамен bash-скрипта (D-124).
+→ func runLangPin(args []string) error {
 
 // listPacks печатает пакеты, версии и текущую (T-01-08, шаг 5).
 → func listPacks() error {
@@ -203,9 +242,9 @@
 // 6 — слаг уже существует.
 → func runWorldBirth(args []string) error {
 
-	// Глубокая разведка при рождении (DEC-4, B-14.4) — из конфигурации экземпляра;
-	// выключена флагом (по умолчанию) или без ключа — nil (D-009).
-→ 	if scout := paganel.LoadDeepScout("config.yaml", "providers.toml", "settings.toml",
+	// Глубокая разведка при рождении (DEC-4, B-14.4) — маршрутом режима походов
+	// анкеты (D-141); выключена флагом или без ключа — nil (D-009).
+→ 	if scout := paganel.LoadRoutedScout("config.yaml", "providers.toml", "settings.toml",
 
 	// Лемматизатор синопсиса (шаг 2) — клиент языкового пакета по умолчанию:
 	// леммы участвуют в подборе якоря. Пакета нет — nil, якорь по косинусу.
@@ -223,16 +262,27 @@
 // (после exec это cloudflared). Возврат по завершении скрипта или по сигналу.
 → func runTunnelScript() error {
 
-// runSwarm — точка запуска однозадачных задач роя (T-01-15, T-05-02):
-// tns65 swarm <task>. Отдельный бинарник для задач не заводится — задача
-// выполняется тем же бинарником tns65 перезапуском со скрытой подкомандой
-// swarm-task; ядро сверяет версию по рукопожатию (swarm.Launch).
+// runSwarm — операторская точка запуска однозадачных задач роя (T-01-15,
+// T-05-02, D-107): tns65 swarm <task> зовётся только из CLI. Отдельный
+// бинарник для задач не заводится — задача выполняется тем же бинарником tns65
+// перезапуском со скрытой подкомандой swarm-task; ядро сверяет версию по
+// рукопожатию (swarm.Launch).
 → func runSwarm(args []string) error {
+
+// swarmLogPath — журнал роя: дочерние задачи пишут сюда, а не в журнал ядра
+// (D-104). Два процесса на одном engine.log режут строки друг друга при
+// ротации, а отказы ребёнка теряются.
+→ const swarmLogPath = "state/journal/swarm.log"
 
 // launchSwarmTask запускает однозадачный прогон роя: аргументы задачи —
 // литературная база мира и payload заказа; имя задачи задаёт подкоманду
 // swarm-task.
 → func launchSwarmTask(name string, args []string) error {
+
+// wireRingHook подключает триггеры колец Паганеля к коммиту хода (T-26-01),
+// только когда ковка собрана. Без слота хук снимается: очередь rings не растёт
+// без потребителя, причина видна событием журнала (D-105).
+→ func wireRingHook(logger *journal.Logger, slot workshop.Slot) bool {
 
 // wireWorkshopSlot подключает слот мастерской по маршрутам источников и
 // литературной обработки главы (Э3, Э4): разбор и варка книги-источника идут
@@ -260,6 +310,10 @@
 	// forgeSlot — слот ковки кольца Паганеля (T-26-01): интерфейс совпадает со
 	// слотом мастерской; nil — ковка не подключена (e2e-сборка без слота).
 → 	forgeSlot paganel.Slot
+
+	// ringWarned — событие о несобранной ковке пишется один раз: иначе тик
+	// каждую минуту засорял бы журнал (D-105).
+→ 	ringWarned bool
 
 // run гоняет тикер воркера до отмены контекста (SIGTERM ядра).
 → func (w *workshopWorker) run(ctx context.Context) {
@@ -304,9 +358,14 @@
 
 // ringStep — один шаг ковки кольца Паганеля между ходами (T-26-01, D-001):
 // queued → running → Forge → Promote → счётчики → done. Слот, мир или хэндл
-// forge не подключены — шаг пропускается. Сбой шага возвращает кольцо в очередь,
-// чтобы отказ модели не застревал на одном кольце.
+// forge не подключены — шаг пропускается; несобранная ковка видна событием
+// (D-105). Сбой шага возвращает кольцо в очередь, чтобы отказ модели не
+// застревал на одном кольце.
 → func (w *workshopWorker) ringStep() error {
+
+// warnRingUnwired пишет одно событие о пропущенном шаге кольца: ковка не
+// подключена, очередь колец потребителя не получит (D-105).
+→ func (w *workshopWorker) warnRingUnwired() {
 
 // ensureComplementDemand ставит заказы доукомплектации пачки по реестру арок
 // (T-21-10): реестр читается из файла пакета, тяжёлое окно решает, идёт ли
@@ -320,7 +379,7 @@
 
 	// Хэндл forge пишет world_meta (D-09.7): заказы рождения кладут ответ
 	// analysis/forge_plan ключами world_meta (T-22-14).
-→ 	forge, err := db.OpenWriterAs(filepath.Join(db.WorldsRoot, "worlds", slug, slug+".db"),
+→ 	forge, err := db.OpenWriterAs(db.WorldDBPath(db.WorldsRoot, slug),
 
 	// nil-часы планировщика — системные (workshop.realPauseClock); эмбеддер —
 	// клиент T-20-01, без него оседание деградирует, заказ закрывается отказом.
@@ -337,6 +396,10 @@
 		// Анализ после исполнителя доходит до профиля и банка (D-008):
 		// разбор нужен хуку только ошибкой, Analysis отбрасывается.
 → 		StoreAnalysis: func(world, forge *db.Handle, raw string) error {
+
+	// Префильтр Паганеля отсеивает сцены вне географии мира (D-149); отказ
+	// сборки не валит конвейер — остаётся пропуск по умолчанию.
+→ 	prefilter, err := buildWorldPrefilter(world)
 
 // closeWorld закрывает хэндлы мира и отвязывает планировщик от чата.
 → func (w *workshopWorker) closeWorld() {
@@ -375,6 +438,15 @@
 // дефолты. Загрузчик пишет действующие значения пакета book.
 → func wireBookSettings() {
 
+// buildWorldPrefilter строит префильтр Паганеля по географии мира (D-149).
+// nil-ошибка и непустой префильтр — ступень подключена; ошибка оставляет
+// конвейеру пропуск по умолчанию.
+→ func buildWorldPrefilter(world *db.Handle) (sediment.Prefilter, error) {
+
+// wireSedimentSettings подключает секцию sediment конфигурации (D-150): порог
+// дедупа читается один раз при сборке мира, битый файл оставляет умолчание.
+→ func wireSedimentSettings(p *sediment.Pipeline) {
+
 // wireLLMParams передаёт слою параметров генерации станковые значения
 // (config.yaml llm:) и состав ролей активного мира (state/active_world), чтобы
 // тело запроса модели несло temperature/max_tokens/top_p/top_k/reasoning.
@@ -390,6 +462,19 @@
 // пусто — мир не выбран.
 → func readActiveWorldSlug() string {
 
+// defaultSwarmTaskTimeout — общий бюджет задачи роя, когда swarm.task_timeout
+// не задан: зависший вызов не держит прогон дольше четырёх часов (D-109).
+→ const defaultSwarmTaskTimeout = 4 * time.Hour
+
+// swarmTaskContext — контекст задачи роя с общим дедлайном из настроек задачи
+// (config.yaml, секция swarm: task_timeout). Ключа нет — дефолт; 0 — без
+// общего дедлайна (D-109).
+→ func swarmTaskContext(parent context.Context) (context.Context, context.CancelFunc) {
+
+// loadSwarmTaskTimeout читает swarm.task_timeout; отсутствие секции или ключа
+// и неразбираемое значение оставляют дефолт — настройка задачи не валит запуск.
+→ func loadSwarmTaskTimeout(path string) time.Duration {
+
 // runSwarmTask — скрытая точка входа однозадачной задачи роя: первой строкой
 // stdout печатает рукопожатие, затем выполняет работу и печатает результат.
 // forge-card, deepread получают три аргумента (задача, литературная база,
@@ -400,6 +485,9 @@
 // база мира и payload заказа complement.
 → func runForgeCardTask(literaryPath, payloadJSON string) int {
 
+	// D-109: задача получает общий бюджет времени из настроек задачи.
+→ 	ctx, cancel := swarmTaskContext(context.Background())
+
 // runForgeBookTask выполняет задачу ковки книги (P11 §5.6): открывает базы мира
 // по слагу, загружает реестр семей и куёт книгу с прогрессом во вкладку MCP.
 → func runForgeBookTask(payloadJSON string) int {
@@ -408,9 +496,18 @@
 	// существующий мир получает таблицы новых волн без перерождения.
 → 	if err := world.EnsureMigrated(); err != nil {
 
+	// D-104: ребёнок пишет в журнал роя, а не в журнал ядра — engine.log
+	// остаётся с одним писателем (ядро). Журнал открывается до проверок
+	// реестра — отказ ребёнка не теряется.
+→ 	forgeLogger, _ := journal.New(swarmLogPath)
+
+	// D-172: порча реестра семей не выключает композицию молча — ковка книги
+	// отказывает явным сообщением, а не куёт без семей.
+→ 	fams, err := structural.LoadFamilies(filepath.Join(db.BaseRoot, "archetypes.json"))
+
 	// Э3: ковка чанков книги идёт по маршруту sources этого процесса —
 	// отдельный запуск роя собирает слот сам, слот ядра сюда не переходит.
-→ 	forgeLogger, _ := journal.New(filepath.Join("state", "journal", "engine.log"))
+→ 	recorder := wireWorkshopSlot(forgeLogger)
 
 	// T-20-03: ребёнок ковки поднимает клиент эмбеддингов сам — векторы чанков
 	// (writeBankVector) и векторный счёт смыслов разбора живут в этом процессе.
@@ -419,6 +516,10 @@
 	// T-22-04: счётчики слота пишутся в карточку книги на каждом шаге — отказ
 	// модели виден на месте, а не только в журнале станка.
 → 	reportSlot := func() {
+
+	// D-109: ковка книги идёт под общим бюджетом времени задачи из настроек
+	// задачи; зависший вызов отпускает прогон по дедлайну.
+→ 	ctx, cancel := swarmTaskContext(context.Background())
 
 		// D-063: фаза ковки пишется в карточку книги на каждом шаге, иначе
 		// дашборд не показывает, на каком этапе стоит книга.
@@ -436,30 +537,41 @@
 
 	// Спорные случаи разбора адресуются слоту роя тем же маршрутом источников,
 	// что и ковка: слот ядра сюда не переходит.
-→ 	deepLogger, _ := journal.New(filepath.Join("state", "journal", "engine.log"))
+	// D-104: разбор-ребёнок пишет в журнал роя, а не в журнал ядра.
+→ 	deepLogger, _ := journal.New(swarmLogPath)
 
 	// T-20-03: клиент эмбеддингов разбора — векторный счёт смыслов книги.
 → 	emb, err := llmparams.EmbedClient(llmparams.LoadSettings("config.yaml"), deepLogger)
+
+	// D-109: разбор и карта книги идут под общим бюджетом времени задачи.
+→ 	ctx, cancel := swarmTaskContext(context.Background())
 
 	// Э6: карта книги-источника строится отдельным проходом картографа по
 	// местам и временам разбора (book_place/book_scene) под маршрутом
 	// sources_map; проза повторно не читается. Пропуск прохода (нет режима
 	// походов, пустые выписки, нет ключей) не отменяет завершённый разбор.
-→ 	if bm, err := buildBookMap(world, lit, bookID, deepLogger); err == nil {
+→ 	if bm, err := buildBookMap(ctx, world, lit, bookID, deepLogger); err == nil {
 
 // buildBookMap собирает проход картографа (Э6, PROVIDER-ROUTING-PLAN §6.5):
 // режим походов мира выбирает роль, провайдера — маршрут sources_map с
 // каскадом на sources и slots.default. Слот собирается здесь же: запуск роя
 // не наследует слот ядра.
-→ func buildBookMap(world, lit *db.Handle, bookID int64, logger *journal.Logger) (*deepread.BookMap, error) {
+→ func buildBookMap(ctx context.Context, world, lit *db.Handle, bookID int64, logger *journal.Logger) (*deepread.BookMap, error) {
 
 	// Значения deepread.MapMode совпадают с paganel.TravelMode: пакет разбора
 	// не берёт тип атласа, иначе цикл импортов paganel → workshop → deepread.
 → 	slot := workshop.NewRoutedWorkshopSlot(router.Slot(providerroute.TaskSourcesMap))
 ```
 
-## История коммитов (65)
+## История коммитов (72)
 
+- стыки после слива: журнал роя ребёнка открывается до отказа реестра (D-104/D-172)
+- T-31-11 Структура: веса композиции, BumpUsage, ResetScope, загрузка реестра
+- T-31-07 Запуск ядра: ошибки сервера, журнал ребёнка, ковка, пути, задачи, гонка, бюджеты
+- T-31-04 Осаждение: вектор дедупа, префильтр, порог, имена событий, границы слов, slots
+- T-31-03 Роутер провайдеров + типизированные ошибки провайдера
+- T-31-02 Порт-гейт: повторная проверка, причины отказа, белый список, Windows, UDP
+- T-31-01 Языковой пакет: build/rollback, поля манифеста, батчинг, pin, cwd, тест-сторож
 - T-30-05 Языковой пакет из конфигурации во всех шести местах
 - T-30-03 Глобальные переменные четырёх пакетов — в зависимости
 - T-28-04 Финал: удаление priority/step, единая постановка и чистка тестов

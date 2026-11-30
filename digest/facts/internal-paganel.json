@@ -4,7 +4,7 @@
   "is_main": false,
   "loc": {
     "code": 3093,
-    "test": 3106
+    "test": 3241
   },
   "files": [
     {
@@ -54,7 +54,7 @@
     },
     {
       "file": "internal/paganel/deep_scout.go",
-      "loc": 381,
+      "loc": 395,
       "test": 0
     },
     {
@@ -159,12 +159,12 @@
     },
     {
       "file": "internal/paganel/scout_route.go",
-      "loc": 177,
+      "loc": 163,
       "test": 0
     },
     {
       "file": "internal/paganel/scout_route_test.go",
-      "loc": 285,
+      "loc": 420,
       "test": 1
     },
     {
@@ -257,10 +257,10 @@
     "ForgePrompt": 0,
     "HasPendingRing": 0,
     "HeroNearEdge": 0,
-    "LoadDeepScout": 2,
+    "LoadDeepScout": 0,
     "LoadGeomodel": 0,
     "LoadPaganelConfig": 2,
-    "LoadRoutedScout": 0,
+    "LoadRoutedScout": 2,
     "MarkHeroPlaceKnown": 0,
     "MarkPlaceKnown": 0,
     "NearEdge": 0,
@@ -269,7 +269,7 @@
     "NewDeepScout": 0,
     "NewForgeRing": 1,
     "NewLocalMode": 0,
-    "NewPrefilter": 0,
+    "NewPrefilter": 1,
     "NextQueuedRing": 1,
     "PlaceBeyondEdge": 0,
     "QueueRingTriggers": 1,
@@ -323,8 +323,10 @@
   ],
   "markers": [],
   "git": {
-    "commits": 27,
+    "commits": 29,
     "recent_subjects": [
+      "T-31-04 Осаждение: вектор дедупа, префильтр, порог, имена событий, границы слов, slots",
+      "T-31-03 Роутер провайдеров + типизированные ошибки провайдера",
       "T-30-03 Глобальные переменные четырёх пакетов — в зависимости",
       "T-30-02 Пять клонов parseConfigSection — на configyaml",
       "T-28-04 Финал: удаление priority/step, единая постановка и чистка тестов",
@@ -337,9 +339,7 @@
       "Э5 Паганель в игре — разведка по режиму походов через маршрут",
       "DEC-4 Глубокая разведка Паганеля при рождении — живой прогон + обязательное логирование",
       "fix: P0-волна линта — 31 находка: 22 правки + 9 осознанных nolint (bodyclose/nilerr/errcheck/errorlint/rowserrcheck/ineffassign/staticcheck/gocritic/govet); build/vet/test зелёные",
-      "T-06-14 Префильтр Паганеля для оседания",
-      "T-06-13 Вьюпорт Атласа: данные для UI-05",
-      "T-06-12 Карта игрока-атлас: известные места"
+      "T-06-14 Префильтр Паганеля для оседания"
     ]
   }
 }

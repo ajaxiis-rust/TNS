@@ -47,8 +47,12 @@
 // fail пишет ошибку в журнал event=embed.fail и возвращает её.
 → func (c *Client) fail(err error) error {
 
-// l2Normalize приводит вектор к единичной L2-норме; нулевой вектор — ось x.
-→ func l2Normalize(v []float64) []float32 {
+// errZeroVector — эмбеддер вернул нулевой вектор: направления нет, и выдавать
+// его за ось x нельзя (D-133).
+→ var errZeroVector = errors.New("models: нулевой вектор")
+
+// l2Normalize приводит вектор к единичной L2-норме; нулевой вектор — ошибка.
+→ func l2Normalize(v []float64) ([]float32, error) {
 ```
 
 ### internal/models/fetch.go
@@ -213,8 +217,10 @@
 → type openAIModelsResponse struct {
 
 // ListOpenAIModels читает список моделей OpenAI-совместимого провайдера
-// (GET <base>/models, Authorization: Bearer). Пустые имена отбрасываются.
-→ func ListOpenAIModels(ctx context.Context, baseURL, key string) ([]string, error) {
+// (GET <base>/models, Authorization: Bearer). timeout — тайм-аут всего запроса
+// (llm.gen_timeout): зависший провайдер обрывается, а не держит обработчик
+// панели моделей; ноль — без тайм-аута. Пустые имена отбрасываются.
+→ func ListOpenAIModels(ctx context.Context, baseURL, key string, timeout time.Duration) ([]string, error) {
 ```
 
 ### internal/models/params.go
@@ -244,9 +250,6 @@
 // DefaultProvider — пресет по умолчанию: локальная запаска local.
 → const DefaultProvider = ProviderLocal
 
-// PathFallback — путь, которым помечается ход при отказе провайдера (шаг 4).
-→ const PathFallback = "fallback"
-
 // ErrProviderRefused — отказ провайдера (не сеть): статус не 2xx.
 → var ErrProviderRefused = errors.New("models: отказ провайдера")
 
@@ -258,13 +261,6 @@
 
 // ErrNetwork — отказ сети: соединение не установлено.
 → var ErrNetwork = errors.New("models: отказ сети")
-
-// ProviderPresets — заводской реестр пресетов (шаг 3): local, gemini-flash,
-// gemini-pro. Сброс всегда возвращает local (ResetProvider).
-→ func ProviderPresets() []Provider {
-
-// ResetProvider — сброс пресета: возвращает локальный пресет (шаг 3).
-→ func ResetProvider() Provider { return ProviderLocal }
 
 // ProviderByName приводит имя к пресету: пустое — local, остальные имена
 // сохраняются как есть (реестр провайдеров — внешний providers.toml, поэтому
@@ -301,19 +297,6 @@
 // отменой по контексту. Реализации: ProviderClient (внешний провайдер), Weaver
 // (локальная запаска :5001); тесты подменяют фейком.
 → type Chat interface {
-
-// Usage — счётчики вызовов, токенов и денег слота (шаг 4). В базы не пишутся:
-// счётчики уходят в engine/state/usage.jsonl (мониторинг и счётчики T-08-13).
-→ type Usage struct {
-
-// AddCall увеличивает счётчик вызовов.
-→ func (u *Usage) AddCall(n int64) { u.Calls += n }
-
-// AddTokens увеличивает счётчик токенов.
-→ func (u *Usage) AddTokens(n int64) { u.Tokens += n }
-
-// AddCost увеличивает счётчик денег (милли).
-→ func (u *Usage) AddCost(n int64) { u.Cost += n }
 
 // ProviderClient — клиент внешнего провайдера генерации. Весь трафик идёт только
 // через сетевой гейт (netgate.Client): адрес провайдера в белом списке, иных
@@ -359,6 +342,26 @@
 // дают nil — поле в тело запроса не попадает.
 → func geminiConfig(params GenerateParams) *geminiGenerationConfig {
 
+// ProviderStatusError — отказ провайдера с HTTP-статусом ответа и сроком
+// Retry-After (D-142, D-143): ошибка оборачивает вид отказа, поэтому
+// errors.Is(err, ErrProviderRefused) работает как раньше, а маршрут берёт
+// статус и окно повтора из полей, а не из текста сообщения.
+→ type ProviderStatusError struct {
+
+// Error сохраняет прежний текст отказа: `вид: статус` или `вид: операция: статус`.
+→ func (e *ProviderStatusError) Error() string {
+
+// Unwrap отдаёт вид отказа: errors.Is и errors.As видят прежние ошибки.
+→ func (e *ProviderStatusError) Unwrap() error { return e.Kind }
+
+// providerStatusError собирает типизированный отказ по ответу провайдера:
+// статус и Retry-After читаются из заголовков сразу, пока ответ под рукой.
+→ func providerStatusError(resp *http.Response, kind error) error {
+
+// parseRetryAfter разбирает Retry-After: секунды или HTTP-дата. Неразобранное
+// значение — 0: остаётся заводское окно карантина.
+→ func parseRetryAfter(v string) time.Duration {
+
 // Stream отправляет промпт без параметров генерации (обратная совместимость):
 // пустые params — дефолт модели.
 → func (c *ProviderClient) Stream(ctx context.Context, prompt string) (<-chan string, error) {
@@ -369,6 +372,10 @@
 // средства кончились), ErrNetwork (сеть), netgate.ErrDeniedHost (хост вне
 // списка).
 → func (c *ProviderClient) StreamParams(ctx context.Context, prompt string, params GenerateParams) (<-chan string, error) {
+
+			// Неверный ключ Gemini выводит провайдера из маршрута до перезапуска
+			// так же, как у OpenAI-совместимого входа (D-130).
+→ 			return nil, providerStatusError(resp, ErrProviderKeyRejected)
 
 // classifyDoErr разделяет ошибку соединения и отказ сети (шаг 1): хост вне
 // белого списка возвращается как есть (netgate.ErrDeniedHost), остальное —
@@ -409,30 +416,22 @@
 → const DefaultCallJournalPath = "state/usage.jsonl"
 
 // ProviderConfig — настройки провайдеров генерации, общие для слотов: журнал
-// вызовов и фабрика локальной запаски (MD-07). Нулевые поля означают заводские
-// значения; экземпляр передаётся зависимостью, поэтому две конфигурации в
-// одном процессе не делят состояние.
+// вызовов (MD-07). Нулевое поле означает заводское значение; экземпляр
+// передаётся зависимостью, поэтому две конфигурации в одном процессе не делят
+// состояние.
 → type ProviderConfig struct {
 
 // DefaultProviderConfig — заводские настройки провайдеров: журнал
-// state/usage.jsonl и локальная запаска на DefaultWeaverURL.
+// state/usage.jsonl.
 → func DefaultProviderConfig() ProviderConfig {
 
 // CallJournal — путь журнала вызовов: пустое поле — заводской путь.
 → func (c ProviderConfig) CallJournal() string {
 
-// fallback — фабрика локальной запаски: nil — заводская :5001.
-→ func (c ProviderConfig) fallback() func() (Chat, error) {
-
 // CallRecord — одна JSON-строка журнала вызовов слота (FIX-4, шаг 4): роль и
 // провайдер слота, время вызова, длительность, ошибка и остаток лимита из
 // ответа провайдера. Calls/Tokens/Cost — счётчики слота (T-03-18).
 → type CallRecord struct {
-
-// AppendUsage дописывает счётчики слота role одной JSON-строкой в журнал вызовов
-// path (engine/state/usage.jsonl). Каталог создаётся; пустой path — запись
-// пропускается.
-→ func AppendUsage(path, role string, u Usage) error {
 
 // AppendCall дописывает строку вызова слота в журнал вызовов path. Каталог
 // создаётся; пустой path — запись пропускается.
@@ -441,23 +440,6 @@
 // ReadCalls читает журнал вызовов path. Нет файла — пустой срез; битые строки и
 // строки без роли пропускаются: журнал — снимок, не источник истины.
 → func ReadCalls(path string) []CallRecord {
-
-// CompleteChat — один чат-вызов провайдера с деградацией на локальную запаску
-// (шаг 4, MD-07): при отказе провайдера, отказе сети или пустом ответе ответ
-// генерируется на локальной запаске :5001 (models.NewWeaver) и доставляется с
-// путём PathFallback — ход не прерван. Деградация пишется событием slot.degraded;
-// вызов учитывается в usage и дописывается в журнал вызовов usagePath (роль path).
-// Пустые logger/usagePath — событие и запись пропускаются.
-→ func (c ProviderConfig) CompleteChat(ctx context.Context, chat Chat, prompt, path string, usage *Usage, logger *journal.Logger, usagePath string) (text string, outPath string) {
-
-// collectStream собирает весь текст стрима слота. empty — стрим закрылся без
-// чанков (пустой ответ); nil-канал тоже считается пустым ответом.
-→ func collectStream(ctx context.Context, chat Chat, prompt string) (text string, empty bool, err error) {
-
-// degradeChat — деградация на локальную запаску :5001 (MD-07): событие
-// slot.degraded в журнал, затем генерация ответа запаской. Запасной вызов слота
-// local тоже дописывается в журнал вызовов.
-→ func (c ProviderConfig) degradeChat(ctx context.Context, prompt, role string, logger *journal.Logger, usagePath string) (string, string) {
 ```
 
 ### internal/models/weaver.go
@@ -496,6 +478,10 @@
 // уже закрыты биндером — без токенов-заменителей (T-03-03, шаг 2).
 → func BuildPrompt(facts, instruction string) string {
 
+// replacementToken — токен-заменитель биндера: пара квадратных скобок с именем
+// внутри. Одиночные скобки обычного текста токеном не считаются (D-132).
+→ var replacementToken = regexp.MustCompile(`\[[^\[\]]+\]`)
+
 // HasReplacementTokens — остался ли в тексте токен-заменитель вида [Имя].
 → func HasReplacementTokens(text string) bool {
 
@@ -514,8 +500,10 @@
 → func (w *Weaver) StreamParams(ctx context.Context, prompt string, params GenerateParams) (<-chan string, error) {
 ```
 
-## История коммитов (21)
+## История коммитов (23)
 
+- T-31-06 Модели: мёртвая деградация, пресеты, проверка токенов, нулевой вектор, тайм-аут списка
+- T-31-03 Роутер провайдеров + типизированные ошибки провайдера
 - T-30-03 Глобальные переменные четырёх пакетов — в зависимости
 - T-30-01 Семь секций config.yaml — на configyaml
 - T-23-03 Кнопка стопа ковки и reasoning_effort

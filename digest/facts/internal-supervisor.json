@@ -3,13 +3,13 @@
   "import_path": "tns65/internal/supervisor",
   "is_main": false,
   "loc": {
-    "code": 954,
-    "test": 715
+    "code": 1061,
+    "test": 898
   },
   "files": [
     {
       "file": "internal/supervisor/child.go",
-      "loc": 351,
+      "loc": 415,
       "test": 0
     },
     {
@@ -19,17 +19,17 @@
     },
     {
       "file": "internal/supervisor/health.go",
-      "loc": 42,
+      "loc": 55,
       "test": 0
     },
     {
       "file": "internal/supervisor/lock.go",
-      "loc": 48,
+      "loc": 67,
       "test": 0
     },
     {
       "file": "internal/supervisor/lock_test.go",
-      "loc": 114,
+      "loc": 136,
       "test": 1
     },
     {
@@ -59,12 +59,12 @@
     },
     {
       "file": "internal/supervisor/supervisor.go",
-      "loc": 309,
+      "loc": 320,
       "test": 0
     },
     {
       "file": "internal/supervisor/supervisor_test.go",
-      "loc": 572,
+      "loc": 733,
       "test": 1
     }
   ],
@@ -102,14 +102,16 @@
     "internal/webapi/service.go"
   ],
   "importers_test": [
+    "cmd/tns65/swarm_task_test.go",
     "internal/cast/local_test.go",
     "internal/webapi/handlers_settings_test.go",
     "internal/workshop/local_test.go"
   ],
   "markers": [],
   "git": {
-    "commits": 10,
+    "commits": 11,
     "recent_subjects": [
+      "T-31-12 Надзиратель: потолок остановки, health-тайм-аут, журнал ребёнка, счётчик, замок",
       "T-30-01 Семь секций config.yaml — на configyaml",
       "supervisor: убрать гонку terminate/run при SwitchModel",
       "T-21-01 TestNoShortReadyBudget: тест не зависит от занятого порта 5001",

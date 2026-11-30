@@ -4,7 +4,7 @@
   "is_main": false,
   "loc": {
     "code": 276,
-    "test": 254
+    "test": 257
   },
   "files": [
     {
@@ -14,7 +14,7 @@
     },
     {
       "file": "internal/llmparams/llmparams_test.go",
-      "loc": 254,
+      "loc": 257,
       "test": 1
     }
   ],
@@ -46,7 +46,7 @@
     "RoleConfigKey": 1,
     "SetConfig": 1,
     "SetRoleConfigs": 2,
-    "Timeout": 2
+    "Timeout": 4
   },
   "internal_imports": [
     "tns65/internal/configyaml",
@@ -61,6 +61,8 @@
     "internal/paganel/forge_ring.go",
     "internal/prompts/prompts.go",
     "internal/providerroute/route.go",
+    "internal/turn/scenetags.go",
+    "internal/webapi/handlers_provider_models.go",
     "internal/webapi/handlers_settings.go",
     "internal/workshop/generate.go"
   ],
@@ -70,8 +72,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 6,
+    "commits": 7,
     "recent_subjects": [
+      "P29 стыки после слива: реестр 0012_sediment_slots, ненулевые фикстуры эмбеддеров, порт verne в whitelist",
       "T-30-07 Секция llm и туннель с тайм-аутом",
       "T-25-11 Малые: общий загрузчик YAML-скаляров",
       "T-25-04 Книга: заявка и дрейф, проверка дайджеста, один разбор секций, окно, тайм-ауты",

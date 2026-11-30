@@ -3,13 +3,13 @@
   "import_path": "tns65/internal/bank",
   "is_main": false,
   "loc": {
-    "code": 437,
-    "test": 401
+    "code": 755,
+    "test": 603
   },
   "files": [
     {
       "file": "internal/bank/bank.go",
-      "loc": 437,
+      "loc": 755,
       "test": 0
     },
     {
@@ -21,35 +21,59 @@
       "file": "internal/bank/pattern_test.go",
       "loc": 180,
       "test": 1
+    },
+    {
+      "file": "internal/bank/state_test.go",
+      "loc": 202,
+      "test": 1
     }
   ],
   "exported_functions": [
     "DefaultPatternCache",
     "New",
     "NewPatternCache",
-    "WithPatternCache"
+    "NewPatternCacheLimit",
+    "NewRecent",
+    "NewState",
+    "NewTagIndex",
+    "WithPatternCache",
+    "WithRecent",
+    "WithTagIndex",
+    "WithUsageWriter"
   ],
   "wiring_external_callers": {
     "DefaultPatternCache": 0,
     "New": 2,
     "NewPatternCache": 0,
-    "WithPatternCache": 0
+    "NewPatternCacheLimit": 0,
+    "NewRecent": 0,
+    "NewState": 1,
+    "NewTagIndex": 0,
+    "WithPatternCache": 0,
+    "WithRecent": 0,
+    "WithTagIndex": 0,
+    "WithUsageWriter": 2
   },
   "internal_imports": [
     "tns65/internal/db"
   ],
   "importers": [
+    "internal/turn/bankbinder.go",
+    "internal/turn/pipeline.go",
     "internal/turn/stages.go",
-    "internal/webapi/handlers_chat.go"
+    "internal/webapi/handlers_chat.go",
+    "internal/webapi/service.go"
   ],
   "importers_test": [
+    "internal/turn/bankbinder_test.go",
     "internal/turn/scenetags_test.go",
     "internal/turn/stopcrane_test.go"
   ],
   "markers": [],
   "git": {
-    "commits": 4,
+    "commits": 5,
     "recent_subjects": [
+      "T-31-08 Банк: кэш узоров, биндер фактов, выборка, счётчик, окно, вытеснение",
       "fix(bank): дефолтная рутина вместо fallback при непустом банке",
       "fix(bank): теги записей банка из разбора книги + миграция 0008",
       "T-19-12 Кэш сцен-узоров",

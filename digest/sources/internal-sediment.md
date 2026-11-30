@@ -21,12 +21,6 @@
 // Роль слота мастерской для авто-критика (T-04-03, шаг 2).
 → const autocriticRole = "autocritic"
 
-// Источник событий журнала оседания.
-→ const autocriticSource = "sediment"
-
-// События журнала авто-критика (T-04-03, шаги 2–3).
-→ const (
-
 // maxAutocriticRetries — мусорный ответ повторяется не более двух раз
 // (00-INDEX «Сквозные гейты»: отказы модельных шагов).
 → const maxAutocriticRetries = 2
@@ -115,6 +109,11 @@
 
 	// Сначала длинные значения: вхождение «Иван Иванов» не ломает замену «Иван».
 → 	sort.SliceStable(repls, func(i, j int) bool {
+
+// replaceWord заменяет вхождения value на repl только по границам слова:
+// соседние руны не должны быть буквами (D-153), иначе «Роза» вырежется внутри
+// «Розалия». Сравнение точное, как у прежней замены по подстроке.
+→ func replaceWord(text, value, repl string) (string, bool) {
 
 // slotForBinder возвращает слот-токен оседания для токена-заменителя биндера из
 // реестра; для токена вне реестра — false.
@@ -206,15 +205,29 @@
 	// Полнота — отдельная причина отказа.
 → 	if scene.Status != SceneStatusClosed {
 
-	// Цензор стоит перед записью внутри Write (T-04-05, шаг 2).
-→ 	id, err := Write(h, p.Censor, rec, 0, time.Now().UTC().Format(time.RFC3339))
+	// Цензор стоит перед записью внутри Write (T-04-05, шаг 2). Вектор,
+	// записанный до отказа Цензора, снимается: строки-владельца не будет.
+→ 	id, err := Write(h, p.Censor, rec, vectorID, now)
 
 // log пишет событие оседания в журнал станка; nil-журнал — пропуск события.
 → func (p *Pipeline) log(event string, fields ...journal.Field) {
 
+// sedimentVectorModel и sedimentVectorLang — модель и язык векторов оседания:
+// вектор строится клиентом эмбеддингов стенда (bge-m3), язык по умолчанию пакета.
+→ const (
+
+// writeVector пишет BLOB вектора смысла в vectors литературной базы
+// (owner_table='sediment_scene', owner_id — номер исходной сцены) и возвращает
+// id строки для sediment_scene.vector_id (D-148).
+→ func writeVector(h *db.Handle, rec SedimentRecord, vec []float32, now string) (int64, error) {
+
+// deleteVector снимает вектор, оставшийся без строки sediment_scene: отказ
+// Цензора после записи вектора не должен плодить сирот.
+→ func deleteVector(h *db.Handle, id int64) {
+
 // loadExistingVectors возвращает векторы существующих записей sediment_scene для
-// дедупа. Литературная база пока без таблицы vectors (D-19.2 — shared-векторы не
-// подключены): сравнивать не с чем, первая запись проходит всегда.
+// дедупа. Базы без shared-миграции vectors (легаси) сравнивать не с чем: первая
+// запись проходит всегда.
 → func loadExistingVectors(h *db.Handle) ([][]float32, error) {
 ```
 
@@ -349,9 +362,9 @@
 // Write записывает осевшую сцену в литературную базу (T-04-05, шаги 2–4). Перед
 // записью прогоняет cleaned_text через Цензор: непрошедшее — отказ, строка не
 // создаётся. Писатель оседания пишет trust_level=1; trust_level=2 он выставить не
-// может (ErrTrustEscalation). Строка связывается с vector_id и source_scene_id;
-// vectorID==0 — ссылки на вектор нет (shared-векторы к литературной базе не
-// подключены, D-19.2).
+// может (ErrTrustEscalation). Строка связывается с vector_id и source_scene_id,
+// список использованных заполнителей пишется JSON-массивом в slots (D-154);
+// vectorID==0 — ссылки на вектор нет.
 → func Write(h *db.Handle, cen Censor, rec SedimentRecord, vectorID int64, now string) (int64, error) {
 
 // findExisting возвращает уже осевшую строку sediment_scene по source_scene_id
@@ -360,8 +373,9 @@
 → func findExisting(h *db.Handle, sourceSceneID int64) (WrittenScene, bool, error) {
 ```
 
-## История коммитов (16)
+## История коммитов (17)
 
+- T-31-04 Осаждение: вектор дедупа, префильтр, порог, имена событий, границы слов, slots
 - T-30-01 Семь секций config.yaml — на configyaml
 - T-28-04 Финал: удаление priority/step, единая постановка и чистка тестов
 - T-25-09 Мастерская: приоритет оседания, спрос эпохи/стиля, удача, исход заказа, DI глобалов

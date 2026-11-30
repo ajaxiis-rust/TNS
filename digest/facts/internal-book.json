@@ -296,6 +296,7 @@
     "internal/turn/absence.go",
     "internal/turn/digest.go",
     "internal/turn/fate.go",
+    "internal/turn/scene.go",
     "internal/turn/stages.go",
     "internal/turn/stopcrane.go",
     "internal/turn/timejump.go",
@@ -315,13 +316,15 @@
     "internal/turn/digest_test.go",
     "internal/turn/pipeline_test.go",
     "internal/turn/prepath_test.go",
+    "internal/turn/scene_test.go",
     "internal/webapi/handlers_chat_test.go",
     "internal/workshop/routed_slot_editor_test.go"
   ],
   "markers": [],
   "git": {
-    "commits": 27,
+    "commits": 28,
     "recent_subjects": [
+      "T-31-11 Структура: веса композиции, BumpUsage, ResetScope, загрузка реестра",
       "T-30-02 Пять клонов parseConfigSection — на configyaml",
       "T-28-04 Финал: удаление priority/step, единая постановка и чистка тестов",
       "T-28-03 Планировщик: min_idle/not_before вместо ступеней и priority",
@@ -335,8 +338,7 @@
       "DEC-2 Автозакрытие главы + запись решений владельца DEC-1…4",
       "fix: P0-волна линта — 31 находка: 22 правки + 9 осознанных nolint (bodyclose/nilerr/errcheck/errorlint/rowserrcheck/ineffassign/staticcheck/gocritic/govet); build/vet/test зелёные",
       "T-10-10 Миграция world 0012: счётчики дрейфа family_usage",
-      "T-07-13 Эпилог и метки пиков",
-      "T-07-12 Экспорт Markdown"
+      "T-07-13 Эпилог и метки пиков"
     ]
   }
 }
