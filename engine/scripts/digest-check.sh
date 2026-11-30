@@ -6,7 +6,10 @@ set -uo pipefail
 #   1. Структура дайджеста на месте.
 #   2. modules/INDEX.md совпадает с регенерацией из go list ./... (идемпотентность).
 #   3. Каждый digest/facts/*.json совпадает с повторной выжимкой digest-facts.sh.
-#   4. Пути в обратных кавычках страниц существуют (корень репо или engine).
+#   3а. Каждый digest/sources/*.md совпадает с повторной выжимкой
+#       digest-sources.sh (комментарии кода + коммиты).
+#   4. Пути в обратных кавычках страниц существуют (корень репо или engine);
+#       sources/ — дословное сырьё, пути в нём не проверяются.
 #   5. Страница модуля — не больше 700 слов.
 #   6. Росетка: множество терминов = множеству терминов dev/GLOSSARY-TERMS.tsv.
 #   7. Реестр долга: записи D-NNN уникальны, у каждой есть Свидетельство
@@ -146,6 +149,10 @@ check_pages() {
       # закрытая секция — история: пути-свидетельства могут указывать
       # на код, удалённый самим закрытием (D-069, D-083, D-089)
       tokens="$(awk '/^## Закрытые записи/{exit} {print}' "$f" | grep -ohE '`[^`]+`' 2>/dev/null)"
+    elif [[ "$f" == "$DIGEST/sources/"* ]]; then
+      # sources/ — дословная выжимка комментариев кода: бэктики в нём
+      # цитируют код, а не утверждают существование путей
+      continue
     else
       tokens="$(grep -ohE '`[^`]+`' "$f" 2>/dev/null)"
     fi
@@ -193,7 +200,7 @@ check_debt() {
   fi
   while IFS= read -r id; do
     [ -z "$id" ] && continue
-    block="$(awk -v h="$id" '$0 ~ "^"h {flag=1; next} /^#/ {flag=0} flag' "$debt")"
+    block="$(awk -v h="$id" 'index($0, h) == 1 {flag=1; next} /^#/ {flag=0} flag' "$debt")"
     evidence="$(printf '%s\n' "$block" | grep -m1 'Свидетельство:')" || true
     [ -n "$evidence" ] || { drift "90-DEBT: $id без строки Свидетельство"; continue; }
     while IFS= read -r t; do
@@ -225,6 +232,26 @@ check_facts() {
   rm -rf "$tmp"
 }
 
+# check_sources — повторная выжимка источников совпадает с закоммиченной.
+check_sources() {
+  local f pkg tmp rc name
+  [ -d "$DIGEST/sources" ] || return
+  tmp="$(mktemp -d)" || return
+  while IFS= read -r f; do
+    [ -z "$f" ] && continue
+    pkg="$(sed -n 's/^# Источники — \(.*\)$/\1/p' "$f" | head -1)"
+    [ -n "$pkg" ] || { drift "$(basename "$f"): нет строки «# Источники — <пакет>»"; continue; }
+    (cd "$ENGINE" && bash "$SCRIPT_DIR/digest-sources.sh" --out "$tmp" "$pkg" >/dev/null 2>&1)
+    rc=$?
+    [ "$rc" -eq 0 ] || { drift "$(basename "$f"): выжимка упала ($rc)"; continue; }
+    name="$(printf '%s' "$pkg" | tr '/' '-')"
+    if ! diff -q "$f" "$tmp/$name.md" >/dev/null 2>&1; then
+      drift "$(basename "$f"): расходится с повторной выжимкой — перегенерируй digest-sources.sh"
+    fi
+  done < <(find "$DIGEST/sources" -name '*.md' 2>/dev/null | LC_ALL=C sort)
+  rm -rf "$tmp"
+}
+
 run_checks() {
   local idx_tmp
   [ -f "$DIGEST/README.md" ] || drift "нет digest/README.md"
@@ -247,6 +274,7 @@ run_checks() {
   check_rosetta
   check_debt
   check_facts
+  check_sources
 }
 
 if [ "$REGEN" -eq 1 ]; then
