@@ -1,11 +1,7 @@
 package webapi
 
 import (
-	"crypto/sha256"
-	"encoding/binary"
-	"encoding/hex"
 	"encoding/json"
-	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,7 +14,6 @@ import (
 	"tns65/internal/db"
 	"tns65/internal/journal"
 	"tns65/internal/library"
-	"tns65/internal/models"
 	"tns65/internal/testkit"
 	"tns65/internal/workshop"
 )
@@ -53,7 +48,7 @@ func setupAtlas(t *testing.T) string {
 	oldRoot, oldBase, oldEmbed, oldLogger := testSvc.AtlasRoot, testSvc.AtlasBaseDB, testSvc.AtlasEmbed, testSvc.Log
 	oldWorld := testSvc.WorldDB
 	testSvc.AtlasRoot = dir
-	testSvc.AtlasBaseDB = writeAtlasBaseDB(t, dir)
+	testSvc.AtlasBaseDB = testkit.BaseFixture(t, dir)
 	testSvc.AtlasEmbed = testkit.NewFakeEmbed()
 	testSvc.Log = nil
 	testSvc.WorldDB = func(slug string) string {
@@ -66,65 +61,6 @@ func setupAtlas(t *testing.T) string {
 		testSvc.setActiveSlug("")
 	})
 	return dir
-}
-
-// writeAtlasBaseDB создаёт base.db с одним нарративом и вектором dim=1024 —
-// рождение обязано найти якорь (T-02-07).
-func writeAtlasBaseDB(t *testing.T, dir string) string {
-	t.Helper()
-	path := filepath.Join(dir, "base.db")
-	w, err := db.OpenWriter(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Migrate(w, "base", "shared"); err != nil {
-		_ = w.Close()
-		t.Fatal(err)
-	}
-
-	vec := make([]float32, models.EmbedDim)
-	vec[0] = 1
-	res, err := w.Exec(`INSERT INTO narratives (name, arc_summary, lang, created_at) VALUES (?,?,?,?)`,
-		"n1", "arc 1", "ru", "2026-01-01T00:00:00Z")
-	if err != nil {
-		t.Fatal(err)
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.Exec(`INSERT INTO vectors (owner_table, owner_id, model, dim, lang, source_text, vec, created_at) VALUES (?,?,?,?,?,?,?,?)`,
-		"narratives", id, "bge-m3", models.EmbedDim, "ru", "arc 1", float32Blob(vec), "2026-01-01T00:00:00Z"); err != nil {
-		_ = w.Close()
-		t.Fatal(err)
-	}
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
-	writeAtlasChecksum(t, path)
-	return path
-}
-
-// writeAtlasChecksum записывает рядом с фикстурной base.db её sha256 (hex\n) —
-// рождение сверяет контрольную сумму базы (T-10-04).
-func writeAtlasChecksum(t *testing.T, path string) {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sum := sha256.Sum256(data)
-	if err := os.WriteFile(path+".sha256", []byte(hex.EncodeToString(sum[:])+"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func float32Blob(vec []float32) []byte {
-	buf := make([]byte, len(vec)*4)
-	for i, v := range vec {
-		binary.LittleEndian.PutUint32(buf[i*4:], math.Float32bits(v))
-	}
-	return buf
 }
 
 func atlasValidAncketa(slug string) *birth.Ancketa {

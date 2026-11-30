@@ -21,8 +21,6 @@ func TestWriterMap(t *testing.T) {
 		t.Fatalf("journal.New: %v", err)
 	}
 
-	baseH := openMigrated(t, filepath.Join(dir, "base.db"), DBBase, []string{"base", "shared"}, WriterCore, logger)
-	defer baseH.Close()
 	litH := openMigrated(t, filepath.Join(dir, "literary.db"), DBLiterary, []string{"literary", "shared"}, WriterCore, logger)
 	defer litH.Close()
 	worldCore := openMigrated(t, filepath.Join(dir, "world-core.db"), DBWorld, []string{"world", "shared"}, WriterCore, logger)
@@ -37,11 +35,7 @@ func TestWriterMap(t *testing.T) {
 		t.Errorf("core → turns: %v", err)
 	}
 
-	// core получает ErrForeignWriter на narratives (base), bank_pool (literary), places (world).
-	if _, err := baseH.Exec("narratives",
-		`INSERT INTO narratives (id, name, arc_summary, lang, created_at) VALUES (1,'n','s','ru','2026-01-01T00:00:00Z')`); !errors.Is(err, ErrForeignWriter) {
-		t.Errorf("core → narratives: err = %v, want ErrForeignWriter", err)
-	}
+	// core получает ErrForeignWriter на bank_pool (literary) и places (world).
 	if _, err := litH.Exec("bank_pool",
 		`INSERT INTO bank_pool (kind, text, lang, tags, trust_level, origin, created_at) VALUES ('fallback','t','ru','t',0,'o','2026-01-01T00:00:00Z')`); !errors.Is(err, ErrForeignWriter) {
 		t.Errorf("core → bank_pool: err = %v, want ErrForeignWriter", err)
@@ -131,7 +125,6 @@ func TestWriterMapCoverage(t *testing.T) {
 		tfile string
 	}
 	specs := []dbSpec{
-		{DBBase, filepath.Join(dir, "base.db"), []string{"base", "shared"}, "schema/base/tables.txt"},
 		{DBLiterary, filepath.Join(dir, "literary.db"), []string{"literary", "shared"}, "schema/literary/tables.txt"},
 		{DBWorld, filepath.Join(dir, "world(a).db"), []string{"world", "shared"}, "schema/world/tables.txt"},
 	}

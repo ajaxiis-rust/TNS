@@ -8,6 +8,7 @@ import (
 
 	"tns65/internal/db"
 	"tns65/internal/models"
+	"tns65/internal/testkit"
 )
 
 // writeLangBaseDB создаёт dir/base.<lang>.db с одним нарративом и вектором
@@ -22,7 +23,7 @@ func writeLangBaseDB(t *testing.T, dir, lang string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Migrate(w, "base", "shared"); err != nil {
+	if _, err := w.Exec(testkit.BaseSchema()); err != nil {
 		_ = w.Close()
 		t.Fatal(err)
 	}

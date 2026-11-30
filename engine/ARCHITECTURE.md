@@ -48,8 +48,6 @@
 
 | Номер | База | Задача-владелец |
 | --- | --- | --- |
-| 0001_init | base | T-01-04 |
-| 0003_characters_lang | base | E-05 |
 | 0002_vectors | shared | T-01-04 |
 | 0001_init | literary | T-01-05 |
 | 0002_sediment_idempotency | literary | T-04-10 |

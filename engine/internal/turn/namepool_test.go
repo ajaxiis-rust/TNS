@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"tns65/internal/db"
+	"tns65/internal/testkit"
 )
 
 // writeNamePoolBaseDB создаёт базу языка с именами двух групп значимости
@@ -16,7 +17,7 @@ func writeNamePoolBaseDB(t *testing.T, path string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Migrate(w, "base", "shared"); err != nil {
+	if _, err := w.Exec(testkit.BaseSchema()); err != nil {
 		_ = w.Close()
 		t.Fatal(err)
 	}

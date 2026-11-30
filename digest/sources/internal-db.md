@@ -32,7 +32,7 @@
 // поэтому номер сам по себе идентичностью не является.
 → const migrationsDDL = `CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER NOT NULL, name TEXT NOT NULL, applied_at TEXT NOT NULL, PRIMARY KEY (version, name))`
 
-// Migrate применяет SQL-файлы из schemaFS (каталоги dirs, например "base", "shared")
+// Migrate применяет SQL-файлы из schemaFS (каталоги dirs, например "world", "shared")
 // в порядке возрастания ведущего номера имени файла; при равных номерах — в порядке
 // перечисления dirs. Уже применённые миграции (номер и имя файла) пропускаются.
 // Каждая миграция выполняется в одной транзакции вместе со вставкой строки учёта
@@ -40,7 +40,8 @@
 → func Migrate(db *sql.DB, dirs ...string) error {
 
 // schemaDirs — каталоги схемы по идентичности базы: оперативная и литературная
-// базы несут общие векторы (shared); base собирается запеканием (bake.go).
+// базы несут общие векторы (shared). Полка base.db миграций не имеет: она
+// поставляется готовой и в игре только читается.
 → var schemaDirs = map[DB][]string{
 
 // EnsureMigrated доносит миграции схемы до открытой базы (IMP-13): идемпотентно,
@@ -123,13 +124,11 @@
 // writerKey — таблица одной базы.
 → type writerKey struct {
 
-// writerMap — «таблица → допустимый писатель» по трём базам (T-01-07, шаг 2).
+// writerMap — «таблица → допустимый писатель» по двум базам (T-01-07, шаг 2).
 // schema_migrations сюда не входит: её пишет только мигратор (инфраструктура),
-// доменным писателям она не принадлежит.
+// доменным писателям она не принадлежит. base.db сюда не входит: полка языков
+// поставляется готовой и в игре только читается (писателя у неё нет).
 → var writerMap = map[writerKey]Writer{
-
-	// base.db — все таблицы пишет bake (D-09.1).
-→ 	{DBBase, "narratives"}: WriterBake,
 
 	// literary.db.
 → 	{DBLiterary, "book"}:                   WriterForge,

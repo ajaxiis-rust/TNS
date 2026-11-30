@@ -15,14 +15,12 @@ const (
 	WriterCore     Writer = "core"
 	WriterForge    Writer = "forge"
 	WriterSediment Writer = "sediment"
-	WriterBake     Writer = "bake"
 )
 
 // DB — идентичность базы в карте писателей.
 type DB string
 
 const (
-	DBBase     DB = "base"
 	DBLiterary DB = "literary"
 	DBWorld    DB = "world"
 )
@@ -51,17 +49,11 @@ type writerKey struct {
 	table string
 }
 
-// writerMap — «таблица → допустимый писатель» по трём базам (T-01-07, шаг 2).
+// writerMap — «таблица → допустимый писатель» по двум базам (T-01-07, шаг 2).
 // schema_migrations сюда не входит: её пишет только мигратор (инфраструктура),
-// доменным писателям она не принадлежит.
+// доменным писателям она не принадлежит. base.db сюда не входит: полка языков
+// поставляется готовой и в игре только читается (писателя у неё нет).
 var writerMap = map[writerKey]Writer{
-	// base.db — все таблицы пишет bake (D-09.1).
-	{DBBase, "narratives"}: WriterBake,
-	{DBBase, "verses"}:     WriterBake,
-	{DBBase, "patterns"}:   WriterBake,
-	{DBBase, "characters"}: WriterBake,
-	{DBBase, "vectors"}:    WriterBake,
-
 	// literary.db.
 	{DBLiterary, "book"}:                   WriterForge,
 	{DBLiterary, "book_chunk"}:             WriterForge,

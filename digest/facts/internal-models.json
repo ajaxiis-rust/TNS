@@ -200,7 +200,6 @@
     "internal/turn/slots_test.go",
     "internal/turn/stopcrane_test.go",
     "internal/turn/stream_test.go",
-    "internal/webapi/handlers_atlas_test.go",
     "internal/webapi/handlers_chat_test.go",
     "internal/webapi/handlers_provider_models_test.go",
     "internal/webapi/handlers_settings_test.go",

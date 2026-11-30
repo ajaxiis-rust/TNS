@@ -3,15 +3,10 @@
   "import_path": "tns65/internal/db",
   "is_main": false,
   "loc": {
-    "code": 498,
-    "test": 2445
+    "code": 491,
+    "test": 2238
   },
   "files": [
-    {
-      "file": "internal/db/base_test.go",
-      "loc": 156,
-      "test": 1
-    },
     {
       "file": "internal/db/baseroot.go",
       "loc": 7,
@@ -19,7 +14,7 @@
     },
     {
       "file": "internal/db/baseroot_test.go",
-      "loc": 69,
+      "loc": 25,
       "test": 1
     },
     {
@@ -59,7 +54,7 @@
     },
     {
       "file": "internal/db/migrate.go",
-      "loc": 202,
+      "loc": 203,
       "test": 0
     },
     {
@@ -84,12 +79,12 @@
     },
     {
       "file": "internal/db/writers.go",
-      "loc": 195,
+      "loc": 187,
       "test": 0
     },
     {
       "file": "internal/db/writers_test.go",
-      "loc": 240,
+      "loc": 233,
       "test": 1
     }
   ],
@@ -104,7 +99,7 @@
     "Migrate": 1,
     "OpenReader": 15,
     "OpenReaderAs": 12,
-    "OpenWriter": 1,
+    "OpenWriter": 2,
     "OpenWriterAs": 40
   },
   "internal_imports": [
@@ -174,6 +169,7 @@
     "internal/selector/saw.go",
     "internal/selector/sceneboundary.go",
     "internal/structural/drift.go",
+    "internal/testkit/basefixture.go",
     "internal/turn/absence.go",
     "internal/turn/composition.go",
     "internal/turn/digest.go",

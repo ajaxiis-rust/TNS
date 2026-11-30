@@ -273,7 +273,7 @@ func writeAnchorBenchBaseDB(t *testing.T, ctx context.Context, path string, set 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Migrate(w, "base", "shared"); err != nil {
+	if _, err := w.Exec(testkit.BaseSchema()); err != nil {
 		_ = w.Close()
 		t.Fatal(err)
 	}

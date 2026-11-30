@@ -4,7 +4,7 @@
   "is_main": false,
   "loc": {
     "code": 7867,
-    "test": 8449
+    "test": 8399
   },
   "files": [
     {
@@ -279,7 +279,7 @@
     },
     {
       "file": "internal/workshop/queue_test.go",
-      "loc": 479,
+      "loc": 429,
       "test": 1
     },
     {

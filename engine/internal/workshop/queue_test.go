@@ -1,9 +1,7 @@
 package workshop_test
 
 import (
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -288,7 +286,7 @@ func TestQueueKeyDedup(t *testing.T) {
 func TestBirthOrders(t *testing.T) {
 	dir := t.TempDir()
 
-	res, err := birth.Birth(validAncketa(), birth.Config{WorldsRoot: dir, BaseDBPath: testBaseDB(t, dir), Embed: testkit.NewFakeEmbed()})
+	res, err := birth.Birth(validAncketa(), birth.Config{WorldsRoot: dir, BaseDBPath: testkit.BaseFixture(t, dir), Embed: testkit.NewFakeEmbed()})
 	if err != nil {
 		t.Fatalf("Birth: %v", err)
 	}
@@ -398,54 +396,6 @@ func TestQueueKinds(t *testing.T) {
 			string(k), "test:"+string(k)); err != nil {
 			t.Errorf("вид %q из реестра отвергнут CHECK: %v", k, err)
 		}
-	}
-}
-
-// testBaseDB — фикстурная base.db с одним нарративом и вектором dim=1024
-// (T-02-07): рождение в юнит-тестах не зависит от запечённого сида T-01-16.
-func testBaseDB(t *testing.T, dir string) string {
-	t.Helper()
-	path := filepath.Join(dir, "base.db")
-	w, err := db.OpenWriter(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Migrate(w, "base", "shared"); err != nil {
-		_ = w.Close()
-		t.Fatal(err)
-	}
-	res, err := w.Exec(`INSERT INTO narratives (name, arc_summary, lang, created_at) VALUES (?,?,?,?)`,
-		"fixture", "arc", "ru", "2026-01-01T00:00:00Z")
-	if err != nil {
-		t.Fatal(err)
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.Exec(`INSERT INTO vectors (owner_table, owner_id, model, dim, lang, source_text, vec, created_at) VALUES (?,?,?,?,?,?,?,?)`,
-		"narratives", id, "bge-m3", 1024, "ru", "arc", make([]byte, 1024*4), "2026-01-01T00:00:00Z"); err != nil {
-		_ = w.Close()
-		t.Fatal(err)
-	}
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
-	writeFixtureChecksum(t, path)
-	return path
-}
-
-// writeFixtureChecksum записывает рядом с фикстурной base.db её sha256 (hex\n) —
-// рождение сверяет контрольную сумму базы (T-10-04).
-func writeFixtureChecksum(t *testing.T, path string) {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sum := sha256.Sum256(data)
-	if err := os.WriteFile(path+".sha256", []byte(hex.EncodeToString(sum[:])+"\n"), 0o644); err != nil {
-		t.Fatal(err)
 	}
 }
 

@@ -99,7 +99,7 @@ func writeAnchorMaterialBaseDB(t *testing.T, dir, lang string, verses, kinds []s
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Migrate(w, "base", "shared"); err != nil {
+	if _, err := w.Exec(testkit.BaseSchema()); err != nil {
 		_ = w.Close()
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func writeMissingNarrativeBaseDB(t *testing.T, dir, lang string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Migrate(w, "base", "shared"); err != nil {
+	if _, err := w.Exec(testkit.BaseSchema()); err != nil {
 		_ = w.Close()
 		t.Fatal(err)
 	}

@@ -4,7 +4,7 @@
   "is_main": false,
   "loc": {
     "code": 3204,
-    "test": 4641
+    "test": 4642
   },
   "files": [
     {
@@ -149,7 +149,7 @@
     },
     {
       "file": "internal/birth/langbase_test.go",
-      "loc": 115,
+      "loc": 116,
       "test": 1
     },
     {

@@ -4,7 +4,7 @@
   "is_main": false,
   "loc": {
     "code": 12120,
-    "test": 11587
+    "test": 11523
   },
   "files": [
     {
@@ -69,7 +69,7 @@
     },
     {
       "file": "internal/webapi/handlers_atlas_test.go",
-      "loc": 610,
+      "loc": 546,
       "test": 1
     },
     {

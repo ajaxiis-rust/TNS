@@ -115,7 +115,7 @@ func TestAnchorLangFilter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Migrate(w, "base", "shared"); err != nil {
+	if _, err := w.Exec(testkit.BaseSchema()); err != nil {
 		t.Fatal(err)
 	}
 	res, err := w.Exec(`INSERT INTO narratives (name, arc_summary, lang, created_at) VALUES (?,?,?,?)`,
@@ -189,7 +189,7 @@ func writeAnchorBaseDB(t *testing.T, path string, vecs [][]float32) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Migrate(w, "base", "shared"); err != nil {
+	if _, err := w.Exec(testkit.BaseSchema()); err != nil {
 		_ = w.Close()
 		t.Fatal(err)
 	}
@@ -470,7 +470,7 @@ func writeLemmaBaseDB(t *testing.T, path string, narratives []lemmaNarrative) st
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Migrate(w, "base", "shared"); err != nil {
+	if _, err := w.Exec(testkit.BaseSchema()); err != nil {
 		_ = w.Close()
 		t.Fatal(err)
 	}

@@ -138,16 +138,16 @@ func TestEnsureMigratedPlayerProfile(t *testing.T) {
 }
 
 // TestEnsureMigratedUnknownDB — миграции определены только для баз мира и
-// литературы: base собирается запеканием.
+// литературы; полка base.db поставляется готовой и не мигрируется.
 func TestEnsureMigratedUnknownDB(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "base.db")
-	h, err := db.OpenWriterAs(path, db.DBBase, db.WriterBake, nil)
+	path := filepath.Join(t.TempDir(), "unknown.db")
+	h, err := db.OpenWriterAs(path, db.DB("unknown"), db.WriterCore, nil)
 	if err != nil {
-		t.Fatalf("OpenWriterAs(base): %v", err)
+		t.Fatalf("OpenWriterAs(unknown): %v", err)
 	}
 	defer h.Close()
 
 	if err := h.EnsureMigrated(); err == nil {
-		t.Fatal("EnsureMigrated(base) прошёл, want ошибку")
+		t.Fatal("EnsureMigrated(unknown) прошёл, want ошибку")
 	}
 }

@@ -21,7 +21,7 @@ var schemaFS embed.FS
 // поэтому номер сам по себе идентичностью не является.
 const migrationsDDL = `CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER NOT NULL, name TEXT NOT NULL, applied_at TEXT NOT NULL, PRIMARY KEY (version, name))`
 
-// Migrate применяет SQL-файлы из schemaFS (каталоги dirs, например "base", "shared")
+// Migrate применяет SQL-файлы из schemaFS (каталоги dirs, например "world", "shared")
 // в порядке возрастания ведущего номера имени файла; при равных номерах — в порядке
 // перечисления dirs. Уже применённые миграции (номер и имя файла) пропускаются.
 // Каждая миграция выполняется в одной транзакции вместе со вставкой строки учёта
@@ -115,7 +115,8 @@ func Migrate(db *sql.DB, dirs ...string) error {
 }
 
 // schemaDirs — каталоги схемы по идентичности базы: оперативная и литературная
-// базы несут общие векторы (shared); base собирается запеканием (bake.go).
+// базы несут общие векторы (shared). Полка base.db миграций не имеет: она
+// поставляется готовой и в игре только читается.
 var schemaDirs = map[DB][]string{
 	DBWorld:    {"world", "shared"},
 	DBLiterary: {"literary", "shared"},
