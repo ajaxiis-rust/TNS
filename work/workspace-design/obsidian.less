@@ -1,0 +1,112 @@
+:root {
+  --left-width: 250px;
+  --right-width: 260px;
+}
+
+.workspace {
+  display: grid;
+  height: 100vh;
+  grid-template-columns: 40px var(--left-width) 4px 1fr 4px var(--right-width);
+  grid-template-rows: 1fr 24px;
+  grid-template-areas:
+    "ribbon left resizer-l main resizer-r right"
+    "status status status status status status";
+
+  &.is-left-collapsed {
+    --left-width: 0px;
+    .sidebar-left { padding: 0; border: none; overflow: hidden; }
+  }
+
+  &.is-right-collapsed {
+    --right-width: 0px;
+    .sidebar-right { padding: 0; border: none; overflow: hidden; }
+  }
+}
+
+.resizer {
+  background: @bg-secondary;
+  cursor: col-resize;
+  position: relative;
+  user-select: none;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0 1px;
+    background: @border-color;
+    transition: background 0.15s;
+  }
+
+  &:hover::after, &.is-dragging::after {
+    background: @accent;
+  }
+}
+
+.sidebar-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: @text-muted;
+  padding: 4px 6px 8px;
+}
+
+.breadcrumbs {
+  height: 28px;
+  padding: 0 16px;
+  .panel-border(bottom);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: @text-muted;
+}
+
+.icon-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  color: @text-muted;
+  border-radius: 4px;
+  padding: 2px 6px;
+  cursor: pointer;
+  font-size: 12px;
+
+  &:hover {
+    background: @hover-bg;
+    color: @text-normal;
+  }
+}
+
+.palette-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  max-height: 320px;
+  overflow-y: auto;
+
+  .palette-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 10px;
+    border-radius: 5px;
+    cursor: pointer;
+
+    &.selected, &:hover {
+      background: @active-bg;
+      color: #fff;
+    }
+
+    kbd {
+      font-family: @font-mono;
+      font-size: 11px;
+      color: @text-muted;
+      background: @bg-primary;
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid @border-color;
+    }
+  }
+}

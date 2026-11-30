@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TNS — Workspace</title>
+  <link rel="stylesheet/less" type="text/css" href="/static/obsidian.less" />
+  <script src="/static/less.min.js"></script>
+  <script src="/static/wex.js" defer></script>
+</head>
+<body>
+  <div class="workspace" id="workspace">
+    <!-- 1. Ribbon (крайняя левая панель) -->
+    <nav class="ribbon" aria-label="Навигация">
+      <button class="ribbon-btn active" data-action="toggle-left" title="Проводник (Ctrl+B)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>
+        </svg>
+      </button>
+      <button class="ribbon-btn" data-action="open-palette" title="Палитра команд (Ctrl+P)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>
+        </svg>
+      </button>
+      <button class="ribbon-btn" data-action="toggle-right" title="Контекст и LLM (Ctrl+Shift+B)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/>
+        </svg>
+      </button>
+    </nav>
+
+    <!-- 2. Left Sidebar (дерево файлов, управляемое wex) -->
+    <aside class="sidebar-left" id="sidebar-left">
+      <div class="sidebar-header">
+        <span>ФАЙЛЫ</span>
+        <button class="icon-btn" data-wex-get="/api/notes/new" data-wex-target="#editor-pane" title="Новая заметка">+</button>
+      </div>
+      <nav class="nav-tree" id="file-tree" data-wex-slot="file-tree">
+        <details open>
+          <summary>📁 Корень проекта</summary>
+          <div class="nav-file is-active" data-wex-get="/api/notes/index.md" data-wex-target="#editor-pane">index.md</div>
+          <div class="nav-file" data-wex-get="/api/notes/models.md" data-wex-target="#editor-pane">models.md</div>
+        </details>
+      </nav>
+    </aside>
+
+    <!-- Ресайзер левой панели -->
+    <div class="resizer" data-resize="left" title="Изменить ширину"></div>
+
+    <!-- 3. Main Workspace (вкладки + редактор) -->
+    <main class="workspace-main">
+      <header class="tab-bar" id="tab-bar" data-wex-slot="tabs">
+        <div class="tab active" data-path="index.md">
+          <span>index.md</span>
+          <span class="tab-close" data-close-tab="index.md">×</span>
+        </div>
+      </header>
+
+      <div class="breadcrumbs" id="breadcrumbs">
+        <span data-wex-slot="breadcrumb">Корень проекта / index.md</span>
+        <div class="view-actions">
+          <button class="icon-btn" data-wex-post="/api/notes/save" data-wex-include="#editor-content" title="Сохранить (Ctrl+S)">Сохранить</button>
+        </div>
+      </div>
+
+      <div class="editor-scroll">
+        <article class="editor-leaf" id="editor-pane" data-wex-slot="editor">
+          <div id="editor-content" contenteditable="true" spellcheck="false">
+            <h1>TrueNeverStory</h1>
+            <p>Рабочее пространство готово. Используйте <a class="wikilink" data-wex-get="/api/notes/models.md" data-wex-target="#editor-pane">[[models]]</a> для настройки локального инференса.</p>
+          </div>
+        </article>
+      </div>
+    </main>
+
+    <!-- Ресайзер правой панели -->
+    <div class="resizer" data-resize="right" title="Изменить ширину"></div>
+
+    <!-- 4. Right Sidebar (Outline / Backlinks / LLM) -->
+    <aside class="sidebar-right" id="sidebar-right" data-wex-slot="right-panel">
+      <div class="sidebar-header"><span>КОНТЕКСТ И МОДЕЛЬ</span></div>
+      <div class="panel-section">
+        <div class="section-title">Оглавление</div>
+        <ul class="outline-list" id="outline-list">
+          <li>TrueNeverStory</li>
+        </ul>
+      </div>
+      <div class="panel-section">
+        <div class="section-title">Активный бэкенд</div>
+        <select class="wex-select" name="provider" data-wex-post="/api/llm/select">
+          <option value="local">llama.cpp (CPU / Local)</option>
+          <option value="moonshot">Moonshot API (kimi-k2.6)</option>
+          <option value="openrouter">OpenRouter</option>
+        </select>
+      </div>
+    </aside>
+
+    <!-- 5. Status Bar -->
+    <footer class="status-bar">
+      <div class="status-left">
+        <span id="llm-status" data-wex-slot="llm-status">● llama.cpp: готов</span>
+      </div>
+      <div class="status-right">
+        <span id="word-count">0 слов</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Палитра команд (Ctrl+P) -->
+  <dialog class="command-palette" id="command-palette">
+    <input type="text" id="palette-input" placeholder="Введите команду или имя файла..." autocomplete="off" />
+    <ul class="palette-list" id="palette-list"></ul>
+  </dialog>
+
+  <script>
+    (() => {
+      const root = document.documentElement;
+      const workspace = document.getElementById('workspace');
+
+      // 1. Восстановление ширины и состояния панелей
+      const savedLeft = localStorage.getItem('tns.leftWidth');
+      const savedRight = localStorage.getItem('tns.rightWidth');
+      if (savedLeft) root.style.setProperty('--left-width', savedLeft + 'px');
+      if (savedRight) root.style.setProperty('--right-width', savedRight + 'px');
+      if (localStorage.getItem('tns.leftCollapsed') === '1') workspace.classList.add('is-left-collapsed');
+      if (localStorage.getItem('tns.rightCollapsed') === '1') workspace.classList.add('is-right-collapsed');
+
+      // 2. Ресайз боковых панелей через Pointer Events
+      document.querySelectorAll('.resizer').forEach(resizer => {
+        resizer.addEventListener('pointerdown', (e) => {
+          const side = resizer.dataset.resize;
+          resizer.setPointerCapture(e.pointerId);
+          resizer.classList.add('is-dragging');
+
+          const onMove = (ev) => {
+            if (side === 'left') {
+              const width = Math.min(480, Math.max(160, ev.clientX - 40));
+              root.style.setProperty('--left-width', width + 'px');
+              localStorage.setItem('tns.leftWidth', width);
+            } else {
+              const width = Math.min(480, Math.max(180, window.innerWidth - ev.clientX));
+              root.style.setProperty('--right-width', width + 'px');
+              localStorage.setItem('tns.rightWidth', width);
+            }
+          };
+
+          const onUp = () => {
+            resizer.classList.remove('is-dragging');
+            resizer.removeEventListener('pointermove', onMove);
+            resizer.removeEventListener('pointerup', onUp);
+          };
+
+          resizer.addEventListener('pointermove', onMove);
+          resizer.addEventListener('pointerup', onUp);
+        });
+      });
+
+      // 3. Переключение панелей
+      const toggleLeft = () => {
+        const collapsed = workspace.classList.toggle('is-left-collapsed');
+        localStorage.setItem('tns.leftCollapsed', collapsed ? '1' : '0');
+      };
+      const toggleRight = () => {
+        const collapsed = workspace.classList.toggle('is-right-collapsed');
+        localStorage.setItem('tns.rightCollapsed', collapsed ? '1' : '0');
+      };
+
+      // 4. Палитра команд (Ctrl+P)
+      const palette = document.getElementById('command-palette');
+      const paletteInput = document.getElementById('palette-input');
+      const paletteList = document.getElementById('palette-list');
+      let selectedIdx = 0;
+
+      const commands = [
+        { title: 'Переключить левую панель', shortcut: 'Ctrl+B', run: toggleLeft },
+        { title: 'Переключить правую панель', shortcut: 'Ctrl+Shift+B', run: toggleRight },
+        { title: 'Создать новую заметку', shortcut: 'Ctrl+N', run: () => document.querySelector('[data-wex-get="/api/notes/new"]')?.click() },
+        { title: 'Сохранить текущий документ', shortcut: 'Ctrl+S', run: () => document.querySelector('[data-wex-post="/api/notes/save"]')?.click() }
+      ];
+
+      const renderCommands = (query = '') => {
+        const q = query.trim().toLowerCase();
+        const filtered = commands.filter(c => c.title.toLowerCase().includes(q));
+        selectedIdx = 0;
+        paletteList.innerHTML = filtered.map((cmd, i) => `
+          <li class="palette-item ${i === 0 ? 'selected' : ''}" data-idx="${i}">
+            <span>${cmd.title}</span>
+            <kbd>${cmd.shortcut}</kbd>
+          </li>
+        `).join('');
+
+        paletteList.querySelectorAll('.palette-item').forEach((el, i) => {
+          el.addEventListener('click', () => {
+            palette.close();
+            filtered[i].run();
+          });
+        });
+        palette._filtered = filtered;
+      };
+
+      const openPalette = () => {
+        paletteInput.value = '';
+        renderCommands();
+        palette.showModal();
+        paletteInput.focus();
+      };
+
+      paletteInput.addEventListener('input', () => renderCommands(paletteInput.value));
+      paletteInput.addEventListener('keydown', (e) => {
+        const items = paletteList.querySelectorAll('.palette-item');
+        if (!items.length) return;
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          items[selectedIdx]?.classList.remove('selected');
+          selectedIdx = (selectedIdx + 1) % items.length;
+          items[selectedIdx]?.classList.add('selected');
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          items[selectedIdx]?.classList.remove('selected');
+          selectedIdx = (selectedIdx - 1 + items.length) % items.length;
+          items[selectedIdx]?.classList.add('selected');
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          const cmd = palette._filtered?.[selectedIdx];
+          palette.close();
+          if (cmd) cmd.run();
+        }
+      });
+
+      palette.addEventListener('click', (e) => {
+        if (e.target === palette) palette.close();
+      });
+
+      // Кнопки Ribbon и горячие клавиши
+      document.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-action]');
+        if (!btn) return;
+        if (btn.dataset.action === 'toggle-left') toggleLeft();
+        if (btn.dataset.action === 'toggle-right') toggleRight();
+        if (btn.dataset.action === 'open-palette') openPalette();
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
+          e.preventDefault();
+          palette.open ? palette.close() : openPalette();
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+          e.preventDefault();
+          e.shiftKey ? toggleRight() : toggleLeft();
+        }
+      });
+
+      // Счётчик слов
+      const editorPane = document.getElementById('editor-pane');
+      const wordCountEl = document.getElementById('word-count');
+      const updateWordCount = () => {
+        const text = editorPane.innerText.trim();
+        const words = text ? text.split(/\s+/).length : 0;
+        wordCountEl.textContent = `${words} слов`;
+      };
+      editorPane.addEventListener('input', updateWordCount);
+      updateWordCount();
+    })();
+  </script>
+</body>
+</html>
