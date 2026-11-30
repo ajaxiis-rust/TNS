@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/langpack",
   "is_main": false,
   "loc": {
-    "code": 429,
-    "test": 396
+    "code": 444,
+    "test": 424
   },
   "files": [
     {
@@ -19,17 +19,17 @@
     },
     {
       "file": "internal/langpack/langpack_test.go",
-      "loc": 396,
+      "loc": 424,
       "test": 1
     },
     {
       "file": "internal/langpack/load.go",
-      "loc": 79,
+      "loc": 92,
       "test": 0
     },
     {
       "file": "internal/langpack/manifest.go",
-      "loc": 82,
+      "loc": 84,
       "test": 0
     },
     {
@@ -40,6 +40,7 @@
   ],
   "exported_functions": [
     "Build",
+    "Dir",
     "List",
     "LoadManifest",
     "Open",
@@ -47,23 +48,31 @@
   ],
   "wiring_external_callers": {
     "Build": 0,
+    "Dir": 6,
     "List": 1,
-    "LoadManifest": 1,
+    "LoadManifest": 3,
     "Open": 0,
     "Rollback": 0
   },
   "internal_imports": [],
   "importers": [
+    "cmd/tns65-lemmaru/main.go",
     "cmd/tns65/main.go",
-    "internal/birth/seed.go"
+    "internal/birth/seed.go",
+    "internal/censor/censor.go",
+    "internal/deepread/run.go",
+    "internal/webapi/service.go",
+    "internal/workshop/editcensor.go"
   ],
   "importers_test": [
     "internal/prompts/prompts_test.go"
   ],
   "markers": [],
   "git": {
-    "commits": 10,
+    "commits": 12,
     "recent_subjects": [
+      "T-30-05 Языковой пакет из конфигурации во всех шести местах",
+      "T-30-06 Манифест пакета — одно чтение через langpack",
       "T-22-10 Волна cast/scan: словоформы, семьи имён, полные имена",
       "feat(pack): внешний файл промптов packs/ru/prompts.json",
       "T-19-07 Перевод: слот сборки языка",

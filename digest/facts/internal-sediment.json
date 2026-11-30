@@ -3,7 +3,7 @@
   "import_path": "tns65/internal/sediment",
   "is_main": false,
   "loc": {
-    "code": 956,
+    "code": 919,
     "test": 1423
   },
   "files": [
@@ -29,7 +29,7 @@
     },
     {
       "file": "internal/sediment/dedup.go",
-      "loc": 102,
+      "loc": 65,
       "test": 0
     },
     {
@@ -164,6 +164,7 @@
     "Write": 0
   },
   "internal_imports": [
+    "tns65/internal/configyaml",
     "tns65/internal/db",
     "tns65/internal/journal",
     "tns65/internal/models",
@@ -191,8 +192,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 15,
+    "commits": 16,
     "recent_subjects": [
+      "T-30-01 Семь секций config.yaml — на configyaml",
       "T-28-04 Финал: удаление priority/step, единая постановка и чистка тестов",
       "T-25-09 Мастерская: приоритет оседания, спрос эпохи/стиля, удача, исход заказа, DI глобалов",
       "feat(pack): внешний файл промптов packs/ru/prompts.json",
@@ -206,8 +208,7 @@
       "T-04-06 Сигналы лайк/дизлайк и отбор сцены",
       "T-04-04 Вектор смысла и дедуп по смыслу",
       "T-04-03 Очистка моделью: авто-критик и вердикт доверия",
-      "T-04-02 Очистка сцены от фактов кодом",
-      "T-04-01 Пакет оседания и модель записи"
+      "T-04-02 Очистка сцены от фактов кодом"
     ]
   }
 }

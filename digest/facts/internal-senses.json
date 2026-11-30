@@ -3,18 +3,18 @@
   "import_path": "tns65/internal/senses",
   "is_main": false,
   "loc": {
-    "code": 648,
-    "test": 608
+    "code": 654,
+    "test": 621
   },
   "files": [
     {
       "file": "internal/senses/senses.go",
-      "loc": 290,
+      "loc": 296,
       "test": 0
     },
     {
       "file": "internal/senses/senses_test.go",
-      "loc": 438,
+      "loc": 451,
       "test": 1
     },
     {
@@ -29,12 +29,14 @@
     }
   ],
   "exported_functions": [
+    "Categories",
     "Load",
     "LoadContexts",
     "NewVectorLayer",
     "WindowText"
   ],
   "wiring_external_callers": {
+    "Categories": 0,
     "Load": 1,
     "LoadContexts": 1,
     "NewVectorLayer": 1,
@@ -51,8 +53,9 @@
   "importers_test": [],
   "markers": [],
   "git": {
-    "commits": 2,
+    "commits": 3,
     "recent_subjects": [
+      "T-30-03 Глобальные переменные четырёх пакетов — в зависимости",
       "T-15-03 Центроиды смыслов: слой эмбеддингов",
       "T-15-01 senses.json и триггерный матчер"
     ]

@@ -3,18 +3,18 @@
   "import_path": "tns65/internal/llmparams",
   "is_main": false,
   "loc": {
-    "code": 232,
-    "test": 220
+    "code": 276,
+    "test": 254
   },
   "files": [
     {
       "file": "internal/llmparams/llmparams.go",
-      "loc": 232,
+      "loc": 276,
       "test": 0
     },
     {
       "file": "internal/llmparams/llmparams_test.go",
-      "loc": 220,
+      "loc": 254,
       "test": 1
     }
   ],
@@ -39,7 +39,7 @@
     "LoadSettings": 7,
     "Params": 1,
     "ParseRoleConfig": 1,
-    "ParseSettings": 0,
+    "ParseSettings": 2,
     "Prompts": 2,
     "ReadRoleConfigs": 0,
     "Resolve": 0,
@@ -70,8 +70,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 5,
+    "commits": 6,
     "recent_subjects": [
+      "T-30-07 Секция llm и туннель с тайм-аутом",
       "T-25-11 Малые: общий загрузчик YAML-скаляров",
       "T-25-04 Книга: заявка и дрейф, проверка дайджеста, один разбор секций, окно, тайм-ауты",
       "T-20-01 Конфиг и клиент эмбеддера",

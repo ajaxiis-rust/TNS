@@ -3,7 +3,7 @@
   "import_path": "tns65/internal/supervisor",
   "is_main": false,
   "loc": {
-    "code": 945,
+    "code": 954,
     "test": 715
   },
   "files": [
@@ -59,7 +59,7 @@
     },
     {
       "file": "internal/supervisor/supervisor.go",
-      "loc": 300,
+      "loc": 309,
       "test": 0
     },
     {
@@ -91,6 +91,7 @@
     "WithRunner": 0
   },
   "internal_imports": [
+    "tns65/internal/configyaml",
     "tns65/internal/journal",
     "tns65/internal/netgate"
   ],
@@ -107,8 +108,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 9,
+    "commits": 10,
     "recent_subjects": [
+      "T-30-01 Семь секций config.yaml — на configyaml",
       "supervisor: убрать гонку terminate/run при SwitchModel",
       "T-21-01 TestNoShortReadyBudget: тест не зависит от занятого порта 5001",
       "fix: P0-волна линта — 31 находка: 22 правки + 9 осознанных nolint (bodyclose/nilerr/errcheck/errorlint/rowserrcheck/ineffassign/staticcheck/gocritic/govet); build/vet/test зелёные",

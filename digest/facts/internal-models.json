@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/models",
   "is_main": false,
   "loc": {
-    "code": 1834,
-    "test": 1554
+    "code": 1833,
+    "test": 1551
   },
   "files": [
     {
@@ -54,12 +54,12 @@
     },
     {
       "file": "internal/models/provider.go",
-      "loc": 661,
+      "loc": 660,
       "test": 0
     },
     {
       "file": "internal/models/provider_test.go",
-      "loc": 509,
+      "loc": 506,
       "test": 1
     },
     {
@@ -82,7 +82,7 @@
     "AppendCall",
     "AppendUsage",
     "BuildPrompt",
-    "CompleteChat",
+    "DefaultProviderConfig",
     "DefaultSlotsConfig",
     "DownloadFile",
     "HasReplacementTokens",
@@ -107,7 +107,7 @@
     "AppendCall": 2,
     "AppendUsage": 0,
     "BuildPrompt": 1,
-    "CompleteChat": 0,
+    "DefaultProviderConfig": 0,
     "DefaultSlotsConfig": 2,
     "DownloadFile": 1,
     "HasReplacementTokens": 1,
@@ -129,6 +129,7 @@
     "ResetProvider": 0
   },
   "internal_imports": [
+    "tns65/internal/configyaml",
     "tns65/internal/journal",
     "tns65/internal/netgate"
   ],
@@ -162,12 +163,12 @@
     "internal/turn/stopcrane.go",
     "internal/turn/stream.go",
     "internal/turn/weaver_path.go",
+    "internal/webapi/handlers_chat.go",
     "internal/webapi/handlers_monitor.go",
     "internal/webapi/handlers_provider_models.go",
     "internal/webapi/handlers_settings.go",
     "internal/webapi/model_files.go",
     "internal/webapi/providers_catalog.go",
-    "internal/webapi/scout_wiring.go",
     "internal/webapi/service.go",
     "internal/workshop/forge_book.go",
     "internal/workshop/generate.go",
@@ -211,8 +212,10 @@
   ],
   "markers": [],
   "git": {
-    "commits": 19,
+    "commits": 21,
     "recent_subjects": [
+      "T-30-03 Глобальные переменные четырёх пакетов — в зависимости",
+      "T-30-01 Семь секций config.yaml — на configyaml",
       "T-23-03 Кнопка стопа ковки и reasoning_effort",
       "T-23-02 Разбор JSON-потока Gemini",
       "T-23-01 402 выводит провайдера из маршрута",
@@ -225,9 +228,7 @@
       "feat(providers): OpenAI-совместимые провайдеры — реестр в providers.toml, клиент /chat/completions",
       "feat(providers): заводские модели и цены — во внешнем providers.toml без пересборки ядра",
       "feat(providers): выбор модели и справочные цены — список моделей по ключу, запись в settings.toml",
-      "fix: P0-волна линта — 31 находка: 22 правки + 9 осознанных nolint (bodyclose/nilerr/errcheck/errorlint/rowserrcheck/ineffassign/staticcheck/gocritic/govet); build/vet/test зелёные",
-      "T-13-01 Загрузчик моделей Range-чанками в файл",
-      "T-03-18 Интеграция внешнего провайдера Gemini в слот Ткача"
+      "fix: P0-волна линта — 31 находка: 22 правки + 9 осознанных nolint (bodyclose/nilerr/errcheck/errorlint/rowserrcheck/ineffassign/staticcheck/gocritic/govet); build/vet/test зелёные"
     ]
   }
 }

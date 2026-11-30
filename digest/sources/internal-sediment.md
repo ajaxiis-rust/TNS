@@ -136,12 +136,9 @@
 // DefaultDedupConfig возвращает порог, совпадающий со значением config.yaml.
 → func DefaultDedupConfig() DedupConfig {
 
-// LoadDedupConfig читает секцию sediment из файла конфигурации.
+// LoadDedupConfig читает секцию sediment из файла конфигурации: скалярное поле
+// dedup_threshold. Нет ключа или нечисловое значение — умолчание.
 → func LoadDedupConfig(path string) (DedupConfig, error) {
-
-// parseSedimentSection разбирает топ-ключ `sediment:` со скалярным полем
-// dedup_threshold.
-→ func parseSedimentSection(data string) (DedupConfig, error) {
 
 // IsDuplicate сообщает, дублирует ли vec смысл какой-либо существующей записи:
 // линейный перебор всех векторов, близость не ниже порога — дубль (W-03.4).
@@ -363,8 +360,9 @@
 → func findExisting(h *db.Handle, sourceSceneID int64) (WrittenScene, bool, error) {
 ```
 
-## История коммитов (15)
+## История коммитов (16)
 
+- T-30-01 Семь секций config.yaml — на configyaml
 - T-28-04 Финал: удаление priority/step, единая постановка и чистка тестов
 - T-25-09 Мастерская: приоритет оседания, спрос эпохи/стиля, удача, исход заказа, DI глобалов
 - feat(pack): внешний файл промптов packs/ru/prompts.json

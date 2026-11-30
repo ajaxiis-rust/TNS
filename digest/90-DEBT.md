@@ -13,15 +13,10 @@
 Волна P27 (2026-11-30, дистилляция яруса 2): 78 записей D-102…D-179 —
 серьёзности: 38 средняя, 35 низкая, 5 высокая.
 Аудит P27 (2026-11-30, `work/DEBT-DUP-AUDIT-20261130.md`): 9 дубликатов слиты в зонтичные D-128 и
-D-118; повторы вне реестра зарегистрированы D-180…D-184. Открыто
-73 записей (38 средняя, 30 низкая, 5 высокая).
-
-### D-102 — Языковой пакет промптов зашит в packs/ru
-- Модуль: M-01 cmd/tns65
-- Серьёзность: средняя
-- Свидетельство: `engine/cmd/tns65/main.go:1085` (и `:1129`) — `prompts.Load(filepath.Join("packs", "ru"))`; `worldLang` отдаёт «ru» по умолчанию (`:1050`); хвосты того же литерала — `engine/internal/deepread/run.go:626`, `engine/internal/workshop/editcensor.go:97`, `engine/internal/webapi/service.go:304`, `engine/cmd/tns65-lemmaru/main.go:140`
-- Что мешает: мир с другим языком получает русские промпты: `world_meta.lang` на загрузку промптов не влияет
-- Эскиз решения: брать каталог пакета по языку мира и передавать его в `prompts.Load`
+D-118; повторы вне реестра зарегистрированы D-180…D-184.
+Волна P28 (2026-11-30, `fine/plan/30-antipattern-wave.md`): D-102, D-118, D-122, D-128,
+D-180, D-181, D-182, D-183 закрыты задачами T-30-01…07 (workflow `tns65-debt-wave`,
+два этапа). Открыто 65 записей (30 средняя, 30 низкая, 5 высокая).
 
 ### D-103 — Ошибка веб-сервера не останавливает ядро
 - Модуль: M-01 cmd/tns65
@@ -121,25 +116,6 @@ D-118; повторы вне реестра зарегистрированы D-1
 - Что мешает: `busy_timeout(5000)` спасает только от блокировки; зависшая файловая система или собрат-писатель держат ход и воркер мастерской без выхода
 - Эскиз решения: `ExecContext`/`BeginTx` с контекстом в `Handle` и `Tx`, передавать контекст хода от вызывающего
 
-### D-118 — Глобальные переменные пакета: корни, пути, фабрики, каноны
-- Модуль: M-12 db, M-21 models, M-32 senses, M-33 structural
-- Серьёзность: средняя
-- Свидетельство: `engine/internal/db/worldroot.go:9` (`var WorldsRoot`),
-  `engine/internal/db/baseroot.go:7` (`var BaseRoot`), продакшн-подстановка —
-  `engine/internal/webapi/service.go:325`, `engine/internal/birth/worlds.go:29`;
-  `engine/internal/models/provider.go:516` (`fallbackChat`),
-  `engine/internal/models/provider.go:522` (`CallJournalPath`, «подменяется в
-  тестах»); `engine/internal/senses/senses.go:39` (`var Categories`);
-  `engine/internal/structural/composition.go:21` (`var Techniques` и списки рядом)
-- Что мешает: одна переменная процесса видна всем импортёрам без блокировки;
-  тесты подменяют канон глобально, две конфигурации в одном процессе
-  невозможны (аудит 2026-11-30, F2)
-- Эскиз решения: состояние за конструктор/зависимости, наружу — копия; корни
-  баз — в зависимостях сервиса и параметрах рождения, глобалы оставить
-  дефолтом на старте
-- Слияние: аудит 2026-11-30 (`work/DEBT-DUP-AUDIT-20261130.md`) поглотил D-129, D-166, D-173 —
-  один и тот же анти-паттерн
-
 ### D-119 — Ошибка миграции без имени файла
 - Модуль: M-12 internal/db
 - Серьёзность: низкая
@@ -160,13 +136,6 @@ D-118; повторы вне реестра зарегистрированы D-1
 - Свидетельство: `engine/internal/langpack/build.go:135` (`Lemmatizer` копируется из `base`, а `Manifest` знает только `kind` и `protocol`, `engine/internal/langpack/manifest.go:14`)
 - Что мешает: после `Build` в манифесте версии не будет `binary` и `dict`, и поиск бинарника лемматизатора в `internal/censor` сломается
 - Эскиз решения: расширить `Lemmatizer` полями `Binary`/`Dict` или хранить в `Manifest` исходный JSON без потери неизвестных полей
-
-### D-122 — Манифест пакета читается вторым самописным разборщиком
-- Модуль: M-17 internal/langpack
-- Серьёзность: средняя
-- Свидетельство: `engine/internal/censor/censor.go:216` (`packLemmatizerBinary`) и его копия `engine/internal/workshop/editcensor.go:94` (`editPackBinary`) — обе разбирают `engine/packs/ru/manifest.json` одной и той же анонимной структурой вместо `langpack.LoadManifest`
-- Что мешает: две схемы манифеста расходятся молча; правка формата в одном месте не видна другому
-- Эскиз решения: отдать `internal/censor` путь к бинарнику из вызывающего кода или читать манифест через `langpack`
 
 ### D-123 — Перевод идёт по вызову модели на строку без срока
 - Модуль: M-17 internal/langpack
@@ -202,28 +171,6 @@ D-118; повторы вне реестра зарегистрированы D-1
 - Свидетельство: `engine/internal/models/provider.go:601`, `engine/internal/models/provider.go:644` — `CompleteChat` и `degradeChat` не зовутся из продакшна ни разу (grep по репозиторию — только `engine/internal/models/provider_test.go`); в фактах `digest/facts/internal-models.json` wiring CompleteChat = 0, AppendUsage = 0.
 - Что мешает: рядом живут два механизма отката на запаску — мёртвый в пакете и живой в `engine/internal/turn/stages.go:797`; читатель страницы модуля и правки идут не туда.
 - Эскиз решения: удалить `CompleteChat`, `degradeChat`, `collectStream`, `fallbackChat`, `PathFallback` и счётчики `Usage` вместе с их тестами, оставив откат в `internal/turn`.
-
-### D-128 — Самописный разбор секций config.yaml в семи пакетах — копипаст одного сканера
-- Модуль: M-21 models, M-25 portgate, M-28 providerroute, M-30 sediment, M-31 selector, M-33 structural, M-34 supervisor
-- Серьёзность: средняя
-- Свидетельство: `engine/internal/models/provider.go:115` (`parseSlotsSection`),
-  `engine/internal/portgate/portgate.go:120` (`readWhitelist`),
-  `engine/internal/providerroute/route.go:146` (`parseRoutesSection`),
-  `engine/internal/sediment/dedup.go:31` (`parseSedimentSection`),
-  `engine/internal/selector/saw.go:63` (`parseSawSection`),
-  `engine/internal/structural/score.go:81` (`parseCompositionSection`),
-  `engine/internal/supervisor/supervisor.go:192` (`parseChildren`) — один и тот же
-  построчный сканер (`bufio.NewScanner`, `indent == 0`, `strings.Cut` по «:»,
-  обрезка «#») с переименованными переменными `inSlots`/`inWhitelist`/`inSaw`/…,
-  при готовом `engine/internal/configyaml/configyaml.go`
-- Что мешает: правила скаляров расходятся (кавычки с `#`, списки, приведение
-  float); семь копий размножаются каждым новым пакетом — класс не искореняется,
-  а плодится (аудит 2026-11-30, F1)
-- Эскиз решения: все семь секций (`slots`, `ports`, `routes`, `sediment`, `saw`,
-  `composition`, `children`) — через `configyaml.Load`/`Parse` с общим `Scalar`,
-  самописные сканеры удалить
-- Слияние: аудит 2026-11-30 (`work/DEBT-DUP-AUDIT-20261130.md`) поглотил D-136, D-146, D-151, D-159,
-  D-170, D-177 — тот же сканер с другими переменными
 
 ### D-130 — Отказ ключа Gemini не выводит провайдера из маршрута
 - Модуль: M-21 internal/models
@@ -519,64 +466,6 @@ D-118; повторы вне реестра зарегистрированы D-1
 - Что мешает: сбой flock/LockFileEx по другой причине даёт код возврата 4 и ложное «ядро уже запущено»
 - Эскиз решения: `ErrAlreadyRunning` только для «занято» (EWOULDBLOCK), остальное — обёрнутой ошибкой
 
-### D-180 — Фиксы «один разбор» сами размножены: пять клонов parseConfigSection
-- Модуль: M-38 turn, M-08 book, M-41 workshop, M-40 webapi, M-24 paganel
-- Серьёзность: средняя
-- Свидетельство: `engine/internal/turn/config_sections.go:13`,
-  `engine/internal/book/config_sections.go:20`,
-  `engine/internal/workshop/config_sections.go:20`,
-  `engine/internal/webapi/config_sections.go:13`,
-  `engine/internal/paganel/config_sections.go:41` — тот же построчный сканер
-  (D-058, D-026, D-078, D-064, D-002 закрывали дублирование созданием пятой
-  копии вместо перехода на `internal/configyaml`); обёртки того же штампа:
-  `engine/internal/turn/timejump.go:407`, `engine/internal/turn/confirm.go:45`,
-  `engine/internal/book/wake.go:97`, `engine/internal/book/deepread.go:105`,
-  `engine/internal/workshop/style.go:55`,
-  `engine/internal/workshop/horoscope_match.go:38`
-- Что мешает: класс «свой разбор» не искореняется, а размножается каждым
-  закрытием; правила скаляров расходятся между копиями
-- Эскиз решения: все клоны и обёртки — на `configyaml.Parse`/`Scalar`
-  (аудит 2026-11-30, §3.А/Б)
-- Источник: аудит 2026-11-30 (`work/DEBT-DUP-AUDIT-20261130.md`)
-
-### D-181 — Подъём к корню go.mod скопирован в восьми местах
-- Модуль: M-10 censor, M-13 deepread, M-28 providerroute, M-38 turn, M-41 workshop, M-40 webapi, M-03 cmd/tns65-lemmaru
-- Серьёзность: средняя
-- Свидетельство: `engine/internal/censor/censor.go:237` (`findEngineRoot`,
-  + `instanceRoot` :257), `engine/internal/deepread/run.go:640` (`engineRoot`),
-  `engine/internal/providerroute/chat_weaver.go:43` (`instanceRoot`),
-  `engine/internal/turn/composition.go:156` (`findEngineRoot`),
-  `engine/internal/workshop/editcensor.go:69` (`editEngineRoot`),
-  `engine/internal/webapi/chat_lemmatizer.go:11` (`instanceRoot`),
-  `engine/cmd/tns65-lemmaru/main.go:153` (`findEngineRoot`) — один и тот же
-  цикл `filepath.Dir` + `os.Stat(go.mod)`
-- Что мешает: правило «корень там, где go.mod» держится восемью копиями;
-  правка (например кэш или symlink-политика) требует восьми правок
-- Эскиз решения: одна функция корня в общем пакете, вызовы из восьми мест
-- Источник: аудит 2026-11-30 (`work/DEBT-DUP-AUDIT-20261130.md`)
-
-### D-182 — Секция llm: читается двумя пакетами
-- Модуль: M-40 webapi, M-20 llmparams
-- Серьёзность: средняя
-- Свидетельство: `engine/internal/webapi/handlers_settings.go:985`
-  (`parseLLMSection`) дублирует `engine/internal/llmparams/llmparams.go:107`
-  (`ParseSettings`) — одна секция `llm:`, llmparams идёт через
-  `configyaml.Parse`, webapi — своим клоном
-- Что мешает: правка формата секции видна одному пакету; правила скаляров
-  расходятся
-- Эскиз решения: webapi зовёт `llmparams.ParseSettings`, клон удалить
-- Источник: аудит 2026-11-30 (`work/DEBT-DUP-AUDIT-20261130.md`)
-
-### D-183 — Туннель webapi зовёт netgate.Local без тайм-аута
-- Модуль: M-40 webapi
-- Серьёзность: средняя
-- Свидетельство: `engine/internal/webapi/tunnel.go:279` и `:282` — тот же
-  приём, что в D-175 (`engine/internal/supervisor/health.go:23`), при готовом
-  `LocalTimeout` в `engine/internal/netgate/gate.go:129`
-- Что мешает: зависание локальной проверки держит обработку туннеля
-- Эскиз решения: тайм-аут как в D-175 — фиксированный через LocalTimeout
-- Источник: аудит 2026-11-30 (`work/DEBT-DUP-AUDIT-20261130.md`)
-
 ### D-184 — Синглтон-кэши на процесс в трёх пакетах
 - Модуль: M-10 censor, M-41 workshop
 - Серьёзность: низкая
@@ -611,7 +500,130 @@ D-118; повторы вне реестра зарегистрированы D-1
      D-102…D-179 (38 средняя, 35 низкая, 5 высокая).
      Аудит P27 (2026-11-30): 9 дубликатов слиты (D-128 и D-118 — зонтичные
      записи), повторы решений вне реестра зарегистрированы D-180…D-184;
-     отчёт — work/DEBT-DUP-AUDIT-20261130.md. -->
+     отчёт — work/DEBT-DUP-AUDIT-20261130.md.
+     Волна P28 (2026-11-30): D-102, D-118, D-122, D-128, D-180, D-181,
+     D-182, D-183 закрыты задачами T-30-01…07 (два этапа workflow tns65-debt-wave). -->
+
+### D-102 — Языковой пакет промптов зашит в packs/ru
+- Модуль: M-01 cmd/tns65
+- Серьёзность: средняя
+- Свидетельство: `engine/cmd/tns65/main.go:1085` (и `:1129`) — `prompts.Load(filepath.Join("packs", "ru"))`; `worldLang` отдаёт «ru» по умолчанию (`:1050`); хвосты того же литерала — `engine/internal/deepread/run.go:626`, `engine/internal/workshop/editcensor.go:97`, `engine/internal/webapi/service.go:304`, `engine/cmd/tns65-lemmaru/main.go:140`
+- Что мешает: мир с другим языком получает русские промпты: `world_meta.lang` на загрузку промптов не влияет
+- Эскиз решения: брать каталог пакета по языку мира и передавать его в `prompts.Load`
+> ✅ закрыто 2026-11-30 — задача T-30-05 (коммит c038ebc).
+
+### D-118 — Глобальные переменные пакета: корни, пути, фабрики, каноны
+- Модуль: M-12 db, M-21 models, M-32 senses, M-33 structural
+- Серьёзность: средняя
+- Свидетельство: `engine/internal/db/worldroot.go:9` (`var WorldsRoot`),
+  `engine/internal/db/baseroot.go:7` (`var BaseRoot`), продакшн-подстановка —
+  `engine/internal/webapi/service.go:325`, `engine/internal/birth/worlds.go:29`;
+  `engine/internal/models/provider.go:516` (`fallbackChat`),
+  `engine/internal/models/provider.go:522` (`CallJournalPath`, «подменяется в
+  тестах»); `engine/internal/senses/senses.go:39` (`var Categories`);
+  `engine/internal/structural/composition.go:21` (`var Techniques` и списки рядом)
+- Что мешает: одна переменная процесса видна всем импортёрам без блокировки;
+  тесты подменяют канон глобально, две конфигурации в одном процессе
+  невозможны (аудит 2026-11-30, F2)
+- Эскиз решения: состояние за конструктор/зависимости, наружу — копия; корни
+  баз — в зависимостях сервиса и параметрах рождения, глобалы оставить
+  дефолтом на старте
+- Слияние: аудит 2026-11-30 (`work/DEBT-DUP-AUDIT-20261130.md`) поглотил D-129, D-166, D-173 —
+  один и тот же анти-паттерн
+> ✅ закрыто 2026-11-30 — задача T-30-03 (коммит a3d6d02).
+
+### D-122 — Манифест пакета читается вторым самописным разборщиком
+- Модуль: M-17 internal/langpack
+- Серьёзность: средняя
+- Свидетельство: `engine/internal/censor/censor.go:216` (`packLemmatizerBinary`) и его копия `engine/internal/workshop/editcensor.go:94` (`editPackBinary`) — обе разбирают `engine/packs/ru/manifest.json` одной и той же анонимной структурой вместо `langpack.LoadManifest`
+- Что мешает: две схемы манифеста расходятся молча; правка формата в одном месте не видна другому
+- Эскиз решения: отдать `internal/censor` путь к бинарнику из вызывающего кода или читать манифест через `langpack`
+> ✅ закрыто 2026-11-30 — задача T-30-06 (коммит 37f2111).
+
+### D-128 — Самописный разбор секций config.yaml в семи пакетах — копипаст одного сканера
+- Модуль: M-21 models, M-25 portgate, M-28 providerroute, M-30 sediment, M-31 selector, M-33 structural, M-34 supervisor
+- Серьёзность: средняя
+- Свидетельство: `engine/internal/models/provider.go:115` (`parseSlotsSection`),
+  `engine/internal/portgate/portgate.go:120` (`readWhitelist`),
+  `engine/internal/providerroute/route.go:146` (`parseRoutesSection`),
+  `engine/internal/sediment/dedup.go:31` (`parseSedimentSection`),
+  `engine/internal/selector/saw.go:63` (`parseSawSection`),
+  `engine/internal/structural/score.go:81` (`parseCompositionSection`),
+  `engine/internal/supervisor/supervisor.go:192` (`parseChildren`) — один и тот же
+  построчный сканер (`bufio.NewScanner`, `indent == 0`, `strings.Cut` по «:»,
+  обрезка «#») с переименованными переменными `inSlots`/`inWhitelist`/`inSaw`/…,
+  при готовом `engine/internal/configyaml/configyaml.go`
+- Что мешает: правила скаляров расходятся (кавычки с `#`, списки, приведение
+  float); семь копий размножаются каждым новым пакетом — класс не искореняется,
+  а плодится (аудит 2026-11-30, F1)
+- Эскиз решения: все семь секций (`slots`, `ports`, `routes`, `sediment`, `saw`,
+  `composition`, `children`) — через `configyaml.Load`/`Parse` с общим `Scalar`,
+  самописные сканеры удалить
+- Слияние: аудит 2026-11-30 (`work/DEBT-DUP-AUDIT-20261130.md`) поглотил D-136, D-146, D-151, D-159,
+  D-170, D-177 — тот же сканер с другими переменными
+> ✅ закрыто 2026-11-30 — задача T-30-01 (коммит a0aa79f).
+
+### D-180 — Фиксы «один разбор» сами размножены: пять клонов parseConfigSection
+- Модуль: M-38 turn, M-08 book, M-41 workshop, M-40 webapi, M-24 paganel
+- Серьёзность: средняя
+- Свидетельство: `engine/internal/turn/config_sections.go:13`,
+  `engine/internal/book/config_sections.go:20`,
+  `engine/internal/workshop/config_sections.go:20`,
+  `engine/internal/webapi/config_sections.go:13`,
+  `engine/internal/paganel/config_sections.go:41` — тот же построчный сканер
+  (D-058, D-026, D-078, D-064, D-002 закрывали дублирование созданием пятой
+  копии вместо перехода на `internal/configyaml`); обёртки того же штампа:
+  `engine/internal/turn/timejump.go:407`, `engine/internal/turn/confirm.go:45`,
+  `engine/internal/book/wake.go:97`, `engine/internal/book/deepread.go:105`,
+  `engine/internal/workshop/style.go:55`,
+  `engine/internal/workshop/horoscope_match.go:38`
+- Что мешает: класс «свой разбор» не искореняется, а размножается каждым
+  закрытием; правила скаляров расходятся между копиями
+- Эскиз решения: все клоны и обёртки — на `configyaml.Parse`/`Scalar`
+  (аудит 2026-11-30, §3.А/Б)
+- Источник: аудит 2026-11-30 (`work/DEBT-DUP-AUDIT-20261130.md`)
+> ✅ закрыто 2026-11-30 — задача T-30-02 (коммит 4b8c8a8).
+
+### D-181 — Подъём к корню go.mod скопирован в восьми местах
+- Модуль: M-10 censor, M-13 deepread, M-28 providerroute, M-38 turn, M-41 workshop, M-40 webapi, M-03 cmd/tns65-lemmaru
+- Серьёзность: средняя
+- Свидетельство: `engine/internal/censor/censor.go:237` (`findEngineRoot`,
+  + `instanceRoot` :257), `engine/internal/deepread/run.go:640` (`engineRoot`),
+  `engine/internal/providerroute/chat_weaver.go:43` (`instanceRoot`),
+  `engine/internal/turn/composition.go:156` (`findEngineRoot`),
+  `engine/internal/workshop/editcensor.go:69` (`editEngineRoot`),
+  `engine/internal/webapi/chat_lemmatizer.go:11` (`instanceRoot`),
+  `engine/cmd/tns65-lemmaru/main.go:153` (`findEngineRoot`) — один и тот же
+  цикл `filepath.Dir` + `os.Stat(go.mod)`
+- Что мешает: правило «корень там, где go.mod» держится восемью копиями;
+  правка (например кэш или symlink-политика) требует восьми правок
+- Эскиз решения: одна функция корня в общем пакете, вызовы из восьми мест
+- Источник: аудит 2026-11-30 (`work/DEBT-DUP-AUDIT-20261130.md`)
+> ✅ закрыто 2026-11-30 — задача T-30-04 (коммит e3124c3).
+
+### D-182 — Секция llm: читается двумя пакетами
+- Модуль: M-40 webapi, M-20 llmparams
+- Серьёзность: средняя
+- Свидетельство: `engine/internal/webapi/handlers_settings.go:985`
+  (`parseLLMSection`) дублирует `engine/internal/llmparams/llmparams.go:107`
+  (`ParseSettings`) — одна секция `llm:`, llmparams идёт через
+  `configyaml.Parse`, webapi — своим клоном
+- Что мешает: правка формата секции видна одному пакету; правила скаляров
+  расходятся
+- Эскиз решения: webapi зовёт `llmparams.ParseSettings`, клон удалить
+- Источник: аудит 2026-11-30 (`work/DEBT-DUP-AUDIT-20261130.md`)
+> ✅ закрыто 2026-11-30 — задача T-30-07 (коммит 409932a).
+
+### D-183 — Туннель webapi зовёт netgate.Local без тайм-аута
+- Модуль: M-40 webapi
+- Серьёзность: средняя
+- Свидетельство: `engine/internal/webapi/tunnel.go:279` и `:282` — тот же
+  приём, что в D-175 (`engine/internal/supervisor/health.go:23`), при готовом
+  `LocalTimeout` в `engine/internal/netgate/gate.go:129`
+- Что мешает: зависание локальной проверки держит обработку туннеля
+- Эскиз решения: тайм-аут как в D-175 — фиксированный через LocalTimeout
+- Источник: аудит 2026-11-30 (`work/DEBT-DUP-AUDIT-20261130.md`)
+> ✅ закрыто 2026-11-30 — задача T-30-07 (коммит 409932a).
 
 ### D-116 — Схема и писатель полки языков не подключены
 - Модуль: M-12 internal/db

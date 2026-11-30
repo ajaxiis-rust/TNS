@@ -275,14 +275,26 @@
 → func Load(path string) ([]Config, error) {
 
 // parseChildren разбирает топ-ключ `children:` — список детей с полями шага 1.
+// Каждый элемент списка — вложенная секция: её поля и список `args` читает
+// configyaml, поэтому кавычки и встроенные комментарии снимаются общими
+// правилами (D-085, D-177).
 → func parseChildren(data string) ([]Config, error) {
 
-// setField раскладывает одну строку "key: value" по полям Config.
-→ func setField(c *Config, line string) error {
+// childFields — поля Config в порядке разбора: имя первым, чтобы ошибка значения
+// называла ребёнка.
+→ var childFields = []string{
+
+// childSection собирает элемент списка children в секцию `child:` для
+// configyaml: первая строка элемента — её первое поле.
+→ func childSection(lines []string) string {
+
+// setField раскладывает поле key со значением val по полям Config.
+→ func setField(c *Config, key, val string) error {
 ```
 
-## История коммитов (9)
+## История коммитов (10)
 
+- T-30-01 Семь секций config.yaml — на configyaml
 - supervisor: убрать гонку terminate/run при SwitchModel
 - T-21-01 TestNoShortReadyBudget: тест не зависит от занятого порта 5001
 - fix: P0-волна линта — 31 находка: 22 правки + 9 осознанных nolint (bodyclose/nilerr/errcheck/errorlint/rowserrcheck/ineffassign/staticcheck/gocritic/govet); build/vet/test зелёные

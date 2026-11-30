@@ -3,7 +3,7 @@
   "import_path": "tns65/internal/portgate",
   "is_main": false,
   "loc": {
-    "code": 494,
+    "code": 442,
     "test": 145
   },
   "files": [
@@ -14,7 +14,7 @@
     },
     {
       "file": "internal/portgate/portgate.go",
-      "loc": 168,
+      "loc": 116,
       "test": 0
     },
     {
@@ -46,6 +46,7 @@
     "Run": 1
   },
   "internal_imports": [
+    "tns65/internal/configyaml",
     "tns65/internal/journal"
   ],
   "importers": [
@@ -56,8 +57,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 2,
+    "commits": 3,
     "recent_subjects": [
+      "T-30-01 Семь секций config.yaml — на configyaml",
       "T-01-12 Порт-гейт при старте",
       "T-01-02: package layout, import direction, ARCHITECTURE.md contracts (F-12.1, F-12.6)"
     ]

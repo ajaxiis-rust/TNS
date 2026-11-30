@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/workshop",
   "is_main": false,
   "loc": {
-    "code": 7867,
-    "test": 8399
+    "code": 7822,
+    "test": 8446
   },
   "files": [
     {
@@ -44,7 +44,7 @@
     },
     {
       "file": "internal/workshop/censor_profile.go",
-      "loc": 165,
+      "loc": 170,
       "test": 0
     },
     {
@@ -74,7 +74,7 @@
     },
     {
       "file": "internal/workshop/config_sections.go",
-      "loc": 74,
+      "loc": 49,
       "test": 0
     },
     {
@@ -99,7 +99,7 @@
     },
     {
       "file": "internal/workshop/editcensor.go",
-      "loc": 582,
+      "loc": 552,
       "test": 0
     },
     {
@@ -128,6 +128,11 @@
       "test": 1
     },
     {
+      "file": "internal/workshop/editpack_internal_test.go",
+      "loc": 47,
+      "test": 1
+    },
+    {
       "file": "internal/workshop/epoch.go",
       "loc": 293,
       "test": 0
@@ -144,7 +149,7 @@
     },
     {
       "file": "internal/workshop/forge_book.go",
-      "loc": 315,
+      "loc": 320,
       "test": 0
     },
     {
@@ -568,10 +573,13 @@
   "internal_imports": [
     "tns65/internal/cast",
     "tns65/internal/censor",
+    "tns65/internal/configyaml",
     "tns65/internal/core",
     "tns65/internal/db",
     "tns65/internal/deepread",
+    "tns65/internal/enginepath",
     "tns65/internal/journal",
+    "tns65/internal/langpack",
     "tns65/internal/lemmarpc",
     "tns65/internal/llmparams",
     "tns65/internal/models",
@@ -630,8 +638,14 @@
   ],
   "markers": [],
   "git": {
-    "commits": 83,
+    "commits": 89,
     "recent_subjects": [
+      "T-30-05 Языковой пакет из конфигурации во всех шести местах",
+      "T-30-06 Манифест пакета — одно чтение через langpack",
+      "T-30-04 Один подъём к корню go.mod",
+      "T-30-03 Глобальные переменные четырёх пакетов — в зависимости",
+      "T-30-02 Пять клонов parseConfigSection — на configyaml",
+      "db: удалить пишущие блоки base.db — полка только для чтения (указание владельца)",
       "T-29-04 Мастерская: комментарий эпохи и ошибки world_meta не глотаются",
       "T-29-03 Мастерская: незарегистрированный вид — ошибка, фолбэк только тестовой шиной",
       "T-28-04 Финал: удаление priority/step, единая постановка и чистка тестов",
@@ -640,13 +654,7 @@
       "T-27-01 Книга: маршрут правок игрока, форма, карта",
       "T-26-08 Публикация глав в продакшне",
       "T-26-06 Один путь отложенных событий",
-      "T-26-05 Мастерская: карточка, постановка, дедлайны",
-      "T-26-02 Рождение: анализ до профиля и банка",
-      "T-25-09 Мастерская: приоритет оседания, спрос эпохи/стиля, удача, исход заказа, DI глобалов",
-      "T-25-05 Каст: резолвер ролей, API карты книги, один проход лемматизации, идемпотентный промоушен, список имён",
-      "T-25-04 Книга: заявка и дрейф, проверка дайджеста, один разбор секций, окно, тайм-ауты",
-      "T-25-02 Рождение: отчёт разведки, метка состояния, arcs.json, пути, лемматизатор веба",
-      "T-24-04 Каст: узкий запрос справки, словоформы, общий разбор тегов имени"
+      "T-26-05 Мастерская: карточка, постановка, дедлайны"
     ]
   }
 }

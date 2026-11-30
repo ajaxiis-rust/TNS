@@ -3,19 +3,24 @@
   "import_path": "tns65/internal/structural",
   "is_main": false,
   "loc": {
-    "code": 587,
-    "test": 458
+    "code": 571,
+    "test": 503
   },
   "files": [
     {
       "file": "internal/structural/adjacent_test.go",
-      "loc": 100,
+      "loc": 108,
       "test": 1
     },
     {
       "file": "internal/structural/composition.go",
-      "loc": 82,
+      "loc": 93,
       "test": 0
+    },
+    {
+      "file": "internal/structural/composition_test.go",
+      "loc": 37,
+      "test": 1
     },
     {
       "file": "internal/structural/doc.go",
@@ -44,7 +49,7 @@
     },
     {
       "file": "internal/structural/score.go",
-      "loc": 329,
+      "loc": 302,
       "test": 0
     },
     {
@@ -54,34 +59,41 @@
     }
   ],
   "exported_functions": [
+    "AdjacentPairs",
     "BumpUsage",
     "DefaultConfig",
     "FamiliesPath",
     "IsAdjacentPair",
     "LoadCompositionConfig",
     "LoadFamilies",
+    "MoralStances",
     "RegistrySHA256",
     "ResetScope",
     "Score",
+    "Techniques",
     "Usage",
     "ValidMoralStance",
     "ValidTechnique"
   ],
   "wiring_external_callers": {
+    "AdjacentPairs": 0,
     "BumpUsage": 0,
     "DefaultConfig": 0,
     "FamiliesPath": 2,
     "IsAdjacentPair": 0,
     "LoadCompositionConfig": 0,
     "LoadFamilies": 4,
+    "MoralStances": 1,
     "RegistrySHA256": 2,
     "ResetScope": 1,
     "Score": 2,
+    "Techniques": 1,
     "Usage": 1,
     "ValidMoralStance": 1,
     "ValidTechnique": 1
   },
   "internal_imports": [
+    "tns65/internal/configyaml",
     "tns65/internal/db"
   ],
   "importers": [
@@ -105,8 +117,10 @@
   ],
   "markers": [],
   "git": {
-    "commits": 9,
+    "commits": 11,
     "recent_subjects": [
+      "T-30-03 Глобальные переменные четырёх пакетов — в зависимости",
+      "T-30-01 Семь секций config.yaml — на configyaml",
       "fix(structural,docs): user_version 17 и реестр 0017_workshop_queue_drop (хвост T-28-04)",
       "T-28-01 Схема: key, not_before и частичная уникальность живых строк",
       "fix(structural): user_version 15 после миграции 0015 (пропуск T-24-01)",

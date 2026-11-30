@@ -3,7 +3,7 @@
   "import_path": "tns65/internal/paganel",
   "is_main": false,
   "loc": {
-    "code": 3117,
+    "code": 3093,
     "test": 3106
   },
   "files": [
@@ -29,7 +29,7 @@
     },
     {
       "file": "internal/paganel/config_sections.go",
-      "loc": 95,
+      "loc": 71,
       "test": 0
     },
     {
@@ -296,6 +296,7 @@
   },
   "internal_imports": [
     "tns65/internal/censor",
+    "tns65/internal/configyaml",
     "tns65/internal/db",
     "tns65/internal/geo",
     "tns65/internal/journal",
@@ -322,8 +323,10 @@
   ],
   "markers": [],
   "git": {
-    "commits": 25,
+    "commits": 27,
     "recent_subjects": [
+      "T-30-03 Глобальные переменные четырёх пакетов — в зависимости",
+      "T-30-02 Пять клонов parseConfigSection — на configyaml",
       "T-28-04 Финал: удаление priority/step, единая постановка и чистка тестов",
       "T-26-06 Один путь отложенных событий",
       "T-26-01 Паганель: кольца в живом контуре",
@@ -336,9 +339,7 @@
       "fix: P0-волна линта — 31 находка: 22 правки + 9 осознанных nolint (bodyclose/nilerr/errcheck/errorlint/rowserrcheck/ineffassign/staticcheck/gocritic/govet); build/vet/test зелёные",
       "T-06-14 Префильтр Паганеля для оседания",
       "T-06-13 Вьюпорт Атласа: данные для UI-05",
-      "T-06-12 Карта игрока-атлас: известные места",
-      "T-06-11 Режим «только локально»",
-      "T-06-10 Разведка наружу: выключатель, тайм-аут, бюджет"
+      "T-06-12 Карта игрока-атлас: известные места"
     ]
   }
 }

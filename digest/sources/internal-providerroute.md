@@ -17,14 +17,14 @@
 // статической заготовки, но это видно в журнале.
 → func DefaultChatWeaver(logger *journal.Logger) turn.ProseSlot {
 
+	// корень экземпляра: каталог с go.mod, а в развёрнутой папке без go.mod —
+	// рабочий каталог, рядом с которым лежат config.yaml, settings.toml,
+	// providers.toml (пути ниже становятся относительными)
+→ 	root, _ := enginepath.Root()
+
 // ChatWeaver собирает слот задачи chat по путям конфигурации; пути вынесены
 // отдельной функцией для тестов проводки.
 → func ChatWeaver(configPath, settingsPath, providersPath string, logger *journal.Logger) *RoutedProseSlot {
-
-// instanceRoot — корень работающей папки: каталог с go.mod, а в развёрнутой
-// папке без go.mod — рабочий каталог, рядом с которым лежат config.yaml,
-// settings.toml и providers.toml.
-→ func instanceRoot() string {
 
 // logSlotWiringFail пишет в журнал, что слот прозы не собрался из маршрута.
 → func logSlotWiringFail(logger *journal.Logger, err error) {
@@ -87,10 +87,10 @@
 // normalizeRoute переставляет local в конец цепочки и отбрасывает пустые имена.
 → func normalizeRoute(route Route) Route {
 
-// parseRoutesSection разбирает топ-ключ `routes:` config.yaml: задача — строка
-// через запятую или список в квадратных скобках; комментарий после `#`
-// отбрасывается. Неизвестные задачи пропускаются.
-→ func parseRoutesSection(data string) map[Task]Route {
+// parseRoutesSection читает топ-ключ `routes:` config.yaml: задача — строка
+// через запятую или список в квадратных скобках. Неизвестные задачи
+// пропускаются.
+→ func parseRoutesSection(path string) (map[Task]Route, error) {
 
 // parseRouteValue разбирает значение строки маршрута: `a,b` или `[a, b]`.
 → func parseRouteValue(v string) Route {
@@ -235,8 +235,10 @@
 → func (s *RoutedProseSlot) LimitRemaining() string {
 ```
 
-## История коммитов (6)
+## История коммитов (8)
 
+- T-30-04 Один подъём к корню go.mod
+- T-30-01 Семь секций config.yaml — на configyaml
 - T-27-03 WebAPI: сервис с явными зависимостями
 - T-23-01 402 выводит провайдера из маршрута
 - fix(llm): gen_timeout в HTTP-клиентах слота + новые ключи llm:

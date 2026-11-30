@@ -3,7 +3,7 @@
   "import_path": "tns65/internal/book",
   "is_main": false,
   "loc": {
-    "code": 3677,
+    "code": 3632,
     "test": 3236
   },
   "files": [
@@ -29,7 +29,7 @@
     },
     {
       "file": "internal/book/config_sections.go",
-      "loc": 104,
+      "loc": 61,
       "test": 0
     },
     {
@@ -39,7 +39,7 @@
     },
     {
       "file": "internal/book/deepread.go",
-      "loc": 309,
+      "loc": 308,
       "test": 0
     },
     {
@@ -139,7 +139,7 @@
     },
     {
       "file": "internal/book/wake.go",
-      "loc": 435,
+      "loc": 434,
       "test": 0
     },
     {
@@ -281,6 +281,7 @@
     "WriteDigest": 0
   },
   "internal_imports": [
+    "tns65/internal/configyaml",
     "tns65/internal/db",
     "tns65/internal/journal",
     "tns65/internal/lemmarpc",
@@ -319,8 +320,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 26,
+    "commits": 27,
     "recent_subjects": [
+      "T-30-02 Пять клонов parseConfigSection — на configyaml",
       "T-28-04 Финал: удаление priority/step, единая постановка и чистка тестов",
       "T-28-03 Планировщик: min_idle/not_before вместо ступеней и priority",
       "T-26-08 Публикация глав в продакшне",
@@ -334,8 +336,7 @@
       "fix: P0-волна линта — 31 находка: 22 правки + 9 осознанных nolint (bodyclose/nilerr/errcheck/errorlint/rowserrcheck/ineffassign/staticcheck/gocritic/govet); build/vet/test зелёные",
       "T-10-10 Миграция world 0012: счётчики дрейфа family_usage",
       "T-07-13 Эпилог и метки пиков",
-      "T-07-12 Экспорт Markdown",
-      "T-07-11 Триггер работы с книгой"
+      "T-07-12 Экспорт Markdown"
     ]
   }
 }

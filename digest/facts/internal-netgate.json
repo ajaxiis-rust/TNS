@@ -32,11 +32,11 @@
     "SetLogger"
   ],
   "wiring_external_callers": {
-    "Client": 7,
-    "ClientTimeout": 2,
+    "Client": 5,
+    "ClientTimeout": 4,
     "Load": 1,
-    "Local": 10,
-    "LocalTimeout": 2,
+    "Local": 7,
+    "LocalTimeout": 5,
     "SetLogger": 2
   },
   "internal_imports": [

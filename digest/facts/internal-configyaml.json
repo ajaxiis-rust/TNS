@@ -24,15 +24,29 @@
     "Scalar"
   ],
   "wiring_external_callers": {
-    "Load": 2,
-    "Parse": 1,
+    "Load": 7,
+    "Parse": 10,
     "Scalar": 0
   },
   "internal_imports": [],
   "importers": [
+    "internal/book/deepread.go",
+    "internal/book/wake.go",
     "internal/llmparams/llmparams.go",
+    "internal/models/provider.go",
     "internal/netgate/gate.go",
-    "internal/textlimit/textlimit.go"
+    "internal/paganel/config_sections.go",
+    "internal/portgate/portgate.go",
+    "internal/providerroute/route.go",
+    "internal/sediment/dedup.go",
+    "internal/selector/saw.go",
+    "internal/structural/score.go",
+    "internal/supervisor/supervisor.go",
+    "internal/textlimit/textlimit.go",
+    "internal/turn/confirm.go",
+    "internal/turn/timejump.go",
+    "internal/webapi/config_sections.go",
+    "internal/workshop/config_sections.go"
   ],
   "importers_test": [
     "internal/core/arch_test.go"

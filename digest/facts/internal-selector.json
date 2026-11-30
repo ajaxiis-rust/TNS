@@ -3,13 +3,13 @@
   "import_path": "tns65/internal/selector",
   "is_main": false,
   "loc": {
-    "code": 495,
+    "code": 456,
     "test": 452
   },
   "files": [
     {
       "file": "internal/selector/saw.go",
-      "loc": 256,
+      "loc": 217,
       "test": 0
     },
     {
@@ -59,6 +59,7 @@
     "Select": 1
   },
   "internal_imports": [
+    "tns65/internal/configyaml",
     "tns65/internal/db",
     "tns65/internal/journal"
   ],
@@ -73,8 +74,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 2,
+    "commits": 3,
     "recent_subjects": [
+      "T-30-01 Семь секций config.yaml — на configyaml",
       "T-03-09 Селектор — единственный судья",
       "T-03-06 Пила"
     ]

@@ -3,19 +3,21 @@
   "import_path": "tns65/cmd/tns65-lemmaru",
   "is_main": true,
   "loc": {
-    "code": 179,
+    "code": 157,
     "test": 0
   },
   "files": [
     {
       "file": "cmd/tns65-lemmaru/main.go",
-      "loc": 179,
+      "loc": 157,
       "test": 0
     }
   ],
   "exported_functions": [],
   "wiring_external_callers": {},
   "internal_imports": [
+    "tns65/internal/enginepath",
+    "tns65/internal/langpack",
     "tns65/internal/lemmarpc"
   ],
   "importers": [],
@@ -24,8 +26,10 @@
   ],
   "markers": [],
   "git": {
-    "commits": 3,
+    "commits": 5,
     "recent_subjects": [
+      "T-30-05 Языковой пакет из конфигурации во всех шести местах",
+      "T-30-04 Один подъём к корню go.mod",
       "IMP-10 Мультиразбор лемма-слоя: словарные ключи с частью речи",
       "лемматизатор внутри языкового пакета: резолв без go.mod, спека D-11/D-13",
       "T-01-10 Русский лемматизатор: интеграция gomorphy"

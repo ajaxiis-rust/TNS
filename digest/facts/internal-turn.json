@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/turn",
   "is_main": false,
   "loc": {
-    "code": 7326,
-    "test": 6985
+    "code": 7267,
+    "test": 6983
   },
   "files": [
     {
@@ -44,7 +44,7 @@
     },
     {
       "file": "internal/turn/composition.go",
-      "loc": 504,
+      "loc": 486,
       "test": 0
     },
     {
@@ -53,13 +53,8 @@
       "test": 1
     },
     {
-      "file": "internal/turn/config_sections.go",
-      "loc": 48,
-      "test": 0
-    },
-    {
       "file": "internal/turn/confirm.go",
-      "loc": 183,
+      "loc": 185,
       "test": 0
     },
     {
@@ -139,7 +134,7 @@
     },
     {
       "file": "internal/turn/pipeline.go",
-      "loc": 200,
+      "loc": 203,
       "test": 0
     },
     {
@@ -249,7 +244,7 @@
     },
     {
       "file": "internal/turn/stages.go",
-      "loc": 1235,
+      "loc": 1237,
       "test": 0
     },
     {
@@ -269,12 +264,12 @@
     },
     {
       "file": "internal/turn/stream_test.go",
-      "loc": 423,
+      "loc": 421,
       "test": 1
     },
     {
       "file": "internal/turn/timejump.go",
-      "loc": 421,
+      "loc": 420,
       "test": 0
     },
     {
@@ -309,7 +304,7 @@
     },
     {
       "file": "internal/turn/weaver_path.go",
-      "loc": 112,
+      "loc": 113,
       "test": 0
     },
     {
@@ -373,8 +368,10 @@
     "tns65/internal/book",
     "tns65/internal/cast",
     "tns65/internal/censor",
+    "tns65/internal/configyaml",
     "tns65/internal/db",
     "tns65/internal/deepread",
+    "tns65/internal/enginepath",
     "tns65/internal/geo",
     "tns65/internal/journal",
     "tns65/internal/lemmarpc",
@@ -409,8 +406,12 @@
   ],
   "markers": [],
   "git": {
-    "commits": 67,
+    "commits": 71,
     "recent_subjects": [
+      "T-30-04 Один подъём к корню go.mod",
+      "T-30-03 Глобальные переменные четырёх пакетов — в зависимости",
+      "T-30-02 Пять клонов parseConfigSection — на configyaml",
+      "db: удалить пишущие блоки base.db — полка только для чтения (указание владельца)",
       "T-29-02 Ход: языковой пакет из конфигурации вместо литерала packs/ru",
       "T-29-01 Ход: день мира в событиях и ружья труппы отмечаются выстрелившими",
       "T-28-04 Финал: удаление priority/step, единая постановка и чистка тестов",
@@ -421,11 +422,7 @@
       "T-25-08 Turn: одни мировые часы, день мира, пути пакета от конфигурации",
       "T-25-07 Turn: сдвиг позиции, появление и ружья труппы, гейт промпта гео",
       "T-25-03 Turn: закрытие главы сном, DeepRead первой реплики, вердикты, тайны",
-      "T-24-04 Каст: узкий запрос справки, словоформы, общий разбор тегов имени",
-      "T-24-09 Мастерская: один разбор конфигурации, теги переплавки",
-      "T-24-07 Ход: один разбор секций конфигурации",
-      "T-24-06 Ход: удалить nearEdge, писать матрицу психотипа, записи в транзакции",
-      "T-23-03 Кнопка стопа ковки и reasoning_effort"
+      "T-24-04 Каст: узкий запрос справки, словоформы, общий разбор тегов имени"
     ]
   }
 }

@@ -65,9 +65,6 @@
 
 // LoadWhitelist читает секцию ports.whitelist из файла конфигурации.
 → func LoadWhitelist(path string) (Whitelist, error) {
-
-// readWhitelist разбирает топ-ключ `ports:`, внутри — список `whitelist:`.
-→ func readWhitelist(path string) ([]string, error) {
 ```
 
 ### internal/portgate/portgate_linux.go
@@ -126,7 +123,8 @@
 → func descendantOfWin(pid, root uint32, parents map[uint32]uint32) bool {
 ```
 
-## История коммитов (2)
+## История коммитов (3)
 
+- T-30-01 Семь секций config.yaml — на configyaml
 - T-01-12 Порт-гейт при старте
 - T-01-02: package layout, import direction, ARCHITECTURE.md contracts (F-12.1, F-12.6)

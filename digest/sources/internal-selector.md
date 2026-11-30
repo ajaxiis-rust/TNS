@@ -33,12 +33,10 @@
 // DefaultSawConfig возвращает параметры, совпадающие со значениями config.yaml.
 → func DefaultSawConfig() SawConfig {
 
-// LoadSawConfig читает секцию saw из файла конфигурации.
+// LoadSawConfig читает секцию saw из файла конфигурации: скалярные поля
+// rise_min, rise_max, peak, fall, flat. Нет ключа или нечисловое значение —
+// умолчание.
 → func LoadSawConfig(path string) (SawConfig, error) {
-
-// parseSawSection разбирает топ-ключ `saw:` со скалярными полями rise_min,
-// rise_max, peak, fall, flat.
-→ func parseSawSection(data string) (SawConfig, error) {
 
 // MoodLink — связь настроения реплики с психотипом (LT-09.9): эхо или контрапункт.
 // Тип задаёт психотип; Пила получает его готовым и применяет множитель наклона.
@@ -182,7 +180,8 @@
 → func RecommendationCode(r Recommendation) int {
 ```
 
-## История коммитов (2)
+## История коммитов (3)
 
+- T-30-01 Семь секций config.yaml — на configyaml
 - T-03-09 Селектор — единственный судья
 - T-03-06 Пила

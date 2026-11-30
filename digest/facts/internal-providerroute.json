@@ -3,13 +3,13 @@
   "import_path": "tns65/internal/providerroute",
   "is_main": false,
   "loc": {
-    "code": 691,
+    "code": 658,
     "test": 942
   },
   "files": [
     {
       "file": "internal/providerroute/chat_weaver.go",
-      "loc": 68,
+      "loc": 51,
       "test": 0
     },
     {
@@ -19,7 +19,7 @@
     },
     {
       "file": "internal/providerroute/route.go",
-      "loc": 224,
+      "loc": 208,
       "test": 0
     },
     {
@@ -65,6 +65,8 @@
     "Tasks": 3
   },
   "internal_imports": [
+    "tns65/internal/configyaml",
+    "tns65/internal/enginepath",
     "tns65/internal/journal",
     "tns65/internal/llmparams",
     "tns65/internal/models",
@@ -85,8 +87,10 @@
   ],
   "markers": [],
   "git": {
-    "commits": 6,
+    "commits": 8,
     "recent_subjects": [
+      "T-30-04 Один подъём к корню go.mod",
+      "T-30-01 Семь секций config.yaml — на configyaml",
       "T-27-03 WebAPI: сервис с явными зависимостями",
       "T-23-01 402 выводит провайдера из маршрута",
       "fix(llm): gen_timeout в HTTP-клиентах слота + новые ключи llm:",

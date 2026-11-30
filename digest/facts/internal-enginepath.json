@@ -1,0 +1,55 @@
+{
+  "package": "internal/enginepath",
+  "import_path": "tns65/internal/enginepath",
+  "is_main": false,
+  "loc": {
+    "code": 51,
+    "test": 73
+  },
+  "files": [
+    {
+      "file": "internal/enginepath/enginepath.go",
+      "loc": 51,
+      "test": 0
+    },
+    {
+      "file": "internal/enginepath/enginepath_test.go",
+      "loc": 73,
+      "test": 1
+    }
+  ],
+  "exported_functions": [
+    "Root",
+    "RootFrom"
+  ],
+  "wiring_external_callers": {
+    "Root": 12,
+    "RootFrom": 1
+  },
+  "internal_imports": [],
+  "importers": [
+    "cmd/tns65-lemmaru/main.go",
+    "cmd/tns65/main.go",
+    "internal/censor/censor.go",
+    "internal/deepread/run.go",
+    "internal/providerroute/chat_weaver.go",
+    "internal/turn/composition.go",
+    "internal/webapi/chat_lemmatizer_pack.go",
+    "internal/webapi/handlers_monitor.go",
+    "internal/webapi/service.go",
+    "internal/workshop/censor_profile.go",
+    "internal/workshop/editcensor.go",
+    "internal/workshop/forge_book.go"
+  ],
+  "importers_test": [
+    "internal/censor/censor_test.go",
+    "internal/censor/refusal_test.go"
+  ],
+  "markers": [],
+  "git": {
+    "commits": 1,
+    "recent_subjects": [
+      "T-30-04 Один подъём к корню go.mod"
+    ]
+  }
+}

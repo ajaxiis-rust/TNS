@@ -148,3 +148,13 @@ D-180…D-184 (клоны parseConfigSection, восемь подъёмов к g
 для чтения). Отчёт —
 `work/DEBT-DUP-AUDIT-20261130.md`; план волны P28 «Один модуль вместо
 копипаста» — `fine/plan/30-antipattern-wave.md`.
+
+Волна P28 (2026-11-30): план `fine/plan/30-antipattern-wave.md`, два этапа
+workflow `tns65-debt-wave`. Закрыты 8 записей задачами T-30-01…07:
+D-128 и D-180 (самописные разборы config.yaml и клоны parseConfigSection →
+`internal/configyaml`), D-118 (глобальные переменные → зависимости),
+D-181 (восемь подъёмов к go.mod → `internal/enginepath`), D-102 (языковой
+пакет из конфигурации во всех местах), D-122 (манифест через
+`langpack.LoadManifest`), D-182 и D-183 (секция llm: через llmparams;
+туннель с тайм-аутом). Полные гейты зелёные. Открыто 65 записей
+(30 средняя, 30 низкая, 5 высокая).

@@ -293,12 +293,9 @@
 // DefaultSlotsConfig возвращает значения, совпадающие с engine/config.yaml.
 → func DefaultSlotsConfig() SlotsConfig {
 
-// LoadSlotsConfig читает секцию slots из файла конфигурации.
+// LoadSlotsConfig читает секцию slots из файла конфигурации: скалярные поля
+// default и gemini_host.
 → func LoadSlotsConfig(path string) (SlotsConfig, error) {
-
-// parseSlotsSection разбирает топ-ключ `slots:` со скалярными полями default и
-// gemini_host.
-→ func parseSlotsSection(data string) (SlotsConfig, error) {
 
 // Chat — контракт провайдера генерации (шаг 1): чат со стримингом чанков и
 // отменой по контексту. Реализации: ProviderClient (внешний провайдер), Weaver
@@ -407,13 +404,25 @@
 // провайдера ответ генерируется на этом станке.
 → const DefaultWeaverURL = "http://127.0.0.1:5001"
 
-// fallbackChat — фабрика локальной запаски для деградации (MD-07). В проде —
-// NewWeaver(DefaultWeaverURL); тесты подменяют на подставной слот, не занимая :5001.
-→ var fallbackChat = func() (Chat, error) {
+// DefaultCallJournalPath — заводской журнал вызовов станка
+// (engine/state/usage.jsonl) относительно рабочей папки ядра.
+→ const DefaultCallJournalPath = "state/usage.jsonl"
 
-// CallJournalPath — журнал вызовов станка (engine/state/usage.jsonl)
-// относительно рабочей папки ядра; подменяется в тестах.
-→ var CallJournalPath = filepath.Join("state", "usage.jsonl")
+// ProviderConfig — настройки провайдеров генерации, общие для слотов: журнал
+// вызовов и фабрика локальной запаски (MD-07). Нулевые поля означают заводские
+// значения; экземпляр передаётся зависимостью, поэтому две конфигурации в
+// одном процессе не делят состояние.
+→ type ProviderConfig struct {
+
+// DefaultProviderConfig — заводские настройки провайдеров: журнал
+// state/usage.jsonl и локальная запаска на DefaultWeaverURL.
+→ func DefaultProviderConfig() ProviderConfig {
+
+// CallJournal — путь журнала вызовов: пустое поле — заводской путь.
+→ func (c ProviderConfig) CallJournal() string {
+
+// fallback — фабрика локальной запаски: nil — заводская :5001.
+→ func (c ProviderConfig) fallback() func() (Chat, error) {
 
 // CallRecord — одна JSON-строка журнала вызовов слота (FIX-4, шаг 4): роль и
 // провайдер слота, время вызова, длительность, ошибка и остаток лимита из
@@ -439,7 +448,7 @@
 // путём PathFallback — ход не прерван. Деградация пишется событием slot.degraded;
 // вызов учитывается в usage и дописывается в журнал вызовов usagePath (роль path).
 // Пустые logger/usagePath — событие и запись пропускаются.
-→ func CompleteChat(ctx context.Context, chat Chat, prompt, path string, usage *Usage, logger *journal.Logger, usagePath string) (text string, outPath string) {
+→ func (c ProviderConfig) CompleteChat(ctx context.Context, chat Chat, prompt, path string, usage *Usage, logger *journal.Logger, usagePath string) (text string, outPath string) {
 
 // collectStream собирает весь текст стрима слота. empty — стрим закрылся без
 // чанков (пустой ответ); nil-канал тоже считается пустым ответом.
@@ -448,7 +457,7 @@
 // degradeChat — деградация на локальную запаску :5001 (MD-07): событие
 // slot.degraded в журнал, затем генерация ответа запаской. Запасной вызов слота
 // local тоже дописывается в журнал вызовов.
-→ func degradeChat(ctx context.Context, prompt, role string, logger *journal.Logger, usagePath string) (string, string) {
+→ func (c ProviderConfig) degradeChat(ctx context.Context, prompt, role string, logger *journal.Logger, usagePath string) (string, string) {
 ```
 
 ### internal/models/weaver.go
@@ -505,8 +514,10 @@
 → func (w *Weaver) StreamParams(ctx context.Context, prompt string, params GenerateParams) (<-chan string, error) {
 ```
 
-## История коммитов (19)
+## История коммитов (21)
 
+- T-30-03 Глобальные переменные четырёх пакетов — в зависимости
+- T-30-01 Семь секций config.yaml — на configyaml
 - T-23-03 Кнопка стопа ковки и reasoning_effort
 - T-23-02 Разбор JSON-потока Gemini
 - T-23-01 402 выводит провайдера из маршрута

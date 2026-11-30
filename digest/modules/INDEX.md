@@ -16,6 +16,7 @@
 | M-12 | internal/db | modules/M-12-internal-db.md | дистиллирован |
 | M-13 | internal/deepread | modules/M-13-internal-deepread.md | дистиллирован |
 | M-14 | internal/embedserver | modules/M-14-internal-embedserver.md | в сборной M-00 |
+| M-44 | internal/enginepath | modules/M-44-internal-enginepath.md | в сборной M-00 |
 | M-15 | internal/geo | modules/M-15-internal-geo.md | в сборной M-00 |
 | M-16 | internal/journal | modules/M-16-internal-journal.md | в сборной M-00 |
 | M-17 | internal/langpack | modules/M-17-internal-langpack.md | дистиллирован |
