@@ -9,7 +9,7 @@ set -uo pipefail
 # Пишет <root>/digest/sources/<пакет-со-слэшами-на-черты>.md; --out <dir> —
 # другой каталог вывода (для сверки идемпотентности в digest-check.sh).
 # exit 0 — файл записан; 2 — ошибка запуска.
-# Детерминизм: один коммит и одно дерево → побайтно одинаковый вывод.
+# Детерминизм: одно дерево пакета → побайтно одинаковый вывод (от HEAD не зависит).
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -50,8 +50,6 @@ cd "$ENGINE"
 [ -d "$PKG" ] || { echo "digest-sources: нет каталога пакета: $PKG" >&2; exit 2; }
 
 name="$(printf '%s' "$PKG" | tr '/' '-')"
-head_sha="$(git rev-parse --short HEAD 2>/dev/null)"
-head_subj="$(git log -1 --pretty='%s' 2>/dev/null)"
 git_count="$(git log --oneline -- "$PKG" 2>/dev/null | wc -l)"
 
 # comment_blocks — блоки //-комментариев файла; за блоком строка «→ » с первой
@@ -94,7 +92,6 @@ tmp="$(mktemp)"
   echo "файлов кода (тесты не входят) и заголовки коммитов пакета. Комментарии"
   echo "дословные, с внутренними терминами; перевод на обычный язык — задача"
   echo "автора страницы. Регенерация: bash scripts/digest-sources.sh $PKG."
-  echo "Дерево: ${head_sha} ${head_subj}"
   echo
   echo "## Комментарии кода"
   echo
