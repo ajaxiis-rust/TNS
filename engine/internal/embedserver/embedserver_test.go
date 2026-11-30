@@ -58,6 +58,14 @@ func bagEmbedding(text string) []float64 {
 	return vec
 }
 
+// flatEmbedding — плоский ненулевой вектор: подмена эмбеддера без смыслового
+// пулинга (все фразы дают один вектор).
+func flatEmbedding() []float64 {
+	vec := make([]float64, models.EmbedDim)
+	vec[0] = 1
+	return vec
+}
+
 func TestArgs(t *testing.T) {
 	s := Spec{Bin: "bin/llama-server", ModelPath: "models/bge-m3-Q8_0.gguf", Threads: 8}
 	got := s.Args()
@@ -110,9 +118,12 @@ func TestCheckBadPooling(t *testing.T) {
 		case "/health":
 			w.WriteHeader(http.StatusOK)
 		case "/v1/embeddings":
+			// Плоский ненулевой вектор на каждую фразу: нулевой эмбеддер теперь
+			// ошибка «нулевой вектор» (D-133), а косинус-проверке нужен одинаковый
+			// ненулевой вектор — близкие фразы не окажутся ближе далёких.
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"data": []any{map[string]any{"embedding": make([]float64, models.EmbedDim)}},
+				"data": []any{map[string]any{"embedding": flatEmbedding()}},
 			})
 		default:
 			http.NotFound(w, r)

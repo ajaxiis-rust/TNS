@@ -194,8 +194,11 @@ func TestEmbedClient(t *testing.T) {
 			t.Errorf("тело запроса: %v", err)
 		}
 		gotModel = req.Model
+		// Плоский ненулевой вектор: нулевой эмбеддер — ошибка «нулевой вектор» (D-133).
+		emb := make([]float64, models.EmbedDim)
+		emb[0] = 1
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"data": []any{map[string]any{"embedding": make([]float64, models.EmbedDim)}},
+			"data": []any{map[string]any{"embedding": emb}},
 		})
 	}))
 	defer srv.Close()

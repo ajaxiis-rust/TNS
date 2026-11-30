@@ -462,7 +462,9 @@ func verneFreePort(t *testing.T) int {
 }
 
 // verneSetWebPort прописывает порт в секцию web копии config.yaml рабочего
-// каталога: ядро читает конфиг из своего cwd.
+// каталога и добавляет его в ports.whitelist: ядро читает конфиг из своего cwd,
+// а порт-гейт после старта сверяет слушателей с белым списком (D-135) — порт
+// свободный, но без записи в списке ядро гасит свой же веб-сервер.
 func verneSetWebPort(t *testing.T, dir string, port int) {
 	t.Helper()
 	path := filepath.Join(dir, "config.yaml")
@@ -472,24 +474,39 @@ func verneSetWebPort(t *testing.T, dir string, port int) {
 	}
 	lines := strings.Split(string(raw), "\n")
 	inWeb, done := false, false
-	for i, line := range lines {
+	inPorts, listed := false, false
+	out := make([]string, 0, len(lines)+1)
+	for _, line := range lines {
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			out = append(out, line)
 			continue
 		}
 		if line == trimmed {
 			inWeb = trimmed == "web:"
+			inPorts = trimmed == "ports:"
+			out = append(out, line)
 			continue
 		}
 		if inWeb && strings.HasPrefix(trimmed, "port:") {
-			lines[i] = "  port: " + strconv.Itoa(port)
+			out = append(out, "  port: "+strconv.Itoa(port))
 			done = true
+			continue
 		}
+		if inPorts && !listed && trimmed == "whitelist:" {
+			out = append(out, line, "    - 127.0.0.1:"+strconv.Itoa(port))
+			listed = true
+			continue
+		}
+		out = append(out, line)
 	}
 	if !done {
 		t.Fatalf("config.yaml: секция web без поля port")
 	}
-	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
+	if !listed {
+		t.Fatalf("config.yaml: секция ports без whitelist")
+	}
+	if err := os.WriteFile(path, []byte(strings.Join(out, "\n")), 0o644); err != nil {
 		t.Fatalf("config.yaml прогона: %v", err)
 	}
 }

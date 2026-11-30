@@ -60,6 +60,7 @@
 | 0009_pool_names | literary | T-22-05 |
 | 0010_character_forms | literary | T-22-08 |
 | 0011_character_emotion | literary | T-25-06 |
+| 0012_sediment_slots | literary | T-31-04 |
 | 0001_init | world | T-01-06 |
 | 0003_workshop_queue | world | T-02-11 |
 | 0004_saw | world | T-03-06 |
