@@ -136,7 +136,7 @@ func senseMarks(chunk SalienceChunk, layer *SenseLayer) map[string][]senseMark {
 			keys = append(keys, senseKey{lemma: parse.Lemma, pos: parse.Pos})
 		}
 	}
-	decisions := layer.Dict.ResolveWithVectors(tokens, chunk.Text, layer.Vector)
+	decisions := layer.Dict.ResolveWithVectors(tokens, layer.Vector)
 	if len(decisions) == 0 {
 		return nil
 	}

@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"tns65/internal/bank"
+	"tns65/internal/deepread"
 	"tns65/internal/lemmarpc"
+	"tns65/internal/testkit"
 )
 
 // sceneTagPackDirForTest — каталог пакета ru от корня движка.
@@ -38,6 +40,46 @@ func TestSceneCategoryTags(t *testing.T) {
 	}
 	if !containsString(tags, "восприятие") {
 		t.Fatalf("sceneTags = %v, want тег намерения", tags)
+	}
+}
+
+// TestSceneTagLayersUseTurnEmbedder — D-165: загрузчик векторов хода доходит до
+// смыслового слоя тегов сцены и тратит вызовы на омоним; без загрузчика слоя
+// векторов нет, а слой с загрузчиком кэшируется отдельно от слоя без него.
+func TestSceneTagLayersUseTurnEmbedder(t *testing.T) {
+	packDir := sceneTagPackDirForTest(t)
+	emb := testkit.NewFakeEmbed()
+	withVectors := loadSceneTagLayers(packDir, emb)
+	if withVectors.senses == nil || withVectors.senses.Vector == nil {
+		t.Fatal("слой смыслов без векторного счёта при загрузчике хода")
+	}
+	if withVectors.senses.Vector.Weight() != deepread.DefaultSalienceConfig().SensesEmbedWeight {
+		t.Fatalf("вес векторного счёта %g, ожидался вес настроек смыслов",
+			withVectors.senses.Vector.Weight())
+	}
+	plain := loadSceneTagLayers(packDir, nil)
+	if plain.senses == nil {
+		t.Fatal("без загрузчика смысловой слой не загружен")
+	}
+	if plain.senses.Vector != nil {
+		t.Fatal("без загрузчика собран векторный слой смыслов")
+	}
+
+	st := &TurnState{
+		Embedder: emb,
+		Cut: Cut{Segments: []Segment{{
+			Text: "Замок стоит у реки.",
+			Tokens: []lemmarpc.Token{
+				{Form: "замок", Lemma: "замок", Pos: "NOUN"},
+				{Form: "ров", Lemma: "ров", Pos: "NOUN"},
+				{Form: "решётка", Lemma: "решётка", Pos: "NOUN"},
+				{Form: "рыцарь", Lemma: "рыцарь", Pos: "NOUN"},
+			},
+		}}},
+	}
+	sceneTagsFrom(packDir, st)
+	if emb.Calls() == 0 {
+		t.Fatal("эмбеддер хода не вызывался: векторный счёт смыслов не подключён")
 	}
 }
 

@@ -7,16 +7,24 @@ package turn
 // пусто и Челнок уходит в fallback.
 
 import (
+	"context"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"tns65/internal/deepread"
+	"tns65/internal/llmparams"
+	"tns65/internal/models"
 )
 
 // defaultPackLang — язык пакета поставки, когда конвейер его не задал.
 const defaultPackLang = "ru"
+
+// defaultSenseEmbedTimeout — потолок задержки одного вызова эмбеддера смыслов
+// сцены, когда настройки хода не задали llm.gen_timeout (D-165).
+const defaultSenseEmbedTimeout = 5 * time.Second
 
 // packDir — каталог языкового пакета из конфигурации конвейера (D-057); пусто —
 // пакет поставки packs/<Lang> от корня движка. Корня нет — пусто: пакет не
@@ -70,7 +78,7 @@ func sceneTagsFrom(packDir string, st *TurnState) []string {
 // берётся при любом ненулевом скоре — важна не полоса, а пересечение с тегами
 // записи банка.
 func sceneCategoryTags(packDir string, st *TurnState) []string {
-	layers := loadSceneTagLayers(packDir)
+	layers := loadSceneTagLayers(packDir, st.Embedder)
 	if layers == nil || len(layers.dicts) == 0 || len(st.Cut.Segments) == 0 {
 		return nil
 	}
@@ -110,23 +118,61 @@ func sceneCategoryTags(packDir string, st *TurnState) []string {
 }
 
 // loadSceneTagLayers читает словари и смыслы пака; ошибка чтения кэшируется как
-// пустой слой — ход не деградирует из-за отсутствия пакета.
-func loadSceneTagLayers(packDir string) *sceneTagLayers {
+// пустой слой — ход не деградирует из-за отсутствия пакета. Загрузчик векторов
+// хода (D-165) подключает к смыслам векторный счёт в пределах потолка задержки;
+// слой с загрузчиком и без него — разные записи кэша.
+func loadSceneTagLayers(packDir string, embed models.Embedder) *sceneTagLayers {
 	if packDir == "" {
 		return &sceneTagLayers{}
 	}
-	if cached, ok := sceneTagCache.Load(packDir); ok {
+	key := packDir
+	if embed != nil {
+		key += "\x00vec"
+	}
+	if cached, ok := sceneTagCache.Load(key); ok {
 		return cached.(*sceneTagLayers)
 	}
 	layers := &sceneTagLayers{}
 	if dicts, err := deepread.LoadDictionaries(packDir); err == nil {
 		layers.dicts = dicts
-		if senses, err := deepread.LoadSenseLayer(packDir, deepread.DefaultSalienceConfig()); err == nil {
+		embeds := make([]models.Embedder, 0, 1)
+		if embed != nil {
+			embeds = append(embeds, newSenseEmbedder(embed))
+		}
+		if senses, err := deepread.LoadSenseLayer(packDir, deepread.DefaultSalienceConfig(), embeds...); err == nil {
 			layers.senses = senses
 		}
 	}
-	actual, _ := sceneTagCache.LoadOrStore(packDir, layers)
+	actual, _ := sceneTagCache.LoadOrStore(key, layers)
 	return actual.(*sceneTagLayers)
+}
+
+// senseEmbedder ограничивает задержку векторного счёта смыслов на ходе: потолок
+// одного вызова — из настроек хода (llm.gen_timeout); зависший эмбеддер
+// обрывается по нему, а не держит стадию. Ошибка загрузчика отключает векторный
+// счёт смыслов до конца прогона, теги сцены остаются триггерными (D-165).
+type senseEmbedder struct {
+	emb     models.Embedder
+	timeout time.Duration
+}
+
+// newSenseEmbedder оборачивает загрузчик векторов хода потолком задержки.
+func newSenseEmbedder(emb models.Embedder) models.Embedder {
+	timeout := llmparams.Timeout()
+	if timeout <= 0 {
+		timeout = defaultSenseEmbedTimeout
+	}
+	return &senseEmbedder{emb: emb, timeout: timeout}
+}
+
+// Embed — вызов загрузчика с дедлайном потолка задержки.
+func (e *senseEmbedder) Embed(ctx context.Context, text string) ([]float32, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	callCtx, cancel := context.WithTimeout(ctx, e.timeout)
+	defer cancel()
+	return e.emb.Embed(callCtx, text)
 }
 
 // segmentLemmas — разбор сегмента для словарей: токены лемматизатора с формами

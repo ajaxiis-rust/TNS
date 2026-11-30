@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"tns65/internal/senses"
@@ -70,6 +71,19 @@ func (e *failEmbed) Embed(context.Context, string) ([]float32, error) {
 	return nil, errors.New("эмбеддер недоступен")
 }
 
+// windowTokens — токены абзаца окна омонима: сам омоним и слова окна в одной
+// системе координат (Line с 1, Index с 0), как у лемматизатора. Лемма слова окна
+// нейтральна: триггерный счёт пуст, смысл решает вектор по формам окна.
+func windowTokens(lemma, window string) []senses.Token {
+	words := strings.Fields(window)
+	tokens := make([]senses.Token, 0, len(words)+1)
+	tokens = append(tokens, senses.Token{Form: lemma, Lemma: lemma, POS: "NOUN", Line: 1})
+	for i, word := range words {
+		tokens = append(tokens, senses.Token{Form: word, Lemma: "слово", POS: "NOUN", Line: 1, Index: i + 1})
+	}
+	return tokens
+}
+
 // TestSenseVectors — центроиды смыслов (шаг 5): при пустых триггерах смысл
 // выбирается по близости контекста, центроиды считаются лениво и
 // переиспользуются, контексты пака покрывают все смыслы senses.json.
@@ -88,11 +102,11 @@ func TestSenseVectors(t *testing.T) {
 		t.Fatal("слой векторов не собрался")
 	}
 
-	// Окно — первый контекст смысла «строение»; других токенов в абзаце нет,
-	// поэтому триггерный счёт пуст и решает вектор.
+	// Окно — первый контекст смысла «строение»; триггеров в нём нет, поэтому
+	// триггерный счёт пуст и решает вектор.
 	window := contextsOf(t, "замок", "строение")[0]
-	tokens := []senses.Token{{Form: "замок", Lemma: "замок", POS: "NOUN", Line: 1, Index: 0}}
-	got := d.ResolveWithVectors(tokens, "замок "+window, layer)
+	tokens := windowTokens("замок", window)
+	got := d.ResolveWithVectors(tokens, layer)
 	if len(got) != 1 {
 		t.Fatalf("решений %d, ожидалось 1", len(got))
 	}
@@ -107,21 +121,27 @@ func TestSenseVectors(t *testing.T) {
 		t.Fatal("эмбеддер не вызывался")
 	}
 
-	// Повторный чанк книги берёт готовые центроиды: новый вызов только окно.
+	// Повторный чанк книги берёт готовые и центроиды, и вектор окна (D-164):
+	// нового вызова эмбеддера нет.
 	calls := embed.Calls()
-	again := d.ResolveWithVectors(tokens, "замок "+window, layer)
-	if grow := embed.Calls() - calls; grow != 1 {
-		t.Fatalf("повторный разбор вызвал эмбеддер %d раз, ожидался 1 (окно)", grow)
+	again := d.ResolveWithVectors(tokens, layer)
+	if grow := embed.Calls() - calls; grow != 0 {
+		t.Fatalf("повторный разбор вызвал эмбеддер %d раз, ожидалось 0 (кэш окна)", grow)
 	}
 	if !reflect.DeepEqual(again, got) {
 		t.Fatalf("повторный разбор дал %+v, первый %+v", again, got)
 	}
 
-	// Контекст второго смысла того же омонима переводит решение на него.
+	// Контекст второго смысла того же омонима переводит решение на него; новое
+	// окно — один вызов эмбеддера.
 	rival := contextsOf(t, "замок", "запирающее устройство")[0]
-	got = d.ResolveWithVectors(tokens, "замок "+rival, layer)
+	calls = embed.Calls()
+	got = d.ResolveWithVectors(windowTokens("замок", rival), layer)
 	if len(got) != 1 || !got[0].Decided || got[0].Sense != "запирающее устройство" {
 		t.Fatalf("решение %+v, ожидался смысл «запирающее устройство»", got)
+	}
+	if grow := embed.Calls() - calls; grow != 1 {
+		t.Fatalf("новое окно вызвало эмбеддер %d раз, ожидался 1", grow)
 	}
 }
 
@@ -132,7 +152,6 @@ func TestSenseVectorsFallback(t *testing.T) {
 	contexts := loadContexts(t, d)
 
 	tokens := sentenceTokens("замок", []string{"ров", "решётка", "рыцарь"})
-	text := "замок ров решётка рыцарь"
 	base := d.Resolve(tokens)
 	if len(base) != 1 || !base[0].Decided || base[0].Sense != "строение" {
 		t.Fatalf("триггерное решение %+v, ожидался смысл «строение»", base)
@@ -141,7 +160,7 @@ func TestSenseVectorsFallback(t *testing.T) {
 	// Недоступный эмбеддер: решение то же, ошибка прогон не валит.
 	bad := &failEmbed{}
 	broken := senses.NewVectorLayer(d, contexts, bad, senses.DefaultEmbedWeight)
-	got := d.ResolveWithVectors(tokens, text, broken)
+	got := d.ResolveWithVectors(tokens, broken)
 	if !reflect.DeepEqual(got, base) {
 		t.Fatalf("недоступный эмбеддер дал %+v, триггерное решение %+v", got, base)
 	}
@@ -149,7 +168,7 @@ func TestSenseVectorsFallback(t *testing.T) {
 		t.Fatal("эмбеддер не вызывался")
 	}
 	calls := bad.calls
-	got = d.ResolveWithVectors(tokens, text, broken)
+	got = d.ResolveWithVectors(tokens, broken)
 	if !reflect.DeepEqual(got, base) {
 		t.Fatalf("повтор с недоступным эмбеддером дал %+v, ожидалось %+v", got, base)
 	}
@@ -160,7 +179,7 @@ func TestSenseVectorsFallback(t *testing.T) {
 	// Вес 0 — ровно поведение T-15-02, эмбеддер не вызывается.
 	embed := testkit.NewFakeEmbed()
 	off := senses.NewVectorLayer(d, contexts, embed, 0)
-	got = d.ResolveWithVectors(tokens, text, off)
+	got = d.ResolveWithVectors(tokens, off)
 	if !reflect.DeepEqual(got, base) {
 		t.Fatalf("вес 0 дал %+v, ожидалось %+v", got, base)
 	}

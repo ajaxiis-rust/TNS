@@ -184,13 +184,13 @@ func Load(path string) (*Dictionary, error) {
 // ±WindowRadius токенов в пределах абзаца (Line); триггер считается один раз
 // независимо от числа вхождений, сам токен-омоним триггером не бывает.
 func (d *Dictionary) Resolve(tokens []Token) []Decision {
-	return d.resolve(tokens, "", nil)
+	return d.resolve(tokens, nil)
 }
 
 // resolve — общий путь Resolve и ResolveWithVectors (T-15-03): к триггерному
-// счёту смысла прибавляется векторный вклад слоя layer, text — текст чанка для
-// сборки окна эмбеддинга.
-func (d *Dictionary) resolve(tokens []Token, text string, layer *VectorLayer) []Decision {
+// счёту смысла прибавляется векторный вклад слоя layer; окно эмбеддинга
+// собирается из среза токенов (D-162).
+func (d *Dictionary) resolve(tokens []Token, layer *VectorLayer) []Decision {
 	if d == nil || len(tokens) == 0 {
 		return nil
 	}
@@ -202,7 +202,7 @@ func (d *Dictionary) resolve(tokens []Token, text string, layer *VectorLayer) []
 		}
 		var bonus []float64
 		if layer != nil {
-			bonus = layer.scores(entries, WindowText(text, tokens, i))
+			bonus = layer.scores(entries, windowText(tokens, i))
 		}
 		out = append(out, decide(i, entries, window(tokens, i), bonus))
 	}

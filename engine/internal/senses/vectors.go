@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"unicode"
 
 	"tns65/internal/models"
@@ -138,13 +139,23 @@ func senseKeyOf(lemma, pos, sense string) string {
 	return groupKey(lemma, pos) + "\x00" + sense
 }
 
+// properNounBreaks — знаки, после которых слово с заглавной буквы начинает
+// предложение, а не оказывается именем собственным (D-167): конец фразы,
+// двоеточие, тире и открывающая кавычка.
+const properNounBreaks = ".!?…:—–«„\"'‘“"
+
 // hasProperNoun сообщает, что в тексте есть слово с заглавной буквы не в начале
 // предложения: имена собственные в контекстах смыслов запрещены (шаг 1).
+// Открывающая кавычка перед словом на решение не влияет (D-167).
 func hasProperNoun(text string) bool {
 	var prev rune
 	for _, word := range strings.Fields(text) {
+		word = strings.TrimLeft(word, "«„\"'‘“")
+		if word == "" {
+			continue
+		}
 		runes := []rune(word)
-		if unicode.IsUpper(runes[0]) && prev != 0 && !strings.ContainsRune(".!?…", prev) {
+		if unicode.IsUpper(runes[0]) && prev != 0 && !strings.ContainsRune(properNounBreaks, prev) {
 			return true
 		}
 		prev = runes[len(runes)-1]
@@ -154,14 +165,19 @@ func hasProperNoun(text string) bool {
 
 // VectorLayer — слой эмбеддингов прогона (шаг 2–3): эмбеддер, вес
 // deepread.senses_embed_weight и центроиды смыслов. Центроид смысла считается
-// лениво при первом его омониме и переиспользуется всеми чанками книги; ошибка
-// эмбеддера отключает слой до конца прогона, счёт остаётся триггерным.
+// лениво при первом его омониме и переиспользуется всеми чанками книги; вектор
+// окна кэшируется по тексту окна (D-164) — одинаковое окно у нескольких
+// разборов омонима уходит в эмбеддер один раз. Слой общий для прогона и живого
+// хода, поэтому кэши и признак отказа закрыты замком. Ошибка эмбеддера
+// отключает слой до конца прогона, счёт остаётся триггерным.
 type VectorLayer struct {
+	mu        sync.Mutex
 	dict      *Dictionary
 	contexts  *Contexts
 	embed     models.Embedder
 	weight    float64
 	centroids map[string][]float32
+	windows   map[string][]float32
 	down      bool
 }
 
@@ -177,6 +193,7 @@ func NewVectorLayer(dict *Dictionary, contexts *Contexts, embed models.Embedder,
 		embed:     embed,
 		weight:    weight,
 		centroids: make(map[string][]float32),
+		windows:   make(map[string][]float32),
 	}
 }
 
@@ -192,21 +209,21 @@ func (l *VectorLayer) Weight() float64 {
 // смысла — trigger_score + weight × cosine(окно, центроид). Недоступный
 // эмбеддер оставляет только триггерный счёт, прогон не падает; nil-слой —
 // поведение T-15-02.
-func (d *Dictionary) ResolveWithVectors(tokens []Token, text string, layer *VectorLayer) []Decision {
+func (d *Dictionary) ResolveWithVectors(tokens []Token, layer *VectorLayer) []Decision {
 	if layer == nil {
 		return d.Resolve(tokens)
 	}
-	return d.resolve(tokens, text, layer)
+	return d.resolve(tokens, layer)
 }
 
 // scores возвращает векторный вклад смыслов группы: вес × близость окна к
 // центроиду смысла. nil — окно не собралось, векторы недоступны или слой
 // отключён: счёт остаётся триггерным.
 func (l *VectorLayer) scores(entries []Sense, windowText string) []float64 {
-	if l == nil || l.down || strings.TrimSpace(windowText) == "" {
+	if l == nil || l.failed() || strings.TrimSpace(windowText) == "" {
 		return nil
 	}
-	vec := l.embedText(windowText)
+	vec := l.windowVector(windowText)
 	if len(vec) == 0 {
 		return nil
 	}
@@ -225,7 +242,10 @@ func (l *VectorLayer) scores(entries []Sense, windowText string) []float64 {
 // контекстов, посчитанное один раз на прогон.
 func (l *VectorLayer) centroidOf(s Sense) []float32 {
 	key := senseKeyOf(s.Lemma, s.POS, s.Sense)
-	if centroid, ok := l.centroids[key]; ok {
+	l.mu.Lock()
+	centroid, ok := l.centroids[key]
+	l.mu.Unlock()
+	if ok {
 		return centroid
 	}
 	contexts := l.contexts.bySense[key]
@@ -249,18 +269,39 @@ func (l *VectorLayer) centroidOf(s Sense) []float32 {
 			sum[i] += float64(x)
 		}
 	}
-	centroid := normalize(sum)
+	centroid = normalize(sum)
 	if len(centroid) == 0 {
 		return nil
 	}
+	l.mu.Lock()
 	l.centroids[key] = centroid
+	l.mu.Unlock()
 	return centroid
+}
+
+// windowVector — вектор текста окна из кэша прогона (D-164): одинаковое окно
+// у нескольких разборов омонима эмбеддится один раз.
+func (l *VectorLayer) windowVector(text string) []float32 {
+	l.mu.Lock()
+	vec, ok := l.windows[text]
+	l.mu.Unlock()
+	if ok {
+		return vec
+	}
+	vec = l.embedText(text)
+	if len(vec) == 0 {
+		return nil
+	}
+	l.mu.Lock()
+	l.windows[text] = vec
+	l.mu.Unlock()
+	return vec
 }
 
 // embedText возвращает нормализованный вектор текста; ошибка эмбеддера
 // отключает слой до конца прогона.
 func (l *VectorLayer) embedText(text string) []float32 {
-	if l.down {
+	if l.failed() {
 		return nil
 	}
 	raw, err := l.embed.Embed(context.Background(), text)
@@ -279,9 +320,18 @@ func (l *VectorLayer) embedText(text string) []float32 {
 	return out
 }
 
+// failed сообщает, что слой отключён ошибкой эмбеддера.
+func (l *VectorLayer) failed() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.down
+}
+
 // fail отключает слой: дальше счёт остаётся триггерным.
 func (l *VectorLayer) fail() {
+	l.mu.Lock()
 	l.down = true
+	l.mu.Unlock()
 }
 
 // normalize приводит вектор к единичной L2-норме; нулевой вектор — nil.
@@ -326,33 +376,56 @@ func cosine(a, b []float32) float64 {
 	return cos
 }
 
-// WindowText собирает текст окна омонима tokens[at] (шаг 4) из текста чанка:
-// слова строки абзаца (Line с 1) в ±WindowRadius от позиции токена (Index с 0),
-// без самого омонима — как в триггерном окне. Пусто — окно не собралось.
-func WindowText(text string, tokens []Token, at int) string {
-	if text == "" || at < 0 || at >= len(tokens) {
+// windowText собирает текст окна омонима tokens[at] (шаг 4) из форм токенов:
+// слова абзаца (Line) в ±WindowRadius от позиции токена в срезе — та же система
+// координат, что у триггерного окна (D-162), поэтому выброшенное лемматизатором
+// слово не сдвигает окно. Сам омоним (и остальные разборы того же слова) в окно
+// не попадает. Пусто — окно не собралось.
+func windowText(tokens []Token, at int) string {
+	if at < 0 || at >= len(tokens) {
 		return ""
 	}
-	lines := strings.Split(text, "\n")
-	line := tokens[at].Line - 1
-	if line < 0 || line >= len(lines) {
-		return ""
-	}
-	words := strings.Fields(lines[line])
-	idx := tokens[at].Index
-	if idx < 0 || idx >= len(words) {
-		return ""
-	}
-	lo := idx - WindowRadius
+	lo := at - WindowRadius
 	if lo < 0 {
 		lo = 0
 	}
-	hi := idx + WindowRadius
-	if hi > len(words)-1 {
-		hi = len(words) - 1
+	hi := at + WindowRadius
+	if hi > len(tokens)-1 {
+		hi = len(tokens) - 1
 	}
+	own := windowWord{line: tokens[at].Line, index: tokens[at].Index, form: tokenWord(tokens[at])}
 	parts := make([]string, 0, hi-lo)
-	parts = append(parts, words[lo:idx]...)
-	parts = append(parts, words[idx+1:hi+1]...)
+	seen := make(map[windowWord]struct{}, hi-lo)
+	for j := lo; j <= hi; j++ {
+		if tokens[j].Line != own.line {
+			continue
+		}
+		word := tokenWord(tokens[j])
+		key := windowWord{line: tokens[j].Line, index: tokens[j].Index, form: word}
+		if word == "" || key == own {
+			continue
+		}
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		parts = append(parts, word)
+	}
 	return strings.Join(parts, " ")
+}
+
+// windowWord — слово абзаца окна: строка, позиция и форма. Разборы одного слова
+// делят строку, позицию и форму, поэтому окно берёт слово один раз.
+type windowWord struct {
+	line  int
+	index int
+	form  string
+}
+
+// tokenWord — слово токена для окна: форма, при пустой — лемма.
+func tokenWord(t Token) string {
+	if word := strings.TrimSpace(t.Form); word != "" {
+		return word
+	}
+	return strings.TrimSpace(t.Lemma)
 }
