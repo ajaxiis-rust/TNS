@@ -1,7 +1,6 @@
 package supervisor
 
 import (
-	"bufio"
 	"fmt"
 	"io"
 	"os"
@@ -10,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"tns65/internal/configyaml"
 	"tns65/internal/journal"
 )
 
@@ -189,85 +189,94 @@ func Load(path string) ([]Config, error) {
 }
 
 // parseChildren разбирает топ-ключ `children:` — список детей с полями шага 1.
+// Каждый элемент списка — вложенная секция: её поля и список `args` читает
+// configyaml, поэтому кавычки и встроенные комментарии снимаются общими
+// правилами (D-085, D-177).
 func parseChildren(data string) ([]Config, error) {
 	var out []Config
-	var cur *Config
+	var block []string
+	itemIndent := -1
 	inChildren := false
-	inArgs := false
 
-	sc := bufio.NewScanner(strings.NewReader(data))
-	for sc.Scan() {
-		raw := sc.Text()
-		trimmed := strings.TrimSpace(raw)
+	flush := func() error {
+		if len(block) == 0 {
+			return nil
+		}
+		sec, err := configyaml.Parse(childSection(block), "child")
+		if err != nil {
+			return err
+		}
+		var cfg Config
+		for _, key := range childFields {
+			if val, ok := sec.Fields[key]; ok {
+				if err := setField(&cfg, key, val); err != nil {
+					return err
+				}
+			}
+		}
+		cfg.Args = sec.List("args")
+		out = append(out, cfg)
+		block = nil
+		return nil
+	}
+
+	for _, raw := range strings.Split(data, "\n") {
+		line := strings.TrimRight(raw, "\r")
+		trimmed := strings.TrimSpace(line)
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 			continue
 		}
-		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
-
+		indent := len(line) - len(strings.TrimLeft(line, " \t"))
 		if indent == 0 {
+			if err := flush(); err != nil {
+				return nil, err
+			}
 			inChildren = trimmed == "children:" || trimmed == "children: []"
-			cur = nil
-			inArgs = false
+			itemIndent = -1
 			continue
 		}
 		if !inChildren {
 			continue
 		}
-
-		if inArgs {
-			if strings.HasPrefix(trimmed, "-") {
-				if cur != nil {
-					cur.Args = append(cur.Args, strings.TrimSpace(strings.TrimPrefix(trimmed, "-")))
-				}
-				continue
-			}
-			inArgs = false
-		}
-
-		if strings.HasPrefix(trimmed, "-") {
-			item := strings.TrimSpace(strings.TrimPrefix(trimmed, "-"))
-			if item == "" {
-				continue
-			}
-			out = append(out, Config{})
-			cur = &out[len(out)-1]
-			if err := setField(cur, item); err != nil {
+		if strings.HasPrefix(trimmed, "-") && (itemIndent < 0 || indent <= itemIndent) {
+			if err := flush(); err != nil {
 				return nil, err
 			}
+			itemIndent = indent
+		}
+		if itemIndent < 0 {
 			continue
 		}
-
-		if cur == nil {
-			continue
-		}
-		key, val, ok := strings.Cut(trimmed, ":")
-		if !ok {
-			continue
-		}
-		key = strings.TrimSpace(key)
-		if key == "args" {
-			inArgs = true
-			continue
-		}
-		inArgs = false
-		if err := setField(cur, key+": "+strings.TrimSpace(val)); err != nil {
-			return nil, err
-		}
+		block = append(block, trimmed)
 	}
-	if err := sc.Err(); err != nil {
+	if err := flush(); err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-// setField раскладывает одну строку "key: value" по полям Config.
-func setField(c *Config, line string) error {
-	key, val, ok := strings.Cut(line, ":")
-	if !ok {
-		return nil
+// childFields — поля Config в порядке разбора: имя первым, чтобы ошибка значения
+// называла ребёнка.
+var childFields = []string{
+	"name", "cmd", "port", "health_path", "log_path", "ready_timeout", "poll_interval",
+}
+
+// childSection собирает элемент списка children в секцию `child:` для
+// configyaml: первая строка элемента — её первое поле.
+func childSection(lines []string) string {
+	var b strings.Builder
+	b.WriteString("child:\n")
+	for i, line := range lines {
+		if i == 0 {
+			line = strings.TrimSpace(strings.TrimPrefix(line, "-"))
+		}
+		b.WriteString("  " + line + "\n")
 	}
-	key = strings.TrimSpace(key)
-	val = strings.TrimSpace(val)
+	return b.String()
+}
+
+// setField раскладывает поле key со значением val по полям Config.
+func setField(c *Config, key, val string) error {
 	switch key {
 	case "name":
 		c.Name = val

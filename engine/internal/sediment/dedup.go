@@ -1,11 +1,10 @@
 package sediment
 
 import (
-	"bufio"
 	"math"
-	"os"
 	"strconv"
-	"strings"
+
+	"tns65/internal/configyaml"
 )
 
 // DedupConfig — порог смыслового дедупа из config.yaml (секция sediment).
@@ -18,53 +17,17 @@ func DefaultDedupConfig() DedupConfig {
 	return DedupConfig{Threshold: 0.85}
 }
 
-// LoadDedupConfig читает секцию sediment из файла конфигурации.
+// LoadDedupConfig читает секцию sediment из файла конфигурации: скалярное поле
+// dedup_threshold. Нет ключа или нечисловое значение — умолчание.
 func LoadDedupConfig(path string) (DedupConfig, error) {
-	data, err := os.ReadFile(path)
+	sec, err := configyaml.Load(path, "sediment")
 	if err != nil {
 		return DedupConfig{}, err
 	}
-	return parseSedimentSection(string(data))
-}
 
-// parseSedimentSection разбирает топ-ключ `sediment:` со скалярным полем
-// dedup_threshold.
-func parseSedimentSection(data string) (DedupConfig, error) {
 	cfg := DefaultDedupConfig()
-
-	inSediment := false
-	sc := bufio.NewScanner(strings.NewReader(data))
-	for sc.Scan() {
-		raw := sc.Text()
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-
-		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
-		if indent == 0 {
-			inSediment = trimmed == "sediment:"
-			continue
-		}
-		if !inSediment {
-			continue
-		}
-
-		key, value, ok := strings.Cut(trimmed, ":")
-		if !ok {
-			continue
-		}
-		value = strings.TrimSpace(strings.SplitN(value, "#", 2)[0])
-		f, err := strconv.ParseFloat(value, 64)
-		if err != nil {
-			continue
-		}
-		if strings.TrimSpace(key) == "dedup_threshold" {
-			cfg.Threshold = f
-		}
-	}
-	if err := sc.Err(); err != nil {
-		return DedupConfig{}, err
+	if f, err := strconv.ParseFloat(sec.Field("dedup_threshold"), 64); err == nil {
+		cfg.Threshold = f
 	}
 	return cfg, nil
 }

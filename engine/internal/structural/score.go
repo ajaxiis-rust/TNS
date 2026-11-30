@@ -1,11 +1,11 @@
 package structural
 
 import (
-	"bufio"
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
+
+	"tns65/internal/configyaml"
 )
 
 // Config — веса формулы скоринга и параметры жёстких правил SCR-§3.2. Значения
@@ -77,63 +77,30 @@ func LoadCompositionConfig(path string) (Config, error) {
 }
 
 // parseCompositionSection разбирает топ-ключ `composition:` со скалярными
-// полями весов и параметров жёстких правил SCR-§3.2.
+// полями весов и параметров жёстких правил SCR-§3.2. Нет ключа или нечисловое
+// значение — умолчание.
 func parseCompositionSection(data string) (Config, error) {
-	cfg := DefaultConfig()
-
-	inComposition := false
-	sc := bufio.NewScanner(strings.NewReader(data))
-	for sc.Scan() {
-		raw := sc.Text()
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-
-		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
-		if indent == 0 {
-			inComposition = trimmed == "composition:"
-			continue
-		}
-		if !inComposition {
-			continue
-		}
-
-		key, value, ok := strings.Cut(trimmed, ":")
-		if !ok {
-			continue
-		}
-		value = strings.TrimSpace(strings.SplitN(value, "#", 2)[0])
-		f, err := strconv.ParseFloat(value, 64)
-		if err != nil {
-			continue
-		}
-		switch strings.TrimSpace(key) {
-		case "w_family":
-			cfg.WFamily = f
-		case "w_secondary":
-			cfg.WSecondary = f
-		case "w_technique":
-			cfg.WTechnique = f
-		case "w_moral":
-			cfg.WMoral = f
-		case "w_mood":
-			cfg.WMood = f
-		case "w_quality":
-			cfg.WQuality = f
-		case "w_freshness":
-			cfg.WFreshness = f
-		case "family_only_penalty":
-			cfg.FamilyOnlyPenalty = f
-		case "inversion_boost":
-			cfg.InversionBoost = f
-		case "adjacent_penalty":
-			cfg.AdjacentPenalty = f
-		}
-	}
-	if err := sc.Err(); err != nil {
+	sec, err := configyaml.Parse(data, "composition")
+	if err != nil {
 		return Config{}, err
 	}
+
+	cfg := DefaultConfig()
+	set := func(key string, dst *float64) {
+		if f, err := strconv.ParseFloat(sec.Field(key), 64); err == nil {
+			*dst = f
+		}
+	}
+	set("w_family", &cfg.WFamily)
+	set("w_secondary", &cfg.WSecondary)
+	set("w_technique", &cfg.WTechnique)
+	set("w_moral", &cfg.WMoral)
+	set("w_mood", &cfg.WMood)
+	set("w_quality", &cfg.WQuality)
+	set("w_freshness", &cfg.WFreshness)
+	set("family_only_penalty", &cfg.FamilyOnlyPenalty)
+	set("inversion_boost", &cfg.InversionBoost)
+	set("adjacent_penalty", &cfg.AdjacentPenalty)
 	if cfg.WFamily > familyWeightLimit {
 		return Config{}, fmt.Errorf("structural: w_family %.3f превышает порог %.2f (SCR-§3.1)", cfg.WFamily, familyWeightLimit)
 	}

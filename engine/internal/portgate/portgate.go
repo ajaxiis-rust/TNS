@@ -2,12 +2,11 @@
 package portgate
 
 import (
-	"bufio"
 	"errors"
 	"net/netip"
-	"os"
 	"strings"
 
+	"tns65/internal/configyaml"
 	"tns65/internal/journal"
 )
 
@@ -109,60 +108,9 @@ func run(wl Whitelist, logger *journal.Logger, collectFn func() ([]Socket, error
 
 // LoadWhitelist читает секцию ports.whitelist из файла конфигурации.
 func LoadWhitelist(path string) (Whitelist, error) {
-	entries, err := readWhitelist(path)
+	sec, err := configyaml.Load(path, "ports")
 	if err != nil {
 		return Whitelist{}, err
 	}
-	return ParseWhitelist(entries), nil
-}
-
-// readWhitelist разбирает топ-ключ `ports:`, внутри — список `whitelist:`.
-func readWhitelist(path string) ([]string, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-
-	var out []string
-	inPorts := false
-	inWhitelist := false
-
-	sc := bufio.NewScanner(strings.NewReader(string(data)))
-	for sc.Scan() {
-		raw := sc.Text()
-		line := strings.TrimSpace(raw)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-
-		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
-		if indent == 0 {
-			inPorts = line == "ports:"
-			inWhitelist = false
-			continue
-		}
-		if !inPorts {
-			continue
-		}
-		if line == "whitelist:" && !inWhitelist {
-			inWhitelist = true
-			continue
-		}
-		if !inWhitelist {
-			continue
-		}
-		if !strings.HasPrefix(line, "-") {
-			inWhitelist = false
-			continue
-		}
-		item := strings.TrimSpace(strings.TrimPrefix(line, "-"))
-		if i := strings.IndexByte(item, '#'); i >= 0 {
-			item = strings.TrimSpace(item[:i])
-		}
-		out = append(out, item)
-	}
-	if err := sc.Err(); err != nil {
-		return nil, err
-	}
-	return out, nil
+	return ParseWhitelist(sec.List("whitelist")), nil
 }

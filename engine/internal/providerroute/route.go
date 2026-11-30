@@ -5,12 +5,12 @@
 package providerroute
 
 import (
-	"bufio"
 	"os"
 	"strconv"
 	"strings"
 	"time"
 
+	"tns65/internal/configyaml"
 	"tns65/internal/llmparams"
 	"tns65/internal/models"
 )
@@ -74,16 +74,15 @@ type Settings struct {
 // `<имя>` и `<имя>_model` settings.toml. Ошибка чтения config.yaml — ошибка:
 // без неё не собрать ни маршруты, ни запасной slots.default.
 func LoadSettings(configPath, settingsPath string) (Settings, error) {
-	data, err := os.ReadFile(configPath)
-	if err != nil {
-		return Settings{}, err
-	}
 	slots, err := models.LoadSlotsConfig(configPath)
 	if err != nil {
 		return Settings{}, err
 	}
+	routes, err := parseRoutesSection(configPath)
+	if err != nil {
+		return Settings{}, err
+	}
 	keys := readSettingsKeys(settingsPath)
-	routes := parseRoutesSection(string(data))
 	for _, task := range Tasks() {
 		if v := strings.TrimSpace(keys[routeKey(task)]); v != "" {
 			routes[task] = ParseRoute(v)
@@ -140,43 +139,28 @@ func normalizeRoute(route Route) Route {
 	return out
 }
 
-// parseRoutesSection разбирает топ-ключ `routes:` config.yaml: задача — строка
-// через запятую или список в квадратных скобках; комментарий после `#`
-// отбрасывается. Неизвестные задачи пропускаются.
-func parseRoutesSection(data string) map[Task]Route {
+// parseRoutesSection читает топ-ключ `routes:` config.yaml: задача — строка
+// через запятую или список в квадратных скобках. Неизвестные задачи
+// пропускаются.
+func parseRoutesSection(path string) (map[Task]Route, error) {
+	sec, err := configyaml.Load(path, "routes")
+	if err != nil {
+		return nil, err
+	}
+
 	out := make(map[Task]Route)
-	inRoutes := false
-	sc := bufio.NewScanner(strings.NewReader(data))
-	for sc.Scan() {
-		raw := sc.Text()
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
-		if indent == 0 {
-			inRoutes = trimmed == "routes:"
-			continue
-		}
-		if !inRoutes {
-			continue
-		}
-		key, value, ok := strings.Cut(trimmed, ":")
-		if !ok {
-			continue
-		}
-		task := Task(strings.TrimSpace(key))
+	for key, value := range sec.Fields {
+		task := Task(key)
 		if !validTask(task) {
 			continue
 		}
 		out[task] = parseRouteValue(value)
 	}
-	return out
+	return out, nil
 }
 
 // parseRouteValue разбирает значение строки маршрута: `a,b` или `[a, b]`.
 func parseRouteValue(v string) Route {
-	v = strings.TrimSpace(strings.SplitN(v, "#", 2)[0])
 	if strings.HasPrefix(v, "[") && strings.HasSuffix(v, "]") {
 		v = strings.TrimSuffix(strings.TrimPrefix(v, "["), "]")
 	}

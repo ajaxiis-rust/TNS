@@ -4,12 +4,10 @@
 package selector
 
 import (
-	"bufio"
-	"os"
 	"strconv"
-	"strings"
 	"time"
 
+	"tns65/internal/configyaml"
 	"tns65/internal/db"
 	"tns65/internal/journal"
 )
@@ -49,63 +47,26 @@ func DefaultSawConfig() SawConfig {
 	return SawConfig{RiseMin: 0.03, RiseMax: 0.08, Peak: 0.8, Fall: 0.35, Flat: 0.3}
 }
 
-// LoadSawConfig читает секцию saw из файла конфигурации.
+// LoadSawConfig читает секцию saw из файла конфигурации: скалярные поля
+// rise_min, rise_max, peak, fall, flat. Нет ключа или нечисловое значение —
+// умолчание.
 func LoadSawConfig(path string) (SawConfig, error) {
-	data, err := os.ReadFile(path)
+	sec, err := configyaml.Load(path, "saw")
 	if err != nil {
 		return SawConfig{}, err
 	}
-	return parseSawSection(string(data))
-}
 
-// parseSawSection разбирает топ-ключ `saw:` со скалярными полями rise_min,
-// rise_max, peak, fall, flat.
-func parseSawSection(data string) (SawConfig, error) {
 	cfg := DefaultSawConfig()
-
-	inSaw := false
-	sc := bufio.NewScanner(strings.NewReader(data))
-	for sc.Scan() {
-		raw := sc.Text()
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-
-		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
-		if indent == 0 {
-			inSaw = trimmed == "saw:"
-			continue
-		}
-		if !inSaw {
-			continue
-		}
-
-		key, value, ok := strings.Cut(trimmed, ":")
-		if !ok {
-			continue
-		}
-		value = strings.TrimSpace(strings.SplitN(value, "#", 2)[0])
-		f, err := strconv.ParseFloat(value, 64)
-		if err != nil {
-			continue
-		}
-		switch strings.TrimSpace(key) {
-		case "rise_min":
-			cfg.RiseMin = f
-		case "rise_max":
-			cfg.RiseMax = f
-		case "peak":
-			cfg.Peak = f
-		case "fall":
-			cfg.Fall = f
-		case "flat":
-			cfg.Flat = f
+	set := func(key string, dst *float64) {
+		if f, err := strconv.ParseFloat(sec.Field(key), 64); err == nil {
+			*dst = f
 		}
 	}
-	if err := sc.Err(); err != nil {
-		return SawConfig{}, err
-	}
+	set("rise_min", &cfg.RiseMin)
+	set("rise_max", &cfg.RiseMax)
+	set("peak", &cfg.Peak)
+	set("fall", &cfg.Fall)
+	set("flat", &cfg.Flat)
 	return cfg, nil
 }
 

@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"tns65/internal/configyaml"
 	"tns65/internal/journal"
 	"tns65/internal/netgate"
 )
@@ -101,52 +102,20 @@ func DefaultSlotsConfig() SlotsConfig {
 	return SlotsConfig{Default: ProviderLocal, GeminiHost: "generativelanguage.googleapis.com"}
 }
 
-// LoadSlotsConfig читает секцию slots из файла конфигурации.
+// LoadSlotsConfig читает секцию slots из файла конфигурации: скалярные поля
+// default и gemini_host.
 func LoadSlotsConfig(path string) (SlotsConfig, error) {
-	data, err := os.ReadFile(path)
+	sec, err := configyaml.Load(path, "slots")
 	if err != nil {
 		return SlotsConfig{}, err
 	}
-	return parseSlotsSection(string(data))
-}
 
-// parseSlotsSection разбирает топ-ключ `slots:` со скалярными полями default и
-// gemini_host.
-func parseSlotsSection(data string) (SlotsConfig, error) {
 	cfg := DefaultSlotsConfig()
-
-	inSlots := false
-	sc := bufio.NewScanner(strings.NewReader(data))
-	for sc.Scan() {
-		raw := sc.Text()
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-
-		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
-		if indent == 0 {
-			inSlots = trimmed == "slots:"
-			continue
-		}
-		if !inSlots {
-			continue
-		}
-
-		key, value, ok := strings.Cut(trimmed, ":")
-		if !ok {
-			continue
-		}
-		value = strings.TrimSpace(strings.SplitN(value, "#", 2)[0])
-		switch strings.TrimSpace(key) {
-		case "default":
-			cfg.Default = ProviderByName(value)
-		case "gemini_host":
-			cfg.GeminiHost = value
-		}
+	if v, ok := sec.Fields["default"]; ok {
+		cfg.Default = ProviderByName(v)
 	}
-	if err := sc.Err(); err != nil {
-		return SlotsConfig{}, err
+	if v, ok := sec.Fields["gemini_host"]; ok {
+		cfg.GeminiHost = v
 	}
 	return cfg, nil
 }
