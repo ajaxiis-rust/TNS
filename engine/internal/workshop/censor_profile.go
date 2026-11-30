@@ -103,19 +103,37 @@ func (w checkerCensor) Check(text string) (bool, []string) {
 	return w.c.Check(text)
 }
 
-// rating16Once / rating21Once — профили собираются один раз на процесс: резидент
-// лемматизатора и словарь не пересоздаются на каждый вызов.
-var (
-	rating16Once sync.Once
-	rating21Once sync.Once
-)
+// censorProfiles — кэш собранных профилей цензуры по рейтингу: экземпляр на
+// сервис, а не пакетный глобал; резидент лемматизатора и словарь не
+// пересоздаются на каждый вызов. nil-сборка кэшируется (fail-closed).
+type censorProfiles struct {
+	mu    sync.Mutex
+	built map[string]*censor.Checker
+	done  map[string]bool
+}
 
-// rating16Censor / rating21Censor — собранные профили; nil — сборка не удалась
-// (fail-closed).
-var (
-	rating16Censor *censor.Checker
-	rating21Censor *censor.Checker
-)
+// newCensorProfiles — пустой кэш профилей.
+func newCensorProfiles() *censorProfiles {
+	return &censorProfiles{
+		built: map[string]*censor.Checker{},
+		done:  map[string]bool{},
+	}
+}
+
+// checker отдаёт профиль рейтинга из кэша; собирает при первом обращении.
+func (p *censorProfiles) checker(rating string) *censor.Checker {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.done[rating] {
+		return p.built[rating]
+	}
+	p.built[rating] = buildRatingCensor(rating)
+	p.done[rating] = true
+	return p.built[rating]
+}
+
+// defaultCensorProfiles — кэш профилей для censorForRating без своего кэша.
+var defaultCensorProfiles = newCensorProfiles()
 
 // buildRatingCensor собирает чекер профиля рейтинга из пакета ru; nil — пакет
 // или резидент лемматизатора недоступны (fail-closed).
@@ -144,13 +162,17 @@ func buildRatingCensor(rating string) *censor.Checker {
 // (18+, пустой) — только база. Тестовая подмена (SetCensor) имеет приоритет и
 // разрешается в censorForWorld.
 func censorForRating(rating string) Censor {
+	return censorForRatingOn(defaultCensorProfiles, rating)
+}
+
+// censorForRatingOn — censorForRating на заданном кэше профилей: сервис держит
+// свой экземпляр, подмена в тестах не затрагивает остальных потребителей.
+func censorForRatingOn(profiles *censorProfiles, rating string) Censor {
 	switch rating {
 	case Rating16Plus:
-		rating16Once.Do(func() { rating16Censor = buildRatingCensor(Rating16Plus) })
-		return checkerCensor{c: rating16Censor}
+		return checkerCensor{c: profiles.checker(Rating16Plus)}
 	case Rating21Plus:
-		rating21Once.Do(func() { rating21Censor = buildRatingCensor(Rating21Plus) })
-		return checkerCensor{c: rating21Censor}
+		return checkerCensor{c: profiles.checker(Rating21Plus)}
 	default:
 		return censorAdapter{}
 	}

@@ -38,34 +38,56 @@ func SetLemmatizer(l Lemmatizer) {
 	curLemmatizer = l
 }
 
-// editLemmatizer возвращает текущего лемматизатора; nil заменяется заводским.
-func editLemmatizer() Lemmatizer {
+// editLemmatizer возвращает текущего лемматизатора; nil заменяется заводским
+// из кэша caches (nil — общий кэш пакета). Явный кэш — внедрение сервиса.
+func editLemmatizer(caches ...*editLemCache) Lemmatizer {
 	editLemMu.RLock()
-	defer editLemMu.RUnlock()
-	if curLemmatizer != nil {
-		return curLemmatizer
+	cur := curLemmatizer
+	editLemMu.RUnlock()
+	if cur != nil {
+		return cur
 	}
-	return defaultEditLemmatizer()
+	var cache *editLemCache
+	if len(caches) > 0 {
+		cache = caches[0]
+	}
+	return defaultEditLemmatizer(cache)
 }
 
-// defaultEditLemOnce — резидент пакета ru собирается один раз на процесс.
-var defaultEditLemOnce = sync.OnceValue(func() Lemmatizer {
-	root, _ := enginepath.Root()
-	if root == "" {
-		root, _ = os.Getwd() // развёрнутая папка без go.mod — рабочий каталог
-	}
-	if root == "" {
-		return nil
-	}
-	binary := editPackBinary(root)
-	if binary == "" {
-		return nil
-	}
-	return lemmarpc.NewClient(binary, nil)
-})
+// editLemCache — резидент лемматизатора пакета ru: экземпляр на сервис, а не
+// пакетный глобал. Резидент собирается один раз на кэш и дальше отдаётся готовым.
+type editLemCache struct {
+	once sync.Once
+	lem  Lemmatizer
+}
 
-func defaultEditLemmatizer() Lemmatizer {
-	return defaultEditLemOnce()
+// get собирает резидента при первом обращении и отдаёт его повторно.
+func (c *editLemCache) get() Lemmatizer {
+	c.once.Do(func() {
+		root, _ := enginepath.Root()
+		if root == "" {
+			root, _ = os.Getwd() // развёрнутая папка без go.mod — рабочий каталог
+		}
+		if root == "" {
+			return
+		}
+		binary := editPackBinary(root)
+		if binary == "" {
+			return
+		}
+		c.lem = lemmarpc.NewClient(binary, nil)
+	})
+	return c.lem
+}
+
+// defaultEditLemCache — кэш для пакетной обёртки editLemmatizer без своего кэша.
+var defaultEditLemCache editLemCache
+
+func defaultEditLemmatizer(cache *editLemCache) Lemmatizer {
+	if cache == nil {
+		cache = &defaultEditLemCache
+	}
+	return cache.get()
 }
 
 // editPackBinary возвращает путь бинарника лемматизатора из manifest.json

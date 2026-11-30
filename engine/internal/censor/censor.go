@@ -89,13 +89,26 @@ func (c *Checker) Check(text string) (bool, []string) {
 	return ok, hits
 }
 
-// checkers — кэш собранных фильтров по языку (E-01): пакетная Check собирает
-// чекер один раз на процесс — резидент лемматизатора и словарь не пересоздаются
-// на каждый вызов. Ключ — корень движка и язык: словарь пакета статичен.
-var (
-	checkersMu sync.Mutex
-	checkers   = map[string]*Checker{}
-)
+// Cache — кэш собранных фильтров по языку (E-01): экземпляр на сервис, а не
+// пакетный глобал. Ключ — корень движка и язык: словарь пакета статичен.
+// Чекер собирается один раз — резидент лемматизатора и словарь не
+// пересоздаются на каждый вызов.
+type Cache struct {
+	mu       sync.Mutex
+	checkers map[string]*Checker
+}
+
+// NewCache — пустой кэш фильтров.
+func NewCache() *Cache {
+	return &Cache{checkers: map[string]*Checker{}}
+}
+
+// defaultCache — кэш фильтров пакетных обёрток Check и Close.
+var defaultCache = NewCache()
+
+// DefaultCache — общий на процесс кэш фильтров; сервис может собрать свой
+// через NewCache и передавать его явно.
+func DefaultCache() *Cache { return defaultCache }
 
 // engineRootOnce — корень движка вычисляется один раз, а не обходом каталогов
 // на каждый вызов (E-01). В staging-папке без go.mod корнем становится рабочий
@@ -112,61 +125,74 @@ var engineRootOnce = sync.OnceValue(func() string {
 })
 
 // Close останавливает кэшированных резидентов лемматизатора и очищает кэш.
-func Close() {
-	checkersMu.Lock()
-	defer checkersMu.Unlock()
-	for _, c := range checkers {
-		if c == nil {
+func (c *Cache) Close() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, ch := range c.checkers {
+		if ch == nil {
 			continue
 		}
-		if cl, ok := c.lemmatizer.(interface{ Close() error }); ok {
+		if cl, ok := ch.lemmatizer.(interface{ Close() error }); ok {
 			_ = cl.Close()
 		}
 	}
-	checkers = map[string]*Checker{}
+	c.checkers = map[string]*Checker{}
 }
 
 // checkerFor возвращает кэшированный чекер языка lang из каталога пакетов root:
 // собирается при первом обращении и переиспользуется. Отказ сборки (нет словаря
 // или бинарника) кэшируется nil — fail-closed без пересбора на каждый вызов.
-func checkerFor(root, lang string) *Checker {
+func (c *Cache) checkerFor(root, lang string) *Checker {
 	key := root + "\x00" + lang
-	checkersMu.Lock()
-	defer checkersMu.Unlock()
-	if c, ok := checkers[key]; ok {
-		return c
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.checkers == nil {
+		c.checkers = map[string]*Checker{}
+	}
+	if ch, ok := c.checkers[key]; ok {
+		return ch
 	}
 	packDir := filepath.Join(root, "packs", lang)
 	stoplist, err := LoadStoplist(packDir)
 	if err != nil {
-		checkers[key] = nil
+		c.checkers[key] = nil
 		return nil
 	}
 	binary := packLemmatizerBinary(packDir)
 	if binary == "" {
-		checkers[key] = nil
+		c.checkers[key] = nil
 		return nil
 	}
-	c := New(lemmarpc.NewClient(binary, nil), stoplist)
-	checkers[key] = c
-	return c
+	ch := New(lemmarpc.NewClient(binary, nil), stoplist)
+	c.checkers[key] = ch
+	return ch
 }
 
 // Check — единый словарный фильтр пакета (T-04-11): лемматизирует text клиентом
 // T-01-09 и сверяет леммы со stoplist.txt пакета lang. Совпадение по лемме
-// ловит и словоформу. Чекер и резидент лемматизатора кэшируются на процесс —
+// ловит и словоформу. Чекер и резидент лемматизатора кэшируются в Cache —
 // бинарник запускается один раз, не на каждый вызов (E-01). Словарь читается из
 // packs/<lang>/stoplist.txt, не из базы.
-func Check(text string, lang string) (bool, []string) {
+func (c *Cache) Check(text string, lang string) (bool, []string) {
 	root := engineRootOnce()
 	if root == "" {
 		return false, nil
 	}
-	c := checkerFor(root, lang)
-	if c == nil {
+	ch := c.checkerFor(root, lang)
+	if ch == nil {
 		return false, nil
 	}
-	return c.Check(text)
+	return ch.Check(text)
+}
+
+// Check — пакетная обёртка над общим кэшем DefaultCache.
+func Check(text string, lang string) (bool, []string) {
+	return defaultCache.Check(text, lang)
+}
+
+// Close останавливает резидентов общего кэша DefaultCache.
+func Close() {
+	defaultCache.Close()
 }
 
 // LoadStoplist читает запретные леммы из stoplist.txt пакета (по лемме в строке,

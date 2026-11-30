@@ -154,11 +154,12 @@ func TestCheckErr(t *testing.T) {
 	}
 }
 
-// TestCheckerCache — чекер языка собирается один раз на процесс (E-01): повторный
+// TestCheckerCache — чекер языка собирается один раз на кэш (E-01): повторный
 // запрос даёт тот же экземпляр; язык без словаря/бинарника кэшируется отказом
-// (nil) без пересбора.
+// (nil) без пересбора. Другой экземпляр Cache записей не наследует.
 func TestCheckerCache(t *testing.T) {
-	defer Close()
+	cache := NewCache()
+	defer cache.Close()
 
 	root := t.TempDir()
 	packRU := filepath.Join(root, "packs", "ru")
@@ -173,18 +174,22 @@ func TestCheckerCache(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	first := checkerFor(root, "ru")
+	first := cache.checkerFor(root, "ru")
 	if first == nil {
 		t.Fatal("checkerFor: чекер не собран при словаре и бинарнике в манифесте")
 	}
-	if second := checkerFor(root, "ru"); second != first {
+	if second := cache.checkerFor(root, "ru"); second != first {
 		t.Fatal("checkerFor: повторный вызов собрал новый чекер, кэш не работает")
 	}
 
-	if c := checkerFor(root, "en"); c != nil {
+	if other := NewCache(); len(other.checkers) != 0 {
+		t.Fatal("новый кэш унаследовал записи другого экземпляра")
+	}
+
+	if c := cache.checkerFor(root, "en"); c != nil {
 		t.Fatalf("checkerFor: язык без пакета дал чекер %v, want nil", c)
 	}
-	if c := checkerFor(root, "en"); c != nil {
+	if c := cache.checkerFor(root, "en"); c != nil {
 		t.Fatalf("checkerFor: повторный вызов для языка без пакета дал %v, want nil (кэш отказа)", c)
 	}
 }
