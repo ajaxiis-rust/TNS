@@ -2,8 +2,8 @@
   "id": "web",
   "files": {
     "atlas.html": "3a476781cef0e471be93f918f053ec481216613d43bebb4b99ad4de3e1b9129e",
-    "history.html": "5ecf8218f78ff1e30c0dd8c50298a76a66ae3d4ba120e6d3608893972ec15391",
-    "index.html": "96bd738df9908426e048309395603ab2e37483ede676e1647b7daf7956834a6f",
+    "history.html": "e990a4d35013064454d9895be6934c8f159dde57d9e3678749d21905973892fc",
+    "index.html": "9dc9ba9349c795c06544a6a40b93d767323473b5f1f4181071b94da67207fcf5",
     "mcp.html": "d48251f276fadb278c5b7963b144c968b27c5a7358c843e0e300c6bb9e3ea7d4",
     "settings.html": "a91efbe65dbd377ad5eb5add31178ca8af04f738d8b72cf99b609be17652fc14",
     "static/app.css": "33f217f9b7058034756334cc433e9b7b17111d4124da5ee74ec026cb40ba8460",
@@ -12,13 +12,17 @@
     "static/coeffs.js": "d373c2746dbca4e4d67e4aaa4ba28e8cdbcc22f81edaa261ec2ecf0dedb29da0",
     "static/graph.js": "022bbc7767e6fe2fc129deec7c19e5e82b79b4c63999e8d8af32274152803daa",
     "static/i18n.js": "4d2737037d4c66cce540481ca944b18340c7d4b10992c8cc65490efe50cb245a",
+    "static/less.min.js": "aeb670621deb5c0b910b5fcd67a27fad6636a21aae440a687633ce738bc1f202",
     "static/map.js": "1b843cea247a738644567a5155d05e543b6eed695b92f10b513afae5c4f17558",
     "static/names.js": "c430cff8617b654b999e707f944cde66a001d3fe16c63430640b933e039b0f6e",
+    "static/obsidian.less": "08800a71379a25cd42a83ada10cc5912ef6dc33e7c7bc03d4f070a8a7dabead3",
     "static/providers.js": "722e75bd6cc0de69a359851f139d3bc83dc8af2d3bca341ccd98c8d8323a91aa",
     "static/theme-init.js": "aa170d0d1ae2e77de404c7682d8ad005b59b94643146b72ebb2d338677cef272",
     "static/theme.css": "e059bef9b53c3325a0721f2cc820047ca0be4505581d052cde9171eaeb439b2f",
     "static/tokenlimit.js": "80eac604681cdd7cbf3c321efac67f8342f776e4c02ce9c871f7e303bf47dce6",
+    "static/wex.js": "1e123e234c962358cda59957d4c3d1a42f3285fdc611edbb11d29cae060d06cf",
     "static/wizard.js": "a0f7dc0fdefa5587250062c37fdf363222b605e3d8ef714a379016bdbf4b8e3c",
+    "static/workspace.js": "e80b79be040995f49254cc8663a190c4de98b2d8003339d63ed9cd96793c0190",
     "wizard.html": "fd29f1d318082975d87907e2fa2ce600de9901febcc14ea980f244146b572170"
   }
 }
