@@ -2,7 +2,6 @@ package webapi
 
 import (
 	"tns65/internal/birth"
-	"tns65/internal/models"
 	"tns65/internal/paganel"
 )
 
@@ -12,7 +11,7 @@ import (
 // заданы: рождение от этого не зависит (B-14.3).
 func (sv *Service) atlasDeepScout() birth.DeepScout {
 	scout := paganel.LoadDeepScout(sv.SettingsConfigPath, sv.ProvidersTOMLPath, sv.SettingsTOMLPath,
-		models.CallJournalPath, sv.Log)
+		sv.ProviderUsagePath, sv.Log)
 	if scout == nil {
 		return nil
 	}

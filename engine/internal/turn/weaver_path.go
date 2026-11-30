@@ -28,9 +28,10 @@ type slotMeta interface {
 // recordCall пишет строку вызова слота Ткача в журнал вызовов: время, роль,
 // провайдер, длительность, ошибка и остаток лимита из ответа. Слот без
 // метаданных провайдера (подставной в тестах) не пишется — журнал ведётся для
-// сконфигурированного слота станка.
-func recordCall(slot ProseSlot, started time.Time, degraded bool) {
-	meta, ok := slot.(slotMeta)
+// сконфигурированного слота станка. Путь журнала берётся из настроек провайдеров
+// хода (D-118), а не из пакетной переменной.
+func (s *executeStage) recordCall(started time.Time, degraded bool) {
+	meta, ok := s.weaver.(slotMeta)
 	if !ok || meta.ProviderName() == "" {
 		return
 	}
@@ -45,7 +46,7 @@ func recordCall(slot ProseSlot, started time.Time, degraded bool) {
 	if degraded {
 		rec.Error = "slot degraded"
 	}
-	_ = models.AppendCall(models.CallJournalPath, rec)
+	_ = models.AppendCall(s.providers.CallJournal(), rec)
 }
 
 // SilenceThreshold — порог тишины Ткача (LT-14.1, T-03-08, шаг 3): «молчание» —

@@ -45,7 +45,7 @@ type DeepScoutConfig struct {
 	Endpoint  string          // адрес провайдера для журнала (base_url).
 	Budget    int             // вызовов на прогон; 0 — ScoutBudgetDefault.
 	Timeout   time.Duration   // тайм-аут одного вызова; 0 — ScoutTimeoutDefault.
-	UsagePath string          // журнал вызовов; пусто — models.CallJournalPath.
+	UsagePath string          // журнал вызовов; пусто — models.DefaultCallJournalPath.
 	Logger    *journal.Logger // журнал станка; может быть nil.
 }
 
@@ -63,7 +63,7 @@ type DeepScout struct {
 
 // NewDeepScout создаёт разведку с настройками cfg и слотом slot. Нулевые
 // бюджет и тайм-аут заменяются заводскими значениями, пустой журнал вызовов —
-// models.CallJournalPath.
+// models.DefaultCallJournalPath.
 func NewDeepScout(cfg DeepScoutConfig, slot ScoutSlot) *DeepScout {
 	if cfg.Budget <= 0 {
 		cfg.Budget = ScoutBudgetDefault
@@ -72,7 +72,7 @@ func NewDeepScout(cfg DeepScoutConfig, slot ScoutSlot) *DeepScout {
 		cfg.Timeout = ScoutTimeoutDefault
 	}
 	if cfg.UsagePath == "" {
-		cfg.UsagePath = models.CallJournalPath
+		cfg.UsagePath = models.DefaultCallJournalPath
 	}
 	return &DeepScout{cfg: cfg, slot: slot}
 }

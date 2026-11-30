@@ -316,7 +316,7 @@ func (sv *Service) handleSettingsGet(w http.ResponseWriter, r *http.Request) {
 			Theme:                "default",
 			ServerHost:           webCfg.Host,
 			ServerPort:           webCfg.Port,
-			DBPath:               db.WorldsRoot,
+			DBPath:               sv.WorldsRoot,
 			RestartRequired:      false,
 			Auth:                 "none",
 			ExternalVectorSearch: keys["external_vector_search"] == "true",

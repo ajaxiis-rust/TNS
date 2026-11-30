@@ -48,7 +48,8 @@ type Config struct {
 	ProseCalls           *int            // тестовый счётчик вызовов слота прозы (гвардия B-04.1).
 	PackCalls            *int            // тестовый счётчик вызовов генерации пачки (T-02-09).
 	Isekai               bool            // переигровка в том же мире (T-02-12).
-	BaseDBPath           string          // путь к замороженной базе языка; пусто — db.BaseRoot/base.<lang>.db.
+	BaseDBPath           string          // путь к замороженной базе языка; пусто — BaseRoot/base.<lang>.db.
+	BaseRoot             string          // каталог поставки баз языков; пусто — db.BaseRoot.
 	LibraryDir           string          // каталог полки книг; пусто — <WorldsRoot>/library.
 	Embed                models.Embedder // эмбеддер векторов смысла; nil — клиент :5002.
 	EmbedURL             string          // адрес эмбеддера для клиента по умолчанию; пусто — 127.0.0.1:5002.
@@ -208,7 +209,7 @@ func Birth(a *Ancketa, cfg Config) (*Result, error) {
 		// db.BaseRoot рядом с бинарниками движка (D-01, D-03, T-10-02): мир
 		// рождается на языке анкеты, якорь читает векторы базы этого языка.
 		// Каталог world_db/ базами поставки не занимается.
-		baseDBPath = filepath.Join(db.BaseRoot, "base."+a.Lang+".db")
+		baseDBPath = filepath.Join(cfg.baseRoot(), "base."+a.Lang+".db")
 	}
 	embedder := cfg.Embed
 	if embedder == nil {
@@ -248,6 +249,7 @@ func Birth(a *Ancketa, cfg Config) (*Result, error) {
 		logger:         cfg.Logger,
 		packCalls:      cfg.PackCalls,
 		packsRoot:      packsRoot,
+		baseRoot:       cfg.baseRoot(),
 		baseDBPath:     baseDBPath,
 		sourceBook:     sourceBook,
 		embedder:       embedder,
@@ -294,6 +296,7 @@ type builder struct {
 	logger         *journal.Logger
 	packCalls      *int
 	packsRoot      string
+	baseRoot       string
 	baseDBPath     string
 	sourceBook     library.Book
 	embedder       models.Embedder
@@ -388,7 +391,7 @@ func (b *builder) writeWorldMeta() error {
 	// Отпечаток реестра семей (T-10-13, шаг 3) — тем же хэндлом forge, что и
 	// прочие ключи world_meta при рождении. Реестр не найден — ключ не пишется
 	// (рождение мира от отпечатка не зависит).
-	if sum := registrySHA256(); sum != "" {
+	if sum := registrySHA256(b.baseRoot); sum != "" {
 		if _, err := h.Exec("world_meta",
 			`INSERT INTO world_meta ("key", value) VALUES (?, ?)`, registryKey, sum); err != nil {
 			return err
@@ -481,8 +484,8 @@ func resolveSourceBook(a *Ancketa, libraryDir string) (library.Book, *FieldError
 // registrySHA256 — отпечаток канонического реестра семей, который лежит в
 // каталоге поставки db.BaseRoot рядом с базами языков (D-012). Ошибка загрузки —
 // пустая строка: ключ не пишется, рождение не падает.
-func registrySHA256() string {
-	fams, err := structural.LoadFamilies(filepath.Join(db.BaseRoot, "archetypes.json"))
+func registrySHA256(baseRoot string) string {
+	fams, err := structural.LoadFamilies(filepath.Join(baseRoot, "archetypes.json"))
 	if err != nil {
 		return ""
 	}

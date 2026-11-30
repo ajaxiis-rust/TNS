@@ -15,6 +15,7 @@ import (
 	"tns65/internal/book"
 	"tns65/internal/db"
 	"tns65/internal/journal"
+	"tns65/internal/models"
 	"tns65/internal/sediment"
 	"tns65/internal/textlimit"
 	"tns65/internal/turn"
@@ -185,7 +186,7 @@ func (sv *Service) handleChatTurn(w http.ResponseWriter, r *http.Request) {
 	lang := chatWorldLang(h)
 	baseDBPath := ""
 	if lang != "" {
-		baseDBPath = filepath.Join(db.BaseRoot, "base."+lang+".db")
+		baseDBPath = filepath.Join(sv.BaseRoot, "base."+lang+".db")
 	}
 
 	lit := sv.openChatLiterary(slug)
@@ -218,6 +219,7 @@ func (sv *Service) handleChatTurn(w http.ResponseWriter, r *http.Request) {
 		Lemmatizer: sv.Lemmatizer,
 		Embedder:   sv.Embedder,
 		Draw:       sv.DriftDraw,
+		Providers:  models.ProviderConfig{CallJournalPath: sv.ProviderUsagePath},
 		OnChunk: func(text string) {
 			sv.broadcastTurnDraft(streamID, text)
 		},

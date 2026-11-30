@@ -372,9 +372,6 @@ func (s *metaProseSlot) LimitRemaining() string { return s.limit }
 // лимита из ответа провайдера.
 func TestWeaverCallJournal(t *testing.T) {
 	journalPath := filepath.Join(t.TempDir(), "usage.jsonl")
-	old := models.CallJournalPath
-	models.CallJournalPath = journalPath
-	t.Cleanup(func() { models.CallJournalPath = old })
 
 	ch := make(chan string, 1)
 	ch <- "Он шагает навстречу."
@@ -384,7 +381,8 @@ func TestWeaverCallJournal(t *testing.T) {
 		provider:      "deepseek",
 		limit:         "17",
 	}
-	stage := &executeStage{weaver: slot}
+	providers := models.ProviderConfig{CallJournalPath: journalPath}
+	stage := &executeStage{weaver: slot, providers: providers}
 	st := &TurnState{Path: pathWeaver, Prepath: Prepath{Prompt: "Иван смотрит"}}
 	if _, degraded := stage.weaverReply(context.Background(), st); degraded {
 		t.Fatal("живой ответ слота помечен деградацией")
@@ -413,7 +411,7 @@ func TestWeaverCallJournal(t *testing.T) {
 		fakeProseSlot: fakeProseSlot{err: errors.New("отказ")},
 		provider:      "deepseek",
 	}
-	if _, degraded := (&executeStage{weaver: bad}).weaverReply(context.Background(), st); !degraded {
+	if _, degraded := (&executeStage{weaver: bad, providers: providers}).weaverReply(context.Background(), st); !degraded {
 		t.Fatal("отказ слота не помечен деградацией")
 	}
 	calls = models.ReadCalls(journalPath)

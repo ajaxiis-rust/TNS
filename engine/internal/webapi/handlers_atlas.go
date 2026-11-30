@@ -141,7 +141,7 @@ func (sv *Service) getActiveSlug() string {
 
 func (sv *Service) atlasRootDir() string {
 	if sv.AtlasRoot == "" {
-		return db.WorldsRoot
+		return sv.WorldsRoot
 	}
 	return sv.AtlasRoot
 }
@@ -219,13 +219,13 @@ func countWorld(w birth.World) (characters, places, paths, sessions int) {
 }
 
 // atlasBirthConfig собирает конфигурацию рождения для webapi. База — языка
-// анкеты (base.<lang>.db) из каталога поставки db.BaseRoot (T-10-02). Эмбеддер
+// анкеты (base.<lang>.db) из каталога поставки BaseRoot сервиса (T-10-02). Эмбеддер
 // в тестах подменяется фейком testkit (T-08-05, шаг 5).
 func (sv *Service) atlasBirthConfig(a birth.Ancketa, isekai bool) birth.Config {
 	root := sv.atlasRootDir()
 	base := sv.AtlasBaseDB
 	if base == "" {
-		base = filepath.Join(db.BaseRoot, "base."+a.Lang+".db")
+		base = filepath.Join(sv.BaseRoot, "base."+a.Lang+".db")
 	}
 	cfg := birth.DefaultConfig(sv.Log, DefaultPackLemmatizer(sv.Log))
 	cfg.WorldsRoot = root

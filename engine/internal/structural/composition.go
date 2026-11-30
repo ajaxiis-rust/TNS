@@ -16,9 +16,15 @@ type Composition struct {
 	Mood             string
 }
 
-// Techniques — канонический закрытый список техник (SCR-§2.3, 10 значений).
-// Значение вне списка — ошибка валидации; маппинга «к ближайшему» нет.
-var Techniques = []string{
+// Techniques возвращает копию канонического закрытого списка техник (SCR-§2.3,
+// 10 значений). Значение вне списка — ошибка валидации; маппинга «к ближайшему»
+// нет. Копия не даёт вызывающему менять канон пакета (D-118).
+func Techniques() []string {
+	return append([]string(nil), techniques...)
+}
+
+// techniques — канонический список техник.
+var techniques = []string{
 	"slow_revelation",
 	"sudden_reversal",
 	"procedural_pressure",
@@ -31,9 +37,14 @@ var Techniques = []string{
 	"didactic_exhortation",
 }
 
-// MoralStances — канонический закрытый список моральных позиций (SCR-§2.3,
-// 6 значений). Значение вне списка — ошибка валидации.
-var MoralStances = []string{
+// MoralStances возвращает копию канонического закрытого списка моральных позиций
+// (SCR-§2.3, 6 значений). Значение вне списка — ошибка валидации.
+func MoralStances() []string {
+	return append([]string(nil), moralStances...)
+}
+
+// moralStances — канонический список моральных позиций.
+var moralStances = []string{
 	"redemptive",
 	"tragic",
 	"ironic",
@@ -44,12 +55,12 @@ var MoralStances = []string{
 
 // ValidTechnique сообщает, входит ли technique в закрытый список.
 func ValidTechnique(s string) bool {
-	return containsStr(Techniques, s)
+	return containsStr(techniques, s)
 }
 
 // ValidMoralStance сообщает, входит ли moral_stance в закрытый список.
 func ValidMoralStance(s string) bool {
-	return containsStr(MoralStances, s)
+	return containsStr(moralStances, s)
 }
 
 // Validate проверяет жёсткие правила SCR-§3.2 для одной композиции:

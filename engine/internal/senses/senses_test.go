@@ -372,10 +372,11 @@ func TestSensesFile(t *testing.T) {
 	}
 
 	allowed := map[string]bool{"": true}
-	for _, c := range senses.Categories {
+	categories := senses.Categories()
+	for _, c := range categories {
 		allowed[c] = true
 	}
-	dicts := make(map[string]map[string]struct{}, len(senses.Categories))
+	dicts := make(map[string]map[string]struct{}, len(categories))
 
 	for _, lemma := range wantLemmas {
 		group := byLemma[lemma]
@@ -435,4 +436,16 @@ func categoryLemmas(t *testing.T, cache map[string]map[string]struct{}, category
 	}
 	cache[category] = lemmas
 	return lemmas
+}
+
+// TestCategoriesCopy — возвращённая копия не меняет канон пакета (D-118).
+func TestCategoriesCopy(t *testing.T) {
+	got := senses.Categories()
+	if len(got) == 0 {
+		t.Fatal("Categories пуст")
+	}
+	got[0] = "changed"
+	if again := senses.Categories(); again[0] == "changed" {
+		t.Fatal("Categories вернул общий срез: канон изменился через копию")
+	}
 }

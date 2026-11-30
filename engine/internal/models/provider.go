@@ -480,15 +480,45 @@ func (r geminiGenerateResponse) texts() []string {
 // провайдера ответ генерируется на этом станке.
 const DefaultWeaverURL = "http://127.0.0.1:5001"
 
-// fallbackChat — фабрика локальной запаски для деградации (MD-07). В проде —
-// NewWeaver(DefaultWeaverURL); тесты подменяют на подставной слот, не занимая :5001.
-var fallbackChat = func() (Chat, error) {
-	return NewWeaver(DefaultWeaverURL)
+// DefaultCallJournalPath — заводской журнал вызовов станка
+// (engine/state/usage.jsonl) относительно рабочей папки ядра.
+const DefaultCallJournalPath = "state/usage.jsonl"
+
+// ProviderConfig — настройки провайдеров генерации, общие для слотов: журнал
+// вызовов и фабрика локальной запаски (MD-07). Нулевые поля означают заводские
+// значения; экземпляр передаётся зависимостью, поэтому две конфигурации в
+// одном процессе не делят состояние.
+type ProviderConfig struct {
+	CallJournalPath string               // журнал вызовов; пусто — DefaultCallJournalPath.
+	FallbackChat    func() (Chat, error) // локальная запаска; nil — NewWeaver(DefaultWeaverURL).
 }
 
-// CallJournalPath — журнал вызовов станка (engine/state/usage.jsonl)
-// относительно рабочей папки ядра; подменяется в тестах.
-var CallJournalPath = filepath.Join("state", "usage.jsonl")
+// DefaultProviderConfig — заводские настройки провайдеров: журнал
+// state/usage.jsonl и локальная запаска на DefaultWeaverURL.
+func DefaultProviderConfig() ProviderConfig {
+	return ProviderConfig{
+		CallJournalPath: DefaultCallJournalPath,
+		FallbackChat: func() (Chat, error) {
+			return NewWeaver(DefaultWeaverURL)
+		},
+	}
+}
+
+// CallJournal — путь журнала вызовов: пустое поле — заводской путь.
+func (c ProviderConfig) CallJournal() string {
+	if c.CallJournalPath == "" {
+		return DefaultCallJournalPath
+	}
+	return c.CallJournalPath
+}
+
+// fallback — фабрика локальной запаски: nil — заводская :5001.
+func (c ProviderConfig) fallback() func() (Chat, error) {
+	if c.FallbackChat != nil {
+		return c.FallbackChat
+	}
+	return DefaultProviderConfig().FallbackChat
+}
 
 // CallRecord — одна JSON-строка журнала вызовов слота (FIX-4, шаг 4): роль и
 // провайдер слота, время вызова, длительность, ошибка и остаток лимита из
@@ -567,7 +597,7 @@ func ReadCalls(path string) []CallRecord {
 // путём PathFallback — ход не прерван. Деградация пишется событием slot.degraded;
 // вызов учитывается в usage и дописывается в журнал вызовов usagePath (роль path).
 // Пустые logger/usagePath — событие и запись пропускаются.
-func CompleteChat(ctx context.Context, chat Chat, prompt, path string, usage *Usage, logger *journal.Logger, usagePath string) (text string, outPath string) {
+func (c ProviderConfig) CompleteChat(ctx context.Context, chat Chat, prompt, path string, usage *Usage, logger *journal.Logger, usagePath string) (text string, outPath string) {
 	if usage != nil {
 		usage.AddCall(1)
 	}
@@ -584,7 +614,7 @@ func CompleteChat(ctx context.Context, chat Chat, prompt, path string, usage *Us
 			return text, path
 		}
 	}
-	return degradeChat(ctx, prompt, path, logger, usagePath)
+	return c.degradeChat(ctx, prompt, path, logger, usagePath)
 }
 
 // collectStream собирает весь текст стрима слота. empty — стрим закрылся без
@@ -610,12 +640,12 @@ func collectStream(ctx context.Context, chat Chat, prompt string) (text string, 
 // degradeChat — деградация на локальную запаску :5001 (MD-07): событие
 // slot.degraded в журнал, затем генерация ответа запаской. Запасной вызов слота
 // local тоже дописывается в журнал вызовов.
-func degradeChat(ctx context.Context, prompt, role string, logger *journal.Logger, usagePath string) (string, string) {
+func (c ProviderConfig) degradeChat(ctx context.Context, prompt, role string, logger *journal.Logger, usagePath string) (string, string) {
 	if logger != nil {
 		_ = logger.Event("models", journal.EventSlotDegraded,
 			journal.Field{Key: "role", Value: role})
 	}
-	fb, err := fallbackChat()
+	fb, err := c.fallback()()
 	if err != nil {
 		return "", PathFallback
 	}

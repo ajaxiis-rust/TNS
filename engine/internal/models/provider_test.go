@@ -54,9 +54,9 @@ func allowLoopback(t *testing.T) {
 }
 
 // withFallbackWeaver подменяет локальную запаску :5001 на подставной httptest-слот,
-// стримящий chunks построчно; возвращает отмену подмены (восстанавливает фабрику
-// и закрывает сервер). Порт :5001 в тестах не занимается.
-func withFallbackWeaver(t *testing.T, chunks ...string) func() {
+// стримящий chunks построчно; возвращает конфигурацию провайдеров с подменённой
+// фабрикой и отмену (закрывает сервер). Порт :5001 в тестах не занимается.
+func withFallbackWeaver(t *testing.T, chunks ...string) (ProviderConfig, func()) {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/completion" {
@@ -71,18 +71,15 @@ func withFallbackWeaver(t *testing.T, chunks ...string) func() {
 			}
 		}
 	}))
-	old := fallbackChat
-	fallbackChat = func() (Chat, error) { return NewWeaver(srv.URL) }
-	return func() {
-		fallbackChat = old
-		srv.Close()
-	}
+	cfg := DefaultProviderConfig()
+	cfg.FallbackChat = func() (Chat, error) { return NewWeaver(srv.URL) }
+	return cfg, func() { srv.Close() }
 }
 
 func TestProviderContract(t *testing.T) {
 	t.Run("стриминг и счётчик вызовов", func(t *testing.T) {
 		var u Usage
-		text, path := CompleteChat(context.Background(), &fakeChat{chunks: []string{"Смотрит ", "на ", "тебя."}},
+		text, path := DefaultProviderConfig().CompleteChat(context.Background(), &fakeChat{chunks: []string{"Смотрит ", "на ", "тебя."}},
 			"промпт", string(ProviderGeminiFlash), &u, nil, "")
 		if text != "Смотрит на тебя." {
 			t.Fatalf("текст = %q, ожидался %q", text, "Смотрит на тебя.")
@@ -96,11 +93,11 @@ func TestProviderContract(t *testing.T) {
 	})
 
 	t.Run("отказ провайдера — ответ запаски :5001 и ход доставлен", func(t *testing.T) {
-		restore := withFallbackWeaver(t, "Ответ запаски :5001")
+		cfg, restore := withFallbackWeaver(t, "Ответ запаски :5001")
 		defer restore()
 
 		var u Usage
-		text, path := CompleteChat(context.Background(), &fakeChat{err: ErrProviderRefused},
+		text, path := cfg.CompleteChat(context.Background(), &fakeChat{err: ErrProviderRefused},
 			"промпт", string(ProviderGeminiFlash), &u, nil, "")
 		if text != "Ответ запаски :5001" {
 			t.Fatalf("ход не доставлен ответом запаски: текст = %q", text)
@@ -114,10 +111,10 @@ func TestProviderContract(t *testing.T) {
 	})
 
 	t.Run("отказ сети — ответ запаски", func(t *testing.T) {
-		restore := withFallbackWeaver(t, "Ответ запаски :5001")
+		cfg, restore := withFallbackWeaver(t, "Ответ запаски :5001")
 		defer restore()
 
-		text, path := CompleteChat(context.Background(), &fakeChat{err: ErrNetwork},
+		text, path := cfg.CompleteChat(context.Background(), &fakeChat{err: ErrNetwork},
 			"промпт", string(ProviderGeminiFlash), nil, nil, "")
 		if text != "Ответ запаски :5001" || path != PathFallback {
 			t.Fatalf("путь = %q, текст = %q; ожидались fallback и ответ запаски", path, text)
@@ -125,17 +122,17 @@ func TestProviderContract(t *testing.T) {
 	})
 
 	t.Run("пустой ответ — ответ запаски", func(t *testing.T) {
-		restore := withFallbackWeaver(t, "Ответ запаски :5001")
+		cfg, restore := withFallbackWeaver(t, "Ответ запаски :5001")
 		defer restore()
 
-		text, path := CompleteChat(context.Background(), &fakeChat{}, "промпт", string(ProviderGeminiFlash), nil, nil, "")
+		text, path := cfg.CompleteChat(context.Background(), &fakeChat{}, "промпт", string(ProviderGeminiFlash), nil, nil, "")
 		if text != "Ответ запаски :5001" || path != PathFallback {
 			t.Fatalf("путь = %q, текст = %q; ожидались fallback и ответ запаски", path, text)
 		}
 	})
 
 	t.Run("деградация — событие slot.degraded", func(t *testing.T) {
-		restore := withFallbackWeaver(t, "Ответ запаски :5001")
+		cfg, restore := withFallbackWeaver(t, "Ответ запаски :5001")
 		defer restore()
 
 		logPath := filepath.Join(t.TempDir(), "journal.log")
@@ -144,7 +141,7 @@ func TestProviderContract(t *testing.T) {
 			t.Fatalf("journal.New: %v", err)
 		}
 
-		text, path := CompleteChat(context.Background(), &fakeChat{err: ErrNetwork},
+		text, path := cfg.CompleteChat(context.Background(), &fakeChat{err: ErrNetwork},
 			"промпт", string(ProviderGeminiFlash), nil, logger, "")
 		if text != "Ответ запаски :5001" || path != PathFallback {
 			t.Fatalf("текст = %q, путь = %q", text, path)
@@ -163,14 +160,14 @@ func TestProviderContract(t *testing.T) {
 	})
 
 	t.Run("usage.jsonl — счётчики каждого слота", func(t *testing.T) {
-		restore := withFallbackWeaver(t, "Ответ запаски :5001")
+		cfg, restore := withFallbackWeaver(t, "Ответ запаски :5001")
 		defer restore()
 
 		usagePath := filepath.Join(t.TempDir(), "usage.jsonl")
 
 		// Успешный вызов внешнего слота — запись с ролью gemini-flash.
 		var u Usage
-		text, path := CompleteChat(context.Background(), &fakeChat{chunks: []string{"Штатный ответ."}},
+		text, path := cfg.CompleteChat(context.Background(), &fakeChat{chunks: []string{"Штатный ответ."}},
 			"промпт", string(ProviderGeminiFlash), &u, nil, usagePath)
 		if text != "Штатный ответ." || path != string(ProviderGeminiFlash) {
 			t.Fatalf("текст = %q, путь = %q", text, path)
@@ -178,7 +175,7 @@ func TestProviderContract(t *testing.T) {
 
 		// Отказ — ответ запаски, плюс запись локального слота local.
 		var u2 Usage
-		text, path = CompleteChat(context.Background(), &fakeChat{err: ErrProviderRefused},
+		text, path = cfg.CompleteChat(context.Background(), &fakeChat{err: ErrProviderRefused},
 			"промпт", string(ProviderGeminiFlash), &u2, nil, usagePath)
 		if text != "Ответ запаски :5001" || path != PathFallback {
 			t.Fatalf("текст = %q, путь = %q", text, path)

@@ -23,11 +23,17 @@ type Config struct {
 	AdjacentPenalty   float64 // adjacent_penalty: штраф близкой пары primary+secondary.
 }
 
-// AdjacentPairs — канонические близкие пары семей (SCR-§3.2.5, SCR-§7-Этап 4):
-// пара не должна часто выступать primary + secondary друг друга без явной
-// причины. Состав пар — часть канона SCR, поэтому он в коде, а не в конфиге
-// (T-10-13, шаг 1).
-var AdjacentPairs = [][2]string{
+// AdjacentPairs возвращает копию канонических близких пар семей (SCR-§3.2.5,
+// SCR-§7-Этап 4): пара не должна часто выступать primary + secondary друг друга
+// без явной причины. Состав пар — часть канона SCR, поэтому он в коде, а не в
+// конфиге (T-10-13, шаг 1). Копия не даёт вызывающему менять канон пакета
+// (D-118).
+func AdjacentPairs() [][2]string {
+	return append([][2]string(nil), adjacentPairs...)
+}
+
+// adjacentPairs — канонический список близких пар семей.
+var adjacentPairs = [][2]string{
 	{"escape_liberation", "rescue"},
 	{"wisdom_counsel", "teaching_discourse"},
 }
@@ -38,7 +44,7 @@ func IsAdjacentPair(primary, secondary string) bool {
 	if secondary == "" {
 		return false
 	}
-	for _, p := range AdjacentPairs {
+	for _, p := range adjacentPairs {
 		if (primary == p[0] && secondary == p[1]) || (primary == p[1] && secondary == p[0]) {
 			return true
 		}

@@ -208,8 +208,8 @@ func composeFields(fams []structural.Family, codeFamily string) []FieldSpec {
 	return []FieldSpec{
 		{Name: "family_primary", Type: "string"},
 		{Name: "pattern_secondary", Type: "string", Values: familySlugs(fams, codeFamily), Note: "не совпадает с family_primary"},
-		{Name: "technique", Type: "string", Values: structural.Techniques},
-		{Name: "moral_stance", Type: "string", Values: structural.MoralStances},
+		{Name: "technique", Type: "string", Values: structural.Techniques()},
+		{Name: "moral_stance", Type: "string", Values: structural.MoralStances()},
 		{Name: "inversion", Type: "bool"},
 	}
 }

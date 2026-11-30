@@ -168,7 +168,7 @@ func (p *Pipeline) stages() []Stage {
 		&confirmStage{configPath: "config.yaml"},
 		&selectStage{db: p.DB, weaver: p.Weaver, bank: shuttle, logger: p.Logger},
 		&feedbackStage{db: p.DB, logger: p.Logger},
-		&executeStage{weaver: p.Weaver, onChunk: p.OnChunk, bank: shuttle, logger: p.Logger},
+		&executeStage{weaver: p.Weaver, onChunk: p.OnChunk, bank: shuttle, logger: p.Logger, providers: p.Providers},
 		&timejumpStage{db: p.DB},
 		&safetyStage{},
 		&digestStage{db: p.DB, scene: workshop.GenerationSlot(), sceneCfg: DefaultNewsSceneConfig()},
@@ -758,6 +758,8 @@ type executeStage struct {
 	clock   Clock           // часы порога тишины Ткача; nil — реальное время.
 	logger  *journal.Logger // журнал станка; nil — события деградации не пишутся.
 	onChunk func(string)    // получатель чанков Ткача по ходу (D-061); nil — без рассылки.
+	// providers — журнал вызовов слота (D-118); нулевое значение — заводской путь.
+	providers models.ProviderConfig
 }
 
 func (*executeStage) Name() string { return "execute" }
@@ -886,7 +888,7 @@ func (s *executeStage) weaverReply(ctx context.Context, st *TurnState) (string, 
 			degraded = p.Degraded
 		}
 	}
-	recordCall(s.weaver, started, degraded)
+	s.recordCall(started, degraded)
 	if degraded {
 		return reply, true
 	}

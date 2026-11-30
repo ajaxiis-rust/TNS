@@ -39,6 +39,7 @@ type Service struct {
 
 	// Пути и фабрики подмены.
 	WorldsRoot         string
+	BaseRoot           string
 	BookRoot           string
 	LibraryRoot        string
 	MCPRoot            string
@@ -131,6 +132,7 @@ type Deps struct {
 	Sched      WorkshopScheduler
 
 	WorldsRoot         string
+	BaseRoot           string
 	BookRoot           string
 	LibraryRoot        string
 	MCPRoot            string
@@ -193,6 +195,7 @@ func NewService(d Deps) *Service {
 		AtlasEmbed:          d.AtlasEmbed,
 		DriftDraw:           d.DriftDraw,
 		WorldsRoot:          d.WorldsRoot,
+		BaseRoot:            d.BaseRoot,
 		BookRoot:            d.BookRoot,
 		LibraryRoot:         d.LibraryRoot,
 		MCPRoot:             d.MCPRoot,
@@ -273,6 +276,9 @@ func (sv *Service) applyDefaults() {
 	if sv.WorldsRoot == "" {
 		sv.WorldsRoot = db.WorldsRoot
 	}
+	if sv.BaseRoot == "" {
+		sv.BaseRoot = db.BaseRoot
+	}
 	if sv.BookRoot == "" {
 		sv.BookRoot = db.WorldsRoot
 	}
@@ -286,7 +292,7 @@ func (sv *Service) applyDefaults() {
 		sv.AtlasRoot = db.WorldsRoot
 	}
 	if sv.ModelsRoot == "" {
-		sv.ModelsRoot = filepath.Join(db.WorldsRoot, "models")
+		sv.ModelsRoot = filepath.Join(sv.WorldsRoot, "models")
 	}
 	if sv.SettingsConfigPath == "" {
 		sv.SettingsConfigPath = "config.yaml"
@@ -317,12 +323,12 @@ func (sv *Service) applyDefaults() {
 	}
 	if sv.WorldDB == nil {
 		sv.WorldDB = func(slug string) string {
-			return filepath.Join(db.WorldsRoot, "worlds", slug, slug+".db")
+			return filepath.Join(sv.WorldsRoot, "worlds", slug, slug+".db")
 		}
 	}
 	if sv.LitDB == nil {
 		sv.LitDB = func(_ string) string {
-			return filepath.Join(db.WorldsRoot, "literary.db")
+			return filepath.Join(sv.WorldsRoot, "literary.db")
 		}
 	}
 	if sv.ModelDownloadDirs == nil {
@@ -375,7 +381,7 @@ func (sv *Service) applyDefaults() {
 	}
 	if sv.ForgeBookRun == nil {
 		sv.ForgeBookRun = func(world, lit *db.Handle, inputPath string, progress func(done, total int)) error {
-			fams, _ := structural.LoadFamilies(filepath.Join(db.BaseRoot, "archetypes.json"))
+			fams, _ := structural.LoadFamilies(filepath.Join(sv.BaseRoot, "archetypes.json"))
 			_, err := workshop.RunForgeBook(context.Background(), world, lit, inputPath, workshop.ForgeBookOptions{
 				Families: fams,
 				Progress: progress,

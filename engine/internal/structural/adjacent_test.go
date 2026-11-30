@@ -65,6 +65,14 @@ func TestAdjacentPairs(t *testing.T) {
 		}
 	})
 
+	t.Run("AdjacentPairs — копия канона", func(t *testing.T) {
+		got := AdjacentPairs()
+		got[0] = [2]string{"changed", "changed"}
+		if again := AdjacentPairs(); again[0] == [2]string{"changed", "changed"} {
+			t.Fatal("AdjacentPairs вернул общий срез: канон изменился через копию")
+		}
+	})
+
 	t.Run("IsAdjacentPair симметрична", func(t *testing.T) {
 		if !IsAdjacentPair("escape_liberation", "rescue") || !IsAdjacentPair("rescue", "escape_liberation") {
 			t.Fatal("пара escape_liberation/rescue не распознана")

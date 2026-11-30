@@ -602,7 +602,7 @@ func runWorldBirth(args []string) error {
 	// Глубокая разведка при рождении (DEC-4, B-14.4) — из конфигурации экземпляра;
 	// выключена флагом (по умолчанию) или без ключа — nil (D-009).
 	if scout := paganel.LoadDeepScout("config.yaml", "providers.toml", "settings.toml",
-		models.CallJournalPath, nil); scout != nil {
+		models.DefaultCallJournalPath, nil); scout != nil {
 		cfg.Scout = scout
 	}
 	// Лемматизатор синопсиса (шаг 2) — клиент языкового пакета по умолчанию:

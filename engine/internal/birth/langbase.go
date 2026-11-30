@@ -22,7 +22,13 @@ const (
 // каталоге поставки db.BaseRoot, отсортированные по алфавиту. Легаси-слитая
 // base.db (TUN-8) и служебные файлы (.sha256, -wal, -shm) в список не входят.
 func AvailableLangs() ([]string, error) {
-	entries, err := os.ReadDir(db.BaseRoot)
+	return availableLangs(db.BaseRoot)
+}
+
+// availableLangs — установленные базы в каталоге поставки root; вызов с явным
+// корнем идёт из параметров рождения (D-118).
+func availableLangs(root string) ([]string, error) {
+	entries, err := os.ReadDir(root)
 	if err != nil {
 		return nil, err
 	}
@@ -52,10 +58,15 @@ func AvailableLangs() ([]string, error) {
 // пустой язык и язык без base.<lang>.db в db.BaseRoot отвергаются FieldError
 // по полю lang. Валидация ничего не пишет — результат в память вызывающего.
 func ValidateLang(a *Ancketa) *FieldError {
+	return validateLang(a, db.BaseRoot)
+}
+
+// validateLang — проверка языка по базам из каталога поставки root.
+func validateLang(a *Ancketa, root string) *FieldError {
 	if a.Lang == "" {
 		return &FieldError{Field: "lang", Reason: "язык не указан"}
 	}
-	langs, err := AvailableLangs()
+	langs, err := availableLangs(root)
 	if err != nil {
 		langs = nil
 	}
@@ -81,7 +92,7 @@ func validateLangForConfig(a *Ancketa, cfg Config) *FieldError {
 		if _, err := os.Stat(basePath); err != nil {
 			return &FieldError{Field: "lang", Reason: "база языка не найдена: " + basePath}
 		}
-	} else if fe := ValidateLang(a); fe != nil {
+	} else if fe := validateLang(a, cfg.baseRoot()); fe != nil {
 		return fe
 	}
 
@@ -100,7 +111,15 @@ func langBasePath(a *Ancketa, cfg Config) string {
 	if cfg.BaseDBPath != "" {
 		return cfg.BaseDBPath
 	}
-	return filepath.Join(db.BaseRoot, "base."+a.Lang+".db")
+	return filepath.Join(cfg.baseRoot(), "base."+a.Lang+".db")
+}
+
+// baseRoot — каталог поставки баз языков: пустое поле — заводской db.BaseRoot.
+func (cfg Config) baseRoot() string {
+	if cfg.BaseRoot != "" {
+		return cfg.BaseRoot
+	}
+	return db.BaseRoot
 }
 
 // logBaseCorrupt пишет событие birth.base_corrupt в журнал рождения при

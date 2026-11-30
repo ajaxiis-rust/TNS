@@ -34,9 +34,15 @@ const (
 // 0.4999999999999999.
 const floatEps = 1e-9
 
-// Categories — ключи словаря разбора (шаг 1), допустимые в поле category;
-// пустая строка — смысл вне категорий.
-var Categories = []string{
+// Categories возвращает копию ключей словаря разбора (шаг 1), допустимых в поле
+// category; пустая строка — смысл вне категорий. Копия не даёт вызывающему
+// менять канон пакета (D-118).
+func Categories() []string {
+	return append([]string(nil), categories...)
+}
+
+// categories — канонический список ключей словаря разбора.
+var categories = []string{
 	"architecture",
 	"appearance",
 	"nature",
@@ -281,7 +287,7 @@ func normalizeLemma(lemma string) string {
 
 // validCategory сообщает, что key — ключ словаря разбора из канона.
 func validCategory(key string) bool {
-	for _, c := range Categories {
+	for _, c := range categories {
 		if c == key {
 			return true
 		}
