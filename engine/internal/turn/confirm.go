@@ -6,6 +6,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"tns65/internal/configyaml"
 )
 
 // Подтверждение смысла реплики двумя голосами (T-03-04): словарь и вектор.
@@ -46,11 +48,11 @@ func LoadConfirmConfig(path string) (ConfirmConfig, error) {
 // dict_threshold, vector_threshold, margin_dict, margin_vector.
 func parseConfirmSection(data string) (ConfirmConfig, error) {
 	cfg := DefaultConfirmConfig()
-	fields, err := parseConfigSection(data, "confirm")
+	sec, err := configyaml.Parse(data, "confirm")
 	if err != nil {
 		return ConfirmConfig{}, err
 	}
-	for key, value := range fields {
+	for key, value := range sec.Fields {
 		f, err := strconv.ParseFloat(value, 64)
 		if err != nil {
 			continue

@@ -1,12 +1,10 @@
-// config_sections.go — общий построчный разбор секций config.yaml (D-078):
-// style и horoscope читают плоские скалярные поля одной функцией; неизвестный
+// config_sections.go — общая проверка ключей секций config.yaml (D-078):
+// style и horoscope читают плоские скалярные поля через configyaml; неизвестный
 // ключ секции попадает предупреждением в журнал пакета.
 package workshop
 
 import (
-	"bufio"
-	"strings"
-
+	"tns65/internal/configyaml"
 	"tns65/internal/journal"
 )
 
@@ -18,45 +16,22 @@ const configUnknownKeyEvent = "workshop.config_unknown_key"
 // ключи уходят предупреждением в журнал пакета и в результат не попадают.
 // Отсутствующая секция — пустая карта.
 func parseConfigSection(data, name string, known ...string) (map[string]string, error) {
-	fields := make(map[string]string)
+	sec, err := configyaml.Parse(data, name)
+	if err != nil {
+		return nil, err
+	}
 	allowed := make(map[string]struct{}, len(known))
 	for _, key := range known {
 		allowed[key] = struct{}{}
 	}
 
-	inSection := false
-	sc := bufio.NewScanner(strings.NewReader(data))
-	for sc.Scan() {
-		raw := sc.Text()
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-
-		indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
-		if indent == 0 {
-			// Комментарий после имени топ-ключа не мешает опознать секцию.
-			inSection = strings.TrimSpace(strings.SplitN(trimmed, "#", 2)[0]) == name+":"
-			continue
-		}
-		if !inSection {
-			continue
-		}
-
-		key, value, ok := strings.Cut(trimmed, ":")
-		if !ok {
-			continue
-		}
-		key = strings.TrimSpace(key)
-		value = strings.TrimSpace(strings.SplitN(value, "#", 2)[0])
+	fields := make(map[string]string, len(sec.Fields))
+	for key, value := range sec.Fields {
 		if _, ok := allowed[key]; !ok {
 			warnUnknownConfigKey(name, key)
 			continue
 		}
 		fields[key] = value
-	}
-	if err := sc.Err(); err != nil {
-		return nil, err
 	}
 	return fields, nil
 }

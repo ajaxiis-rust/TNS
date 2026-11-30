@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"tns65/internal/configyaml"
 	"tns65/internal/db"
 	"tns65/internal/journal"
 	"tns65/internal/prompts"
@@ -107,14 +108,12 @@ func LoadDeepReadConfig(path string) (DeepReadConfig, error) {
 // секций.
 func parseDeepReadSection(data string) (DeepReadConfig, error) {
 	cfg := baseDeepReadConfig()
-	fields, err := parseConfigSection(data, "deepread")
+	sec, err := configyaml.Parse(data, "deepread")
 	if err != nil {
 		return DeepReadConfig{}, err
 	}
-	if value, ok := fields["confidence_threshold"]; ok {
-		if v, err := strconv.ParseFloat(value, 64); err == nil && v > 0 {
-			cfg.ConfidenceThreshold = v
-		}
+	if v, err := strconv.ParseFloat(sec.Field("confidence_threshold"), 64); err == nil && v > 0 {
+		cfg.ConfidenceThreshold = v
 	}
 	return cfg, nil
 }

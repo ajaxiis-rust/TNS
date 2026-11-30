@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"tns65/internal/configyaml"
 	"tns65/internal/db"
 	"tns65/internal/prompts"
 	"tns65/internal/structural"
@@ -98,14 +99,12 @@ func LoadWakeConfig(path string) (WakeConfig, error) {
 // passive_timeout (например, `passive_timeout: 30s`) общим разбором секций.
 func parseWakeSection(data string) (WakeConfig, error) {
 	cfg := baseWakeConfig()
-	fields, err := parseConfigSection(data, "wakeup")
+	sec, err := configyaml.Parse(data, "wakeup")
 	if err != nil {
 		return WakeConfig{}, err
 	}
-	if value, ok := fields["passive_timeout"]; ok {
-		if d, err := time.ParseDuration(value); err == nil && d > 0 {
-			cfg.PassiveTimeout = d
-		}
+	if d, err := time.ParseDuration(sec.Field("passive_timeout")); err == nil && d > 0 {
+		cfg.PassiveTimeout = d
 	}
 	return cfg, nil
 }

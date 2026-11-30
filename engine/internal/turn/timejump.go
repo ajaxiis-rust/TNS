@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"tns65/internal/book"
+	"tns65/internal/configyaml"
 	"tns65/internal/db"
 	"tns65/internal/geo"
 	"tns65/internal/workshop"
@@ -408,14 +409,12 @@ func LoadTimeConfig(path string) (TimeConfig, error) {
 // night_threshold_min.
 func parseTimeSection(data string) (TimeConfig, error) {
 	cfg := DefaultTimeConfig()
-	fields, err := parseConfigSection(data, "time")
+	sec, err := configyaml.Parse(data, "time")
 	if err != nil {
 		return TimeConfig{}, err
 	}
-	if value, ok := fields["night_threshold_min"]; ok {
-		if n, err := strconv.ParseInt(value, 10, 64); err == nil {
-			cfg.NightThresholdMin = n
-		}
+	if n, err := strconv.ParseInt(sec.Field("night_threshold_min"), 10, 64); err == nil {
+		cfg.NightThresholdMin = n
 	}
 	return cfg, nil
 }
