@@ -154,10 +154,14 @@ const reaskReply = "Я не уверен, что верно понял тебя.
 func (p *Pipeline) stages() []Stage {
 	// Челнок (T-03-07): банк рутины над литературной базой мира. Банк выбирает
 	// запись кодом и слот генерации не вызывает; без LitDB банк не подключён —
-	// путь Челнока падает на страховку.
+	// путь Челнока падает на страховку. Биндер фактов закрывает токены формы
+	// лицами и местами сцены (D-111).
 	var shuttle *bank.Bank
+	var bankBinder *BankBinder
 	if p.LitDB != nil {
-		shuttle = bank.New(p.LitDB, p.Clock, nil, nil)
+		bankBinder = NewBankBinder()
+		opts := append(p.BankState.Options(), bank.WithUsageWriter(p.BankWriter))
+		shuttle = bank.New(p.LitDB, p.Clock, nil, bankBinder, opts...)
 	}
 	// Пила (T-03-06, D-155): профиль героя, секция saw и нити из saw_state —
 	// советник Селектора на этом ходе, а не мёртвый конструктор.
@@ -176,7 +180,7 @@ func (p *Pipeline) stages() []Stage {
 		&confirmStage{configPath: "config.yaml"},
 		&selectStage{db: p.DB, weaver: p.Weaver, bank: shuttle, saw: saw, logger: p.Logger},
 		&feedbackStage{db: p.DB, logger: p.Logger},
-		&executeStage{weaver: p.Weaver, onChunk: p.OnChunk, bank: shuttle, logger: p.Logger, providers: p.Providers},
+		&executeStage{weaver: p.Weaver, onChunk: p.OnChunk, bank: shuttle, binder: bankBinder, logger: p.Logger, providers: p.Providers},
 		&timejumpStage{db: p.DB},
 		&safetyStage{},
 		&digestStage{db: p.DB, scene: workshop.GenerationSlot(), sceneCfg: DefaultNewsSceneConfig()},
@@ -652,7 +656,7 @@ func (s *selectStage) Run(_ context.Context, st *TurnState) error {
 		Command:      s.commandName(st),
 		Stop:         st.Confirm.Decision == DecisionReask,
 		HardFallback: s.slotDead() && s.bankEmpty(),
-		Repeatable:   isRepeatable(st) && !st.WillHook,
+		Repeatable:   s.repeatable(st) && !st.WillHook,
 		Emotional:    isEmotional(st) || st.WillHook,
 		Saw:          rec,
 		BankEmpty:    s.bankEmpty(),
@@ -776,6 +780,7 @@ func isRepeatable(st *TurnState) bool {
 // reply_text непуст с первого дня.
 type executeStage struct {
 	bank    *bank.Bank      // Челнок (T-03-07); nil — банк не подключён, ответ заглушкой.
+	binder  *BankBinder     // биндер фактов банка (D-111); nil — форма без подстановки.
 	weaver  ProseSlot       // Ткач (T-03-08); nil — слот не подключён, ответ заглушкой.
 	clock   Clock           // часы порога тишины Ткача; nil — реальное время.
 	logger  *journal.Logger // журнал станка; nil — события деградации не пишутся.
@@ -830,7 +835,7 @@ func (s *executeStage) Run(ctx context.Context, st *TurnState) error {
 		})
 		return nil
 	}
-	// Путь Челнока (T-03-07): запись из банка рутины по тегам сцены.
+	// Путь Челнока (T-03-07): запись из банка рутины по узору сцены (D-110).
 	if s.bank != nil {
 		// Мягкая регенерация на рутине (W-04.3/4): тег перевыбора меняет ключ
 		// окна повторяемости — банк выбирает запись заново, слот не вызывается.
@@ -838,10 +843,23 @@ func (s *executeStage) Run(ctx context.Context, st *TurnState) error {
 		// Кандидат несёт теги сцены без тега перевыбора: он нужен только окну
 		// повторяемости банка, а не записи оседания (D-080).
 		candidateTags := tags
+		var (
+			rec bank.Record
+			err error
+		)
 		if st.Feedback.Regenerating() {
-			tags = append(tags, feedbackTag)
+			// Регенерация мимо узора: тег перевыбора меняет ключ окна, и банк
+			// выбирает запись заново; бюджет тот же (D-112).
+			rec, err = s.bank.PickContext(ctx, append(tags, feedbackTag))
+		} else {
+			// Узор сцены — структурный ключ кэша: повтор сцены отдаётся без
+			// чтения пула; у узора нет структуры — обычный выбор по тегам.
+			rec, err = s.bank.PickSceneContext(ctx, bankScene(s.binder, st, tags))
+			if errors.Is(err, bank.ErrEmptyPattern) {
+				rec, err = s.bank.PickContext(ctx, tags)
+			}
 		}
-		if rec, err := s.bank.Pick(tags); err == nil {
+		if err == nil {
 			st.Reply = rec.Text
 			// Положительная ветка — живой ответ модели — не вошла в ход и
 			// становится кандидатом в оседание (T-03-10, шаги 2–3).

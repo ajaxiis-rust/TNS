@@ -193,6 +193,15 @@ func (sv *Service) handleChatTurn(w http.ResponseWriter, r *http.Request) {
 	if lit != nil {
 		defer lit.Close()
 	}
+	// Писатель литературной базы растит usage_count записи при выдаче банка
+	// (D-113): bank_pool пишет только хэндл forge. Не открылся — счётчик не растёт.
+	var litWriter *db.Handle
+	if lit != nil {
+		if w, err := db.OpenWriterAs(sv.LitDB(slug), db.DBLiterary, db.WriterForge, sv.Log); err == nil {
+			defer w.Close()
+			litWriter = w
+		}
+	}
 
 	// Матрица психотипа пишется хэндлом forge (world_meta — карта писателей
 	// T-01-07); без него профиль героя меняется, а веса остаются прежними.
@@ -208,6 +217,8 @@ func (sv *Service) handleChatTurn(w http.ResponseWriter, r *http.Request) {
 		Logger:     sv.Log,
 		DB:         h,
 		LitDB:      lit,
+		BankState:  sv.bankState(slug),
+		BankWriter: litWriter,
 		DriftDB:    h,
 		ForgeDB:    forge,
 		BaseDBPath: baseDBPath,
@@ -292,12 +303,65 @@ func (sv *Service) chelnokText(slug string) (string, string) {
 	lit := sv.openChatLiterary(slug)
 	if lit != nil {
 		defer lit.Close()
-		if rec, err := bank.New(lit, sv.Clock, nil, nil).Pick(sv.chelnokTags(slug)); err == nil &&
+		// Писатель литературной базы хэндлом forge растит usage_count при выдаче
+		// (D-113); не открылся — выдача идёт без счётчика.
+		litWriter, err := db.OpenWriterAs(sv.LitDB(slug), db.DBLiterary, db.WriterForge, sv.Log)
+		if err == nil {
+			defer litWriter.Close()
+		} else {
+			litWriter = nil
+		}
+		binder := sv.chelnokBinder(slug)
+		opts := append(sv.bankState(slug).Options(), bank.WithUsageWriter(litWriter))
+		chelnok := bank.New(lit, sv.Clock, nil, binder, opts...)
+		if rec, err := chelnok.Pick(sv.chelnokTags(slug)); err == nil &&
 			strings.TrimSpace(rec.Text) != "" {
 			return rec.Text, chelnokSourceBank
 		}
 	}
 	return sv.chelnokWakeup(slug), chelnokSourceWakeup
+}
+
+// chelnokBinder — биндер фактов для банка Челнока (D-111): форма записи приходит
+// с токенами-заменителями, труппа мира и место героя их закрывают. Мира нет —
+// биндер гасит незакрытые токены, а не отдаёт их игроку как есть.
+func (sv *Service) chelnokBinder(slug string) *turn.BankBinder {
+	binder := turn.NewBankBinder()
+	h, err := db.OpenReaderAs(sv.WorldDB(slug), db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		return binder
+	}
+	defer h.Close()
+
+	roster, err := turn.NewTroupe(h).LoadRoster()
+	if err != nil {
+		return binder
+	}
+	hero := readChatHero(h)
+	var place *turn.Place
+	if hero.Place != "" {
+		place = &turn.Place{ID: hero.PlaceID, Name: hero.Place}
+	}
+	binder.Attach(&roster, "", place)
+	return binder
+}
+
+// bankState — состояние Челнока мира: кэш узоров с пределом, окно повторяемости
+// и кэш тегов пула живут в зависимостях сервиса, а не глобалом пакета (D-112,
+// D-115). Ключ — путь базы мира: разные миры не делят память банка.
+func (sv *Service) bankState(slug string) *bank.State {
+	key := sv.WorldDB(slug)
+	sv.bankMu.Lock()
+	defer sv.bankMu.Unlock()
+	if sv.bankStates == nil {
+		sv.bankStates = make(map[string]*bank.State)
+	}
+	if state, ok := sv.bankStates[key]; ok {
+		return state
+	}
+	state := bank.NewState()
+	sv.bankStates[key] = state
+	return state
 }
 
 // chelnokWakeup подаёт нейтральное пробуждение готовым помощником книги —

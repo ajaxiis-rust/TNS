@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"tns65/internal/bank"
 	"tns65/internal/db"
 	"tns65/internal/enginepath"
 	"tns65/internal/journal"
@@ -117,6 +118,11 @@ type Service struct {
 	activeForge   forgeRun
 	genServedRole atomic.Pointer[string]
 	streamSeq     atomic.Uint64
+
+	// Состояние банка на мир: кэш узоров с пределом, окно повторяемости и кэш
+	// тегов пула (D-112, D-114, D-115) — вместо пакетного глобала.
+	bankMu     sync.Mutex
+	bankStates map[string]*bank.State
 }
 
 // Deps — внешние зависимости сервера. Нулевые значения получают дефолты

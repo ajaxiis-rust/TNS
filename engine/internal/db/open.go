@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 
 	"tns65/internal/journal"
@@ -72,12 +73,26 @@ func OpenReaderAs(path string, dbName DB, writer Writer, logger *journal.Logger)
 // Close закрывает базу.
 func (h *Handle) Close() error { return h.db.Close() }
 
-// Query — чтение произвольным SQL (запись идёт только через Exec/Tx).
-func (h *Handle) Query(query string, args ...any) (*sql.Rows, error) {
-	return h.db.Query(query, args...)
+// QueryContext — чтение произвольным SQL с контекстом вызывающего: отмена
+// контекста снимает запрос, даже если соединение держат файловая система или
+// собрат-писатель (D-117).
+func (h *Handle) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	return h.db.QueryContext(ctx, query, args...)
 }
 
-// QueryRow — чтение одной строки.
+// QueryRowContext — чтение одной строки с контекстом вызывающего (D-117).
+func (h *Handle) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	return h.db.QueryRowContext(ctx, query, args...)
+}
+
+// Query — чтение произвольным SQL без контекста вызывающего (запись идёт только
+// через Exec/Tx); точки вызова с ctx зовут QueryContext.
+func (h *Handle) Query(query string, args ...any) (*sql.Rows, error) {
+	return h.QueryContext(context.Background(), query, args...)
+}
+
+// QueryRow — чтение одной строки без контекста вызывающего; точки вызова с ctx
+// зовут QueryRowContext.
 func (h *Handle) QueryRow(query string, args ...any) *sql.Row {
-	return h.db.QueryRow(query, args...)
+	return h.QueryRowContext(context.Background(), query, args...)
 }

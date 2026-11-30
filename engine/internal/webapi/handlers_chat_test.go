@@ -1318,6 +1318,48 @@ func TestChelnokBank(t *testing.T) {
 	}
 }
 
+// TestChelnokBankBindsFacts — запись банка приходит формой с токенами, биндер
+// Челнока закрывает их фактами мира (D-111): место героя из places.
+func TestChelnokBankBindsFacts(t *testing.T) {
+	worldPath := seedChatWorld(t) // настроение героя — «спокоен», место 1
+	forge, err := db.OpenWriterAs(worldPath, db.DBWorld, db.WriterForge, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := forge.Exec("places", `INSERT INTO places (id, name, kind) VALUES (1, 'Тихая гавань', 'город')`); err != nil {
+		_ = forge.Close()
+		t.Fatalf("INSERT places: %v", err)
+	}
+	_ = forge.Close()
+	seedChatBank(t, struct{ text, tags string }{"Ветер стихает у [PLACE].", "спокоен"})
+
+	rr := chatRequest(t, testSvc.handleChelnok, http.MethodPost, chelnokPath, `{"world":"alpha"}`)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("POST /api/chelnok: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
+	}
+	var out chelnokResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
+		t.Fatalf("bad JSON: %v", err)
+	}
+	if want := "Ветер стихает у Тихая гавань."; out.Text != want {
+		t.Fatalf("text = %q, want форму с подставленным местом %q", out.Text, want)
+	}
+
+	// Выдача Челнока растит usage_count записи хэндлом forge (D-113).
+	lit, err := db.OpenReaderAs(testSvc.LitDB("alpha"), db.DBLiterary, db.WriterForge, nil)
+	if err != nil {
+		t.Fatalf("OpenReaderAs(literary): %v", err)
+	}
+	defer lit.Close()
+	var usage int
+	if err := lit.QueryRow(`SELECT usage_count FROM bank_pool`).Scan(&usage); err != nil {
+		t.Fatalf("SELECT usage_count: %v", err)
+	}
+	if usage != 1 {
+		t.Fatalf("usage_count записи = %d, want 1 (счётчик выдач банка)", usage)
+	}
+}
+
 // seedChatWakeup выковывает пробуждение открытой главы мира (book.ForgeWakeup) и
 // возвращает главу и текст заготовки — так пробуждение кладёт мастерская (CB-01.2).
 func seedChatWakeup(t *testing.T, path string) (book.Chapter, string) {

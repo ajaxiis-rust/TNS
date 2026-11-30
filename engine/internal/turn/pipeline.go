@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"tns65/internal/bank"
 	"tns65/internal/db"
 	"tns65/internal/journal"
 	"tns65/internal/models"
@@ -48,6 +49,13 @@ type Pipeline struct {
 	// LitDB — общая литературная база инстанса (МК-6) для выбора композиции
 	// (T-10-11): чтение bank_pool; nil — композиция не выбирается (деградация).
 	LitDB *db.Handle
+	// BankState — состояние Челнока мира (D-112, D-114, D-115): кэш узоров с
+	// пределом, окно повторяемости и кэш тегов пула из зависимостей сервиса. nil —
+	// общие на процесс значения пакета bank.
+	BankState *bank.State
+	// BankWriter — писатель счётчика выдач bank_pool (D-113): хэндл forge
+	// литературной базы. nil — usage_count при выдаче не растёт.
+	BankWriter *db.Handle
 	// DriftDB — оперативная база мира для счётчиков дрейфа family_usage и
 	// anchor_families (T-10-11); nil — дрейф не учитывается.
 	DriftDB *db.Handle
