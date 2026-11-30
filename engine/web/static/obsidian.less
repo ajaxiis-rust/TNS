@@ -1,0 +1,491 @@
+// Тёмная палитра и разметка рабочего пространства (T-32-01).
+// Источник разметки — work/workspace-design/; блоки из obsidian.less справочника
+// перенесены сюда, переменные и миксин палитры добавлены. Компилируется в
+// браузере локальным less.min.js (внешних CDN нет — правило 1 ui-lint).
+
+// --- Палитра и шрифты ---
+@bg-primary: #1e1e1e;
+@bg-secondary: #262626;
+@hover-bg: #2f2f2f;
+@active-bg: #363636;
+@border-color: #3a3a3a;
+@accent: #7f6df2;
+@text-normal: #dcddde;
+@text-muted: #9a9a9a;
+@font-ui: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+@font-mono: "JetBrains Mono", "Fira Code", "SF Mono", Consolas, monospace;
+
+// --- Миксин рамки панели: сторона задаётся словом ---
+.panel-border(@side: all) when (@side = all) {
+  border: 1px solid @border-color;
+}
+.panel-border(@side: all) when (@side = bottom) {
+  border-bottom: 1px solid @border-color;
+}
+.panel-border(@side: all) when (@side = top) {
+  border-top: 1px solid @border-color;
+}
+.panel-border(@side: all) when (@side = left) {
+  border-left: 1px solid @border-color;
+}
+.panel-border(@side: all) when (@side = right) {
+  border-right: 1px solid @border-color;
+}
+
+// --- База ---
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: @bg-primary;
+  color: @text-normal;
+  font-family: @font-ui;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow: hidden;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: @accent;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+::selection {
+  background: fade(@accent, 35%);
+}
+
+// --- Сетка рабочего пространства ---
+:root {
+  --left-width: 250px;
+  --right-width: 260px;
+}
+
+.workspace {
+  display: grid;
+  height: 100vh;
+  grid-template-columns: 40px var(--left-width) 4px 1fr 4px var(--right-width);
+  grid-template-rows: 1fr 24px;
+  grid-template-areas:
+    "ribbon left resizer-l main resizer-r right"
+    "status status status status status status";
+
+  &.is-left-collapsed {
+    --left-width: 0px;
+
+    .sidebar-left {
+      padding: 0;
+      border: none;
+      overflow: hidden;
+    }
+  }
+
+  &.is-right-collapsed {
+    --right-width: 0px;
+
+    .sidebar-right {
+      padding: 0;
+      border: none;
+      overflow: hidden;
+    }
+  }
+}
+
+// --- Ribbon ---
+.ribbon {
+  grid-area: ribbon;
+  background: @bg-secondary;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 0;
+  .panel-border(right);
+}
+
+.ribbon-btn {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  color: @text-muted;
+  cursor: pointer;
+
+  &:hover {
+    background: @hover-bg;
+    color: @text-normal;
+  }
+
+  &.active {
+    background: @active-bg;
+    color: @accent;
+  }
+}
+
+// --- Боковые панели ---
+.sidebar-left {
+  grid-area: left;
+  background: @bg-secondary;
+  padding: 6px;
+  overflow-y: auto;
+  .panel-border(right);
+}
+
+.sidebar-right {
+  grid-area: right;
+  background: @bg-secondary;
+  padding: 6px;
+  overflow-y: auto;
+  .panel-border(left);
+}
+
+.sidebar-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: @text-muted;
+  padding: 4px 6px 8px;
+}
+
+.panel-section {
+  padding: 6px;
+
+  & + & {
+    .panel-border(top);
+    margin-top: 6px;
+  }
+}
+
+.section-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: @text-muted;
+  margin-bottom: 6px;
+}
+
+// --- Дерево глав ---
+.nav-tree {
+  font-size: 13px;
+
+  summary {
+    cursor: pointer;
+    padding: 3px 6px;
+    border-radius: 4px;
+    color: @text-muted;
+
+    &:hover {
+      background: @hover-bg;
+    }
+  }
+}
+
+.nav-file {
+  padding: 3px 6px 3px 18px;
+  border-radius: 4px;
+  cursor: pointer;
+  color: @text-normal;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  &:hover {
+    background: @hover-bg;
+  }
+
+  &.is-active {
+    background: @active-bg;
+    color: @accent;
+  }
+}
+
+.resizer {
+  background: @bg-secondary;
+  cursor: col-resize;
+  position: relative;
+  user-select: none;
+
+  &[data-resize="left"] {
+    grid-area: resizer-l;
+  }
+
+  &[data-resize="right"] {
+    grid-area: resizer-r;
+  }
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0 1px;
+    background: @border-color;
+    transition: background 0.15s;
+  }
+
+  &:hover::after,
+  &.is-dragging::after {
+    background: @accent;
+  }
+}
+
+// --- Основная область: вкладки, хлебные крошки, редактор ---
+.workspace-main {
+  grid-area: main;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: @bg-primary;
+}
+
+.tab-bar {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  min-height: 34px;
+  padding: 4px 6px 0;
+  background: @bg-secondary;
+  .panel-border(bottom);
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 5px 5px 0 0;
+  font-size: 12px;
+  color: @text-muted;
+  cursor: pointer;
+
+  &.active {
+    background: @bg-primary;
+    color: @text-normal;
+  }
+}
+
+.tab-close {
+  color: @text-muted;
+  cursor: pointer;
+  padding: 0 2px;
+  border-radius: 3px;
+
+  &:hover {
+    background: @hover-bg;
+    color: @text-normal;
+  }
+}
+
+.breadcrumbs {
+  height: 28px;
+  padding: 0 16px;
+  .panel-border(bottom);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: @text-muted;
+}
+
+.view-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.save-status {
+  font-size: 11px;
+  color: @text-muted;
+}
+
+.editor-scroll {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.editor-leaf {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 24px 32px 64px;
+  font-size: 15px;
+  line-height: 1.7;
+
+  &:focus {
+    outline: none;
+  }
+}
+
+#editor-content {
+  white-space: pre-wrap;
+  min-height: 40vh;
+  outline: none;
+}
+
+.icon-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  color: @text-muted;
+  border-radius: 4px;
+  padding: 2px 6px;
+  cursor: pointer;
+  font-size: 12px;
+
+  &:hover {
+    background: @hover-bg;
+    color: @text-normal;
+  }
+}
+
+.wex-select {
+  width: 100%;
+  background: @bg-primary;
+  border: 1px solid @border-color;
+  border-radius: 5px;
+  padding: 5px 6px;
+  font-size: 12px;
+  color: @text-normal;
+}
+
+.outline-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+
+  li {
+    padding: 3px 6px;
+    border-radius: 4px;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+
+    &:hover {
+      background: @hover-bg;
+    }
+
+    &.is-active {
+      color: @accent;
+    }
+  }
+}
+
+// --- Полоса состояния ---
+.status-bar {
+  grid-area: status;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  background: @bg-secondary;
+  font-size: 11px;
+  color: @text-muted;
+  .panel-border(top);
+}
+
+.status-left,
+.status-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+// --- Палитра команд ---
+.command-palette {
+  width: min(560px, 90vw);
+  margin: 12vh auto auto;
+  padding: 0;
+  background: @bg-secondary;
+  color: @text-normal;
+  border: 1px solid @border-color;
+  border-radius: 8px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+
+  &::backdrop {
+    background: rgba(0, 0, 0, 0.45);
+  }
+}
+
+#palette-input {
+  width: 100%;
+  padding: 12px 14px;
+  background: transparent;
+  border: none;
+  .panel-border(bottom);
+  font-size: 14px;
+
+  &:focus {
+    outline: none;
+  }
+}
+
+.palette-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  max-height: 320px;
+  overflow-y: auto;
+
+  .palette-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 10px;
+    border-radius: 5px;
+    cursor: pointer;
+
+    &.selected,
+    &:hover {
+      background: @active-bg;
+      color: #fff;
+    }
+
+    kbd {
+      font-family: @font-mono;
+      font-size: 11px;
+      color: @text-muted;
+      background: @bg-primary;
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid @border-color;
+    }
+  }
+}
+
+// --- Полосы прокрутки ---
+* {
+  scrollbar-width: thin;
+  scrollbar-color: @border-color transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: @border-color;
+  border-radius: 5px;
+}

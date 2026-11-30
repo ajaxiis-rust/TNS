@@ -24,6 +24,10 @@
 | GET | `/api/book/censor-cuts` | query `world=<slug>` | `{"world":"…","cuts":[{"chapter_id","before","after","reason","status"}]}` — правки Цензора «было → стало» | `method_not_allowed`, `bad_request`, `not_found`, `internal` |
 | GET | `/api/book/export` | query `world=<slug>&format=md&scope=book|chapter[&chapter=N]` | `{"world":"…","scope":"book|chapter","format":"md","path":"<slug>-book.md"}` — выгрузка MD в `<root>/worlds/<slug>/export/` | `method_not_allowed`, `bad_request`, `not_found`, `internal` |
 | POST | `/api/book/edits` | `{"world":"<slug>","chapter_id":N,"edits":[{"before":"…","after":"…"}]}` — пары не длиннее 2000 токенов (IMP-7) | `{"applied":[{"before","after"}],"rejected":[{"before","after","reason"}]}` — правки игрока выбранной главы: применённые и отклонённые Цензором с причиной; версия Редактора публикуется до правок | `method_not_allowed`, `bad_request`, `not_found`, `conflict` (у главы нет версии для правок), `internal` |
+| GET | `/api/book/toc` | query `world=<slug>` | `{"world":"…","chapters":[{"id","title","day","kind","status"}]}` — дерево глав рабочего пространства: содержание книги `book.List` плюс вид и статус главы из `book_chapters` | `method_not_allowed`, `bad_request`, `not_found`, `internal` |
+| GET | `/api/book/chapter` | query `world=<slug>&id=<N>` | `{"world":"…","chapter_id":N,"title":"…","day":N,"kind":"chapter|epilogue","text":"…"}` — текст действующей издательской версии главы для редактора рабочего пространства | `method_not_allowed`, `bad_request`, `not_found` (главы нет или она не обработана), `internal` |
+| POST | `/api/book/save` | `{"world":"<slug>","chapter_id":N,"text":"…"}` | `{"world":"…","chapter_id":N,"version":N}` — полный текст главы новой версией игрока (`edited_by='player'`, `published=0`); публикация — гейт T-26-08, как у правок `/api/book/edits` | `method_not_allowed`, `bad_request`, `not_found`, `internal` |
+| POST | `/api/llm/select` | `{"provider":"<имя из providers.toml или local>"}` | `{"status":"ok","provider":"…","route":["…","local"],"restart_required":true}` — активный бэкенд чата: провайдер становится первым в маршруте `route_chat`, локальная запаска идёт последней; применяется после перезапуска ядра | `method_not_allowed`, `bad_request`, `internal` |
 | GET | `/atlas.html` | — | `atlas.html` из embed | `method_not_allowed`, `not_found` |
 | GET | `/history.html` | — | `history.html` из embed | `method_not_allowed`, `not_found` |
 | GET | `/mcp.html` | — | `mcp.html` из embed | `method_not_allowed`, `not_found` |
@@ -96,6 +100,10 @@ GET /api/book/digest
 GET /api/book/censor-cuts
 GET /api/book/export
 POST /api/book/edits
+GET /api/book/toc
+GET /api/book/chapter
+POST /api/book/save
+POST /api/llm/select
 GET /atlas.html
 GET /history.html
 GET /mcp.html
