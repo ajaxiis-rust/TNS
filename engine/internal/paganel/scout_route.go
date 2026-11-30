@@ -4,11 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"tns65/internal/db"
 	"tns65/internal/journal"
-	"tns65/internal/models"
 	"tns65/internal/providercfg"
 	"tns65/internal/providerroute"
 )
@@ -71,6 +69,33 @@ func (r *RoutedScout) Fetch(ctx context.Context, h *db.Handle, topic string) (st
 	return r.Run(ctx, mode, []string{topic})
 }
 
+// BirthScout — разведка при рождении мира по режиму походов анкеты (D-141):
+// темы рождения идут маршрутом режима scout_real|scout_fiction|scout_mixed с
+// ротацией, откатом и карантином. nil — режим не подключён: разведка
+// выключена, рождение от неё не зависит (B-14.3).
+func (r *RoutedScout) BirthScout(mode TravelMode) *RoutedBirthScout {
+	if r == nil || r.scouts[mode] == nil {
+		return nil
+	}
+	return &RoutedBirthScout{scout: r, mode: mode}
+}
+
+// RoutedBirthScout — адаптер RoutedScout к интерфейсу фоновой разведки
+// рождения (birth.DeepScout): режим фиксирован анкетой мира.
+type RoutedBirthScout struct {
+	scout *RoutedScout
+	mode  TravelMode
+}
+
+// Run выполняет разведку по темам в режиме анкеты; отказ режима — ошибка
+// вызова, рождение её только журналирует (B-14.3).
+func (s *RoutedBirthScout) Run(ctx context.Context, topics []string) (string, error) {
+	if s == nil || s.scout == nil {
+		return "", ErrScoutNotRouted
+	}
+	return s.scout.Run(ctx, s.mode, topics)
+}
+
 // LoadRoutedScout собирает разведку в игре по маршрутам scout_real /
 // scout_fiction / scout_mixed (Э5, §6.4). Маршруты, ключи и модели читаются
 // здесь один раз, на старте процесса; пустой маршрут режима заменяется
@@ -84,6 +109,7 @@ func LoadRoutedScout(configPath, providersPath, settingsPath, usagePath string, 
 	}
 	settings, err := providerroute.LoadSettings(configPath, settingsPath)
 	if err != nil {
+		logScoutWiringFail(logger, err)
 		return nil
 	}
 	cat := providercfg.Load(providersPath)
@@ -94,8 +120,11 @@ func LoadRoutedScout(configPath, providersPath, settingsPath, usagePath string, 
 		if err != nil {
 			continue
 		}
-		route := scoutRoute(settings, task, cfg.Scout.KeyRef, cat)
-		if len(route) == 0 || !routeHasKey(route, settings.Keys) {
+		// Маршрут собирает providerroute (D-144): имена вне providers.toml
+		// отбрасываются, пустой маршрут заменяется key_ref, доступность (ключ
+		// или local) проверяется там же.
+		route, ok := providerroute.BuildRoute(settings, task, cfg.Scout.KeyRef, cat)
+		if !ok {
 			continue
 		}
 		// Запасной путь key_ref идёт через тот же роутер: маршрут задачи
@@ -113,7 +142,6 @@ func LoadRoutedScout(configPath, providersPath, settingsPath, usagePath string, 
 		task, _ := ScoutTask(mode)
 		out.scouts[mode] = NewDeepScout(DeepScoutConfig{
 			Provider:  route[0],
-			Endpoint:  routeEndpoint(cat, route),
 			Budget:    cfg.Scout.Budget,
 			Timeout:   cfg.Scout.Timeout,
 			UsagePath: usagePath,
@@ -123,55 +151,13 @@ func LoadRoutedScout(configPath, providersPath, settingsPath, usagePath string, 
 	return out
 }
 
-// scoutRoute — маршрут задачи с отбрасыванием имён вне реестра providers.toml и
-// запасным путём key_ref, когда список пуст (§6.4: key_ref — ключ по умолчанию).
-func scoutRoute(settings providerroute.Settings, task providerroute.Task, keyRef string, cat providercfg.Config) providerroute.Route {
-	route := settings.RouteFor(task)
-	if len(route) == 0 {
-		if name := strings.TrimSpace(keyRef); name != "" {
-			route = providerroute.Route{name}
-		}
+// logScoutWiringFail пишет, что разведка не собралась из настроек: без
+// события битый settings.toml молча оставлял бы все маршруты без ключей (D-145).
+func logScoutWiringFail(logger *journal.Logger, err error) {
+	if logger == nil {
+		return
 	}
-	return knownScoutRoute(route, cat)
-}
-
-// knownScoutRoute оставляет имена реестра providers.toml и local; прочие
-// отбрасываются — на старте такое имя не должно превращаться в клиента.
-func knownScoutRoute(route providerroute.Route, cat providercfg.Config) providerroute.Route {
-	out := make(providerroute.Route, 0, len(route))
-	for _, name := range route {
-		if name == providerroute.LocalProvider {
-			out = append(out, name)
-			continue
-		}
-		if _, ok := cat.Provider(name); ok {
-			out = append(out, name)
-		}
-	}
-	return out
-}
-
-// routeHasKey — в маршруте есть провайдер с ключом (local ключа не требует).
-func routeHasKey(route providerroute.Route, keys map[string]string) bool {
-	for _, name := range route {
-		if name == providerroute.LocalProvider || strings.TrimSpace(keys[name]) != "" {
-			return true
-		}
-	}
-	return false
-}
-
-// routeEndpoint — адрес первого провайдера маршрута для журнала вызовов:
-// фактического провайдера вызова отдаёт слот роутера (ProviderName).
-func routeEndpoint(cat providercfg.Config, route providerroute.Route) string {
-	if len(route) == 0 {
-		return ""
-	}
-	if route[0] == providerroute.LocalProvider {
-		return models.DefaultWeaverURL
-	}
-	if def, ok := cat.Provider(route[0]); ok {
-		return def.BaseURL
-	}
-	return ""
+	_ = logger.Event("paganel", journal.EventSlotWiring,
+		journal.Field{Key: "role", Value: "scout"},
+		journal.Field{Key: "error", Value: err.Error()})
 }

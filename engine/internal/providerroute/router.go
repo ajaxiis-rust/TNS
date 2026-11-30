@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -52,6 +50,9 @@ type Router struct {
 	factory ClientFactory
 	logger  *journal.Logger
 	now     func() time.Time
+	// endpoints — адрес провайдера для журнала вызовов (D-147): после отката
+	// строка журнала несёт адрес фактического клиента, а не первого в маршруте.
+	endpoints map[string]string
 
 	mu       sync.Mutex
 	calls    map[Task]uint64
@@ -65,15 +66,16 @@ type Router struct {
 // в реестре providers.toml, отбрасываются.
 func NewRouter(cfg Settings, cat providercfg.Config, logger *journal.Logger) *Router {
 	r := &Router{
-		routes:   make(map[Task]Route, len(Tasks())),
-		keys:     cfg.Keys,
-		factory:  slotClientFactory(cat, cfg.Keys, cfg.GenTimeout),
-		logger:   logger,
-		now:      time.Now,
-		calls:    make(map[Task]uint64),
-		down:     make(map[string]time.Time),
-		rejected: make(map[string]bool),
-		clients:  make(map[string]ProviderClient),
+		routes:    make(map[Task]Route, len(Tasks())),
+		keys:      cfg.Keys,
+		factory:   slotClientFactory(cat, cfg.Keys, cfg.GenTimeout),
+		logger:    logger,
+		now:       time.Now,
+		endpoints: slotEndpoints(cat),
+		calls:     make(map[Task]uint64),
+		down:      make(map[string]time.Time),
+		rejected:  make(map[string]bool),
+		clients:   make(map[string]ProviderClient),
 	}
 	for _, task := range Tasks() {
 		r.routes[task] = knownRoute(cfg.RouteFor(task), cat)
@@ -85,6 +87,16 @@ func NewRouter(cfg Settings, cat providercfg.Config, logger *journal.Logger) *Ro
 // провайдера по кругу, ошибка до первого чанка уходит следующему.
 func (r *Router) Slot(task Task) *RoutedProseSlot {
 	return &RoutedProseSlot{router: r, task: task}
+}
+
+// slotEndpoints — адрес каждого провайдера реестра для журнала вызовов:
+// local — запаска :5001, внешние — base_url providers.toml.
+func slotEndpoints(cat providercfg.Config) map[string]string {
+	out := map[string]string{LocalProvider: models.DefaultWeaverURL}
+	for _, def := range cat.Providers() {
+		out[def.Name] = def.BaseURL
+	}
+	return out
 }
 
 // knownRoute отбрасывает имена, которых нет в реестре providers.toml: проверка
@@ -102,6 +114,31 @@ func knownRoute(route Route, cat providercfg.Config) Route {
 		}
 	}
 	return out
+}
+
+// BuildRoute собирает маршрут задачи для внешнего сборщика (D-144): запасной
+// путь fallback (key_ref разведки) при пустом маршруте, имена вне реестра
+// providers.toml отбрасываются, local — последним. ok — в маршруте есть
+// доступный провайдер (ключ или local): без него маршрут не подключается.
+func BuildRoute(settings Settings, task Task, fallback string, cat providercfg.Config) (Route, bool) {
+	route := settings.RouteFor(task)
+	if len(route) == 0 {
+		if name := strings.TrimSpace(fallback); name != "" {
+			route = normalizeRoute(Route{name})
+		}
+	}
+	route = knownRoute(route, cat)
+	return route, routeAvailable(route, settings.Keys)
+}
+
+// routeAvailable — в маршруте есть провайдер с ключом (local ключа не требует).
+func routeAvailable(route Route, keys map[string]string) bool {
+	for _, name := range route {
+		if name == LocalProvider || strings.TrimSpace(keys[name]) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // slotClientFactory собирает клиента через turn.ProviderSlot: local — локальная
@@ -229,33 +266,21 @@ func (r *Router) logTask(event string, task Task, fields ...journal.Field) {
 	r.log(event, append([]journal.Field{{Key: "task", Value: string(task)}}, fields...)...)
 }
 
-// statusPattern — клиенты models оформляют HTTP-отказ текстом `...: status 429`;
-// отдельного типа ошибки со статусом нет, поэтому статус читается из текста.
-var statusPattern = regexp.MustCompile(`status (\d{3})`)
-
-// httpStatus достаёт HTTP-статус из ошибки провайдера; 0 — статуса нет.
+// httpStatus достаёт HTTP-статус отказа провайдера из поля типизированной
+// ошибки (D-143); 0 — статуса нет.
 func httpStatus(err error) int {
-	if err == nil {
-		return 0
+	var se *models.ProviderStatusError
+	if errors.As(err, &se) {
+		return se.Status
 	}
-	m := statusPattern.FindStringSubmatch(err.Error())
-	if m == nil {
-		return 0
-	}
-	n, _ := strconv.Atoi(m[1])
-	return n
+	return 0
 }
 
-// retryAfterError — ошибка провайдера с заголовком Retry-After.
-type retryAfterError interface {
-	RetryAfter() time.Duration
-}
-
-// retryAfter — окно из заголовка Retry-After, если ошибка его несёт.
+// retryAfter — окно из поля Retry-After типизированной ошибки (D-142).
 func retryAfter(err error) time.Duration {
-	var ra retryAfterError
-	if errors.As(err, &ra) {
-		return ra.RetryAfter()
+	var se *models.ProviderStatusError
+	if errors.As(err, &se) {
+		return se.RetryAfter
 	}
 	return 0
 }

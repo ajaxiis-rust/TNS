@@ -165,9 +165,9 @@ func (c *OpenAIClient) StreamParams(ctx context.Context, prompt string, params G
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
 		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-			return nil, fmt.Errorf("%w: status %d", ErrProviderKeyRejected, resp.StatusCode)
+			return nil, providerStatusError(resp, ErrProviderKeyRejected)
 		}
-		return nil, fmt.Errorf("%w: status %d", ErrProviderRefused, resp.StatusCode)
+		return nil, providerStatusError(resp, ErrProviderRefused)
 	}
 	c.setLimit(limitRemaining(resp.Header))
 	ch := make(chan string)

@@ -20,6 +20,7 @@ type RoutedProseSlot struct {
 	mu       sync.Mutex
 	provider string // провайдер последнего вызова — для usage.jsonl (FIX-4).
 	limit    string // остаток лимита из ответа последнего вызова.
+	endpoint string // адрес провайдера последнего вызова — для usage.jsonl (D-147).
 }
 
 // Stream выбирает провайдера и стримит его поток чанков без параметров
@@ -96,9 +97,18 @@ func (s *RoutedProseSlot) LimitRemaining() string {
 	return s.limit
 }
 
+// Endpoint — адрес провайдера последнего вызова для журнала вызовов (D-147):
+// после отката адрес и имя в строке журнала принадлежат одному клиенту.
+func (s *RoutedProseSlot) Endpoint() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.endpoint
+}
+
 func (s *RoutedProseSlot) setMeta(provider, limit string) {
 	s.mu.Lock()
 	s.provider = provider
 	s.limit = limit
+	s.endpoint = s.router.endpoints[provider]
 	s.mu.Unlock()
 }

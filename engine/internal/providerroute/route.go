@@ -5,6 +5,9 @@
 package providerroute
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"strconv"
 	"strings"
@@ -82,7 +85,10 @@ func LoadSettings(configPath, settingsPath string) (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
-	keys := readSettingsKeys(settingsPath)
+	keys, err := readSettingsKeys(settingsPath)
+	if err != nil {
+		return Settings{}, err
+	}
 	for _, task := range Tasks() {
 		if v := strings.TrimSpace(keys[routeKey(task)]); v != "" {
 			routes[task] = ParseRoute(v)
@@ -177,21 +183,26 @@ func validTask(task Task) bool {
 }
 
 // readSettingsKeys читает settings.toml как top-level строки key = "value";
-// файла нет — пустая карта (станок стартует, маршрут деградирует).
-func readSettingsKeys(path string) map[string]string {
+// файла нет — пустая карта (станок стартует, маршрут деградирует). Сбой чтения
+// и строка без знака `=` — ошибка (D-145): иначе битый файл молча оставляет все
+// внешние маршруты без ключей.
+func readSettingsKeys(path string) (map[string]string, error) {
 	out := make(map[string]string)
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return out
+		if errors.Is(err, fs.ErrNotExist) {
+			return out, nil
+		}
+		return nil, fmt.Errorf("providerroute: чтение %s: %w", path, err)
 	}
-	for _, raw := range strings.Split(string(data), "\n") {
+	for n, raw := range strings.Split(string(data), "\n") {
 		line := strings.TrimSpace(raw)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
 		key, val, ok := strings.Cut(line, "=")
 		if !ok {
-			continue
+			return nil, fmt.Errorf("providerroute: %s:%d: строка без знака =", path, n+1)
 		}
 		key = strings.TrimSpace(key)
 		val = strings.TrimSpace(val)
@@ -204,5 +215,5 @@ func readSettingsKeys(path string) map[string]string {
 			out[key] = val
 		}
 	}
-	return out
+	return out, nil
 }

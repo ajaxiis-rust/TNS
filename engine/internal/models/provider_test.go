@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"tns65/internal/journal"
 	"tns65/internal/netgate"
@@ -502,5 +503,82 @@ func TestProviderDeniedHost(t *testing.T) {
 	}
 	if !strings.Contains(string(data), "netgate.deny") || !strings.Contains(string(data), "evil.example") {
 		t.Fatalf("в журнале нет записи netgate.deny с хостом evil.example:\n%s", data)
+	}
+}
+
+// TestGeminiKeyRejected — 401/403 Gemini классифицируются как отказ ключа:
+// провайдер выбывает из маршрута до перезапуска, как у OpenAI-совместимого
+// входа (D-130).
+func TestGeminiKeyRejected(t *testing.T) {
+	allowLoopback(t)
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(status)
+		}))
+		c, err := NewProviderClient(srv.URL, "", "")
+		if err != nil {
+			t.Fatalf("NewProviderClient: %v", err)
+		}
+		_, err = c.Stream(context.Background(), "промпт")
+		srv.Close()
+		if !errors.Is(err, ErrProviderKeyRejected) {
+			t.Fatalf("статус %d = %v, ожидался ErrProviderKeyRejected", status, err)
+		}
+		var se *ProviderStatusError
+		if !errors.As(err, &se) || se.Status != status {
+			t.Fatalf("статус %d не сохранён в поле ошибки: %v", status, err)
+		}
+	}
+}
+
+// TestProviderStatusErrorFields — статус и Retry-After живут в поле ошибки:
+// роутер не разбирает текст сообщения (D-142, D-143).
+func TestProviderStatusErrorFields(t *testing.T) {
+	allowLoopback(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "120")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+
+	c, err := NewProviderClient(srv.URL, "", "")
+	if err != nil {
+		t.Fatalf("NewProviderClient: %v", err)
+	}
+	_, err = c.Stream(context.Background(), "промпт")
+	var se *ProviderStatusError
+	if !errors.As(err, &se) {
+		t.Fatalf("ошибка = %v, ожидалась ProviderStatusError", err)
+	}
+	if se.Status != http.StatusTooManyRequests {
+		t.Fatalf("статус в ошибке = %d, ожидалось 429", se.Status)
+	}
+	if se.RetryAfter != 2*time.Minute {
+		t.Fatalf("Retry-After в ошибке = %v, ожидалось 2m", se.RetryAfter)
+	}
+}
+
+// TestParseRetryAfter — заголовок Retry-After: секунды и HTTP-дата; мусор и
+// пустое значение — ноль, окно карантина остаётся заводским.
+func TestParseRetryAfter(t *testing.T) {
+	cases := []struct {
+		in   string
+		want time.Duration
+	}{
+		{"", 0},
+		{"0", 0},
+		{"-5", 0},
+		{"90", 90 * time.Second},
+		{"вчера", 0},
+	}
+	for _, c := range cases {
+		if got := parseRetryAfter(c.in); got != c.want {
+			t.Errorf("parseRetryAfter(%q) = %v, ожидалось %v", c.in, got, c.want)
+		}
+	}
+	// HTTP-дата: срок считается от текущего момента, допуск — несколько секунд.
+	at := time.Now().Add(time.Hour).UTC().Format(http.TimeFormat)
+	if got := parseRetryAfter(at); got < 59*time.Minute || got > time.Hour {
+		t.Errorf("parseRetryAfter(дата) = %v, ожидалось около часа", got)
 	}
 }

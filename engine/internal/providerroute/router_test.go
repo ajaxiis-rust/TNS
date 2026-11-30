@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sync"
@@ -190,6 +191,12 @@ func keyedKeys(names ...string) map[string]string {
 	return out
 }
 
+// statusErr — типизированный отказ провайдера для подставных клиентов: статус
+// живёт в поле ошибки, а не в тексте (D-143).
+func statusErr(kind error, status int) error {
+	return &models.ProviderStatusError{Kind: kind, Status: status}
+}
+
 func TestRouterRotation(t *testing.T) {
 	alpha := &fakeClient{name: "alpha", chunks: []string{"альфа"}}
 	beta := &fakeClient{name: "beta", chunks: []string{"бета"}}
@@ -243,7 +250,7 @@ func TestRouterForwardsParams(t *testing.T) {
 }
 
 func TestRouterFailover(t *testing.T) {
-	alpha := &fakeClient{name: "alpha", err: fmt.Errorf("%w: status 500", models.ErrProviderRefused)}
+	alpha := &fakeClient{name: "alpha", err: statusErr(models.ErrProviderRefused, 500)}
 	beta := &fakeClient{name: "beta", chunks: []string{"второй"}}
 	r, logPath := testRouter(t,
 		map[Task]Route{TaskChat: {"alpha", "beta"}},
@@ -278,7 +285,7 @@ func TestRouterFailover(t *testing.T) {
 }
 
 func TestRouterQuarantine429(t *testing.T) {
-	alpha := &fakeClient{name: "alpha", err: fmt.Errorf("%w: status 429", models.ErrProviderRefused)}
+	alpha := &fakeClient{name: "alpha", err: statusErr(models.ErrProviderRefused, 429)}
 	beta := &fakeClient{name: "beta", chunks: []string{"бета"}}
 	r, logPath := testRouter(t,
 		map[Task]Route{TaskChat: {"alpha", "beta"}},
@@ -316,16 +323,10 @@ func TestRouterQuarantine429(t *testing.T) {
 	}
 }
 
-// retryAfterFake — ошибка 429 с заголовком Retry-After.
-type retryAfterFake struct {
-	after time.Duration
-}
-
-func (e *retryAfterFake) Error() string             { return "provider: status 429" }
-func (e *retryAfterFake) RetryAfter() time.Duration { return e.after }
-
+// TestRouterRetryAfterQuarantine — Retry-After из поля ошибки главнее окна.
 func TestRouterRetryAfterQuarantine(t *testing.T) {
-	alpha := &fakeClient{name: "alpha", err: &retryAfterFake{after: 2 * time.Minute}}
+	alpha := &fakeClient{name: "alpha", err: &models.ProviderStatusError{
+		Kind: models.ErrProviderRefused, Status: 429, RetryAfter: 2 * time.Minute}}
 	beta := &fakeClient{name: "beta", chunks: []string{"бета"}}
 	r, _ := testRouter(t,
 		map[Task]Route{TaskChat: {"alpha", "beta"}},
@@ -355,7 +356,7 @@ func TestRouterRetryAfterQuarantine(t *testing.T) {
 }
 
 func TestRouterKeyRejectedUntilRestart(t *testing.T) {
-	alpha := &fakeClient{name: "alpha", err: fmt.Errorf("%w: status 401", models.ErrProviderKeyRejected)}
+	alpha := &fakeClient{name: "alpha", err: statusErr(models.ErrProviderKeyRejected, 401)}
 	beta := &fakeClient{name: "beta", chunks: []string{"бета"}}
 	r, _ := testRouter(t,
 		map[Task]Route{TaskChat: {"alpha", "beta"}},
@@ -374,7 +375,7 @@ func TestRouterKeyRejectedUntilRestart(t *testing.T) {
 }
 
 func TestRouterOutOfCreditUntilRestart(t *testing.T) {
-	alpha := &fakeClient{name: "alpha", err: fmt.Errorf("%w: status 402", models.ErrProviderOutOfCredit)}
+	alpha := &fakeClient{name: "alpha", err: statusErr(models.ErrProviderOutOfCredit, 402)}
 	beta := &fakeClient{name: "beta", chunks: []string{"бета"}}
 	r, logPath := testRouter(t,
 		map[Task]Route{TaskChat: {"alpha", "beta"}},
@@ -421,8 +422,8 @@ func TestRouterAfterFirstChunkNoRepeat(t *testing.T) {
 }
 
 func TestRouterAllFail(t *testing.T) {
-	alpha := &fakeClient{name: "alpha", err: fmt.Errorf("%w: status 502", models.ErrProviderRefused)}
-	beta := &fakeClient{name: "beta", err: fmt.Errorf("%w: status 503", models.ErrProviderRefused)}
+	alpha := &fakeClient{name: "alpha", err: statusErr(models.ErrProviderRefused, 502)}
+	beta := &fakeClient{name: "beta", err: statusErr(models.ErrProviderRefused, 503)}
 	r, logPath := testRouter(t,
 		map[Task]Route{TaskChat: {"alpha", "beta"}},
 		keyedKeys("alpha", "beta"),
@@ -483,7 +484,7 @@ func TestRouterNoProvider(t *testing.T) {
 }
 
 func TestRouterNoFailoverOn400(t *testing.T) {
-	alpha := &fakeClient{name: "alpha", err: fmt.Errorf("%w: status 400", models.ErrProviderRefused)}
+	alpha := &fakeClient{name: "alpha", err: statusErr(models.ErrProviderRefused, 400)}
 	beta := &fakeClient{name: "beta", chunks: []string{"бета"}}
 	r, logPath := testRouter(t,
 		map[Task]Route{TaskChat: {"alpha", "beta"}},
@@ -562,5 +563,51 @@ func TestRouterUnknownProviderDropped(t *testing.T) {
 	}
 	if slot.ProviderName() != "alpha" {
 		t.Fatalf("провайдер = %q, ожидался alpha: имя вне реестра отброшено", slot.ProviderName())
+	}
+}
+
+// TestStatusAndRetryAfterFromField — статус и Retry-After берутся из полей
+// типизированной ошибки; текст сообщения на разбор не влияет (D-143).
+func TestStatusAndRetryAfterFromField(t *testing.T) {
+	err := &models.ProviderStatusError{Kind: models.ErrProviderRefused, Status: 429, RetryAfter: time.Minute}
+	if got := httpStatus(err); got != http.StatusTooManyRequests {
+		t.Fatalf("httpStatus = %d, ожидалось 429", got)
+	}
+	if got := retryAfter(err); got != time.Minute {
+		t.Fatalf("retryAfter = %v, ожидалась минута", got)
+	}
+	if !errors.Is(err, models.ErrProviderRefused) {
+		t.Fatalf("errors.Is потерял вид отказа: %v", err)
+	}
+	// Прежний текст `... status 429` без типизированной ошибки статуса не даёт:
+	// разбор регуляркой убран, смена формата сообщения карантин не отключает.
+	plain := fmt.Errorf("%w: status 429", models.ErrProviderRefused)
+	if got := httpStatus(plain); got != 0 {
+		t.Fatalf("httpStatus(текст) = %d, ожидалось 0", got)
+	}
+	if got := retryAfter(plain); got != 0 {
+		t.Fatalf("retryAfter(текст) = %v, ожидалось 0", got)
+	}
+}
+
+// TestSlotEndpointFollowsClient — слот отдаёт адрес провайдера последнего
+// вызова: после отката журнал вызовов не смешивает адрес и имя (D-147).
+func TestSlotEndpointFollowsClient(t *testing.T) {
+	alpha := &fakeClient{name: "alpha", err: statusErr(models.ErrProviderRefused, 500)}
+	beta := &fakeClient{name: "beta", chunks: []string{"бета"}}
+	r, _ := testRouter(t,
+		map[Task]Route{TaskChat: {"alpha", "beta"}},
+		keyedKeys("alpha", "beta"),
+		map[string]*fakeClient{"alpha": alpha, "beta": beta})
+
+	slot := r.Slot(TaskChat)
+	if _, err := drain(t, slot, "промпт"); err != nil {
+		t.Fatalf("Stream: %v", err)
+	}
+	if slot.ProviderName() != "beta" {
+		t.Fatalf("ProviderName = %q, ожидалось beta", slot.ProviderName())
+	}
+	if got := slot.Endpoint(); got != "https://beta.example/v1" {
+		t.Fatalf("Endpoint = %q, ожидался адрес фактического провайдера beta", got)
 	}
 }

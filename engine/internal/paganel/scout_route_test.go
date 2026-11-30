@@ -283,3 +283,138 @@ func TestRoutedScoutWithoutKeys(t *testing.T) {
 		t.Fatalf("Run у пустой разведки = %v, want ErrScoutNotRouted", err)
 	}
 }
+
+// TestRoutedScoutEndpointFollowsClient — после отката адрес в журнале вызовов
+// принадлежит фактическому провайдеру, а не первому в маршруте (D-147).
+func TestRoutedScoutEndpointFollowsClient(t *testing.T) {
+	allowScoutLoopback(t)
+	var realCalls, badCalls atomic.Int32
+	realSrv := scoutAnswerServer(&realCalls, "ответ второго провайдера")
+	defer realSrv.Close()
+	badSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		badCalls.Add(1)
+		w.Header().Set("Retry-After", "60")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer badSrv.Close()
+
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "config.yaml")
+	providersPath := filepath.Join(dir, "providers.toml")
+	settingsPath := filepath.Join(dir, "settings.toml")
+	usagePath := filepath.Join(dir, "usage.jsonl")
+
+	writeScoutFile(t, configPath, "routes:\n  scout_real: scout-bad, scout-real\n\n"+
+		"paganel:\n  scout_enabled: true\n  scout_budget: 1\n  scout_timeout: 5s\n  key_ref: scout-real\n")
+	writeScoutFile(t, providersPath, fmt.Sprintf(`
+[[providers]]
+name = "scout-bad"
+protocol = "openai"
+base_url = %q
+default_model = "bad-1"
+
+[[providers]]
+name = "scout-real"
+protocol = "openai"
+base_url = %q
+default_model = "real-1"
+`, badSrv.URL+"/v1", realSrv.URL+"/v1"))
+	writeScoutFile(t, settingsPath, "scout-bad = \"sk-bad\"\nscout-real = \"sk-real\"\n")
+
+	scout := paganel.LoadRoutedScout(configPath, providersPath, settingsPath, usagePath, nil)
+	if scout == nil {
+		t.Fatal("LoadRoutedScout вернул nil")
+	}
+	if _, err := scout.Run(context.Background(), paganel.TravelReal, []string{"география"}); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if badCalls.Load() != 1 || realCalls.Load() != 1 {
+		t.Fatalf("вызовы bad/real = %d/%d, ожидалось 1/1", badCalls.Load(), realCalls.Load())
+	}
+
+	records := models.ReadCalls(usagePath)
+	if len(records) != 1 {
+		t.Fatalf("записей журнала вызовов = %d, ожидалась 1", len(records))
+	}
+	if records[0].Provider != "scout-real" {
+		t.Fatalf("провайдер записи = %q, ожидался scout-real", records[0].Provider)
+	}
+	if want := realSrv.URL + "/v1"; records[0].Endpoint != want {
+		t.Fatalf("endpoint записи = %q, ожидался адрес фактического провайдера %q", records[0].Endpoint, want)
+	}
+}
+
+// TestRoutedScoutBirthScout — разведка рождения идёт маршрутом режима анкеты
+// (D-141): подключённый режим отдаёт адаптер, неподключённый — nil.
+func TestRoutedScoutBirthScout(t *testing.T) {
+	allowScoutLoopback(t)
+	var calls atomic.Int32
+	srv := scoutAnswerServer(&calls, "фон рождения")
+	defer srv.Close()
+
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "config.yaml")
+	providersPath := filepath.Join(dir, "providers.toml")
+	settingsPath := filepath.Join(dir, "settings.toml")
+	usagePath := filepath.Join(dir, "usage.jsonl")
+
+	writeScoutFile(t, configPath, "routes:\n  scout_real: scout-real\n\n"+
+		"paganel:\n  scout_enabled: true\n  scout_budget: 3\n  scout_timeout: 5s\n")
+	writeScoutFile(t, providersPath, scoutProvidersTOML(srv.URL, srv.URL))
+	writeScoutFile(t, settingsPath, "scout-real = \"sk-real\"\n")
+
+	scout := paganel.LoadRoutedScout(configPath, providersPath, settingsPath, usagePath, nil)
+	if scout == nil {
+		t.Fatal("LoadRoutedScout вернул nil")
+	}
+	birth := scout.BirthScout(paganel.TravelReal)
+	if birth == nil {
+		t.Fatal("BirthScout подключённого режима вернул nil")
+	}
+	text, err := birth.Run(context.Background(), []string{"география", "эпоха"})
+	if err != nil || !strings.Contains(text, "фон рождения") {
+		t.Fatalf("BirthScout.Run = %q, %v", text, err)
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("вызовов провайдера = %d, ожидалось 2", calls.Load())
+	}
+	if scout.BirthScout(paganel.TravelFiction) != nil {
+		t.Fatal("BirthScout неподключённого режима вернул адаптер")
+	}
+
+	var nilBirth *paganel.RoutedBirthScout
+	if _, err := nilBirth.Run(context.Background(), []string{"тема"}); !errors.Is(err, paganel.ErrScoutNotRouted) {
+		t.Fatalf("Run у пустого адаптера = %v, want ErrScoutNotRouted", err)
+	}
+}
+
+// TestRoutedScoutSettingsFailure — битый settings.toml не подключает разведку и
+// оставляет в журнале станка событие slot.wiring_fail (D-145).
+func TestRoutedScoutSettingsFailure(t *testing.T) {
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "config.yaml")
+	providersPath := filepath.Join(dir, "providers.toml")
+	settingsPath := filepath.Join(dir, "settings.toml")
+	usagePath := filepath.Join(dir, "usage.jsonl")
+	logPath := filepath.Join(dir, "journal.log")
+
+	writeScoutFile(t, configPath, "routes:\n  scout_real: scout-real\n\n"+
+		"paganel:\n  scout_enabled: true\n  key_ref: scout-real\n")
+	writeScoutFile(t, providersPath, "[[providers]]\nname = \"scout-real\"\nprotocol = \"openai\"\nbase_url = \"https://api.example.com/v1\"\n")
+	writeScoutFile(t, settingsPath, "scout-real = \"sk-real\"\nбитая строка\n")
+
+	logger, err := journal.New(logPath)
+	if err != nil {
+		t.Fatalf("journal.New: %v", err)
+	}
+	if scout := paganel.LoadRoutedScout(configPath, providersPath, settingsPath, usagePath, logger); scout != nil {
+		t.Fatal("LoadRoutedScout с битым settings.toml вернул разведку")
+	}
+	raw, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("чтение журнала: %v", err)
+	}
+	if !strings.Contains(string(raw), journal.EventSlotWiring) {
+		t.Fatalf("в журнале нет события %s:\n%s", journal.EventSlotWiring, raw)
+	}
+}

@@ -37,12 +37,18 @@ type ScoutSlot interface {
 	LimitRemaining() string
 }
 
+// EndpointSlot — слот, отдающий адрес провайдера последнего вызова (D-147):
+// адрес в строке журнала принадлежит тому клиенту, который ответил.
+type EndpointSlot interface {
+	Endpoint() string
+}
+
 // DeepScoutConfig — настройки живой глубокой разведки (B-14.4): бюджет и
 // тайм-аут — как у разведки в игре (W-10.3, W-10.4), журнал вызовов и журнал
 // станка — общие с остальными слотами.
 type DeepScoutConfig struct {
 	Provider  string          // имя провайдера из providers.toml (роль журнала).
-	Endpoint  string          // адрес провайдера для журнала (base_url).
+	Endpoint  string          // адрес провайдера для журнала (base_url); пусто — адрес отдаёт слот.
 	Budget    int             // вызовов на прогон; 0 — ScoutBudgetDefault.
 	Timeout   time.Duration   // тайм-аут одного вызова; 0 — ScoutTimeoutDefault.
 	UsagePath string          // журнал вызовов; пусто — models.DefaultCallJournalPath.
@@ -189,10 +195,18 @@ func (s *DeepScout) record(started time.Time, prompt, text string, duration time
 		errText = err.Error()
 	}
 	provider := s.cfg.Provider
+	endpoint := s.cfg.Endpoint
 	limit := ""
 	if s.slot != nil {
 		if name := strings.TrimSpace(s.slot.ProviderName()); name != "" {
 			provider = name
+		}
+		// Адрес фактического провайдера вызова главнее заводского: после отката
+		// имя и адрес в строке журнала принадлежат одному клиенту (D-147).
+		if es, ok := s.slot.(EndpointSlot); ok {
+			if v := strings.TrimSpace(es.Endpoint()); v != "" {
+				endpoint = v
+			}
 		}
 		limit = s.slot.LimitRemaining()
 	}
@@ -205,7 +219,7 @@ func (s *DeepScout) record(started time.Time, prompt, text string, duration time
 		DurationMS:     duration.Milliseconds(),
 		Error:          errText,
 		LimitRemaining: limit,
-		Endpoint:       s.cfg.Endpoint,
+		Endpoint:       endpoint,
 		PromptBytes:    int64(len(prompt)),
 		Result:         summarizeResult(text),
 	}

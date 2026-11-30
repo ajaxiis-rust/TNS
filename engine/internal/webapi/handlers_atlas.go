@@ -233,7 +233,7 @@ func (sv *Service) atlasBirthConfig(a birth.Ancketa, isekai bool) birth.Config {
 	cfg.LibraryDir = sv.libraryDir()
 	cfg.Embed = sv.AtlasEmbed
 	cfg.Isekai = isekai
-	cfg.Scout = sv.atlasDeepScout()
+	cfg.Scout = sv.atlasDeepScout(a.TravelMode)
 	// Потолок описания мира — из секции limits (IMP-7).
 	cfg.MaxDescriptionTokens = sv.Limits.WorldDescription
 	return cfg

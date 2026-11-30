@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"tns65/internal/providercfg"
 )
 
 func writeTemp(t *testing.T, dir, name, content string) string {
@@ -136,5 +138,64 @@ func TestShippedConfigRoutes(t *testing.T) {
 		if got := cfg.RouteFor(task); !reflect.DeepEqual(got, want) {
 			t.Errorf("заводской RouteFor(%s) = %v, ожидалось %v", task, got, want)
 		}
+	}
+}
+
+// TestReadSettingsKeysStrict — битый settings.toml даёт ошибку, отсутствие
+// файла — пустую карту: молчаливая потеря ключей запрещена (D-145).
+func TestReadSettingsKeysStrict(t *testing.T) {
+	dir := t.TempDir()
+	broken := writeTemp(t, dir, "broken.toml", "deepseek = \"sk-1\"\nэто не ключ\n")
+	if _, err := readSettingsKeys(broken); err == nil {
+		t.Fatal("readSettingsKeys на строке без `=` не вернул ошибку")
+	}
+
+	configPath := writeTemp(t, dir, "config.yaml", "slots:\n  default: local\n")
+	if _, err := LoadSettings(configPath, broken); err == nil {
+		t.Fatal("LoadSettings с битым settings.toml не вернул ошибку")
+	}
+
+	missing, err := readSettingsKeys(filepath.Join(dir, "нет-файла.toml"))
+	if err != nil || len(missing) != 0 {
+		t.Fatalf("readSettingsKeys без файла = %v, %v; ожидалась пустая карта", missing, err)
+	}
+}
+
+// TestBuildRoute — сборка маршрута для внешнего сборщика: имена вне реестра
+// отбрасываются, key_ref заменяет пустой маршрут, доступность проверяется по
+// ключу, local доступен всегда (D-144).
+func TestBuildRoute(t *testing.T) {
+	cat := providercfg.Parse(testCatalog)
+	settings := Settings{
+		Routes: map[Task]Route{
+			TaskScoutReal:    {"alpha", "чужая"},
+			TaskScoutFiction: {"beta"},
+		},
+		Keys: map[string]string{"alpha": "sk-alpha", "gamma": "sk-gamma"},
+	}
+
+	route, ok := BuildRoute(settings, TaskScoutReal, "", cat)
+	if !ok || !reflect.DeepEqual(route, Route{"alpha"}) {
+		t.Fatalf("BuildRoute(scout_real) = %v, %v; ожидалось [alpha] с доступным провайдером", route, ok)
+	}
+
+	// Без ключа у beta маршрут не подключается, хотя имя в реестре есть.
+	if route, ok := BuildRoute(settings, TaskScoutFiction, "", cat); ok {
+		t.Fatalf("BuildRoute(scout_fiction) = %v, %v; ожидался недоступный маршрут", route, ok)
+	}
+
+	// Пустой маршрут берёт key_ref, если имя есть в реестре и у него есть ключ.
+	if route, ok := BuildRoute(settings, TaskScoutMixed, "gamma", cat); ok || len(route) != 0 {
+		t.Fatalf("BuildRoute(scout_mixed, key_ref вне реестра) = %v, %v; ожидался пустой маршрут", route, ok)
+	}
+	if route, ok := BuildRoute(settings, TaskScoutMixed, "alpha", cat); !ok || !reflect.DeepEqual(route, Route{"alpha"}) {
+		t.Fatalf("BuildRoute(scout_mixed, key_ref alpha) = %v, %v; ожидалось [alpha]", route, ok)
+	}
+
+	// local доступен без ключа и идёт последним; внешнее имя без ключа остаётся
+	// в маршруте, но доступным его делает local.
+	local := Settings{Routes: map[Task]Route{TaskScoutReal: {"local", "alpha"}}, Keys: map[string]string{}}
+	if route, ok := BuildRoute(local, TaskScoutReal, "", cat); !ok || !reflect.DeepEqual(route, Route{"alpha", "local"}) {
+		t.Fatalf("BuildRoute(local) = %v, %v; ожидалось [alpha local]", route, ok)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -280,6 +281,59 @@ type geminiGenerateResponse struct {
 	} `json:"candidates"`
 }
 
+// ProviderStatusError — отказ провайдера с HTTP-статусом ответа и сроком
+// Retry-After (D-142, D-143): ошибка оборачивает вид отказа, поэтому
+// errors.Is(err, ErrProviderRefused) работает как раньше, а маршрут берёт
+// статус и окно повтора из полей, а не из текста сообщения.
+type ProviderStatusError struct {
+	Kind       error         // вид отказа: ErrProviderRefused, ErrProviderKeyRejected, ErrProviderOutOfCredit.
+	Op         string        // операция клиента; пусто — генерация (StreamParams).
+	Status     int           // HTTP-статус ответа.
+	RetryAfter time.Duration // срок из заголовка Retry-After; 0 — заголовка нет.
+}
+
+// Error сохраняет прежний текст отказа: `вид: статус` или `вид: операция: статус`.
+func (e *ProviderStatusError) Error() string {
+	if e.Op != "" {
+		return fmt.Sprintf("%s: %s: status %d", e.Kind, e.Op, e.Status)
+	}
+	return fmt.Sprintf("%s: status %d", e.Kind, e.Status)
+}
+
+// Unwrap отдаёт вид отказа: errors.Is и errors.As видят прежние ошибки.
+func (e *ProviderStatusError) Unwrap() error { return e.Kind }
+
+// providerStatusError собирает типизированный отказ по ответу провайдера:
+// статус и Retry-After читаются из заголовков сразу, пока ответ под рукой.
+func providerStatusError(resp *http.Response, kind error) error {
+	return &ProviderStatusError{
+		Kind:       kind,
+		Status:     resp.StatusCode,
+		RetryAfter: parseRetryAfter(resp.Header.Get("Retry-After")),
+	}
+}
+
+// parseRetryAfter разбирает Retry-After: секунды или HTTP-дата. Неразобранное
+// значение — 0: остаётся заводское окно карантина.
+func parseRetryAfter(v string) time.Duration {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return 0
+	}
+	if secs, err := strconv.Atoi(v); err == nil {
+		if secs <= 0 {
+			return 0
+		}
+		return time.Duration(secs) * time.Second
+	}
+	if at, err := http.ParseTime(v); err == nil {
+		if d := time.Until(at); d > 0 {
+			return d
+		}
+	}
+	return 0
+}
+
 // Stream отправляет промпт без параметров генерации (обратная совместимость):
 // пустые params — дефолт модели.
 func (c *ProviderClient) Stream(ctx context.Context, prompt string) (<-chan string, error) {
@@ -317,10 +371,15 @@ func (c *ProviderClient) StreamParams(ctx context.Context, prompt string, params
 	}
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
-		if resp.StatusCode == http.StatusPaymentRequired {
-			return nil, fmt.Errorf("%w: status %d", ErrProviderOutOfCredit, resp.StatusCode)
+		switch resp.StatusCode {
+		case http.StatusPaymentRequired:
+			return nil, providerStatusError(resp, ErrProviderOutOfCredit)
+		case http.StatusUnauthorized, http.StatusForbidden:
+			// Неверный ключ Gemini выводит провайдера из маршрута до перезапуска
+			// так же, как у OpenAI-совместимого входа (D-130).
+			return nil, providerStatusError(resp, ErrProviderKeyRejected)
 		}
-		return nil, fmt.Errorf("%w: status %d", ErrProviderRefused, resp.StatusCode)
+		return nil, providerStatusError(resp, ErrProviderRefused)
 	}
 	c.setLimit(limitRemaining(resp.Header))
 	ch := make(chan string)

@@ -729,11 +729,11 @@ func runWorldBirth(args []string) error {
 	if hooks != nil {
 		cfg = hooks.config()
 	}
-	// Глубокая разведка при рождении (DEC-4, B-14.4) — из конфигурации экземпляра;
-	// выключена флагом (по умолчанию) или без ключа — nil (D-009).
-	if scout := paganel.LoadDeepScout("config.yaml", "providers.toml", "settings.toml",
+	// Глубокая разведка при рождении (DEC-4, B-14.4) — маршрутом режима походов
+	// анкеты (D-141); выключена флагом или без ключа — nil (D-009).
+	if scout := paganel.LoadRoutedScout("config.yaml", "providers.toml", "settings.toml",
 		models.DefaultCallJournalPath, nil); scout != nil {
-		cfg.Scout = scout
+		cfg.Scout = scout.BirthScout(paganel.TravelMode(a.TravelMode))
 	}
 	// Лемматизатор синопсиса (шаг 2) — клиент языкового пакета по умолчанию:
 	// леммы участвуют в подборе якоря. Пакета нет — nil, якорь по косинусу.
