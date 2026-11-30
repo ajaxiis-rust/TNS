@@ -112,10 +112,30 @@ var writerMap = map[writerKey]Writer{
 	{DBWorld, "scene_signals"}:    WriterCore,
 }
 
+// sharedWriterTables — таблицы с двумя допустимыми писателями: vectors
+// литературной базы пишут разбор (forge) и оседание (sediment), каждая сторона
+// только своими owner_table. Основной писатель таблицы остаётся в writerMap.
+var sharedWriterTables = map[writerKey][]Writer{
+	{DBLiterary, "vectors"}: {WriterForge, WriterSediment},
+}
+
 // writerForTable возвращает допустимого писателя таблицы table базы dbName.
 func writerForTable(dbName DB, table string) (Writer, bool) {
 	w, ok := writerMap[writerKey{db: dbName, table: table}]
 	return w, ok
+}
+
+// writerAllowed сообщает, допущен ли писатель writer к таблице table.
+func writerAllowed(dbName DB, table string, writer Writer) bool {
+	if allowed, ok := writerForTable(dbName, table); ok && allowed == writer {
+		return true
+	}
+	for _, w := range sharedWriterTables[writerKey{db: dbName, table: table}] {
+		if w == writer {
+			return true
+		}
+	}
+	return false
 }
 
 // Exec выполняет запись в таблицу table. Запись проходит, только если писатель
@@ -129,8 +149,7 @@ func (h *Handle) Exec(table, query string, args ...any) (sql.Result, error) {
 }
 
 func (h *Handle) check(table string) error {
-	allowed, ok := writerForTable(h.dbName, table)
-	if !ok || allowed != h.writer {
+	if !writerAllowed(h.dbName, table, h.writer) {
 		h.logForeign(table)
 		return &ForeignWriterError{DB: h.dbName, Table: table, Writer: h.writer}
 	}
@@ -174,8 +193,7 @@ type Tx struct {
 
 // Exec выполняет запись в таблицу table внутри транзакции, сверяя с картой.
 func (tx *Tx) Exec(table, query string, args ...any) (sql.Result, error) {
-	allowed, ok := writerForTable(tx.dbName, table)
-	if !ok || allowed != tx.writer {
+	if !writerAllowed(tx.dbName, table, tx.writer) {
 		if tx.logger != nil {
 			_ = tx.logger.Event("db", journal.EventDBForeignWriter,
 				journal.Field{Key: "table", Value: table},

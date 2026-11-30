@@ -120,7 +120,7 @@ func TestSedimentRun(t *testing.T) {
 	journalPath := filepath.Join(dir, "engine.log")
 
 	newDB(t, worldPath, "world", "shared")
-	newDB(t, litPath, "literary")
+	newDB(t, litPath, "literary", "shared")
 
 	logger, err := journal.New(journalPath)
 	if err != nil {
@@ -243,7 +243,7 @@ func TestSedimentRemelt(t *testing.T) {
 	litPath := filepath.Join(dir, "literary.db")
 
 	newDB(t, worldPath, "world", "shared")
-	newDB(t, litPath, "literary")
+	newDB(t, litPath, "literary", "shared")
 
 	world, err := db.OpenWriterAs(worldPath, db.DBWorld, db.WriterCore, nil)
 	if err != nil {

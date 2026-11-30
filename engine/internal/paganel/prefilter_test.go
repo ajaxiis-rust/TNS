@@ -52,9 +52,9 @@ func openPrefilterLiterary(t *testing.T) *db.Handle {
 	if err != nil {
 		t.Fatalf("OpenWriter: %v", err)
 	}
-	if err := db.Migrate(raw, "literary"); err != nil {
+	if err := db.Migrate(raw, "literary", "shared"); err != nil {
 		_ = raw.Close()
-		t.Fatalf("Migrate(literary): %v", err)
+		t.Fatalf("Migrate(literary, shared): %v", err)
 	}
 	if err := raw.Close(); err != nil {
 		t.Fatalf("Close: %v", err)

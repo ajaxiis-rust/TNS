@@ -66,18 +66,18 @@ func TestLiterarySchema(t *testing.T) {
 		}
 	}
 
-	// 3. Учёт миграций: user_version == 11 и schema_migrations ==
+	// 3. Учёт миграций: user_version == 12 и schema_migrations ==
 	// [{1, "0001_init"}, {2, "0002_sediment_idempotency"}, {2, "0002_vectors"},
 	// {3, "0003_composition"}, {4, "0004_book"}, {5, "0005_cast"},
 	// {6, "0006_book_deepread"}, {7, "0007_gefest_rename"}, {8, "0008_bank_tags"},
 	// {9, "0009_pool_names"}, {10, "0010_character_forms"},
-	// {11, "0011_character_emotion"}].
+	// {11, "0011_character_emotion"}, {12, "0012_sediment_slots"}].
 	var uv int
 	if err := w.QueryRow(`PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("PRAGMA user_version: %v", err)
 	}
-	if uv != 11 {
-		t.Errorf("user_version = %d, want 11", uv)
+	if uv != 12 {
+		t.Errorf("user_version = %d, want 12", uv)
 	}
 
 	type migration struct {
@@ -98,9 +98,15 @@ func TestLiterarySchema(t *testing.T) {
 	}
 	mrows.Close()
 
-	wantMigs := []migration{{1, "0001_init"}, {2, "0002_sediment_idempotency"}, {2, "0002_vectors"}, {3, "0003_composition"}, {4, "0004_book"}, {5, "0005_cast"}, {6, "0006_book_deepread"}, {7, "0007_gefest_rename"}, {8, "0008_bank_tags"}, {9, "0009_pool_names"}, {10, "0010_character_forms"}, {11, "0011_character_emotion"}}
+	wantMigs := []migration{{1, "0001_init"}, {2, "0002_sediment_idempotency"}, {2, "0002_vectors"}, {3, "0003_composition"}, {4, "0004_book"}, {5, "0005_cast"}, {6, "0006_book_deepread"}, {7, "0007_gefest_rename"}, {8, "0008_bank_tags"}, {9, "0009_pool_names"}, {10, "0010_character_forms"}, {11, "0011_character_emotion"}, {12, "0012_sediment_slots"}}
 	if !slices.Equal(gotMigs, wantMigs) {
 		t.Errorf("schema_migrations = %v, want %v", gotMigs, wantMigs)
+	}
+
+	// 3b. Колонка slots (D-154) — миграция 0012_sediment_slots.
+	wantSedimentCols := []string{"id", "source_scene_id", "cleaned_text", "vector_id", "verdict", "trust_level", "created_at", "slots"}
+	if got := colsOf(t, w, "sediment_scene"); !slices.Equal(got, wantSedimentCols) {
+		t.Errorf("sediment_scene columns = %v, want %v", got, wantSedimentCols)
 	}
 
 	// 3a. UNIQUE-индекс повторного оседания (T-04-10): по source_scene_id и уникален.

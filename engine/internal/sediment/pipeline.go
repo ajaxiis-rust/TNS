@@ -9,6 +9,7 @@ import (
 
 	"tns65/internal/db"
 	"tns65/internal/journal"
+	"tns65/internal/langpack"
 	"tns65/internal/models"
 )
 
@@ -106,9 +107,17 @@ func (p *Pipeline) Run(ctx context.Context, h *db.Handle, scene Scene, bindings 
 		return WrittenScene{}, ErrDuplicate
 	}
 
-	// Цензор стоит перед записью внутри Write (T-04-05, шаг 2).
-	id, err := Write(h, p.Censor, rec, 0, time.Now().UTC().Format(time.RFC3339))
+	now := time.Now().UTC().Format(time.RFC3339)
+	vectorID, err := writeVector(h, rec, vec, now)
 	if err != nil {
+		return WrittenScene{}, fmt.Errorf("sediment: вектор: %w", err)
+	}
+
+	// Цензор стоит перед записью внутри Write (T-04-05, шаг 2). Вектор,
+	// записанный до отказа Цензора, снимается: строки-владельца не будет.
+	id, err := Write(h, p.Censor, rec, vectorID, now)
+	if err != nil {
+		deleteVector(h, vectorID)
 		if errors.Is(err, ErrCensorReject) {
 			p.log(EventCensorReject, journal.Field{Key: "err", Value: err.Error()})
 		}
@@ -118,6 +127,7 @@ func (p *Pipeline) Run(ctx context.Context, h *db.Handle, scene Scene, bindings 
 	return WrittenScene{
 		ID:            id,
 		SourceSceneID: rec.SourceSceneID,
+		VectorID:      vectorID,
 		Verdict:       rec.Verdict,
 		TrustLevel:    TrustLevelUnchecked,
 	}, nil
@@ -131,9 +141,43 @@ func (p *Pipeline) log(event string, fields ...journal.Field) {
 	_ = p.Logger.Event(Source, event, fields...)
 }
 
+// sedimentVectorModel и sedimentVectorLang — модель и язык векторов оседания:
+// вектор строится клиентом эмбеддингов стенда (bge-m3), язык по умолчанию пакета.
+const (
+	sedimentVectorModel = models.DefaultEmbedModel
+	sedimentVectorLang  = langpack.DefaultLang
+)
+
+// writeVector пишет BLOB вектора смысла в vectors литературной базы
+// (owner_table='sediment_scene', owner_id — номер исходной сцены) и возвращает
+// id строки для sediment_scene.vector_id (D-148).
+func writeVector(h *db.Handle, rec SedimentRecord, vec []float32, now string) (int64, error) {
+	blob, err := VectorBlob(vec)
+	if err != nil {
+		return 0, err
+	}
+	res, err := h.Exec("vectors",
+		`INSERT INTO vectors (owner_table, owner_id, model, dim, lang, source_text, vec, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		"sediment_scene", rec.SourceSceneID, sedimentVectorModel, models.EmbedDim,
+		sedimentVectorLang, rec.CleanedText, blob, now)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+// deleteVector снимает вектор, оставшийся без строки sediment_scene: отказ
+// Цензора после записи вектора не должен плодить сирот.
+func deleteVector(h *db.Handle, id int64) {
+	if id <= 0 {
+		return
+	}
+	_, _ = h.Exec("vectors", `DELETE FROM vectors WHERE id = ?`, id)
+}
+
 // loadExistingVectors возвращает векторы существующих записей sediment_scene для
-// дедупа. Литературная база пока без таблицы vectors (D-19.2 — shared-векторы не
-// подключены): сравнивать не с чем, первая запись проходит всегда.
+// дедупа. Базы без shared-миграции vectors (легаси) сравнивать не с чем: первая
+// запись проходит всегда.
 func loadExistingVectors(h *db.Handle) ([][]float32, error) {
 	var n int
 	if err := h.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'vectors'`).Scan(&n); err != nil {

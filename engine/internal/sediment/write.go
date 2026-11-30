@@ -2,6 +2,7 @@ package sediment
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -33,9 +34,9 @@ type Censor interface {
 // Write записывает осевшую сцену в литературную базу (T-04-05, шаги 2–4). Перед
 // записью прогоняет cleaned_text через Цензор: непрошедшее — отказ, строка не
 // создаётся. Писатель оседания пишет trust_level=1; trust_level=2 он выставить не
-// может (ErrTrustEscalation). Строка связывается с vector_id и source_scene_id;
-// vectorID==0 — ссылки на вектор нет (shared-векторы к литературной базе не
-// подключены, D-19.2).
+// может (ErrTrustEscalation). Строка связывается с vector_id и source_scene_id,
+// список использованных заполнителей пишется JSON-массивом в slots (D-154);
+// vectorID==0 — ссылки на вектор нет.
 func Write(h *db.Handle, cen Censor, rec SedimentRecord, vectorID int64, now string) (int64, error) {
 	if cen == nil {
 		return 0, ErrCensorReject
@@ -53,9 +54,17 @@ func Write(h *db.Handle, cen Censor, rec SedimentRecord, vectorID int64, now str
 		vid = vectorID
 	}
 
+	used := rec.Slots
+	if used == nil {
+		used = []string{}
+	}
+	slots, err := json.Marshal(used)
+	if err != nil {
+		return 0, fmt.Errorf("sediment: сериализация slots: %w", err)
+	}
 	res, err := h.Exec("sediment_scene",
-		`INSERT INTO sediment_scene (source_scene_id, cleaned_text, vector_id, verdict, trust_level, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-		rec.SourceSceneID, rec.CleanedText, vid, rec.Verdict, TrustLevelUnchecked, now)
+		`INSERT INTO sediment_scene (source_scene_id, cleaned_text, vector_id, verdict, trust_level, slots, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		rec.SourceSceneID, rec.CleanedText, vid, rec.Verdict, TrustLevelUnchecked, string(slots), now)
 	if err != nil {
 		return 0, err
 	}

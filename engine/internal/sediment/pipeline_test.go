@@ -2,8 +2,10 @@ package sediment_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -76,9 +78,8 @@ func eventField(recs []journalEvent, event, key string) (string, bool) {
 	return "", false
 }
 
-// openLiteraryWithVector открывает литературную базу с таблицей vectors и одним
-// засеянным вектором существующей записи. DDL literary не содержит vectors
-// (D-19.2), таблица создаётся только в тесте, чтобы конвейер прошёл ветку дубля.
+// openLiteraryWithVector открывает литературную базу со shared-таблицей vectors
+// и одним засеянным вектором существующей записи, чтобы конвейер прошёл ветку дубля.
 func openLiteraryWithVector(t *testing.T, dir string, logger *journal.Logger, vec []float32) *db.Handle {
 	t.Helper()
 	path := filepath.Join(dir, "literary.db")
@@ -87,23 +88,9 @@ func openLiteraryWithVector(t *testing.T, dir string, logger *journal.Logger, ve
 	if err != nil {
 		t.Fatalf("OpenWriter: %v", err)
 	}
-	if err := db.Migrate(raw, "literary"); err != nil {
+	if err := db.Migrate(raw, "literary", "shared"); err != nil {
 		_ = raw.Close()
-		t.Fatalf("Migrate(literary): %v", err)
-	}
-	if _, err := raw.Exec(`CREATE TABLE vectors (
-		id INTEGER PRIMARY KEY,
-		owner_table TEXT NOT NULL,
-		owner_id INTEGER NOT NULL,
-		model TEXT NOT NULL,
-		dim INTEGER NOT NULL CHECK (dim = 1024),
-		lang TEXT NOT NULL,
-		source_text TEXT NOT NULL,
-		vec BLOB NOT NULL,
-		created_at TEXT NOT NULL
-	)`); err != nil {
-		_ = raw.Close()
-		t.Fatalf("CREATE TABLE vectors: %v", err)
+		t.Fatalf("Migrate(literary, shared): %v", err)
 	}
 	blob, err := sediment.VectorBlob(vec)
 	if err != nil {
@@ -195,6 +182,25 @@ func TestGoldenPipeline(t *testing.T) {
 		if cleaned != wantClean {
 			t.Errorf("cleaned_text не совпал с эталоном набора:\n got: %q\nwant: %q", cleaned, wantClean)
 		}
+
+		// Вектор смысла записан, vector_id строки ссылается на него (D-148).
+		if ws.VectorID == 0 {
+			t.Fatalf("WrittenScene.VectorID = 0, want id строки vectors")
+		}
+		var vectorID sql.NullInt64
+		if err := h.QueryRow(`SELECT vector_id FROM sediment_scene WHERE id = ?`, ws.ID).Scan(&vectorID); err != nil {
+			t.Fatalf("SELECT vector_id: %v", err)
+		}
+		if !vectorID.Valid || vectorID.Int64 != ws.VectorID {
+			t.Errorf("sediment_scene.vector_id = %v, want %d", vectorID, ws.VectorID)
+		}
+		var vectors int
+		if err := h.QueryRow(`SELECT COUNT(*) FROM vectors WHERE owner_table = 'sediment_scene' AND owner_id = ?`, scene.ID).Scan(&vectors); err != nil {
+			t.Fatalf("COUNT(vectors): %v", err)
+		}
+		if vectors != 1 {
+			t.Errorf("векторов sediment_scene = %d, want 1", vectors)
+		}
 	})
 
 	t.Run("дубль: dup_skip без write", func(t *testing.T) {
@@ -238,10 +244,12 @@ func TestGoldenPipeline(t *testing.T) {
 
 		// Эталон набора T-04-09 — 3 записи sediment_scene (план, «Проверка»).
 		const wantRecords = 3
+		baseProse := scene.Prose
 		for i := 0; i < wantRecords; i++ {
-			// Три разные сцены одного смысла: после T-04-10 повтор одной сцены
-			// (source_scene_id) не создаёт вторую запись.
+			// Три разные сцены: повтор одной сцены (source_scene_id) не создаёт
+			// вторую запись, а уникальный хвост не даёт сработать дедупу по смыслу.
 			scene.ID = int64(42 + i)
+			scene.Prose = fmt.Sprintf("%s Вариант %d.", baseProse, i)
 			if _, err := p.Run(context.Background(), h, scene, bindings); err != nil {
 				t.Fatalf("Run(%d): %v", i, err)
 			}
@@ -266,7 +274,7 @@ func TestGoldenPipeline(t *testing.T) {
 			if err := rows.Scan(&cleaned); err != nil {
 				t.Fatalf("Scan: %v", err)
 			}
-			if cleaned != wantClean {
+			if cleaned != fmt.Sprintf("%s Вариант %d.", wantClean, i) {
 				t.Errorf("запись %d: cleaned_text не совпал с эталоном набора", i)
 			}
 			i++

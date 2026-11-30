@@ -3,7 +3,7 @@ package sediment
 import (
 	"errors"
 	"sort"
-	"strings"
+	"unicode"
 )
 
 // SceneStatusClosed — статус полной завершённой сцены: только такие сцены идут
@@ -80,10 +80,11 @@ func Clean(scene Scene, bindings []Binding) (SedimentRecord, error) {
 	text := scene.Prose
 	used := make(map[Token]bool)
 	for _, r := range repls {
-		if !strings.Contains(text, r.value) {
+		next, ok := replaceWord(text, r.value, string(r.slot))
+		if !ok {
 			continue
 		}
-		text = strings.ReplaceAll(text, r.value, string(r.slot))
+		text = next
 		used[r.slot] = true
 	}
 
@@ -92,6 +93,35 @@ func Clean(scene Scene, bindings []Binding) (SedimentRecord, error) {
 		CleanedText:   text,
 		Slots:         usedSlotStrings(used),
 	}, nil
+}
+
+// replaceWord заменяет вхождения value на repl только по границам слова:
+// соседние руны не должны быть буквами (D-153), иначе «Роза» вырежется внутри
+// «Розалия». Сравнение точное, как у прежней замены по подстроке.
+func replaceWord(text, value, repl string) (string, bool) {
+	vr := []rune(value)
+	if len(vr) == 0 {
+		return text, false
+	}
+	runes := []rune(text)
+	var b []rune
+	replaced := false
+	for i := 0; i < len(runes); {
+		if i+len(vr) <= len(runes) && string(runes[i:i+len(vr)]) == value &&
+			(i == 0 || !unicode.IsLetter(runes[i-1])) &&
+			(i+len(vr) == len(runes) || !unicode.IsLetter(runes[i+len(vr)])) {
+			b = append(b, []rune(repl)...)
+			i += len(vr)
+			replaced = true
+			continue
+		}
+		b = append(b, runes[i])
+		i++
+	}
+	if !replaced {
+		return text, false
+	}
+	return string(b), true
 }
 
 // slotForBinder возвращает слот-токен оседания для токена-заменителя биндера из

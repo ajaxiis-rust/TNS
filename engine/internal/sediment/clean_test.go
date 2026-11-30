@@ -13,7 +13,7 @@ func TestClean(t *testing.T) {
 		scene := sediment.Scene{
 			ID:     42,
 			Status: sediment.SceneStatusClosed,
-			Prose:  "Иван купил меч за 30 монет в городе. Иван снова упомянул меч и город.",
+			Prose:  "Иван купил меч за 30 монет и пришёл в город. Иван снова упомянул меч и город.",
 			Facts: []sediment.Fact{
 				{Token: sediment.TokenThing, Value: "меч"},
 				{Token: sediment.TokenPrice, Value: "30 монет"},
@@ -60,7 +60,7 @@ func TestClean(t *testing.T) {
 		}
 
 		// Структура сцены, действия и реплики остаются.
-		for _, word := range []string{"купил", "снова упомянул", "за", "в"} {
+		for _, word := range []string{"пришёл", "снова упомянул", "и", "в"} {
 			if !strings.Contains(rec.CleanedText, word) {
 				t.Errorf("каркас сцены потерян: нет %q в %q", word, rec.CleanedText)
 			}
@@ -87,6 +87,26 @@ func TestClean(t *testing.T) {
 		// «меч» не в привязках и не в фактах — заменяться не должен.
 		if !strings.Contains(rec.CleanedText, "меч") {
 			t.Errorf("значение вне привязок и фактов заменено: %q", rec.CleanedText)
+		}
+	})
+
+	t.Run("замена только по границам слова", func(t *testing.T) {
+		scene := sediment.Scene{
+			ID:     5,
+			Status: sediment.SceneStatusClosed,
+			Prose:  "Роза вошла. Розалия спала. Роза улыбнулась.",
+		}
+		bindings := []sediment.Binding{{Token: "[NPCname]", Value: "Роза"}}
+
+		rec, err := sediment.Clean(scene, bindings)
+		if err != nil {
+			t.Fatalf("Clean: %v", err)
+		}
+		if got, want := strings.Count(rec.CleanedText, "{NAME}"), 2; got != want {
+			t.Errorf("замен по границам слова = %d, want %d: %q", got, want, rec.CleanedText)
+		}
+		if !strings.Contains(rec.CleanedText, "Розалия") {
+			t.Errorf("«Роза» вырезана внутри «Розалия»: %q", rec.CleanedText)
 		}
 	})
 

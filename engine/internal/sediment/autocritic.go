@@ -30,15 +30,6 @@ const (
 // Роль слота мастерской для авто-критика (T-04-03, шаг 2).
 const autocriticRole = "autocritic"
 
-// Источник событий журнала оседания.
-const autocriticSource = "sediment"
-
-// События журнала авто-критика (T-04-03, шаги 2–3).
-const (
-	eventAutocriticVerdict  = "sediment.autocritic.verdict"
-	eventAutocriticDegraded = "sediment.autocritic.degraded"
-)
-
 // maxAutocriticRetries — мусорный ответ повторяется не более двух раз
 // (00-INDEX «Сквозные гейты»: отказы модельных шагов).
 const maxAutocriticRetries = 2
@@ -135,7 +126,7 @@ func Autocritic(ctx context.Context, slot Slot, logger *journal.Logger, rec Sedi
 	if slot == nil {
 		rec.Verdict = VerdictDegraded
 		if logger != nil {
-			_ = logger.Event(autocriticSource, eventAutocriticDegraded,
+			_ = logger.Event(Source, EventAutocriticDegraded,
 				journal.Field{Key: "err", Value: "slot is nil"})
 		}
 		return rec
@@ -145,7 +136,7 @@ func Autocritic(ctx context.Context, slot Slot, logger *journal.Logger, rec Sedi
 	if err != nil {
 		rec.Verdict = VerdictDegraded
 		if logger != nil {
-			_ = logger.Event(autocriticSource, eventAutocriticDegraded,
+			_ = logger.Event(Source, EventAutocriticDegraded,
 				journal.Field{Key: "err", Value: err.Error()})
 		}
 		return rec
@@ -157,7 +148,7 @@ func Autocritic(ctx context.Context, slot Slot, logger *journal.Logger, rec Sedi
 		if len(issues) > 0 {
 			fields = append(fields, journal.Field{Key: "issues", Value: strings.Join(issues, ";")})
 		}
-		_ = logger.Event(autocriticSource, eventAutocriticVerdict, fields...)
+		_ = logger.Event(Source, EventAutocriticVerdict, fields...)
 	}
 	return rec
 }

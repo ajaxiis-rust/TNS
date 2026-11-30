@@ -23,6 +23,8 @@ func TestWriterMap(t *testing.T) {
 
 	litH := openMigrated(t, filepath.Join(dir, "literary.db"), DBLiterary, []string{"literary", "shared"}, WriterCore, logger)
 	defer litH.Close()
+	litSed := openMigrated(t, filepath.Join(dir, "literary-sed.db"), DBLiterary, []string{"literary", "shared"}, WriterSediment, logger)
+	defer litSed.Close()
 	worldCore := openMigrated(t, filepath.Join(dir, "world-core.db"), DBWorld, []string{"world", "shared"}, WriterCore, logger)
 	defer worldCore.Close()
 	worldForge := openMigrated(t, filepath.Join(dir, "world-forge.db"), DBWorld, []string{"world", "shared"}, WriterForge, logger)
@@ -53,6 +55,15 @@ func TestWriterMap(t *testing.T) {
 	if _, err := worldForge.Exec("world_meta",
 		`INSERT INTO world_meta ("key", value) VALUES ('k','v')`); err != nil {
 		t.Errorf("forge → world_meta: %v", err)
+	}
+
+	// vectors литературной базы пишут и forge, и sediment (D-148); core — нет.
+	const vectorInsert = `INSERT INTO vectors (owner_table, owner_id, model, dim, lang, source_text, vec, created_at) VALUES ('sediment_scene', 1, 'm', 1024, 'ru', 't', zeroblob(4096), '2026-01-01T00:00:00Z')`
+	if _, err := litSed.Exec("vectors", vectorInsert); err != nil {
+		t.Errorf("sediment → vectors: %v", err)
+	}
+	if _, err := litH.Exec("vectors", vectorInsert); !errors.Is(err, ErrForeignWriter) {
+		t.Errorf("core → vectors: err = %v, want ErrForeignWriter", err)
 	}
 
 	// forge получает отказ на turns (world).

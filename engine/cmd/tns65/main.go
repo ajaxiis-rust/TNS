@@ -1110,7 +1110,14 @@ func (w *workshopWorker) openWorld(slug string) error {
 			return err
 		},
 	})
-	pipeline := sediment.NewPipeline(w.embedder, w.slot, packCensor{lang: worldLang(world)}, w.logger)
+	// Префильтр Паганеля отсеивает сцены вне географии мира (D-149); отказ
+	// сборки не валит конвейер — остаётся пропуск по умолчанию.
+	prefilter, err := buildWorldPrefilter(world)
+	if err != nil {
+		w.event("sediment_prefilter", err)
+	}
+	pipeline := sediment.NewPipeline(w.embedder, w.slot, packCensor{lang: worldLang(world)}, w.logger, prefilter)
+	wireSedimentSettings(pipeline)
 	sched.SetSedimentRunner(workshop.NewSedimentRunner(lit, pipeline))
 
 	w.slug, w.world, w.lit, w.forge, w.sched = slug, world, lit, forge, sched
@@ -1227,6 +1234,25 @@ func wireBookSettings() {
 	}
 	if cfg, err := book.LoadDeepReadConfig("config.yaml"); err == nil {
 		book.SetDeepReadConfig(cfg)
+	}
+}
+
+// buildWorldPrefilter строит префильтр Паганеля по географии мира (D-149).
+// nil-ошибка и непустой префильтр — ступень подключена; ошибка оставляет
+// конвейеру пропуск по умолчанию.
+func buildWorldPrefilter(world *db.Handle) (sediment.Prefilter, error) {
+	pf, err := paganel.NewPrefilter(world)
+	if err != nil {
+		return nil, err
+	}
+	return pf, nil
+}
+
+// wireSedimentSettings подключает секцию sediment конфигурации (D-150): порог
+// дедупа читается один раз при сборке мира, битый файл оставляет умолчание.
+func wireSedimentSettings(p *sediment.Pipeline) {
+	if cfg, err := sediment.LoadDedupConfig("config.yaml"); err == nil {
+		p.Dedup = cfg
 	}
 }
 

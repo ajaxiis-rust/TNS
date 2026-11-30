@@ -2,6 +2,7 @@ package sediment_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -33,9 +34,9 @@ func openLiterary(t *testing.T, dir string, writer db.Writer, logger *journal.Lo
 	if err != nil {
 		t.Fatalf("OpenWriter: %v", err)
 	}
-	if err := db.Migrate(raw, "literary"); err != nil {
+	if err := db.Migrate(raw, "literary", "shared"); err != nil {
 		_ = raw.Close()
-		t.Fatalf("Migrate(literary): %v", err)
+		t.Fatalf("Migrate(literary, shared): %v", err)
 	}
 	_ = raw.Close()
 
@@ -73,6 +74,33 @@ func TestWrite(t *testing.T) {
 		}
 		if sourceSceneID != 42 {
 			t.Errorf("source_scene_id = %d, want 42", sourceSceneID)
+		}
+	})
+
+	t.Run("slots сохраняются JSON-массивом", func(t *testing.T) {
+		h := openLiterary(t, t.TempDir(), db.WriterSediment, nil)
+		rec := sediment.SedimentRecord{
+			SourceSceneID: 43,
+			CleanedText:   "{NAME} вошёл в {PLACE}.",
+			Slots:         []string{"{NAME}", "{PLACE}"},
+			Verdict:       sediment.VerdictClean,
+			TrustLevel:    sediment.TrustLevelUnchecked,
+		}
+		id, err := sediment.Write(h, &fakeCensor{ok: true}, rec, 0, "2026-01-01T00:00:00Z")
+		if err != nil {
+			t.Fatalf("Write: %v", err)
+		}
+
+		var raw string
+		if err := h.QueryRow(`SELECT slots FROM sediment_scene WHERE id = ?`, id).Scan(&raw); err != nil {
+			t.Fatalf("SELECT slots: %v", err)
+		}
+		var got []string
+		if err := json.Unmarshal([]byte(raw), &got); err != nil {
+			t.Fatalf("slots не JSON: %v (%q)", err, raw)
+		}
+		if len(got) != 2 || got[0] != "{NAME}" || got[1] != "{PLACE}" {
+			t.Errorf("slots = %v, want [{NAME} {PLACE}]", got)
 		}
 	})
 
