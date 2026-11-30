@@ -235,8 +235,10 @@ type openAIModelsResponse struct {
 }
 
 // ListOpenAIModels читает список моделей OpenAI-совместимого провайдера
-// (GET <base>/models, Authorization: Bearer). Пустые имена отбрасываются.
-func ListOpenAIModels(ctx context.Context, baseURL, key string) ([]string, error) {
+// (GET <base>/models, Authorization: Bearer). timeout — тайм-аут всего запроса
+// (llm.gen_timeout): зависший провайдер обрывается, а не держит обработчик
+// панели моделей; ноль — без тайм-аута. Пустые имена отбрасываются.
+func ListOpenAIModels(ctx context.Context, baseURL, key string, timeout time.Duration) ([]string, error) {
 	base := strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	u, err := url.Parse(base)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
@@ -249,7 +251,7 @@ func ListOpenAIModels(ctx context.Context, baseURL, key string) ([]string, error
 	if key != "" {
 		req.Header.Set("Authorization", "Bearer "+key)
 	}
-	client := netgate.Client(u.Host)
+	client := netgate.ClientTimeout(u.Host, timeout)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, classifyDoErr(err)

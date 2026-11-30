@@ -110,6 +110,18 @@ func TestWeaverRejectsTokens(t *testing.T) {
 	if HasReplacementTokens("Иван смотрит на город.") {
 		t.Fatalf("HasReplacementTokens ошибочно заметил токены в чистом тексте")
 	}
+
+	// Одиночные квадратные скобки обычного текста — не токен-заменитель (D-132):
+	// сцена не должна сбрасываться в запасной ответ из-за пары символов.
+	for _, text := range []string{
+		"Цена [5 указана в свитке.",
+		"Свиток гласит: 5] монет.",
+		"Пустые скобки [] не имя.",
+	} {
+		if HasReplacementTokens(text) {
+			t.Fatalf("HasReplacementTokens ошибочно заметил токен в %q", text)
+		}
+	}
 }
 
 func TestWeaverCancellation(t *testing.T) {

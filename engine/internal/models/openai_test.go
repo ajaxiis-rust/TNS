@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestOpenAIStream(t *testing.T) {
@@ -92,7 +93,7 @@ func TestListOpenAIModels(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	ids, err := ListOpenAIModels(context.Background(), srv.URL+"/v1", "sk-test")
+	ids, err := ListOpenAIModels(context.Background(), srv.URL+"/v1", "sk-test", 5*time.Second)
 	if err != nil {
 		t.Fatalf("ListOpenAIModels: %v", err)
 	}
@@ -104,7 +105,7 @@ func TestListOpenAIModels(t *testing.T) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 	}))
 	defer bad.Close()
-	if _, err := ListOpenAIModels(context.Background(), bad.URL, "bad"); !errors.Is(err, ErrProviderKeyRejected) {
+	if _, err := ListOpenAIModels(context.Background(), bad.URL, "bad", 5*time.Second); !errors.Is(err, ErrProviderKeyRejected) {
 		t.Fatalf("ошибка = %v, want ErrProviderKeyRejected", err)
 	}
 }
@@ -173,5 +174,24 @@ func TestOpenAIProviderReasoningEffort(t *testing.T) {
 	drainCh(ch)
 	if err := json.Unmarshal((<-bodies)["reasoning_effort"], &effort); err != nil || effort != "none" {
 		t.Fatalf("reasoning_effort при бюджете 0 = %q/%v, want none", effort, err)
+	}
+}
+
+// TestListOpenAIModelsTimeout — список моделей строится через netgate.ClientTimeout:
+// зависший провайдер обрывается по gen_timeout, а не держит обработчик (D-134).
+func TestListOpenAIModelsTimeout(t *testing.T) {
+	allowLoopback(t)
+	hang := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	defer hang.Close()
+
+	start := time.Now()
+	_, err := ListOpenAIModels(context.Background(), hang.URL, "sk-test", 50*time.Millisecond)
+	if err == nil {
+		t.Fatal("ожидалась ошибка тайм-аута, получен nil")
+	}
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Fatalf("тайм-аут не сработал: вызов длился %v", elapsed)
 	}
 }

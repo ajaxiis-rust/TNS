@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"tns65/internal/llmparams"
 	"tns65/internal/models"
 	"tns65/internal/netgate"
 	"tns65/internal/providercfg"
@@ -267,7 +268,7 @@ func (sv *Service) handleProviderModels(w http.ResponseWriter, r *http.Request) 
 		}
 		resp.Models = providerModelCards(raw, cat)
 	case providercfg.ProtocolOpenAI:
-		ids, err := sv.ListOpenAIModels(ctx, def.BaseURL, key)
+		ids, err := sv.ListOpenAIModels(ctx, def.BaseURL, key, llmparams.Timeout())
 		if err != nil {
 			writeProviderModelsError(w, err)
 			return

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -106,7 +107,11 @@ func (c *Client) Embed(ctx context.Context, text string) ([]float32, error) {
 		}
 		return nil, c.fail(fmt.Errorf("embedder returned dim %d, want %d", dim, EmbedDim))
 	}
-	return l2Normalize(out.Data[0].Embedding), nil
+	vec, err := l2Normalize(out.Data[0].Embedding)
+	if err != nil {
+		return nil, c.fail(err)
+	}
+	return vec, nil
 }
 
 // fail пишет ошибку в журнал event=embed.fail и возвращает её.
@@ -118,8 +123,12 @@ func (c *Client) fail(err error) error {
 	return err
 }
 
-// l2Normalize приводит вектор к единичной L2-норме; нулевой вектор — ось x.
-func l2Normalize(v []float64) []float32 {
+// errZeroVector — эмбеддер вернул нулевой вектор: направления нет, и выдавать
+// его за ось x нельзя (D-133).
+var errZeroVector = errors.New("models: нулевой вектор")
+
+// l2Normalize приводит вектор к единичной L2-норме; нулевой вектор — ошибка.
+func l2Normalize(v []float64) ([]float32, error) {
 	out := make([]float32, len(v))
 	var sumSq float64
 	for _, x := range v {
@@ -127,11 +136,10 @@ func l2Normalize(v []float64) []float32 {
 	}
 	norm := math.Sqrt(sumSq)
 	if norm == 0 {
-		out[0] = 1
-		return out
+		return nil, errZeroVector
 	}
 	for i, x := range v {
 		out[i] = float32(x / norm)
 	}
-	return out
+	return out, nil
 }

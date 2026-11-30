@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -61,9 +62,13 @@ func BuildPrompt(facts, instruction string) string {
 	return strings.TrimSpace(instruction) + "\n\n" + strings.TrimSpace(facts)
 }
 
+// replacementToken — токен-заменитель биндера: пара квадратных скобок с именем
+// внутри. Одиночные скобки обычного текста токеном не считаются (D-132).
+var replacementToken = regexp.MustCompile(`\[[^\[\]]+\]`)
+
 // HasReplacementTokens — остался ли в тексте токен-заменитель вида [Имя].
 func HasReplacementTokens(text string) bool {
-	return strings.Contains(text, "[") && strings.Contains(text, "]")
+	return replacementToken.MatchString(text)
 }
 
 // completionRequest — тело запроса /completion: промпт, уже без токенов, и

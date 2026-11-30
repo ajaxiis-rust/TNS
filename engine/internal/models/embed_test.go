@@ -6,8 +6,12 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"tns65/internal/journal"
 )
 
 // embedReq — захваченное тело запроса к эмбеддеру (контракт /v1/embeddings).
@@ -85,7 +89,7 @@ func TestEmbedV1(t *testing.T) {
 
 func TestEmbedV1ModelFromConfig(t *testing.T) {
 	srv, reqs := startEmbedServer(t, `{"data":[{"embedding":[`+strings.TrimSuffix(
-		strings.Repeat("0,", EmbedDim), ",")+`]}]}`)
+		strings.Repeat("1,", EmbedDim), ",")+`]}]}`)
 	defer srv.Close()
 
 	c, err := NewClient(srv.URL, nil, "bge-m3")
@@ -147,5 +151,37 @@ func TestEmbedV1Normalized(t *testing.T) {
 	// Нормированный вектор не равен сырому (все компоненты 1..1024).
 	if vec[0] == float32(v[0]) && vec[EmbedDim-1] == float32(v[EmbedDim-1]) {
 		t.Fatal("вектор не нормирован — совпал с сырым входом")
+	}
+}
+
+// TestEmbedZeroVector — нулевой вектор не выдаётся за ось x: Embed возвращает
+// ошибку «нулевой вектор» и пишет событие embed.fail (D-133).
+func TestEmbedZeroVector(t *testing.T) {
+	srv, _ := startEmbedServer(t, `{"data":[{"embedding":[`+strings.TrimSuffix(
+		strings.Repeat("0,", EmbedDim), ",")+`]}]}`)
+	defer srv.Close()
+
+	logPath := filepath.Join(t.TempDir(), "journal.log")
+	logger, err := journal.New(logPath)
+	if err != nil {
+		t.Fatalf("journal.New: %v", err)
+	}
+
+	c, err := NewClient(srv.URL, logger)
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	if _, err := c.Embed(context.Background(), "текст"); err == nil {
+		t.Fatal("ожидалась ошибка нулевого вектора, получен nil")
+	} else if !strings.Contains(err.Error(), "нулевой вектор") {
+		t.Fatalf("ошибка = %q, ожидалась «нулевой вектор»", err)
+	}
+
+	data, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("read journal: %v", err)
+	}
+	if !strings.Contains(string(data), journal.EventEmbedFail) {
+		t.Fatalf("в журнале нет события embed.fail:\n%s", data)
 	}
 }

@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"tns65/internal/configyaml"
-	"tns65/internal/journal"
 	"tns65/internal/netgate"
 )
 
@@ -34,9 +33,6 @@ const (
 // DefaultProvider — пресет по умолчанию: локальная запаска local.
 const DefaultProvider = ProviderLocal
 
-// PathFallback — путь, которым помечается ход при отказе провайдера (шаг 4).
-const PathFallback = "fallback"
-
 // ErrProviderRefused — отказ провайдера (не сеть): статус не 2xx.
 var ErrProviderRefused = errors.New("models: отказ провайдера")
 
@@ -48,15 +44,6 @@ var ErrProviderOutOfCredit = errors.New("provider out of credit")
 
 // ErrNetwork — отказ сети: соединение не установлено.
 var ErrNetwork = errors.New("models: отказ сети")
-
-// ProviderPresets — заводской реестр пресетов (шаг 3): local, gemini-flash,
-// gemini-pro. Сброс всегда возвращает local (ResetProvider).
-func ProviderPresets() []Provider {
-	return []Provider{ProviderLocal, ProviderGeminiFlash, ProviderGeminiPro}
-}
-
-// ResetProvider — сброс пресета: возвращает локальный пресет (шаг 3).
-func ResetProvider() Provider { return ProviderLocal }
 
 // ProviderByName приводит имя к пресету: пустое — local, остальные имена
 // сохраняются как есть (реестр провайдеров — внешний providers.toml, поэтому
@@ -127,23 +114,6 @@ func LoadSlotsConfig(path string) (SlotsConfig, error) {
 type Chat interface {
 	Stream(ctx context.Context, prompt string) (<-chan string, error)
 }
-
-// Usage — счётчики вызовов, токенов и денег слота (шаг 4). В базы не пишутся:
-// счётчики уходят в engine/state/usage.jsonl (мониторинг и счётчики T-08-13).
-type Usage struct {
-	Calls  int64 `json:"calls"`
-	Tokens int64 `json:"tokens"`
-	Cost   int64 `json:"cost_millis"` // стоимость в миллях (долей цента).
-}
-
-// AddCall увеличивает счётчик вызовов.
-func (u *Usage) AddCall(n int64) { u.Calls += n }
-
-// AddTokens увеличивает счётчик токенов.
-func (u *Usage) AddTokens(n int64) { u.Tokens += n }
-
-// AddCost увеличивает счётчик денег (милли).
-func (u *Usage) AddCost(n int64) { u.Cost += n }
 
 // ProviderClient — клиент внешнего провайдера генерации. Весь трафик идёт только
 // через сетевой гейт (netgate.Client): адрес провайдера в белом списке, иных
@@ -544,23 +514,17 @@ const DefaultWeaverURL = "http://127.0.0.1:5001"
 const DefaultCallJournalPath = "state/usage.jsonl"
 
 // ProviderConfig — настройки провайдеров генерации, общие для слотов: журнал
-// вызовов и фабрика локальной запаски (MD-07). Нулевые поля означают заводские
-// значения; экземпляр передаётся зависимостью, поэтому две конфигурации в
-// одном процессе не делят состояние.
+// вызовов (MD-07). Нулевое поле означает заводское значение; экземпляр
+// передаётся зависимостью, поэтому две конфигурации в одном процессе не делят
+// состояние.
 type ProviderConfig struct {
-	CallJournalPath string               // журнал вызовов; пусто — DefaultCallJournalPath.
-	FallbackChat    func() (Chat, error) // локальная запаска; nil — NewWeaver(DefaultWeaverURL).
+	CallJournalPath string // журнал вызовов; пусто — DefaultCallJournalPath.
 }
 
 // DefaultProviderConfig — заводские настройки провайдеров: журнал
-// state/usage.jsonl и локальная запаска на DefaultWeaverURL.
+// state/usage.jsonl.
 func DefaultProviderConfig() ProviderConfig {
-	return ProviderConfig{
-		CallJournalPath: DefaultCallJournalPath,
-		FallbackChat: func() (Chat, error) {
-			return NewWeaver(DefaultWeaverURL)
-		},
-	}
+	return ProviderConfig{CallJournalPath: DefaultCallJournalPath}
 }
 
 // CallJournal — путь журнала вызовов: пустое поле — заводской путь.
@@ -569,14 +533,6 @@ func (c ProviderConfig) CallJournal() string {
 		return DefaultCallJournalPath
 	}
 	return c.CallJournalPath
-}
-
-// fallback — фабрика локальной запаски: nil — заводская :5001.
-func (c ProviderConfig) fallback() func() (Chat, error) {
-	if c.FallbackChat != nil {
-		return c.FallbackChat
-	}
-	return DefaultProviderConfig().FallbackChat
 }
 
 // CallRecord — одна JSON-строка журнала вызовов слота (FIX-4, шаг 4): роль и
@@ -595,13 +551,6 @@ type CallRecord struct {
 	Endpoint       string `json:"endpoint,omitempty"`     // адрес провайдера вызова.
 	PromptBytes    int64  `json:"prompt_bytes,omitempty"` // размер промпта в байтах.
 	Result         string `json:"result,omitempty"`       // краткая сводка ответа.
-}
-
-// AppendUsage дописывает счётчики слота role одной JSON-строкой в журнал вызовов
-// path (engine/state/usage.jsonl). Каталог создаётся; пустой path — запись
-// пропускается.
-func AppendUsage(path, role string, u Usage) error {
-	return AppendCall(path, CallRecord{Role: role, Calls: u.Calls, Tokens: u.Tokens, Cost: u.Cost})
 }
 
 // AppendCall дописывает строку вызова слота в журнал вызовов path. Каталог
@@ -648,72 +597,4 @@ func ReadCalls(path string) []CallRecord {
 		out = append(out, rec)
 	}
 	return out
-}
-
-// CompleteChat — один чат-вызов провайдера с деградацией на локальную запаску
-// (шаг 4, MD-07): при отказе провайдера, отказе сети или пустом ответе ответ
-// генерируется на локальной запаске :5001 (models.NewWeaver) и доставляется с
-// путём PathFallback — ход не прерван. Деградация пишется событием slot.degraded;
-// вызов учитывается в usage и дописывается в журнал вызовов usagePath (роль path).
-// Пустые logger/usagePath — событие и запись пропускаются.
-func (c ProviderConfig) CompleteChat(ctx context.Context, chat Chat, prompt, path string, usage *Usage, logger *journal.Logger, usagePath string) (text string, outPath string) {
-	if usage != nil {
-		usage.AddCall(1)
-	}
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	if usagePath != "" && usage != nil {
-		defer func() { _ = AppendUsage(usagePath, path, *usage) }()
-	}
-
-	if chat != nil {
-		text, empty, err := collectStream(ctx, chat, prompt)
-		if err == nil && !empty {
-			return text, path
-		}
-	}
-	return c.degradeChat(ctx, prompt, path, logger, usagePath)
-}
-
-// collectStream собирает весь текст стрима слота. empty — стрим закрылся без
-// чанков (пустой ответ); nil-канал тоже считается пустым ответом.
-func collectStream(ctx context.Context, chat Chat, prompt string) (text string, empty bool, err error) {
-	ch, err := chat.Stream(ctx, prompt)
-	if err != nil {
-		return "", false, err
-	}
-	if ch == nil {
-		return "", true, nil
-	}
-	var b strings.Builder
-	for chunk := range ch {
-		b.WriteString(chunk)
-	}
-	if b.Len() == 0 {
-		return "", true, nil
-	}
-	return b.String(), false, nil
-}
-
-// degradeChat — деградация на локальную запаску :5001 (MD-07): событие
-// slot.degraded в журнал, затем генерация ответа запаской. Запасной вызов слота
-// local тоже дописывается в журнал вызовов.
-func (c ProviderConfig) degradeChat(ctx context.Context, prompt, role string, logger *journal.Logger, usagePath string) (string, string) {
-	if logger != nil {
-		_ = logger.Event("models", journal.EventSlotDegraded,
-			journal.Field{Key: "role", Value: role})
-	}
-	fb, err := c.fallback()()
-	if err != nil {
-		return "", PathFallback
-	}
-	text, empty, err := collectStream(ctx, fb, prompt)
-	if err != nil || empty {
-		return "", PathFallback
-	}
-	if usagePath != "" {
-		_ = AppendUsage(usagePath, string(ProviderLocal), Usage{Calls: 1})
-	}
-	return text, PathFallback
 }

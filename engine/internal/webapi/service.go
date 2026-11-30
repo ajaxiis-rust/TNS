@@ -89,7 +89,7 @@ type Service struct {
 	ForgeBookRun     func(world, lit *db.Handle, inputPath string, progress func(done, total int)) error
 	FetchModelToFile modelDownloadFunc
 	ListGeminiModels func(context.Context, string, string) ([]geminiModelInfo, error)
-	ListOpenAIModels func(context.Context, string, string) ([]string, error)
+	ListOpenAIModels func(context.Context, string, string, time.Duration) ([]string, error)
 	OpenWorldForge   func(slug string) (*db.Handle, error)
 
 	// Состояние процесса.
@@ -180,7 +180,7 @@ type Deps struct {
 	ForgeBookRun     func(world, lit *db.Handle, inputPath string, progress func(done, total int)) error
 	FetchModelToFile modelDownloadFunc
 	ListGeminiModels func(context.Context, string, string) ([]geminiModelInfo, error)
-	ListOpenAIModels func(context.Context, string, string) ([]string, error)
+	ListOpenAIModels func(context.Context, string, string, time.Duration) ([]string, error)
 	OpenWorldForge   func(slug string) (*db.Handle, error)
 }
 

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"tns65/internal/models"
 )
@@ -229,7 +230,7 @@ output_usd_per_m = 0.42
 		t.Fatal(err)
 	}
 	oldList := testSvc.ListOpenAIModels
-	testSvc.ListOpenAIModels = func(_ context.Context, baseURL, key string) ([]string, error) {
+	testSvc.ListOpenAIModels = func(_ context.Context, baseURL, key string, _ time.Duration) ([]string, error) {
 		if baseURL != "https://api.deepseek.com/v1" || key != "sk-test" {
 			t.Errorf("base/key = %q/%q", baseURL, key)
 		}
@@ -256,7 +257,7 @@ output_usd_per_m = 0.42
 		t.Fatalf("цена = %+v", resp.Models[0].Price)
 	}
 
-	testSvc.ListOpenAIModels = func(context.Context, string, string) ([]string, error) {
+	testSvc.ListOpenAIModels = func(context.Context, string, string, time.Duration) ([]string, error) {
 		return nil, models.ErrProviderKeyRejected
 	}
 	rr = httptest.NewRecorder()
