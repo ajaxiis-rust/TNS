@@ -1478,7 +1478,13 @@ func runForgeBookTask(payloadJSON string) int {
 		return 1
 	}
 
-	fams, _ := structural.LoadFamilies(filepath.Join(db.BaseRoot, "archetypes.json"))
+	// D-172: порча реестра семей не выключает композицию молча — ковка книги
+	// отказывает явным сообщением, а не куёт без семей.
+	fams, err := structural.LoadFamilies(filepath.Join(db.BaseRoot, "archetypes.json"))
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "tns65 forge-book: реестр семей: %v\n", err)
+		return 1
+	}
 
 	// Э3: ковка чанков книги идёт по маршруту sources этого процесса —
 	// отдельный запуск роя собирает слот сам, слот ядра сюда не переходит.

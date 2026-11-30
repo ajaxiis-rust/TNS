@@ -2,6 +2,7 @@ package webapi
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
@@ -390,8 +391,17 @@ func (sv *Service) applyDefaults() {
 	}
 	if sv.ForgeBookRun == nil {
 		sv.ForgeBookRun = func(world, lit *db.Handle, inputPath string, progress func(done, total int)) error {
-			fams, _ := structural.LoadFamilies(filepath.Join(sv.BaseRoot, "archetypes.json"))
-			_, err := workshop.RunForgeBook(context.Background(), world, lit, inputPath, workshop.ForgeBookOptions{
+			// D-172: порча реестра семей не выключает композицию молча — ошибка
+			// видна в журнале станка, а ковка не стартует.
+			fams, err := structural.LoadFamilies(filepath.Join(sv.BaseRoot, "archetypes.json"))
+			if err != nil {
+				if sv.Log != nil {
+					_ = sv.Log.Event("forge", journal.EventForgeLaunchFailed,
+						journal.Field{Key: "reason", Value: err.Error()})
+				}
+				return fmt.Errorf("ковка: реестр семей: %w", err)
+			}
+			_, err = workshop.RunForgeBook(context.Background(), world, lit, inputPath, workshop.ForgeBookOptions{
 				Families: fams,
 				Progress: progress,
 			})

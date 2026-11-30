@@ -15,9 +15,25 @@ import (
 	"tns65/internal/cast"
 	"tns65/internal/db"
 	"tns65/internal/library"
+	"tns65/internal/structural"
 	"tns65/internal/testkit"
 	"tns65/internal/workshop"
 )
+
+// TestForgeBookRunMissingFamilies — D-172: пропавший или испорченный реестр
+// семей не выключает композицию молча: ковка книги отказывает явной ошибкой.
+func TestForgeBookRunMissingFamilies(t *testing.T) {
+	sv := &Service{BaseRoot: t.TempDir()}
+	sv.applyDefaults()
+
+	err := sv.ForgeBookRun(nil, nil, "", nil)
+	if err == nil {
+		t.Fatal("ForgeBookRun без реестра семей не отказал")
+	}
+	if !strings.Contains(err.Error(), "реестр семей") {
+		t.Fatalf("ForgeBookRun err = %v, want явное сообщение о реестре семей", err)
+	}
+}
 
 // passCensor — словарный фильтр, пропускающий любой текст (Цензор отключён для
 // ковки в тесте; см. workshop/sediment_run_test.go).
@@ -26,9 +42,14 @@ type passCensor struct{}
 func (passCensor) Check(string) (bool, []string) { return true, nil }
 
 // setupForge подменяет корень миров, полку и пути баз на временные фикстуры.
+// Реестр семей ковка читает из BaseRoot (D-172), поэтому тест кладёт его копию
+// в свой корень: иначе ковка честно отказывает.
 func setupForge(t *testing.T) string {
 	t.Helper()
 	dir := setupAtlas(t)
+	oldBase := testSvc.BaseRoot
+	testSvc.BaseRoot = dir
+	familiesFixture(t, dir)
 	oldLib := testSvc.LibraryRoot
 	testSvc.LibraryRoot = dir
 	oldWorld := testSvc.WorldDB
@@ -36,11 +57,24 @@ func setupForge(t *testing.T) string {
 	oldLit := testSvc.LitDB
 	testSvc.LitDB = func(string) string { return filepath.Join(dir, "literary.db") }
 	t.Cleanup(func() {
+		testSvc.BaseRoot = oldBase
 		testSvc.LibraryRoot = oldLib
 		testSvc.WorldDB = oldWorld
 		testSvc.LitDB = oldLit
 	})
 	return dir
+}
+
+// familiesFixture копирует реестр семей поставки в корень теста.
+func familiesFixture(t *testing.T, dir string) {
+	t.Helper()
+	data, err := os.ReadFile(structural.FamiliesPath(filepath.Join("..", "..")))
+	if err != nil {
+		t.Fatalf("ReadFile(archetypes.json): %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "archetypes.json"), data, 0o644); err != nil {
+		t.Fatalf("WriteFile(archetypes.json): %v", err)
+	}
 }
 
 // importShelfBook кладёт книгу на полку и возвращает её id.

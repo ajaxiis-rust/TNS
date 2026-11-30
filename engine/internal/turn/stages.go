@@ -176,7 +176,7 @@ func (p *Pipeline) stages() []Stage {
 		&toolsStage{db: p.DB},
 		&prepathStage{db: p.DB},
 		&sceneStage{db: p.DB, forge: p.ForgeDB, cfg: cfg, profile: profile},
-		&compositionStage{lit: p.LitDB, world: p.DriftDB, logger: p.Logger, root: p.engineRoot()},
+		&compositionStage{lit: p.LitDB, world: p.DriftDB, logger: p.Logger, root: p.engineRoot(), cfg: p.compositionConfig()},
 		&confirmStage{configPath: "config.yaml"},
 		&selectStage{db: p.DB, weaver: p.Weaver, bank: shuttle, saw: saw, logger: p.Logger},
 		&feedbackStage{db: p.DB, logger: p.Logger},

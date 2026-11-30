@@ -177,7 +177,7 @@ func OpenChapter(h *db.Handle, day int64, now string) (Chapter, error) {
 
 	// Граница главы (SCR-§6.2): chapter-счётчики дрейфа семей сбрасываются,
 	// book-счётчики не сбрасываются.
-	if err := structural.ResetScope(h, structural.ScopeChapter, now); err != nil {
+	if err := structural.ResetScope(h, structural.ScopeChapter); err != nil {
 		return Chapter{}, err
 	}
 

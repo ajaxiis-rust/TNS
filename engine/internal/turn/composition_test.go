@@ -581,3 +581,42 @@ func TestCompositionFamiliesFromRoot(t *testing.T) {
 		t.Fatalf("engineRoot = %q, want %q", got, root)
 	}
 }
+
+// TestPipelineCompositionConfig — D-168: веса композиции приходят из секции
+// composition станкового config.yaml в стадию, а не только из DefaultConfig.
+func TestPipelineCompositionConfig(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	const cfgYAML = "composition:\n  w_family: 0.25\n  w_secondary: 0.17\n  inversion_boost: 0.2\n"
+	if err := os.WriteFile("config.yaml", []byte(cfgYAML), 0o644); err != nil {
+		t.Fatalf("WriteFile(config.yaml): %v", err)
+	}
+
+	p := &Pipeline{}
+	cfg := p.compositionConfig()
+	if diff := cfg.WFamily - 0.25; diff > 1e-9 || diff < -1e-9 {
+		t.Fatalf("WFamily = %.4f, want 0.25", cfg.WFamily)
+	}
+	if diff := cfg.WSecondary - 0.17; diff > 1e-9 || diff < -1e-9 {
+		t.Fatalf("WSecondary = %.4f, want 0.17", cfg.WSecondary)
+	}
+	if diff := cfg.InversionBoost - 0.2; diff > 1e-9 || diff < -1e-9 {
+		t.Fatalf("InversionBoost = %.4f, want 0.2", cfg.InversionBoost)
+	}
+	if diff := cfg.WTechnique - structural.DefaultConfig().WTechnique; diff > 1e-9 || diff < -1e-9 {
+		t.Fatalf("WTechnique = %.4f, want умолчание", cfg.WTechnique)
+	}
+
+	var stage *compositionStage
+	for _, s := range p.stages() {
+		if cs, ok := s.(*compositionStage); ok {
+			stage = cs
+		}
+	}
+	if stage == nil {
+		t.Fatal("compositionStage в реестре стадий не найден")
+	}
+	if diff := stage.cfg.WFamily - 0.25; diff > 1e-9 || diff < -1e-9 {
+		t.Fatalf("cfg стадии WFamily = %.4f, want 0.25 (конфигурация не дошла)", stage.cfg.WFamily)
+	}
+}

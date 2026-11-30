@@ -121,6 +121,18 @@ func (p *Pipeline) engineRoot() string {
 	return deliveryRootOnce()
 }
 
+// compositionConfig читает секцию composition станкового config.yaml (D-168):
+// веса формулы и параметры жёстких правил приходят из конфигурации, а не только
+// из DefaultConfig. Файла нет или секция испорчена (включая w_family > 0.30) —
+// умолчания structural.DefaultConfig, как у Пилы: ход не падает.
+func (p *Pipeline) compositionConfig() structural.Config {
+	cfg, err := structural.LoadCompositionConfig("config.yaml")
+	if err != nil {
+		return structural.DefaultConfig()
+	}
+	return cfg
+}
+
 // deliveryRootOnce — корень поставки не меняется за процесс: обход каталогов и
 // os.Executable не повторяются на каждый ход.
 var deliveryRootOnce = sync.OnceValue(deliveryRoot)
@@ -466,7 +478,8 @@ func compositionGuide(c structural.Composition) string {
 }
 
 // commitCompositionUsage фиксирует использование выбранной семьи одной
-// транзакцией core: бумп chapter- и book-счётчиков family_usage (T-10-11, шаг 6).
+// транзакцией core: бумп chapter- и book-счётчиков family_usage через
+// structural.BumpUsage — единственную запись счётчиков (T-10-11, шаг 6; D-169).
 // Нулевая композиция — записи нет.
 func commitCompositionUsage(h *db.Handle, c structural.Composition, now string) error {
 	if h == nil || c.FamilyPrimary == "" {
@@ -474,10 +487,7 @@ func commitCompositionUsage(h *db.Handle, c structural.Composition, now string) 
 	}
 	return h.Tx(db.WriterCore, func(tx *db.Tx) error {
 		for _, scope := range []string{structural.ScopeChapter, structural.ScopeBook} {
-			if _, err := tx.Exec("family_usage",
-				`INSERT INTO family_usage (scope, family, count, updated_at) VALUES (?, ?, 1, ?)
-				 ON CONFLICT(scope, family) DO UPDATE SET count = family_usage.count + 1, updated_at = excluded.updated_at`,
-				scope, c.FamilyPrimary, now); err != nil {
+			if err := structural.BumpUsage(tx, scope, c.FamilyPrimary, now); err != nil {
 				return err
 			}
 		}

@@ -84,7 +84,7 @@ func TestDriftCounters(t *testing.T) {
 	}
 
 	// Reset сбрасывает только chapter, book остаётся.
-	if err := ResetScope(h, ScopeChapter, now); err != nil {
+	if err := ResetScope(h, ScopeChapter); err != nil {
 		t.Fatalf("ResetScope(chapter): %v", err)
 	}
 	if got, err := Usage(h, ScopeChapter); err != nil || len(got) != 0 {
@@ -119,7 +119,58 @@ func TestDriftCounters(t *testing.T) {
 	if err := BumpUsage(forgeH, ScopeChapter, "loyalty", now); !errors.Is(err, db.ErrForeignWriter) {
 		t.Fatalf("BumpUsage(forge) err = %v, want db.ErrForeignWriter", err)
 	}
-	if err := ResetScope(forgeH, ScopeChapter, now); !errors.Is(err, db.ErrForeignWriter) {
+	if err := ResetScope(forgeH, ScopeChapter); !errors.Is(err, db.ErrForeignWriter) {
 		t.Fatalf("ResetScope(forge) err = %v, want db.ErrForeignWriter", err)
+	}
+}
+
+// TestBumpUsageInTx — D-169: живой ход пишет счётчики той же BumpUsage внутри
+// транзакции core; чужой писатель внутри транзакции тоже отвергается.
+func TestBumpUsageInTx(t *testing.T) {
+	h := newDriftWorld(t)
+	now := "2026-10-31T10:00:00Z"
+
+	err := h.Tx(db.WriterCore, func(tx *db.Tx) error {
+		for _, scope := range []string{ScopeChapter, ScopeBook} {
+			if err := BumpUsage(tx, scope, "rescue", now); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Tx(BumpUsage): %v", err)
+	}
+	for _, scope := range []string{ScopeChapter, ScopeBook} {
+		got, err := Usage(h, scope)
+		if err != nil {
+			t.Fatalf("Usage(%s): %v", scope, err)
+		}
+		if got["rescue"] != 1 {
+			t.Fatalf("Usage(%s) = %v, want rescue=1", scope, got)
+		}
+	}
+
+	forgePath := filepath.Join(t.TempDir(), "world-forge-tx.db")
+	fw, err := db.OpenWriter(forgePath)
+	if err != nil {
+		t.Fatalf("OpenWriter(forge): %v", err)
+	}
+	if err := db.Migrate(fw, "world", "shared"); err != nil {
+		_ = fw.Close()
+		t.Fatalf("Migrate(forge): %v", err)
+	}
+	_ = fw.Close()
+	forgeH, err := db.OpenWriterAs(forgePath, db.DBWorld, db.WriterForge, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(forge): %v", err)
+	}
+	defer forgeH.Close()
+
+	err = forgeH.Tx(db.WriterForge, func(tx *db.Tx) error {
+		return BumpUsage(tx, ScopeChapter, "rescue", now)
+	})
+	if !errors.Is(err, db.ErrForeignWriter) {
+		t.Fatalf("BumpUsage(tx forge) err = %v, want db.ErrForeignWriter", err)
 	}
 }

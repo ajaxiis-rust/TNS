@@ -1,11 +1,18 @@
 package structural
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 
 	"tns65/internal/db"
 )
+
+// usageWriter — исполнитель записи family_usage: хэндл `core` вне транзакции или
+// транзакция `core`. Оба сверяют вызов с картой писателей (family_usage → core).
+type usageWriter interface {
+	Exec(table, query string, args ...any) (sql.Result, error)
+}
 
 // Области счётчиков дрейфа family_usage (SCR-§3.3, §6.2): chapter-счётчики
 // сбрасываются на границе главы, book-счётчики живут всю книгу.
@@ -31,10 +38,11 @@ func validScope(scope string) bool {
 }
 
 // BumpUsage увеличивает счётчик семьи в заданной области на единицу (апсерт).
-// Запись идёт через хэндл `core`; чужой хэндл даёт db.ErrForeignWriter по карте
-// писателей (family_usage → core).
-func BumpUsage(h *db.Handle, scope, family string, now string) error {
-	if h == nil {
+// Запись идёт через переданный исполнитель: хэндл `core` или транзакция `core`;
+// чужой хэндл даёт db.ErrForeignWriter по карте писателей (family_usage → core).
+// Это единственная запись счётчиков: живой ход зовёт её внутри db.Tx.
+func BumpUsage(w usageWriter, scope, family string, now string) error {
+	if w == nil {
 		return errors.New("structural: нет хэндла мира")
 	}
 	if !validScope(scope) {
@@ -43,7 +51,7 @@ func BumpUsage(h *db.Handle, scope, family string, now string) error {
 	if family == "" {
 		return errors.New("structural: семейство счётчика не задано")
 	}
-	_, err := h.Exec("family_usage",
+	_, err := w.Exec("family_usage",
 		`INSERT INTO family_usage (scope, family, count, updated_at) VALUES (?, ?, 1, ?)
 		 ON CONFLICT(scope, family) DO UPDATE SET count = family_usage.count + 1, updated_at = excluded.updated_at`,
 		scope, family, now)
@@ -82,7 +90,7 @@ func Usage(h *db.Handle, scope string) (map[string]int, error) {
 
 // ResetScope удаляет все счётчики области scope (граница главы — SCR-§6.2).
 // Запись идёт через хэндл `core`; чужой хэндл даёт db.ErrForeignWriter.
-func ResetScope(h *db.Handle, scope, now string) error {
+func ResetScope(h *db.Handle, scope string) error {
 	if h == nil {
 		return errors.New("structural: нет хэндла мира")
 	}
