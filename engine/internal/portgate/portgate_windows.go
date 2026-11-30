@@ -3,11 +3,13 @@
 package portgate
 
 import (
+	"context"
 	"net/netip"
 	"os"
 	"os/exec"
 	"strconv"
 	"strings"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -17,11 +19,20 @@ func init() {
 	platformCollect = collectWindows
 }
 
-// collectWindows собирает слушающие сокеты процессов ядра и его детей через `netstat -ano`.
+// netstatTimeout — предел ожидания netstat: зависший netstat не должен вешать
+// старт станка (D-139).
+const netstatTimeout = 15 * time.Second
+
+// collectWindows собирает слушающие сокеты процессов ядра и его детей через
+// `netstat -ano`. Состояние TCP не сверяется с локализованной строкой: слушающий
+// сокет — тот, чей удалённый адрес нулевой; строки UDP берутся целиком (D-139,
+// D-140).
 func collectWindows() ([]Socket, error) {
 	ours := ourPIDs()
 
-	out, err := exec.Command("netstat", "-ano", "-p", "tcp").Output()
+	ctx, cancel := context.WithTimeout(context.Background(), netstatTimeout)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "netstat", "-ano").Output()
 	if err != nil {
 		return nil, err
 	}
@@ -29,11 +40,23 @@ func collectWindows() ([]Socket, error) {
 	var sockets []Socket
 	for _, line := range strings.Split(string(out), "\r\n") {
 		f := strings.Fields(line)
-		// TCP <local> <remote> <state> <pid>.
-		if len(f) < 5 || f[0] != "TCP" || f[3] != "LISTENING" {
+		if len(f) < 4 || !isZeroEndpoint(f[2]) {
 			continue
 		}
-		pid, err := strconv.ParseUint(f[4], 10, 32)
+		// TCP <local> <remote> <state> <pid>; UDP <local> <remote> <pid>.
+		var pidField string
+		switch f[0] {
+		case "TCP":
+			if len(f) < 5 {
+				continue
+			}
+			pidField = f[4]
+		case "UDP":
+			pidField = f[3]
+		default:
+			continue
+		}
+		pid, err := strconv.ParseUint(pidField, 10, 32)
 		if err != nil {
 			continue
 		}
@@ -47,6 +70,12 @@ func collectWindows() ([]Socket, error) {
 		sockets = append(sockets, Socket{Addr: ap})
 	}
 	return sockets, nil
+}
+
+// isZeroEndpoint сообщает, что удалённый адрес нулевой (netstat печатает
+// 0.0.0.0:0, [::]:0 или *:* в зависимости от семьи и версии).
+func isZeroEndpoint(s string) bool {
+	return s == "0.0.0.0:0" || s == "[::]:0" || s == "*:*"
 }
 
 // ourPIDs — множество PID ядра и его детей (по дереву процессов Toolhelp).

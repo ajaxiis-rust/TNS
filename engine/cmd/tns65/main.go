@@ -278,6 +278,16 @@ func run() int {
 	svc.ModelChildStop = runner.stopChildByName
 	sup.Run()
 
+	// D-135: повтор гейта после старта слушателей — веб-сервер уже слушает,
+	// дети надзирателя запущены. Проверка до Listen видела пустой набор, и
+	// белый список ничего не ограничивал.
+	if code := portgate.Run(wl, logger); code != 0 {
+		webSrv.Close()
+		runner.stop()
+		sup.Stop()
+		return code
+	}
+
 	// T-20-04: воркер мастерской — очередь разбирается в живом ходе, а не только
 	// в тестах: раз в минуту он берёт активный мир и отдаёт очередь планировщику.
 	schedCtx, stopSched := context.WithCancel(context.Background())

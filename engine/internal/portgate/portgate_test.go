@@ -1,6 +1,7 @@
 package portgate
 
 import (
+	"errors"
 	"fmt"
 	"net/netip"
 	"os"
@@ -38,6 +39,12 @@ func procNetLine(local, state, inode string) string {
 	return fmt.Sprintf("   0: %s 00000000:0000 %s 00000000:00000000 00:00000000 00000000     0        0 %s 1 0 0 0 0", local, state, inode)
 }
 
+// procNetLineRemote собирает строку с заданным удалённым адресом: так задаётся
+// подключённый UDP-сокет, который слушающим не считается.
+func procNetLineRemote(local, remote, state, inode string) string {
+	return fmt.Sprintf("   0: %s %s %s 00000000:00000000 00:00000000 00000000     0        0 %s 1 0 0 0 0", local, remote, state, inode)
+}
+
 func TestFixtureExternal(t *testing.T) {
 	wl := defaultWhitelist()
 
@@ -48,7 +55,7 @@ func TestFixtureExternal(t *testing.T) {
 	tcp6 := procNetHeader + "\n"
 
 	ours := map[uint64]struct{}{1001: {}, 1002: {}, 1003: {}}
-	sockets := matchSockets(tcp, tcp6, ours)
+	sockets := matchSockets(tcp, tcp6, "", "", ours)
 	if len(sockets) != 3 {
 		t.Fatalf("sockets = %d, want 3 (%v)", len(sockets), sockets)
 	}
@@ -105,7 +112,7 @@ func TestFixtureLoopback(t *testing.T) {
 	tcp6 := procNetHeader + "\n"
 
 	ours := map[uint64]struct{}{1001: {}, 1002: {}, 1003: {}}
-	sockets := matchSockets(tcp, tcp6, ours)
+	sockets := matchSockets(tcp, tcp6, "", "", ours)
 	if len(sockets) != 3 {
 		t.Fatalf("sockets = %d, want 3", len(sockets))
 	}
@@ -128,7 +135,7 @@ func TestV6Loopback(t *testing.T) {
 		procNetLine(localAddr("::1", 5002), "0A", "1002") + "\n"
 
 	ours := map[uint64]struct{}{1001: {}, 1002: {}}
-	sockets := matchSockets(tcp, tcp6, ours)
+	sockets := matchSockets(tcp, tcp6, "", "", ours)
 	if len(sockets) != 2 {
 		t.Fatalf("sockets = %d, want 2 (%v)", len(sockets), sockets)
 	}
@@ -141,5 +148,104 @@ func TestV6Loopback(t *testing.T) {
 		if !s.Addr.Addr().IsLoopback() {
 			t.Fatalf("%s не loopback", s.Addr)
 		}
+	}
+}
+
+func TestUDPExternal(t *testing.T) {
+	wl := defaultWhitelist()
+
+	tcp := procNetHeader + "\n"
+	tcp6 := procNetHeader + "\n"
+	udp := procNetHeader + "\n" +
+		procNetLine(localAddr("127.0.0.1", 5001), "07", "2001") + "\n" + // loopback, в списке
+		procNetLine(localAddr("192.0.2.10", 5353), "07", "2002") + "\n" + // внешний адрес
+		procNetLineRemote(localAddr("192.0.2.10", 4242), localAddr("198.51.100.53", 53), "01", "2003") + "\n" // подключённый — не слушающий
+	udp6 := procNetHeader + "\n" +
+		procNetLine(localAddr("::1", 5002), "07", "2004") + "\n" + // ::1, в списке
+		procNetLine(localAddr("::", 5353), "07", "2005") + "\n" // внешний wildcard
+
+	ours := map[uint64]struct{}{2001: {}, 2002: {}, 2003: {}, 2004: {}, 2005: {}}
+	sockets := matchSockets(tcp, tcp6, udp, udp6, ours)
+	if len(sockets) != 4 {
+		t.Fatalf("sockets = %d, want 4 (%v)", len(sockets), sockets)
+	}
+
+	res := Evaluate(wl, sockets)
+	if res.Code != ExitDeny {
+		t.Fatalf("code = %d, want ExitDeny (%d)", res.Code, ExitDeny)
+	}
+	want := map[string]bool{
+		netip.MustParseAddrPort("192.0.2.10:5353").String(): false,
+		netip.MustParseAddrPort("[::]:5353").String():       false,
+	}
+	if len(res.Denied) != len(want) {
+		t.Fatalf("denied = %d, want %d (%v)", len(res.Denied), len(want), res.Denied)
+	}
+	for _, s := range res.Denied {
+		if _, ok := want[s.Addr.String()]; !ok {
+			t.Fatalf("неожиданный отказ: %s", s.Addr)
+		}
+		want[s.Addr.String()] = true
+	}
+	for addr, found := range want {
+		if !found {
+			t.Fatalf("не отказан ожидаемый сокет: %s", addr)
+		}
+	}
+}
+
+func TestCollectErrorLogged(t *testing.T) {
+	dir := t.TempDir()
+	logger, err := journal.New(filepath.Join(dir, "engine.log"))
+	if err != nil {
+		t.Fatalf("journal.New: %v", err)
+	}
+	code := run(defaultWhitelist(), logger, func() ([]Socket, error) {
+		return nil, errors.New("нет /proc/net/tcp")
+	})
+	if code != ExitDeny {
+		t.Fatalf("run code = %d, want ExitDeny (%d)", code, ExitDeny)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "engine.log"))
+	if err != nil {
+		t.Fatalf("read journal: %v", err)
+	}
+	if !strings.Contains(string(data), "portgate.deny") || !strings.Contains(string(data), "нет /proc/net/tcp") {
+		t.Fatalf("в журнале нет причины отказа:\n%s", data)
+	}
+}
+
+func TestLoadWhitelistStrict(t *testing.T) {
+	dir := t.TempDir()
+	cases := []struct {
+		name    string
+		entry   string
+		wantErr bool
+	}{
+		{"loopback", "127.0.0.1:8720", false},
+		{"hostname", "localhost:8720", true},
+		{"чужой адрес", "192.0.2.10:8720", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(dir, "config.yaml")
+			body := "ports:\n  whitelist:\n    - " + tc.entry + "\n"
+			if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+				t.Fatalf("write config: %v", err)
+			}
+			wl, err := LoadWhitelist(path)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("LoadWhitelist(%q) без ошибки, want ошибку", tc.entry)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("LoadWhitelist(%q): %v", tc.entry, err)
+			}
+			if !wl.Allows(netip.MustParseAddrPort("127.0.0.1:8720")) {
+				t.Fatalf("порт 8720 не разрешён")
+			}
+		})
 	}
 }

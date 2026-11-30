@@ -3,6 +3,7 @@ package portgate
 
 import (
 	"errors"
+	"fmt"
 	"net/netip"
 	"strings"
 
@@ -94,6 +95,11 @@ func run(wl Whitelist, logger *journal.Logger, collectFn func() ([]Socket, error
 	sockets, err := collectFn()
 	if err != nil {
 		// Гейт не смог прочитать сокеты — старт запрещён (закрыт по отказу).
+		// Причина отказа пишется в журнал, а не остаётся только в коде возврата (D-137).
+		if logger != nil {
+			_ = logger.Event("portgate", journal.EventPortgateDeny,
+				journal.Field{Key: "error", Value: err.Error()})
+		}
 		return ExitDeny
 	}
 	res := Evaluate(wl, sockets)
@@ -106,11 +112,36 @@ func run(wl Whitelist, logger *journal.Logger, collectFn func() ([]Socket, error
 	return res.Code
 }
 
-// LoadWhitelist читает секцию ports.whitelist из файла конфигурации.
+// LoadWhitelist читает секцию ports.whitelist из файла конфигурации. Запись,
+// которую нельзя разобрать или которая не является loopback, — ошибка, а не
+// молча выпавший порт: иначе список короче написанного (D-138).
 func LoadWhitelist(path string) (Whitelist, error) {
 	sec, err := configyaml.Load(path, "ports")
 	if err != nil {
 		return Whitelist{}, err
 	}
-	return ParseWhitelist(sec.List("whitelist")), nil
+	entries := sec.List("whitelist")
+	if err := validateWhitelist(entries); err != nil {
+		return Whitelist{}, err
+	}
+	return ParseWhitelist(entries), nil
+}
+
+// validateWhitelist отвергает записи, которые ParseWhitelist пропустил бы
+// молча: имя хоста вместо адреса, опечатку или чужой (не-loopback) адрес.
+func validateWhitelist(entries []string) error {
+	for _, e := range entries {
+		e = strings.TrimSpace(e)
+		if e == "" {
+			continue
+		}
+		ap, err := netip.ParseAddrPort(e)
+		if err != nil {
+			return fmt.Errorf("portgate: запись ports.whitelist %q: %w", e, err)
+		}
+		if !ap.Addr().IsLoopback() {
+			return fmt.Errorf("portgate: запись ports.whitelist %q не loopback", e)
+		}
+	}
+	return nil
 }

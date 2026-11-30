@@ -18,8 +18,9 @@ func init() {
 }
 
 // collectLinux собирает слушающие сокеты процессов ядра и его детей: читает
-// /proc/net/tcp и /proc/net/tcp6, оставляет записи со state LISTEN (0A), чей
-// inode принадлежит ядру или его детям (привязка через /proc/<pid>/fd).
+// /proc/net/tcp, tcp6, udp и udp6, оставляет записи со state LISTEN (0A) для
+// TCP и привязанные, но не подключённые сокеты для UDP; inode каждого сокета
+// привязывается к ядру или его детям через /proc/<pid>/fd (D-140).
 func collectLinux() ([]Socket, error) {
 	ours := ourInodes()
 
@@ -31,26 +32,42 @@ func collectLinux() ([]Socket, error) {
 	if err != nil {
 		return nil, err
 	}
+	udp, err := os.ReadFile("/proc/net/udp")
+	if err != nil {
+		return nil, err
+	}
+	udp6, err := os.ReadFile("/proc/net/udp6")
+	if err != nil {
+		return nil, err
+	}
 
-	return matchSockets(string(tcp), string(tcp6), ours), nil
+	return matchSockets(string(tcp), string(tcp6), string(udp), string(udp6), ours), nil
 }
 
-// matchSockets объединяет записи /proc/net/tcp и /proc/net/tcp6, оставляя
-// слушающие сокеты, чей inode в ours.
-func matchSockets(tcp, tcp6 string, ours map[uint64]struct{}) []Socket {
+// matchSockets объединяет записи /proc/net/tcp, tcp6, udp и udp6, оставляя
+// сокеты, чей inode в ours.
+func matchSockets(tcp, tcp6, udp, udp6 string, ours map[uint64]struct{}) []Socket {
 	var out []Socket
-	for _, addr := range parseProcNet(tcp, ours) {
+	for _, addr := range parseProcNet(tcp, ours, true) {
 		out = append(out, Socket{Addr: addr})
 	}
-	for _, addr := range parseProcNet(tcp6, ours) {
+	for _, addr := range parseProcNet(tcp6, ours, true) {
+		out = append(out, Socket{Addr: addr})
+	}
+	for _, addr := range parseProcNet(udp, ours, false) {
+		out = append(out, Socket{Addr: addr})
+	}
+	for _, addr := range parseProcNet(udp6, ours, false) {
 		out = append(out, Socket{Addr: addr})
 	}
 	return out
 }
 
-// parseProcNet разбирает содержимое /proc/net/tcp или /proc/net/tcp6: для строк
-// со state LISTEN (0A), чей inode есть в ours, возвращает локальный адрес.
-func parseProcNet(data string, ours map[uint64]struct{}) []netip.AddrPort {
+// parseProcNet разбирает содержимое /proc/net/tcp или /proc/net/udp: для
+// сокетов с inode из ours возвращает локальный адрес. Для TCP (listenOnly)
+// берутся только строки со state LISTEN (0A); для UDP — только не подключённые
+// сокеты (нулевой rem_address).
+func parseProcNet(data string, ours map[uint64]struct{}, listenOnly bool) []netip.AddrPort {
 	var out []netip.AddrPort
 	sc := bufio.NewScanner(strings.NewReader(data))
 	for sc.Scan() {
@@ -60,7 +77,14 @@ func parseProcNet(data string, ours map[uint64]struct{}) []netip.AddrPort {
 		}
 		f := strings.Fields(line)
 		// f[0]=слот, f[1]=local_address, f[2]=rem_address, f[3]=state, f[9]=inode.
-		if len(f) < 10 || f[3] != "0A" {
+		if len(f) < 10 {
+			continue
+		}
+		if listenOnly {
+			if f[3] != "0A" {
+				continue
+			}
+		} else if !isZeroAddrPort(f[2]) {
 			continue
 		}
 		inode, err := strconv.ParseUint(f[9], 10, 64)
@@ -77,6 +101,13 @@ func parseProcNet(data string, ours map[uint64]struct{}) []netip.AddrPort {
 		out = append(out, addr)
 	}
 	return out
+}
+
+// isZeroAddrPort сообщает, что адрес нулевой: у UDP нет состояния LISTEN,
+// поэтому слушающим считается привязанный и не подключённый сокет.
+func isZeroAddrPort(field string) bool {
+	ap, err := parseLocalAddr(field)
+	return err == nil && ap.Addr().IsUnspecified() && ap.Port() == 0
 }
 
 // parseLocalAddr разбирает "local_address" из /proc/net/tcp: HEXIP:HEXPORT.
