@@ -69,10 +69,10 @@ func defaultEditLemmatizer() Lemmatizer {
 }
 
 // editPackBinary возвращает путь бинарника лемматизатора из manifest.json
-// пакета ru (lemmatizer.binary). Путь в манифесте считается относительно
+// пакета поставки (lemmatizer.binary). Путь в манифесте считается относительно
 // каталога пакета; пустая строка — бинарник не задан.
 func editPackBinary(root string) string {
-	packDir := filepath.Join(root, "packs", "ru")
+	packDir := langpack.Dir(root, "")
 	m, err := langpack.LoadManifest(filepath.Join(packDir, "manifest.json"))
 	if err != nil || m.Lemmatizer.Binary == "" {
 		return ""

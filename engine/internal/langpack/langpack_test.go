@@ -395,6 +395,17 @@ func contains(list []string, s string) bool {
 	return false
 }
 
+// TestDirEmptyLang — деградация резолвера каталога пакета (D-102): пустой язык
+// отдаёт пакет поставки, язык мира — свой каталог.
+func TestDirEmptyLang(t *testing.T) {
+	if got, want := Dir("/engine", ""), filepath.Join("/engine", "packs", DefaultLang); got != want {
+		t.Fatalf("Dir(root, \"\") = %q, want %q", got, want)
+	}
+	if got, want := Dir("/engine", "en"), filepath.Join("/engine", "packs", "en"); got != want {
+		t.Fatalf("Dir(root, \"en\") = %q, want %q", got, want)
+	}
+}
+
 // TestLoadManifestLemmatizerBinary — путь резидента (lemmatizer.binary) отдаёт
 // то же чтение манифеста, что и остальные поля пакета (D-122).
 func TestLoadManifestLemmatizerBinary(t *testing.T) {

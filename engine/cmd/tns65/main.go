@@ -22,6 +22,7 @@ import (
 	"tns65/internal/censor"
 	"tns65/internal/db"
 	"tns65/internal/deepread"
+	"tns65/internal/enginepath"
 	"tns65/internal/journal"
 	"tns65/internal/langpack"
 	"tns65/internal/llmparams"
@@ -1056,6 +1057,32 @@ func worldLang(world *db.Handle) string {
 	return lang
 }
 
+// packDir — каталог языкового пакета языка мира (D-102): корень движка не
+// найден — пакет ищется от рабочего каталога, как прежде.
+func packDir(lang string) string {
+	root, err := enginepath.Root()
+	if err != nil {
+		root, _ = os.Getwd()
+	}
+	return langpack.Dir(root, lang)
+}
+
+// activeWorldLang — язык активного мира (state/active_world) для выбора
+// языкового пакета (D-102): мира нет или запись не читается — пакет поставки.
+func activeWorldLang() string {
+	slug := strings.TrimSpace(readActiveWorldSlug())
+	if slug == "" {
+		return langpack.DefaultLang
+	}
+	world, err := db.OpenReaderAs(filepath.Join(db.WorldsRoot, "worlds", slug, slug+".db"),
+		db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		return langpack.DefaultLang
+	}
+	defer world.Close()
+	return worldLang(world)
+}
+
 // packCensor — Цензор оседания по словарю пакета языка мира (T-04-11): чекер
 // пакета кэшируется на процесс, отказ сборки — отказ ступени.
 type packCensor struct{ lang string }
@@ -1079,10 +1106,10 @@ func wireBookSettings() {
 // тело запроса модели несло temperature/max_tokens/top_p/top_k/reasoning.
 // Нет активного мира — остаются станковые значения.
 func wireLLMParams() {
-	// Промпты языкового пакета: файл читается при старте, правка
-	// packs/ru/prompts.json доезжает до запроса модели без пересборки движка.
-	// Файла нет — работают дефолты Go.
-	_ = prompts.Load(filepath.Join("packs", "ru"))
+	// Промпты языкового пакета языка активного мира: файл читается при старте,
+	// правка packs/<lang>/prompts.json доезжает до запроса модели без пересборки
+	// движка. Файла нет — работают дефолты Go.
+	_ = prompts.Load(packDir(activeWorldLang()))
 	llmparams.SetConfig(llmparams.LoadSettings("config.yaml"))
 	slug := strings.TrimSpace(readActiveWorldSlug())
 	if slug == "" {
@@ -1126,7 +1153,7 @@ func runSwarmTask(args []string) int {
 // runForgeCardTask выполняет задачу ковки карточки роя (T-05-02): литературная
 // база мира и payload заказа complement.
 func runForgeCardTask(literaryPath, payloadJSON string) int {
-	_ = prompts.Load(filepath.Join("packs", "ru"))
+	_ = prompts.Load(packDir(activeWorldLang()))
 	literary, err := db.OpenWriterAs(literaryPath, db.DBLiterary, db.WriterForge, nil)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -1316,6 +1343,7 @@ func runDeepreadTask(literaryPath, payloadJSON string) int {
 		BookID:   bookID,
 		Author:   parsed.Meta.Author,
 		Chunks:   chunks,
+		Lang:     worldLang(world),
 		Slot:     slot,
 		Logger:   deepLogger,
 		Embedder: emb,

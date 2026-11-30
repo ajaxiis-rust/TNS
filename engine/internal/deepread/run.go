@@ -21,6 +21,7 @@ import (
 	"tns65/internal/db"
 	"tns65/internal/enginepath"
 	"tns65/internal/journal"
+	"tns65/internal/langpack"
 	"tns65/internal/llmparams"
 	"tns65/internal/models"
 	"tns65/internal/prompts"
@@ -57,10 +58,13 @@ type RunChunk struct {
 // эмбеддит тем же эмбеддером отдельным вызовом; nil — только триггеры, окна
 // живут вектором чанка.
 type RunInput struct {
-	BookID     int64
-	Author     string
-	Chunks     []RunChunk
-	PackDir    string
+	BookID  int64
+	Author  string
+	Chunks  []RunChunk
+	PackDir string
+	// Lang — язык мира для пакета разбора по умолчанию (D-102): действует,
+	// когда PackDir пуст; пусто — пакет поставки (ru).
+	Lang       string
 	ConfigPath string
 	Slot       DisputeSlot
 	Logger     *journal.Logger
@@ -179,7 +183,7 @@ func RunPipeline(lit, world *db.Handle, in RunInput) (RunReport, error) {
 		return RunReport{}, fmt.Errorf("deepread: разбор книги %d: нет чанков", in.BookID)
 	}
 
-	packDir, configPath, err := resolveRunPaths(in.PackDir, in.ConfigPath)
+	packDir, configPath, err := resolveRunPaths(in.PackDir, in.Lang, in.ConfigPath)
 	if err != nil {
 		return RunReport{}, err
 	}
@@ -619,8 +623,8 @@ func joinChunkTexts(chunks []runChunk) string {
 
 // resolveRunPaths разрешает каталог пака и файл конфигурации: пустые значения
 // считаются от корня движка (каталог с go.mod, для развёрнутой поставки —
-// рабочий каталог).
-func resolveRunPaths(packDir, configPath string) (string, string, error) {
+// рабочий каталог). Пакет без явного каталога берётся по языку мира (D-102).
+func resolveRunPaths(packDir, lang, configPath string) (string, string, error) {
 	if packDir == "" || configPath == "" {
 		root, err := enginepath.Root()
 		if err != nil {
@@ -628,7 +632,7 @@ func resolveRunPaths(packDir, configPath string) (string, string, error) {
 			root, _ = os.Getwd()
 		}
 		if packDir == "" {
-			packDir = filepath.Join(root, "packs", "ru")
+			packDir = langpack.Dir(root, lang)
 		}
 		if configPath == "" {
 			configPath = filepath.Join(root, "config.yaml")

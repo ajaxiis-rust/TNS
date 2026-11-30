@@ -77,3 +77,16 @@ func List(packsDir string) ([]Listing, error) {
 	})
 	return out, nil
 }
+
+// DefaultLang — язык пакета поставки, когда язык мира не задан (D-102).
+const DefaultLang = "ru"
+
+// Dir — каталог языкового пакета по языку мира (D-102): пустой язык отдаёт
+// пакет поставки. Корень (каталог с go.mod) задаёт вызывающий; пустой корень —
+// пакет считается от рабочего каталога, как было до D-102.
+func Dir(root, lang string) string {
+	if lang == "" {
+		lang = DefaultLang
+	}
+	return filepath.Join(root, "packs", lang)
+}

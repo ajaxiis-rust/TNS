@@ -16,6 +16,7 @@ import (
 	"github.com/AlexMaxy/gomorphy"
 
 	"tns65/internal/enginepath"
+	"tns65/internal/langpack"
 	"tns65/internal/lemmarpc"
 )
 
@@ -123,7 +124,7 @@ func splitTags(raw string) []string {
 
 // resolveDict возвращает путь к каталогу словаря: флаг -dict, затем переменная
 // TNS65_LEMMARU_DICT, затем каталог рядом с бинарником (в пакете — это и есть
-// словарь), затем packs/ru/lemmatizer от корня engine/ (поиском go.mod).
+// словарь), затем lemmatizer пакета поставки от корня engine/ (поиском go.mod).
 func resolveDict(flagValue string) string {
 	if flagValue != "" {
 		return flagValue
@@ -138,12 +139,12 @@ func resolveDict(flagValue string) string {
 		}
 	}
 	if root, err := enginepath.Root(); err == nil {
-		return filepath.Join(root, "packs", "ru", "lemmatizer")
+		return filepath.Join(langpack.Dir(root, ""), "lemmatizer")
 	}
 	// запуск из чужого рабочего каталога: подъём от папки бинарника
 	if exe, err := os.Executable(); err == nil {
 		if root, err := enginepath.RootFrom(filepath.Dir(exe)); err == nil {
-			return filepath.Join(root, "packs", "ru", "lemmatizer")
+			return filepath.Join(langpack.Dir(root, ""), "lemmatizer")
 		}
 	}
 	return ""

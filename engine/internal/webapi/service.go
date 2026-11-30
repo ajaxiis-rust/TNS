@@ -11,7 +11,9 @@ import (
 	"time"
 
 	"tns65/internal/db"
+	"tns65/internal/enginepath"
 	"tns65/internal/journal"
+	"tns65/internal/langpack"
 	"tns65/internal/models"
 	"tns65/internal/structural"
 	"tns65/internal/supervisor"
@@ -307,7 +309,8 @@ func (sv *Service) applyDefaults() {
 		sv.CoeffsConfigPath = "config.yaml"
 	}
 	if sv.LemmatizerPackDir == "" {
-		sv.LemmatizerPackDir = "packs/ru"
+		root, _ := enginepath.Root()
+		sv.LemmatizerPackDir = langpack.Dir(root, "")
 	}
 	if sv.ProviderUsagePath == "" {
 		sv.ProviderUsagePath = filepath.Join("state", "usage.jsonl")
