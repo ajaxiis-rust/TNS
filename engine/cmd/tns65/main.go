@@ -20,6 +20,7 @@ import (
 	"tns65/internal/birth"
 	"tns65/internal/book"
 	"tns65/internal/censor"
+	"tns65/internal/configyaml"
 	"tns65/internal/db"
 	"tns65/internal/deepread"
 	"tns65/internal/enginepath"
@@ -161,6 +162,10 @@ func run() int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
+	// Контекст ядра отменяется падением веб-сервера (D-103): ядро без
+	// интерфейса не должно жить с нулевым кодом выхода.
+	coreCtx, cancelCore := context.WithCancel(context.Background())
+	defer cancelCore()
 
 	// T-01-11: белый список наружных хостов — единственный путь внешнего HTTP
 	// (провайдер, HF, Telegram). Без загрузки список пуст и любой выход наружу
@@ -196,16 +201,6 @@ func run() int {
 	// T-20-02: тот же клиент — чатовому конвейеру: резка векторизует реплику,
 	// сегменты и ранние слова, подтверждение получает векторный голос.
 	deps.Embedder = emb
-	// T-26-01: триггеры колец Паганеля в живом ходе — после коммита хода кольцо
-	// ставится в очередь, если герой у края карты. Секция paganel читается на
-	// каждый ход, как пороги подтверждения; сбой хука ход не валит.
-	turn.SetRingQueueHook(func(h *db.Handle, heroPlaceID int64) error {
-		cfg, err := paganel.LoadPaganelConfig("config.yaml")
-		if err != nil {
-			return err
-		}
-		return paganel.QueueRingTriggers(h, cfg, heroPlaceID)
-	})
 	// Э3: слот мастерской по маршруту sources. Нет слота Ткача (e2e-сборка,
 	// нечитаемый конфиг) — маршруты не собраны, мастерская остаётся без слота.
 	var workshopSlot workshop.Slot
@@ -214,6 +209,9 @@ func run() int {
 			workshopSlot = rec
 		}
 	}
+	// D-105: триггер колец подключается только при собранной ковке — без слота
+	// кольца не ставятся в очередь, отказ виден событием журнала.
+	wireRingHook(logger, workshopSlot)
 
 	wl, err := portgate.LoadWhitelist("config.yaml")
 	if err != nil {
@@ -237,9 +235,14 @@ func run() int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
+	// D-103: неожиданная ошибка веб-сервера останавливает ядро — контекст
+	// отменяется, код выхода ненулевой; строка отказа идёт в журнал и stderr.
+	serveErr := make(chan error, 1)
 	go func() {
 		if err := webSrv.Serve(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			fmt.Fprintf(os.Stderr, "tns65: web server: %v\n", err)
+			_ = logger.Event("core", "core.web_server_failed",
+				journal.Field{Key: "error", Value: err.Error()})
+			serveErr <- err
 		}
 	}()
 
@@ -290,20 +293,34 @@ func run() int {
 
 	// T-20-04: воркер мастерской — очередь разбирается в живом ходе, а не только
 	// в тестах: раз в минуту он берёт активный мир и отдаёт очередь планировщику.
-	schedCtx, stopSched := context.WithCancel(context.Background())
-	defer stopSched()
-	go (&workshopWorker{svc: svc, slot: workshopSlot, forgeSlot: workshopSlot, embedder: emb, logger: logger}).run(schedCtx)
+	go (&workshopWorker{svc: svc, slot: workshopSlot, forgeSlot: workshopSlot, embedder: emb, logger: logger}).run(coreCtx)
 
 	// T-01-13, шаг 4: по SIGTERM и SIGINT дети гасятся в обратном порядке.
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
-	<-sig
+	code, serveFailure := awaitCoreStop(cancelCore, sig, serveErr)
+	if serveFailure != nil {
+		fmt.Fprintf(os.Stderr, "tns65: web server: %v\n", serveFailure)
+	}
 	svc.StopTelegram()
 	webSrv.Close()
-	stopSched()
+	cancelCore()
 	runner.stop()
 	sup.Stop()
-	return 0
+	return code
+}
+
+// awaitCoreStop ждёт сигнал остановки или неожиданную ошибку веб-сервера.
+// Ошибка сервера гасит контекст ядра и даёт ненулевой код (D-103); сигнал —
+// штатный нулевой код.
+func awaitCoreStop(cancel context.CancelFunc, sig <-chan os.Signal, serveErr <-chan error) (int, error) {
+	select {
+	case <-sig:
+		return 0, nil
+	case err := <-serveErr:
+		cancel()
+		return 1, err
+	}
 }
 
 // appendModelChildren добавляет детей по манифестам моделей, не дублируя
@@ -340,13 +357,15 @@ type childRunner struct {
 }
 
 // switchModel переключает ребёнка роли; если ребёнка ещё нет — поднимает его
-// одиночным надзирателем, не перезапуская ядро.
+// одиночным надзирателем, не перезапуская ядро. Проверка и создание идут под
+// одной блокировкой (D-108): два одновременных переключения не поднимут двух
+// надзирателей на одну роль.
 func (r *childRunner) switchModel(spec supervisor.Config) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if supervisorHasChild(r.main, spec.Name) {
 		return r.main.SwitchModel(spec.Name, spec.Args)
 	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
 	for _, extra := range r.extra {
 		if supervisorHasChild(extra, spec.Name) {
 			return extra.SwitchModel(spec.Name, spec.Args)
@@ -684,7 +703,7 @@ func runBookExport(args []string) error {
 	if worldsRoot == "" {
 		worldsRoot = db.WorldsRoot
 	}
-	path := filepath.Join(worldsRoot, "worlds", *slug, *slug+".db")
+	path := db.WorldDBPath(worldsRoot, *slug)
 	h, err := db.OpenReaderAs(path, db.DBWorld, db.WriterCore, nil)
 	if err != nil {
 		return fmt.Errorf("tns65 book export: %w", err)
@@ -829,10 +848,11 @@ func runTunnelScript() error {
 	}
 }
 
-// runSwarm — точка запуска однозадачных задач роя (T-01-15, T-05-02):
-// tns65 swarm <task>. Отдельный бинарник для задач не заводится — задача
-// выполняется тем же бинарником tns65 перезапуском со скрытой подкомандой
-// swarm-task; ядро сверяет версию по рукопожатию (swarm.Launch).
+// runSwarm — операторская точка запуска однозадачных задач роя (T-01-15,
+// T-05-02, D-107): tns65 swarm <task> зовётся только из CLI. Отдельный
+// бинарник для задач не заводится — задача выполняется тем же бинарником tns65
+// перезапуском со скрытой подкомандой swarm-task; ядро сверяет версию по
+// рукопожатию (swarm.Launch).
 func runSwarm(args []string) error {
 	if len(args) == 0 {
 		return fmt.Errorf("tns65 swarm: missing task (forge-card, deepread)")
@@ -847,6 +867,11 @@ func runSwarm(args []string) error {
 	}
 }
 
+// swarmLogPath — журнал роя: дочерние задачи пишут сюда, а не в журнал ядра
+// (D-104). Два процесса на одном engine.log режут строки друг друга при
+// ротации, а отказы ребёнка теряются.
+const swarmLogPath = "state/journal/swarm.log"
+
 // launchSwarmTask запускает однозадачный прогон роя: аргументы задачи —
 // литературная база мира и payload заказа; имя задачи задаёт подкоманду
 // swarm-task.
@@ -858,7 +883,7 @@ func launchSwarmTask(name string, args []string) error {
 	if err != nil {
 		return err
 	}
-	logger, err := journal.New("state/journal/swarm.log")
+	logger, err := journal.New(swarmLogPath)
 	if err != nil {
 		return err
 	}
@@ -872,6 +897,28 @@ func launchSwarmTask(name string, args []string) error {
 	}
 	fmt.Print(string(res.Output))
 	return nil
+}
+
+// wireRingHook подключает триггеры колец Паганеля к коммиту хода (T-26-01),
+// только когда ковка собрана. Без слота хук снимается: очередь rings не растёт
+// без потребителя, причина видна событием журнала (D-105).
+func wireRingHook(logger *journal.Logger, slot workshop.Slot) bool {
+	if slot == nil {
+		turn.SetRingQueueHook(nil)
+		if logger != nil {
+			_ = logger.Event("paganel", "paganel.ring_unwired",
+				journal.Field{Key: "error", Value: "forge slot not wired"})
+		}
+		return false
+	}
+	turn.SetRingQueueHook(func(h *db.Handle, heroPlaceID int64) error {
+		cfg, err := paganel.LoadPaganelConfig("config.yaml")
+		if err != nil {
+			return err
+		}
+		return paganel.QueueRingTriggers(h, cfg, heroPlaceID)
+	})
+	return true
 }
 
 // wireWorkshopSlot подключает слот мастерской по маршрутам источников и
@@ -925,6 +972,9 @@ type workshopWorker struct {
 	forgeSlot paganel.Slot
 	embedder  models.Embedder
 	logger    *journal.Logger
+	// ringWarned — событие о несобранной ковке пишется один раз: иначе тик
+	// каждую минуту засорял бы журнал (D-105).
+	ringWarned bool
 
 	slug  string
 	world *db.Handle
@@ -1018,10 +1068,15 @@ func (w *workshopWorker) tick(ctx context.Context) {
 
 // ringStep — один шаг ковки кольца Паганеля между ходами (T-26-01, D-001):
 // queued → running → Forge → Promote → счётчики → done. Слот, мир или хэндл
-// forge не подключены — шаг пропускается. Сбой шага возвращает кольцо в очередь,
-// чтобы отказ модели не застревал на одном кольце.
+// forge не подключены — шаг пропускается; несобранная ковка видна событием
+// (D-105). Сбой шага возвращает кольцо в очередь, чтобы отказ модели не
+// застревал на одном кольце.
 func (w *workshopWorker) ringStep() error {
-	if w.world == nil || w.forge == nil || w.forgeSlot == nil {
+	if w.forgeSlot == nil {
+		w.warnRingUnwired()
+		return nil
+	}
+	if w.world == nil || w.forge == nil {
 		return nil
 	}
 	ring, ok, err := paganel.NextQueuedRing(w.world)
@@ -1052,6 +1107,19 @@ func (w *workshopWorker) ringStep() error {
 	return err
 }
 
+// warnRingUnwired пишет одно событие о пропущенном шаге кольца: ковка не
+// подключена, очередь колец потребителя не получит (D-105).
+func (w *workshopWorker) warnRingUnwired() {
+	if w.ringWarned {
+		return
+	}
+	w.ringWarned = true
+	if w.logger != nil {
+		_ = w.logger.Event("workshop", "workshop.ring_unwired",
+			journal.Field{Key: "error", Value: "forge slot not wired"})
+	}
+}
+
 // ensureComplementDemand ставит заказы доукомплектации пачки по реестру арок
 // (T-21-10): реестр читается из файла пакета, тяжёлое окно решает, идёт ли
 // доковка.
@@ -1069,7 +1137,7 @@ func ensureComplementDemand(world *db.Handle, heavy bool) error {
 // прежнего мира закрываются: смена мира не оставляет открытых баз.
 func (w *workshopWorker) openWorld(slug string) error {
 	w.closeWorld()
-	world, err := db.OpenWriterAs(filepath.Join(db.WorldsRoot, "worlds", slug, slug+".db"),
+	world, err := db.OpenWriterAs(db.WorldDBPath(db.WorldsRoot, slug),
 		db.DBWorld, db.WriterCore, w.logger)
 	if err != nil {
 		return err
@@ -1082,7 +1150,7 @@ func (w *workshopWorker) openWorld(slug string) error {
 	}
 	// Хэндл forge пишет world_meta (D-09.7): заказы рождения кладут ответ
 	// analysis/forge_plan ключами world_meta (T-22-14).
-	forge, err := db.OpenWriterAs(filepath.Join(db.WorldsRoot, "worlds", slug, slug+".db"),
+	forge, err := db.OpenWriterAs(db.WorldDBPath(db.WorldsRoot, slug),
 		db.DBWorld, db.WriterForge, w.logger)
 	if err != nil {
 		_ = world.Close()
@@ -1210,7 +1278,7 @@ func activeWorldLang() string {
 	if slug == "" {
 		return langpack.DefaultLang
 	}
-	world, err := db.OpenReaderAs(filepath.Join(db.WorldsRoot, "worlds", slug, slug+".db"),
+	world, err := db.OpenReaderAs(db.WorldDBPath(db.WorldsRoot, slug),
 		db.DBWorld, db.WriterCore, nil)
 	if err != nil {
 		return langpack.DefaultLang
@@ -1270,7 +1338,7 @@ func wireLLMParams() {
 	if slug == "" {
 		return
 	}
-	path := filepath.Join(db.WorldsRoot, "worlds", slug, slug+".db")
+	path := db.WorldDBPath(db.WorldsRoot, slug)
 	if roles, err := llmparams.LoadRoleConfigs(path); err == nil {
 		llmparams.SetRoleConfigs(roles)
 	}
@@ -1284,6 +1352,42 @@ func readActiveWorldSlug() string {
 		return ""
 	}
 	return string(data)
+}
+
+// defaultSwarmTaskTimeout — общий бюджет задачи роя, когда swarm.task_timeout
+// не задан: зависший вызов не держит прогон дольше четырёх часов (D-109).
+const defaultSwarmTaskTimeout = 4 * time.Hour
+
+// swarmTaskContext — контекст задачи роя с общим дедлайном из настроек задачи
+// (config.yaml, секция swarm: task_timeout). Ключа нет — дефолт; 0 — без
+// общего дедлайна (D-109).
+func swarmTaskContext(parent context.Context) (context.Context, context.CancelFunc) {
+	if parent == nil {
+		parent = context.Background()
+	}
+	d := loadSwarmTaskTimeout("config.yaml")
+	if d == 0 {
+		return context.WithCancel(parent)
+	}
+	return context.WithTimeout(parent, d)
+}
+
+// loadSwarmTaskTimeout читает swarm.task_timeout; отсутствие секции или ключа
+// и неразбираемое значение оставляют дефолт — настройка задачи не валит запуск.
+func loadSwarmTaskTimeout(path string) time.Duration {
+	sec, err := configyaml.Load(path, "swarm")
+	if err != nil {
+		return defaultSwarmTaskTimeout
+	}
+	raw := sec.Field("task_timeout")
+	if raw == "" {
+		return defaultSwarmTaskTimeout
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d < 0 {
+		return defaultSwarmTaskTimeout
+	}
+	return d
 }
 
 // runSwarmTask — скрытая точка входа однозадачной задачи роя: первой строкой
@@ -1321,7 +1425,10 @@ func runForgeCardTask(literaryPath, payloadJSON string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	card, err := workshop.RunForgeCard(context.Background(), literary, payload)
+	// D-109: задача получает общий бюджет времени из настроек задачи.
+	ctx, cancel := swarmTaskContext(context.Background())
+	defer cancel()
+	card, err := workshop.RunForgeCard(ctx, literary, payload)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -1345,7 +1452,7 @@ func runForgeBookTask(payloadJSON string) int {
 	}
 
 	world, err := db.OpenWriterAs(
-		filepath.Join(db.WorldsRoot, "worlds", slug, slug+".db"), db.DBWorld, db.WriterCore, nil)
+		db.WorldDBPath(db.WorldsRoot, slug), db.DBWorld, db.WriterCore, nil)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -1375,7 +1482,9 @@ func runForgeBookTask(payloadJSON string) int {
 
 	// Э3: ковка чанков книги идёт по маршруту sources этого процесса —
 	// отдельный запуск роя собирает слот сам, слот ядра сюда не переходит.
-	forgeLogger, _ := journal.New(filepath.Join("state", "journal", "engine.log"))
+	// D-104: ребёнок пишет в журнал роя, а не в журнал ядра — engine.log
+	// остаётся с одним писателем (ядро).
+	forgeLogger, _ := journal.New(swarmLogPath)
 	recorder := wireWorkshopSlot(forgeLogger)
 	// T-20-03: ребёнок ковки поднимает клиент эмбеддингов сам — векторы чанков
 	// (writeBankVector) и векторный счёт смыслов разбора живут в этом процессе.
@@ -1397,7 +1506,11 @@ func runForgeBookTask(payloadJSON string) int {
 	}
 	reportSlot()
 
-	_, err = workshop.RunForgeBook(context.Background(), world, lit, payload.InputPath, workshop.ForgeBookOptions{
+	// D-109: ковка книги идёт под общим бюджетом времени задачи из настроек
+	// задачи; зависший вызов отпускает прогон по дедлайну.
+	ctx, cancel := swarmTaskContext(context.Background())
+	defer cancel()
+	_, err = workshop.RunForgeBook(ctx, world, lit, payload.InputPath, workshop.ForgeBookOptions{
 		Families: fams,
 		Deepread: true,
 		// D-063: фаза ковки пишется в карточку книги на каждом шаге, иначе
@@ -1442,7 +1555,7 @@ func runDeepreadTask(literaryPath, payloadJSON string) int {
 		return 1
 	}
 	world, err := db.OpenWriterAs(
-		filepath.Join(db.WorldsRoot, "worlds", slug, slug+".db"), db.DBWorld, db.WriterCore, nil)
+		db.WorldDBPath(db.WorldsRoot, slug), db.DBWorld, db.WriterCore, nil)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -1481,7 +1594,8 @@ func runDeepreadTask(literaryPath, payloadJSON string) int {
 
 	// Спорные случаи разбора адресуются слоту роя тем же маршрутом источников,
 	// что и ковка: слот ядра сюда не переходит.
-	deepLogger, _ := journal.New(filepath.Join("state", "journal", "engine.log"))
+	// D-104: разбор-ребёнок пишет в журнал роя, а не в журнал ядра.
+	deepLogger, _ := journal.New(swarmLogPath)
 	// T-20-03: клиент эмбеддингов разбора — векторный счёт смыслов книги.
 	emb, err := llmparams.EmbedClient(llmparams.LoadSettings("config.yaml"), deepLogger)
 	if err != nil {
@@ -1494,6 +1608,9 @@ func runDeepreadTask(literaryPath, payloadJSON string) int {
 		slot = workshop.NewRoutedWorkshopSlot(router.Slot(providerroute.TaskSources))
 	}
 
+	// D-109: разбор и карта книги идут под общим бюджетом времени задачи.
+	ctx, cancel := swarmTaskContext(context.Background())
+	defer cancel()
 	report, err := deepread.RunPipeline(lit, world, deepread.RunInput{
 		BookID:   bookID,
 		Author:   parsed.Meta.Author,
@@ -1502,6 +1619,7 @@ func runDeepreadTask(literaryPath, payloadJSON string) int {
 		Slot:     slot,
 		Logger:   deepLogger,
 		Embedder: emb,
+		Context:  ctx,
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -1517,7 +1635,7 @@ func runDeepreadTask(literaryPath, payloadJSON string) int {
 	// местам и временам разбора (book_place/book_scene) под маршрутом
 	// sources_map; проза повторно не читается. Пропуск прохода (нет режима
 	// походов, пустые выписки, нет ключей) не отменяет завершённый разбор.
-	if bm, err := buildBookMap(world, lit, bookID, deepLogger); err == nil {
+	if bm, err := buildBookMap(ctx, world, lit, bookID, deepLogger); err == nil {
 		fmt.Printf("%s: карта книги — мест %d, сцен %d\n", deepread.KindDeepread, len(bm.Places), len(bm.Scenes))
 	}
 	return 0
@@ -1527,7 +1645,10 @@ func runDeepreadTask(literaryPath, payloadJSON string) int {
 // режим походов мира выбирает роль, провайдера — маршрут sources_map с
 // каскадом на sources и slots.default. Слот собирается здесь же: запуск роя
 // не наследует слот ядра.
-func buildBookMap(world, lit *db.Handle, bookID int64, logger *journal.Logger) (*deepread.BookMap, error) {
+func buildBookMap(ctx context.Context, world, lit *db.Handle, bookID int64, logger *journal.Logger) (*deepread.BookMap, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	mode, err := paganel.ReadTravelMode(world)
 	if err != nil {
 		return nil, err
@@ -1540,7 +1661,7 @@ func buildBookMap(world, lit *db.Handle, bookID int64, logger *journal.Logger) (
 	// Значения deepread.MapMode совпадают с paganel.TravelMode: пакет разбора
 	// не берёт тип атласа, иначе цикл импортов paganel → workshop → deepread.
 	slot := workshop.NewRoutedWorkshopSlot(router.Slot(providerroute.TaskSourcesMap))
-	return deepread.BuildBookMap(context.Background(), lit, deepread.MapInput{
+	return deepread.BuildBookMap(ctx, lit, deepread.MapInput{
 		BookID: bookID,
 		Mode:   deepread.MapMode(mode),
 		Slot:   slot,
