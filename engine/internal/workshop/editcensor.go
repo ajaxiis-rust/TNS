@@ -4,7 +4,6 @@
 package workshop
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +13,7 @@ import (
 	"tns65/internal/censor"
 	"tns65/internal/db"
 	"tns65/internal/enginepath"
+	"tns65/internal/langpack"
 	"tns65/internal/lemmarpc"
 )
 
@@ -73,16 +73,8 @@ func defaultEditLemmatizer() Lemmatizer {
 // каталога пакета; пустая строка — бинарник не задан.
 func editPackBinary(root string) string {
 	packDir := filepath.Join(root, "packs", "ru")
-	raw, err := os.ReadFile(filepath.Join(packDir, "manifest.json"))
-	if err != nil {
-		return ""
-	}
-	var m struct {
-		Lemmatizer struct {
-			Binary string `json:"binary"`
-		} `json:"lemmatizer"`
-	}
-	if err := json.Unmarshal(raw, &m); err != nil || m.Lemmatizer.Binary == "" {
+	m, err := langpack.LoadManifest(filepath.Join(packDir, "manifest.json"))
+	if err != nil || m.Lemmatizer.Binary == "" {
 		return ""
 	}
 	name := m.Lemmatizer.Binary

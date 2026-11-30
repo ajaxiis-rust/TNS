@@ -415,3 +415,45 @@ func TestRealProfileCensor(t *testing.T) {
 		t.Fatalf("16+ не поймал слово из stoplist_16: hits=%v", hits)
 	}
 }
+
+// TestPackLemmatizerBinary — путь резидента берётся из манифеста через
+// langpack.LoadManifest: относительный считается от каталога пакета,
+// абсолютный остаётся как есть; нет манифеста, поля или битый JSON — пустая
+// строка (fail-closed).
+func TestPackLemmatizerBinary(t *testing.T) {
+	dir := t.TempDir()
+	write := func(body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	write(`{"lemmatizer": {"binary": "lemmatizer/tns65-lemmaru"}}`)
+	if got, want := packLemmatizerBinary(dir), filepath.Join(dir, "lemmatizer", "tns65-lemmaru"); got != want {
+		t.Fatalf("относительный путь: got %q, want %q", got, want)
+	}
+
+	abs := filepath.Join(dir, "tns65-lemmaru")
+	write(`{"lemmatizer": {"binary": "` + abs + `"}}`)
+	if got := packLemmatizerBinary(dir); got != abs {
+		t.Fatalf("абсолютный путь: got %q, want %q", got, abs)
+	}
+
+	for name, body := range map[string]string{
+		"поле не задано": `{"lemmatizer": {"kind": "gomorphy"}}`,
+		"битый JSON":     `{"lemmatizer":`,
+	} {
+		write(body)
+		if got := packLemmatizerBinary(dir); got != "" {
+			t.Fatalf("%s: got %q, want пустую строку", name, got)
+		}
+	}
+
+	if err := os.Remove(filepath.Join(dir, "manifest.json")); err != nil {
+		t.Fatal(err)
+	}
+	if got := packLemmatizerBinary(dir); got != "" {
+		t.Fatalf("нет манифеста: got %q, want пустую строку", got)
+	}
+}

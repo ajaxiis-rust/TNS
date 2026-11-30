@@ -4,13 +4,13 @@ package censor
 
 import (
 	"bufio"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 
 	"tns65/internal/enginepath"
+	"tns65/internal/langpack"
 	"tns65/internal/lemmarpc"
 )
 
@@ -224,16 +224,8 @@ func loadStoplistFile(path string) ([]string, error) {
 // манифесте считается относительно каталога пакета, поэтому staging-папка без
 // go.mod находит его рядом со словарём. Пустая строка — бинарник не задан.
 func packLemmatizerBinary(packDir string) string {
-	raw, err := os.ReadFile(filepath.Join(packDir, "manifest.json"))
-	if err != nil {
-		return ""
-	}
-	var m struct {
-		Lemmatizer struct {
-			Binary string `json:"binary"`
-		} `json:"lemmatizer"`
-	}
-	if err := json.Unmarshal(raw, &m); err != nil || m.Lemmatizer.Binary == "" {
+	m, err := langpack.LoadManifest(filepath.Join(packDir, "manifest.json"))
+	if err != nil || m.Lemmatizer.Binary == "" {
 		return ""
 	}
 	name := m.Lemmatizer.Binary

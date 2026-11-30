@@ -394,3 +394,20 @@ func contains(list []string, s string) bool {
 	}
 	return false
 }
+
+// TestLoadManifestLemmatizerBinary — путь резидента (lemmatizer.binary) отдаёт
+// то же чтение манифеста, что и остальные поля пакета (D-122).
+func TestLoadManifestLemmatizerBinary(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "manifest.json")
+	body := `{"id": "ru", "lemmatizer": {"kind": "gomorphy", "binary": "lemmatizer/tns65-lemmaru"}, "files": {}}`
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, err := LoadManifest(path)
+	if err != nil {
+		t.Fatalf("LoadManifest: %v", err)
+	}
+	if want := "lemmatizer/tns65-lemmaru"; m.Lemmatizer.Binary != want {
+		t.Fatalf("Lemmatizer.Binary = %q, want %q", m.Lemmatizer.Binary, want)
+	}
+}

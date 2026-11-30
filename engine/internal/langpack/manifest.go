@@ -14,6 +14,8 @@ import (
 type Lemmatizer struct {
 	Kind     string `json:"kind"`
 	Protocol string `json:"protocol"`
+	// Binary — путь бинарника резидента; относительный считается от каталога пакета.
+	Binary string `json:"binary,omitempty"`
 }
 
 // Manifest — манифест языкового пакета (T-01-08, шаг 1).
