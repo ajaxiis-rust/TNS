@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"tns65/internal/journal"
+	"tns65/internal/selector"
 )
 
 const testCoeffsConfig = `confirm:
@@ -237,5 +238,41 @@ func TestLemmatizerCard(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), "lemmatizer_enabled = \"true\"") {
 		t.Fatalf("settings.toml не сохранил переключатель: %s", raw)
+	}
+}
+
+// TestCoeffsSawFromSelector — секцию saw панели читает сам selector (D-158):
+// умолчания и разбор секции живут в одном месте, копий значений в webapi нет.
+func TestCoeffsSawFromSelector(t *testing.T) {
+	cfgPath, _, _ := seedCoeffs(t)
+
+	// Секции saw нет — панель показывает умолчания selector.
+	if err := os.WriteFile(cfgPath, []byte("confirm:\n  dict_threshold: 0.6\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out coeffsResponse
+	rr := coeffsRequest(t, http.MethodGet, coeffsPath, nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("GET %s: status = %d, want 200; body=%s", coeffsPath, rr.Code, rr.Body.String())
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
+		t.Fatalf("bad JSON: %v", err)
+	}
+	if want := sawCoeffsFrom(selector.DefaultSawConfig()); out.Saw != want {
+		t.Errorf("saw без секции = %+v, want %+v", out.Saw, want)
+	}
+
+	// Секция задана — значения приходят из selector.LoadSawConfig.
+	cfg := "saw:\n  rise_min: 0.01\n  rise_max: 0.02\n  peak: 0.55\n  fall: 0.2\n  flat: 0.1\n"
+	if err := os.WriteFile(cfgPath, []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rr = coeffsRequest(t, http.MethodGet, coeffsPath, nil)
+	if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
+		t.Fatalf("bad JSON: %v", err)
+	}
+	want := sawCoeffs{RiseMin: 0.01, RiseMax: 0.02, Peak: 0.55, Fall: 0.2, Flat: 0.1}
+	if out.Saw != want {
+		t.Errorf("saw из секции = %+v, want %+v", out.Saw, want)
 	}
 }

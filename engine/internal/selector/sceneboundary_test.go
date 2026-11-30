@@ -95,4 +95,20 @@ func TestSceneBoundary(t *testing.T) {
 			t.Errorf("scene_arc.value = %v, want 0.2", v)
 		}
 	})
+
+	t.Run("арка поднимается из scene_arc", func(t *testing.T) {
+		h := openWorldCore(t, t.TempDir())
+		arc := selector.NewSceneArc(9, h)
+		if err := arc.Grow(0.3); err != nil {
+			t.Fatal(err)
+		}
+		// Сцена после перезапуска продолжается с записанного значения (D-157).
+		if restored := selector.NewSceneArc(9, h); !near(restored.Value(), 0.3, 1e-9) {
+			t.Errorf("арка после перезапуска = %v, want 0.3", restored.Value())
+		}
+		// Незнакомая сцена начинается с нуля.
+		if fresh := selector.NewSceneArc(10, h); fresh.Value() != 0 {
+			t.Errorf("новая сцена = %v, want 0", fresh.Value())
+		}
+	})
 }

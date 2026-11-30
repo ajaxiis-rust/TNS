@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"tns65/internal/journal"
+	"tns65/internal/selector"
 )
 
 // Инструменты станка вкладки «MCP» (T-08-10, UI-07.10–11): модалка коэффициентов
@@ -135,7 +136,13 @@ func (sv *Service) handleMcpCoeffsGet(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusInternalServerError, codeInternal, "coeffs read failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, parseCoeffsRaw(raw))
+	out := parseCoeffsRaw(raw)
+	// Секцию saw читает сам selector (D-158): у панели и Пилы одни значения и
+	// одни умолчания, правка панели применяется к Пиле, а не к её копии.
+	if saw, err := selector.LoadSawConfig(sv.CoeffsConfigPath); err == nil {
+		out.Saw = sawCoeffsFrom(saw)
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // handleMcpCoeffsPut — PUT /api/mcp/coeffs: правка станковых коэффициентов.
@@ -343,21 +350,6 @@ func parseCoeffsRaw(raw map[string]string) coeffsResponse {
 	if v, ok := raw["sediment.dedup_threshold"]; ok {
 		out.Sediment.DedupThreshold = parseCoeffFloat(v, out.Sediment.DedupThreshold)
 	}
-	if v, ok := raw["saw.rise_min"]; ok {
-		out.Saw.RiseMin = parseCoeffFloat(v, out.Saw.RiseMin)
-	}
-	if v, ok := raw["saw.rise_max"]; ok {
-		out.Saw.RiseMax = parseCoeffFloat(v, out.Saw.RiseMax)
-	}
-	if v, ok := raw["saw.peak"]; ok {
-		out.Saw.Peak = parseCoeffFloat(v, out.Saw.Peak)
-	}
-	if v, ok := raw["saw.fall"]; ok {
-		out.Saw.Fall = parseCoeffFloat(v, out.Saw.Fall)
-	}
-	if v, ok := raw["saw.flat"]; ok {
-		out.Saw.Flat = parseCoeffFloat(v, out.Saw.Flat)
-	}
 	if v, ok := raw["time.night_threshold_min"]; ok {
 		if n, err := strconv.ParseInt(v, 10, 64); err == nil {
 			out.Time.NightThresholdMin = n
@@ -383,9 +375,15 @@ func defaultCoeffs() coeffsResponse {
 			MarginVector:    0.85,
 		},
 		Sediment: sedimentCoeffs{DedupThreshold: 0.85},
-		Saw:      sawCoeffs{RiseMin: 0.03, RiseMax: 0.08, Peak: 0.8, Fall: 0.35, Flat: 0.3},
+		Saw:      sawCoeffsFrom(selector.DefaultSawConfig()),
 		Time:     timeCoeffs{NightThresholdMin: 480},
 	}
+}
+
+// sawCoeffsFrom переводит параметры Пилы в поля панели: значения и умолчания
+// хранятся в selector, а не повторяются здесь (D-158).
+func sawCoeffsFrom(c selector.SawConfig) sawCoeffs {
+	return sawCoeffs{RiseMin: c.RiseMin, RiseMax: c.RiseMax, Peak: c.Peak, Fall: c.Fall, Flat: c.Flat}
 }
 
 // journalCoeffsChange пишет в журнал станка «было → стало» одним событием со

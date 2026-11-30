@@ -24,11 +24,8 @@ type Profile map[string]float64
 
 // K — коэффициент наклона нагнетания: среднее метрик экстраверсии и рациональности,
 // нормированное в [0,1]. Значения профиля лежат в [−1,1]; отсутствующие метрики
-// считаются нулём.
+// считаются нулём, поэтому пустой профиль даёт середину — 0.5 (D-161).
 func K(p Profile) float64 {
-	if len(p) == 0 {
-		return 0
-	}
 	mean := (p[metricExtraversion] + p[metricRationality]) / 2
 	return clamp01((mean + 1) / 2)
 }
@@ -119,13 +116,38 @@ func NewSaw(profile Profile, cfg SawConfig, charID int64, h *db.Handle, logger *
 	if cfg.Flat <= 0 {
 		cfg.Flat = 0.3
 	}
-	return &Saw{
+	s := &Saw{
 		cfg:     cfg,
 		k:       K(profile),
 		charID:  charID,
 		threads: map[int64]float64{},
 		db:      h,
 		logger:  logger,
+	}
+	s.loadThreads()
+	return s
+}
+
+// loadThreads поднимает нагнетание нитей из saw_state (D-157): после перезапуска
+// Пила продолжает с записанных значений, а не с нуля. База не задана или чтение
+// не удалось — нити начинаются с пустой карты: память и saw_state разойдутся
+// только до следующей записи.
+func (s *Saw) loadThreads() {
+	if s.db == nil {
+		return
+	}
+	rows, err := s.db.Query(`SELECT thread_id, value FROM saw_state WHERE character_id = ?`, s.charID)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var v float64
+		if err := rows.Scan(&id, &v); err != nil {
+			return
+		}
+		s.threads[id] = clamp01(v)
 	}
 }
 
@@ -167,15 +189,20 @@ func (s *Saw) Total() float64 {
 }
 
 // PhaseBreak — сбой фазы событием мира извне (шаг 3): s := s·0.5 на всех нитях
-// и событие saw.phase_break в журнале.
-func (s *Saw) PhaseBreak() {
+// и событие saw.phase_break в журнале. Ошибка записи нити возвращается (D-160):
+// иначе сбой не виден, а память и saw_state расходятся молча.
+func (s *Saw) PhaseBreak() error {
+	var first error
 	for id, v := range s.threads {
 		s.threads[id] = v * 0.5
-		_ = s.persist(id)
+		if err := s.persist(id); err != nil && first == nil {
+			first = err
+		}
 	}
 	if s.logger != nil {
 		_ = s.logger.Event("selector", journal.EventSawPhaseBreak)
 	}
+	return first
 }
 
 // recommend — рекомендация по суммарному значению (шаг 3): s ≥ peak — Ткач,

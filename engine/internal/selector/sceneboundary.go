@@ -84,9 +84,25 @@ type SceneArc struct {
 	db      *db.Handle // писатель core оперативной базы; nil — только в памяти.
 }
 
-// NewSceneArc создаёт арку сцены sceneID; db опционален.
+// NewSceneArc создаёт арку сцены sceneID и поднимает записанное значение из
+// scene_arc (D-157): сцена после перезапуска продолжается с прежнего значения.
+// db опционален; строки нет или чтение не удалось — арка начинается с нуля.
 func NewSceneArc(sceneID int64, h *db.Handle) *SceneArc {
-	return &SceneArc{sceneID: sceneID, db: h}
+	a := &SceneArc{sceneID: sceneID, db: h}
+	a.load()
+	return a
+}
+
+// load поднимает значение арки из scene_arc; сбой чтения оставляет ноль.
+func (a *SceneArc) load() {
+	if a.db == nil || a.sceneID == 0 {
+		return
+	}
+	var v float64
+	if err := a.db.QueryRow(`SELECT value FROM scene_arc WHERE scene_id = ?`, a.sceneID).Scan(&v); err != nil {
+		return
+	}
+	a.value = clamp01(v)
 }
 
 // Grow наращивает арку на rise, не выходя из [0,1], и пишет scene_arc.

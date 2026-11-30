@@ -72,6 +72,9 @@ type TurnState struct {
 	// SawRecommendation — код рекомендации Пилы (T-03-06) для turns.saw_recommendation:
 	// 0 — нет, 1 — Ткач, 2 — Челнок. Заполняет Селектор (T-03-09).
 	SawRecommendation int
+	// SceneBoundary — итог датчика границы сцены (D-156): сменился ли признак
+	// места, времени или деятелей на этом ходе.
+	SceneBoundary selector.Boundary
 	// SelectorDecision — решение Селектора (T-03-09): номер сработавшего правила
 	// и его имя, пишется в turns.selector_decision.
 	SelectorDecision string
@@ -156,6 +159,10 @@ func (p *Pipeline) stages() []Stage {
 	if p.LitDB != nil {
 		shuttle = bank.New(p.LitDB, p.Clock, nil, nil)
 	}
+	// Пила (T-03-06, D-155): профиль героя, секция saw и нити из saw_state —
+	// советник Селектора на этом ходе, а не мёртвый конструктор.
+	profile, cfg := p.heroProfile(), p.sawConfig()
+	saw := selector.NewSaw(profile, cfg, heroCharacterID, p.DB, p.Logger)
 	return []Stage{
 		&returnStage{db: p.DB, clock: p.Clock, world: p.World, lastActive: p.LastActive,
 			slot: workshop.GenerationSlot(), logger: p.Logger},
@@ -164,9 +171,10 @@ func (p *Pipeline) stages() []Stage {
 		&secretStage{db: p.DB},
 		&toolsStage{db: p.DB},
 		&prepathStage{db: p.DB},
+		&sceneStage{db: p.DB, forge: p.ForgeDB, cfg: cfg, profile: profile},
 		&compositionStage{lit: p.LitDB, world: p.DriftDB, logger: p.Logger, root: p.engineRoot()},
 		&confirmStage{configPath: "config.yaml"},
-		&selectStage{db: p.DB, weaver: p.Weaver, bank: shuttle, logger: p.Logger},
+		&selectStage{db: p.DB, weaver: p.Weaver, bank: shuttle, saw: saw, logger: p.Logger},
 		&feedbackStage{db: p.DB, logger: p.Logger},
 		&executeStage{weaver: p.Weaver, onChunk: p.OnChunk, bank: shuttle, logger: p.Logger, providers: p.Providers},
 		&timejumpStage{db: p.DB},
@@ -624,7 +632,7 @@ type selectStage struct {
 	bank      *bank.Bank    // Челнок (T-03-07); nil — банк не подключён.
 	weaver    ProseSlot     // Ткач (T-03-08); nil — слот мёртв.
 	saw       *selector.Saw // Пила (T-03-06); nil — рекомендации нет.
-	sawThread int64         // нить отношений для шага Пилы (0 — дефолт).
+	sawThread int64         // нить отношений; 0 — нить хода (sawThreadOf).
 	sawLink   selector.MoodLink
 	logger    *journal.Logger // журнал станка; nil — сбой назначения тайны не пишется.
 }
@@ -632,7 +640,7 @@ type selectStage struct {
 func (*selectStage) Name() string { return "select" }
 
 func (s *selectStage) Run(_ context.Context, st *TurnState) error {
-	rec := s.recommendation()
+	rec := s.recommendation(st)
 	_, hasWill, err := readWill(s.db)
 	if err != nil {
 		return err
@@ -704,14 +712,28 @@ func (s *selectStage) assignSecret(st *TurnState, dec selector.Decision) error {
 	return nil
 }
 
-// recommendation — рекомендация Пилы на ход; без Пилы её нет (T-03-06, шаг 3).
-func (s *selectStage) recommendation() selector.Recommendation {
+// recommendation — рекомендация Пилы на ход (T-03-06, шаг 3): шаг на нити
+// отношений с настроением реплики (D-155); без Пилы её нет.
+func (s *selectStage) recommendation(st *TurnState) selector.Recommendation {
 	if s.saw == nil {
 		return selector.RecommendNone
 	}
-	rec, err := s.saw.Step(s.sawThread, s.sawLink)
+	thread := s.sawThread
+	if thread == 0 {
+		thread = sawThreadOf(st)
+	}
+	link := s.sawLink
+	if link == selector.MoodNeutral {
+		link = sawLinkOf(st)
+	}
+	rec, err := s.saw.Step(thread, link)
 	if err != nil {
-		return selector.RecommendNone
+		// Сбой записи нити в saw_state не отменяет уже посчитанной рекомендации,
+		// но виден в журнале (D-160): иначе память и база расходятся молча.
+		if s.logger != nil {
+			_ = s.logger.Event("turn", journal.EventTurnSawRecommendation,
+				journal.Field{Key: "err", Value: err.Error()})
+		}
 	}
 	return rec
 }

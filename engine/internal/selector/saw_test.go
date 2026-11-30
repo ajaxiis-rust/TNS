@@ -58,6 +58,14 @@ func TestSaw(t *testing.T) {
 		if k := selector.K(selector.Profile{"extraversion": 1, "rationality": 1}); k != 1 {
 			t.Errorf("K(экстраверт-логик) = %v, want 1", k)
 		}
+		// Пустой профиль — середина, а не ноль (D-161): отсутствующие метрики
+		// считаются нулём, среднее (0 + 1) / 2 = 0.5.
+		if k := selector.K(nil); k != 0.5 {
+			t.Errorf("K(пустой профиль) = %v, want 0.5", k)
+		}
+		if k := selector.K(selector.Profile{}); k != 0.5 {
+			t.Errorf("K(пустая карта) = %v, want 0.5", k)
+		}
 	})
 
 	t.Run("отдельная переменная по нити и сумма", func(t *testing.T) {
@@ -166,7 +174,9 @@ func TestSaw(t *testing.T) {
 			}
 		}
 		before := saw.ThreadValue(1)
-		saw.PhaseBreak()
+		if err := saw.PhaseBreak(); err != nil {
+			t.Fatalf("PhaseBreak: %v", err)
+		}
 		if after := saw.ThreadValue(1); !near(after, before*0.5, 1e-9) {
 			t.Errorf("сбой фазы: %v → %v, want %v", before, after, before*0.5)
 		}
@@ -207,5 +217,45 @@ func TestSawTable(t *testing.T) {
 	}
 	if !near(sum, 0.15, 1e-9) {
 		t.Errorf("SUM(saw_state.value) = %v, want 0.15", sum)
+	}
+}
+
+// TestSawResume — нити Пилы поднимаются из saw_state (D-157): после перезапуска
+// нагнетание продолжается с записанного значения, а не с нуля.
+func TestSawResume(t *testing.T) {
+	h := openWorldCore(t, t.TempDir())
+	cfg := selector.DefaultSawConfig()
+	profile := selector.Profile{"extraversion": -1, "rationality": -1}
+
+	first := selector.NewSaw(profile, cfg, 0, h, nil)
+	for i := 0; i < 3; i++ {
+		if _, err := first.Step(7, selector.MoodNeutral); err != nil {
+			t.Fatalf("Step: %v", err)
+		}
+	}
+
+	second := selector.NewSaw(profile, cfg, 0, h, nil)
+	if !near(second.ThreadValue(7), 0.09, 1e-9) {
+		t.Errorf("нить после перезапуска = %v, want 0.09", second.ThreadValue(7))
+	}
+	// Новый шаг продолжает с поднятого значения.
+	if _, err := second.Step(7, selector.MoodNeutral); err != nil {
+		t.Fatalf("Step: %v", err)
+	}
+	if !near(second.ThreadValue(7), 0.12, 1e-9) {
+		t.Errorf("нить после шага = %v, want 0.12", second.ThreadValue(7))
+	}
+}
+
+// TestPhaseBreakError — сбой записи нити возвращается (D-160), а не глотается.
+func TestPhaseBreakError(t *testing.T) {
+	h := openWorldCore(t, t.TempDir())
+	saw := selector.NewSaw(nil, selector.DefaultSawConfig(), 0, h, nil)
+	if _, err := saw.Step(1, selector.MoodNeutral); err != nil {
+		t.Fatalf("Step: %v", err)
+	}
+	_ = h.Close()
+	if err := saw.PhaseBreak(); err == nil {
+		t.Fatal("PhaseBreak не вернул ошибку записи нити")
 	}
 }
