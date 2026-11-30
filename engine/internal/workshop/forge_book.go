@@ -292,7 +292,7 @@ func attachBookToBank(lit *db.Handle, bankID, bookID int64) error {
 // векторов, как в ходе); повторная ковка по origin вектор не дублирует.
 func writeBankVector(ctx context.Context, world *db.Handle, bankID int64, text string) error {
 	var n int
-	if err := world.QueryRow(
+	if err := world.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM vectors WHERE owner_table = ? AND owner_id = ?`,
 		forgeBookOwnerTable, bankID).Scan(&n); err != nil {
 		return err
@@ -313,7 +313,7 @@ func writeBankVector(ctx context.Context, world *db.Handle, bankID int64, text s
 		return fmt.Errorf("workshop: вектор чанка книги dim=%d, want %d", len(vec), models.EmbedDim)
 	}
 
-	_, err = world.Exec("vectors",
+	_, err = world.ExecContext(ctx, "vectors",
 		`INSERT INTO vectors (owner_table, owner_id, model, dim, lang, source_text, vec, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		forgeBookOwnerTable, bankID, forgeBookEmbedModel, models.EmbedDim, forgeBookLang, text, horoscopeVecBlob(vec), nowUTC())
 	return err

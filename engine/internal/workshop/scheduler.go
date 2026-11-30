@@ -197,7 +197,7 @@ func (s *Scheduler) Prune(ctx context.Context) error {
 		return err
 	}
 	cutoff := s.Now().Add(-pruneRetention).UTC().Format(time.RFC3339)
-	_, err := s.db.Exec("workshop_queue",
+	_, err := s.db.ExecContext(ctx, "workshop_queue",
 		`DELETE FROM workshop_queue WHERE status IN (?, ?) AND finished_at IS NOT NULL AND finished_at < ?`,
 		string(StatusDone), string(StatusFailed), cutoff)
 	return err

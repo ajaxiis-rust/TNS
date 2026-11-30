@@ -78,7 +78,7 @@ func ExecuteBirthOrders(ctx context.Context, deps RunnerDeps, o *Order) (string,
 		return "", err
 	}
 	out = strings.TrimSpace(out)
-	if _, err := deps.Forge.Exec("world_meta",
+	if _, err := deps.Forge.ExecContext(ctx, "world_meta",
 		`INSERT OR REPLACE INTO world_meta ("key", value) VALUES (?, ?)`, metaKey, out); err != nil {
 		return "", err
 	}

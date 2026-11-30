@@ -497,7 +497,7 @@ func (sv *Service) handleChatSignal(w http.ResponseWriter, r *http.Request) {
 	}
 	defer h.Close()
 
-	if _, err := h.Exec("scene_signals",
+	if _, err := h.ExecContext(r.Context(), "scene_signals",
 		`INSERT INTO scene_signals (scene_id, kind, created_at) VALUES (?, ?, ?)`,
 		sceneID, req.Kind, nowUTCString()); err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "signal write failed")

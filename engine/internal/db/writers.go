@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -138,14 +139,23 @@ func writerAllowed(dbName DB, table string, writer Writer) bool {
 	return false
 }
 
-// Exec выполняет запись в таблицу table. Запись проходит, только если писатель
-// хэндла допущен к table по карте; иначе — ErrForeignWriter и событие
-// db.foreign_writer (шаги 3–4).
-func (h *Handle) Exec(table, query string, args ...any) (sql.Result, error) {
+// ExecContext выполняет запись в таблицу table с контекстом вызывающего: отмена
+// контекста снимает запрос, даже если соединение держат файловая система или
+// собрат-писатель (D-117). Запись проходит, только если писатель хэндла допущен
+// к table по карте; иначе — ErrForeignWriter и событие db.foreign_writer.
+func (h *Handle) ExecContext(ctx context.Context, table, query string, args ...any) (sql.Result, error) {
 	if err := h.check(table); err != nil {
 		return nil, err
 	}
-	return h.db.Exec(query, args...)
+	return h.db.ExecContext(ctx, query, args...)
+}
+
+// Exec выполняет запись в таблицу table без контекста вызывающего; точки вызова
+// с ctx зовут ExecContext. Запись проходит, только если писатель хэндла допущен
+// к table по карте; иначе — ErrForeignWriter и событие db.foreign_writer
+// (шаги 3–4).
+func (h *Handle) Exec(table, query string, args ...any) (sql.Result, error) {
+	return h.ExecContext(context.Background(), table, query, args...)
 }
 
 func (h *Handle) check(table string) error {
@@ -165,17 +175,18 @@ func (h *Handle) logForeign(table string) {
 		journal.Field{Key: "writer", Value: string(h.writer)})
 }
 
-// Tx — транзакция записей от писателя writer. Каждая запись в fn сверяется
-// с картой; ошибка любой записи откатывает всю транзакцию (шаг 3).
-func (h *Handle) Tx(writer Writer, fn func(tx *Tx) error) error {
+// BeginTx — транзакция записей от писателя writer с контекстом вызывающего:
+// отмена контекста снимает транзакцию и все её записи (D-117). Каждая запись в
+// fn сверяется с картой; ошибка любой записи откатывает всю транзакцию (шаг 3).
+func (h *Handle) BeginTx(ctx context.Context, writer Writer, fn func(tx *Tx) error) error {
 	if writer != h.writer {
 		return &ForeignWriterError{DB: h.dbName, Table: "", Writer: writer}
 	}
-	t, err := h.db.Begin()
+	t, err := h.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	tx := &Tx{tx: t, dbName: h.dbName, writer: writer, logger: h.logger}
+	tx := &Tx{tx: t, ctx: ctx, dbName: h.dbName, writer: writer, logger: h.logger}
 	if err := fn(tx); err != nil {
 		_ = t.Rollback()
 		return err
@@ -183,16 +194,24 @@ func (h *Handle) Tx(writer Writer, fn func(tx *Tx) error) error {
 	return t.Commit()
 }
 
+// Tx — транзакция записей от писателя writer без контекста вызывающего; точки
+// вызова с ctx зовут BeginTx.
+func (h *Handle) Tx(writer Writer, fn func(tx *Tx) error) error {
+	return h.BeginTx(context.Background(), writer, fn)
+}
+
 // Tx — транзакционная запись в одну базу.
 type Tx struct {
 	tx     *sql.Tx
+	ctx    context.Context // контекст транзакции из BeginTx; nil — без отмены.
 	dbName DB
 	writer Writer
 	logger *journal.Logger
 }
 
-// Exec выполняет запись в таблицу table внутри транзакции, сверяя с картой.
-func (tx *Tx) Exec(table, query string, args ...any) (sql.Result, error) {
+// ExecContext выполняет запись в таблицу table внутри транзакции с заданным
+// контекстом, сверяя с картой.
+func (tx *Tx) ExecContext(ctx context.Context, table, query string, args ...any) (sql.Result, error) {
 	if !writerAllowed(tx.dbName, table, tx.writer) {
 		if tx.logger != nil {
 			_ = tx.logger.Event("db", journal.EventDBForeignWriter,
@@ -201,5 +220,15 @@ func (tx *Tx) Exec(table, query string, args ...any) (sql.Result, error) {
 		}
 		return nil, &ForeignWriterError{DB: tx.dbName, Table: table, Writer: tx.writer}
 	}
-	return tx.tx.Exec(query, args...)
+	return tx.tx.ExecContext(ctx, query, args...)
+}
+
+// Exec выполняет запись в таблицу table внутри транзакции, сверяя с картой.
+// Контекст — из BeginTx: отмена транзакции снимает и запись.
+func (tx *Tx) Exec(table, query string, args ...any) (sql.Result, error) {
+	ctx := tx.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return tx.ExecContext(ctx, table, query, args...)
 }

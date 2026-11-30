@@ -2,6 +2,7 @@ package turn
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -196,7 +197,7 @@ func TestCommitTurnWritesPosition(t *testing.T) {
 	t.Run("сдвиг ложится в character_state", func(t *testing.T) {
 		p, _ := newTestPipeline(t)
 
-		if err := commitTurn(confirmed(), p.DB, ""); err != nil {
+		if err := commitTurn(context.Background(), confirmed(), p.DB, ""); err != nil {
 			t.Fatalf("commitTurn: %v", err)
 		}
 
@@ -216,7 +217,7 @@ func TestCommitTurnWritesPosition(t *testing.T) {
 	t.Run("отказ на character_state откатывает ход", func(t *testing.T) {
 		p, _ := newTestPipeline(t)
 
-		if err := commitTurn(confirmed(), p.DB, "character_state"); err == nil {
+		if err := commitTurn(context.Background(), confirmed(), p.DB, "character_state"); err == nil {
 			t.Fatal("отказ на character_state не вернул ошибку")
 		}
 
@@ -338,7 +339,7 @@ func TestCommitTurnWritesWorldDay(t *testing.T) {
 		WorldMin: 2*MinutesPerDay + 30, // третий день мира.
 	}
 
-	if err := commitTurn(st, p.DB, ""); err != nil {
+	if err := commitTurn(context.Background(), st, p.DB, ""); err != nil {
 		t.Fatalf("commitTurn: %v", err)
 	}
 
@@ -356,5 +357,32 @@ func TestCommitTurnWritesWorldDay(t *testing.T) {
 	}
 	if eventDay != 3 {
 		t.Fatalf("events.day = %d, want 3", eventDay)
+	}
+}
+
+// TestCommitTurnContextCanceled — D-117: коммит хода идёт транзакцией с
+// контекстом хода; отменённый контекст не оставляет в мире ни одной строки.
+func TestCommitTurnContextCanceled(t *testing.T) {
+	p, _ := newTestPipeline(t)
+
+	whole, _ := constEmbed{}.Embed(context.Background(), "x")
+	st := &TurnState{
+		Input:    TurnInput{SessionID: 7, PlayerText: "идти ехать плыть", At: time.Now()},
+		Reply:    fallbackReply,
+		Path:     "fallback",
+		Confirm:  Confirmation{Decision: DecisionConfirmed},
+		Prepath:  Prepath{Frame: SceneFrame{HeroPlaceID: 0}, LexiconLoaded: true},
+		Embedder: constEmbed{},
+		Cut:      Cut{Whole: whole},
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := commitTurn(ctx, st, p.DB, ""); !errors.Is(err, context.Canceled) {
+		t.Fatalf("commitTurn(отменён): err = %v, want context.Canceled", err)
+	}
+	for _, table := range []string{"turns", "scenes", "events", "character_state"} {
+		if n := tableCount(t, p, table); n != 0 {
+			t.Fatalf("%s: %d строк после отменённого коммита, want 0", table, n)
+		}
 	}
 }

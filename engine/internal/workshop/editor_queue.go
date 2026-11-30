@@ -94,7 +94,7 @@ func RunEditorTask(ctx context.Context, world *db.Handle, slot Slot, task *Edito
 	if err != nil {
 		return EditorResult{}, err
 	}
-	if _, err := world.Exec("workshop_queue",
+	if _, err := world.ExecContext(ctx, "workshop_queue",
 		`UPDATE workshop_queue SET status = ?, finished_at = ? WHERE id = ?`,
 		string(StatusDone), nowUTC(), task.ID); err != nil {
 		return EditorResult{}, err

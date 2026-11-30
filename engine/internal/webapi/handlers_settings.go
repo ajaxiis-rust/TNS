@@ -635,7 +635,7 @@ func (sv *Service) handleSettingsBindingForget(w http.ResponseWriter, r *http.Re
 		return
 	}
 	defer h.Close()
-	if _, err := h.Exec("model_bindings", `DELETE FROM model_bindings WHERE role = ?`, role); err != nil {
+	if _, err := h.ExecContext(r.Context(), "model_bindings", `DELETE FROM model_bindings WHERE role = ?`, role); err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "binding delete failed")
 		return
 	}

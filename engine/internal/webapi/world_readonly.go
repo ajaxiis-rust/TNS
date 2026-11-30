@@ -88,7 +88,7 @@ func (sv *Service) handleWorldReadonly(w http.ResponseWriter, r *http.Request) {
 	}
 	defer d.Close()
 
-	rows, err := d.Query(`SELECT "key", value FROM world_meta`)
+	rows, err := d.QueryContext(r.Context(), `SELECT "key", value FROM world_meta`)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "world meta read failed")
 		return

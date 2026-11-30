@@ -292,7 +292,7 @@ func RunForgeCard(ctx context.Context, literary *db.Handle, payload ComplementPa
 
 	checksum := fmt.Sprintf("%x", sha256.Sum256([]byte(card)))
 	now := nowUTC()
-	err = literary.Tx(db.WriterForge, func(tx *db.Tx) error {
+	err = literary.BeginTx(ctx, db.WriterForge, func(tx *db.Tx) error {
 		if _, err := tx.Exec("artifact",
 			`INSERT INTO artifact (kind, path, checksum) VALUES (?, ?, ?)`,
 			ForgeCardKind, fmt.Sprintf("cards/complement-%d.json", payload.SceneID), checksum); err != nil {

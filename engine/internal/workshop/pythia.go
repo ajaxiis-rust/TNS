@@ -60,7 +60,7 @@ type PythiaOutput struct {
 // прогон того же дня не дублирует записи (идемпотентность по дню).
 func RunPythia(ctx context.Context, world *db.Handle, literary *db.Handle, day int) error {
 	var n int
-	if err := world.QueryRow(`SELECT COUNT(*) FROM player_atlas WHERE day = ?`, day).Scan(&n); err != nil {
+	if err := world.QueryRowContext(ctx, `SELECT COUNT(*) FROM player_atlas WHERE day = ?`, day).Scan(&n); err != nil {
 		return err
 	}
 	if n > 0 {

@@ -270,7 +270,7 @@ func RunHoroscopeForge(ctx context.Context, world *db.Handle, literary *db.Handl
 	now := nowUTC()
 
 	var issueID int64
-	err = literary.Tx(db.WriterForge, func(tx *db.Tx) error {
+	err = literary.BeginTx(ctx, db.WriterForge, func(tx *db.Tx) error {
 		res, err := tx.Exec("horoscope_issue",
 			`INSERT INTO horoscope_issue (scene_id, issue_json, created_at) VALUES (?, ?, ?)`,
 			payload.SceneID, string(issueJSON), now)
@@ -290,7 +290,7 @@ func RunHoroscopeForge(ctx context.Context, world *db.Handle, literary *db.Handl
 		return 0, err
 	}
 
-	err = world.Tx(db.WriterCore, func(tx *db.Tx) error {
+	err = world.BeginTx(ctx, db.WriterCore, func(tx *db.Tx) error {
 		for _, bv := range vecs {
 			if _, err := tx.Exec("vectors",
 				`INSERT INTO vectors (owner_table, owner_id, model, dim, lang, source_text, vec, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,

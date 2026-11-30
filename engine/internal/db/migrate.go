@@ -27,20 +27,33 @@ const migrationsDDL = `CREATE TABLE IF NOT EXISTS schema_migrations (version INT
 // Каждая миграция выполняется в одной транзакции вместе со вставкой строки учёта
 // в schema_migrations.
 func Migrate(db *sql.DB, dirs ...string) error {
+	return migrateFS(db, schemaFS, dirs...)
+}
+
+// migration — один SQL-файл схемы с каталогом: каталог хранится ради имени
+// виновника в ошибке применения (D-119).
+type migration struct {
+	version int
+	name    string
+	dir     string
+	sql     string
+	order   int
+}
+
+// file — путь миграции в дереве схемы для сообщения об ошибке.
+func (m migration) file() string { return m.dir + "/" + m.name + ".sql" }
+
+// migrateFS — тело Migrate над произвольным деревом схемы; тест подставляет
+// сюда битый DDL, чтобы проверить имя файла в ошибке.
+func migrateFS(db *sql.DB, tree fs.FS, dirs ...string) error {
 	if err := ensureMigrationsTable(db); err != nil {
 		return err
 	}
 
-	type migration struct {
-		version int
-		name    string
-		sql     string
-		order   int
-	}
 	var migrations []migration
 
 	for i, dir := range dirs {
-		entries, err := fs.ReadDir(schemaFS, path.Join("schema", dir))
+		entries, err := fs.ReadDir(tree, path.Join("schema", dir))
 		if err != nil {
 			return err
 		}
@@ -57,13 +70,14 @@ func Migrate(db *sql.DB, dirs ...string) error {
 			if err != nil {
 				return fmt.Errorf("db: bad migration filename %q: %w", e.Name(), err)
 			}
-			content, err := schemaFS.ReadFile(path.Join("schema", dir, e.Name()))
+			content, err := fs.ReadFile(tree, path.Join("schema", dir, e.Name()))
 			if err != nil {
-				return err
+				return fmt.Errorf("db: migration %s/%s: %w", dir, e.Name(), err)
 			}
 			migrations = append(migrations, migration{
 				version: num,
 				name:    base,
+				dir:     dir,
 				sql:     string(content),
 				order:   i,
 			})
@@ -92,12 +106,12 @@ func Migrate(db *sql.DB, dirs ...string) error {
 		}
 		if _, err := tx.Exec(m.sql); err != nil {
 			_ = tx.Rollback()
-			return err
+			return fmt.Errorf("db: migration %s: %w", m.file(), err)
 		}
 		if _, err := tx.Exec(`INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)`,
 			m.version, m.name, time.Now().UTC().Format(time.RFC3339)); err != nil {
 			_ = tx.Rollback()
-			return err
+			return fmt.Errorf("db: migration %s: %w", m.file(), err)
 		}
 		if err := tx.Commit(); err != nil {
 			return err

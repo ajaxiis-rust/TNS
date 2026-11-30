@@ -1,6 +1,7 @@
 package turn
 
 import (
+	"context"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -36,11 +37,12 @@ const (
 // слеш-команда и подтверждённый ход коммитятся.
 // failTable — тестовый крючок: имя таблицы, после записи которой вернуть ошибку
 // для проверки отката; пусто в проде.
-func commitTurn(st *TurnState, h *db.Handle, failTable string) error {
+// ctx — контекст хода (D-117): его отмена снимает коммит целиком.
+func commitTurn(ctx context.Context, st *TurnState, h *db.Handle, failTable string) error {
 	if h == nil || !shouldCommit(st) {
 		return nil
 	}
-	return h.Tx(db.WriterCore, func(tx *db.Tx) error {
+	return h.BeginTx(ctx, db.WriterCore, func(tx *db.Tx) error {
 		// День мира — из часов мира (D-055): сцена и событие хода привязаны к тому
 		// же дню, что и глава книги; часов нет — первый день.
 		day := book.DayOfWorld(st.WorldMin)

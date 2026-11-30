@@ -1213,10 +1213,10 @@ type commitStage struct {
 
 func (*commitStage) Name() string { return "commit" }
 
-func (s *commitStage) Run(_ context.Context, st *TurnState) error {
+func (s *commitStage) Run(ctx context.Context, st *TurnState) error {
 	st.LatencyMS = time.Since(st.StartedAt).Milliseconds()
 	committed := shouldCommit(st)
-	if err := commitTurn(st, s.db, s.FailTable); err != nil {
+	if err := commitTurn(ctx, st, s.db, s.FailTable); err != nil {
 		return err
 	}
 	if s.db == nil {

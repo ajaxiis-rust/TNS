@@ -195,7 +195,7 @@ func (s *digestStage) makeNewsScene(ctx context.Context, st *TurnState, news str
 	if !sceneProseUsable(prose) {
 		return NewsScene{}, false
 	}
-	res, err := s.db.Exec("scenes",
+	res, err := s.db.ExecContext(ctx, "scenes",
 		`INSERT INTO scenes (session_id, day, place_id, status, prose, turn_id) VALUES (?, 0, ?, ?, ?, NULL)`,
 		st.Input.SessionID, st.Prepath.Frame.HeroPlaceID, sceneStatusOpen, prose)
 	if err != nil {
