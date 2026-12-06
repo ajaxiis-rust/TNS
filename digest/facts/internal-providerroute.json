@@ -79,7 +79,8 @@
   "importers": [
     "cmd/tns65/main.go",
     "internal/paganel/scout_route.go",
-    "internal/webapi/handlers_settings.go"
+    "internal/webapi/handlers_settings.go",
+    "internal/webapi/handlers_workspace.go"
   ],
   "importers_test": [
     "internal/webapi/handlers_routes_test.go",

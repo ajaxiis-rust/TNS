@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/book",
   "is_main": false,
   "loc": {
-    "code": 3632,
-    "test": 3236
+    "code": 3682,
+    "test": 3317
   },
   "files": [
     {
@@ -69,12 +69,12 @@
     },
     {
       "file": "internal/book/edits.go",
-      "loc": 293,
+      "loc": 343,
       "test": 0
     },
     {
       "file": "internal/book/edits_test.go",
-      "loc": 215,
+      "loc": 296,
       "test": 1
     },
     {
@@ -206,6 +206,7 @@
     "ReadyDir",
     "RunEditOrder",
     "RunWakeupOrder",
+    "SaveChapterText",
     "SaveClaim",
     "SaveEpilogue",
     "ScenePeaks",
@@ -233,7 +234,7 @@
     "CloseIntents": 0,
     "CountDigestSentences": 0,
     "CurrentClaim": 0,
-    "DayOfWorld": 6,
+    "DayOfWorld": 7,
     "DeepRead": 2,
     "DefaultDeepReadConfig": 1,
     "DefaultWakeConfig": 1,
@@ -249,7 +250,7 @@
     "ForgeWakeup": 0,
     "HasHooks": 0,
     "IsSleep": 0,
-    "List": 0,
+    "List": 3,
     "LoadDeepReadConfig": 1,
     "LoadLexicon": 0,
     "LoadPublished": 0,
@@ -258,7 +259,7 @@
     "MarkPeak": 1,
     "NightForgePriority": 0,
     "OpenChapter": 1,
-    "OpenChapterText": 0,
+    "OpenChapterText": 1,
     "OpenWindow": 3,
     "Process": 0,
     "PrologueText": 1,
@@ -267,6 +268,7 @@
     "ReadyDir": 0,
     "RunEditOrder": 2,
     "RunWakeupOrder": 1,
+    "SaveChapterText": 3,
     "SaveClaim": 0,
     "SaveEpilogue": 1,
     "ScenePeaks": 0,
@@ -294,6 +296,7 @@
   "importers": [
     "cmd/tns65/main.go",
     "internal/turn/absence.go",
+    "internal/turn/body_stats_move.go",
     "internal/turn/digest.go",
     "internal/turn/fate.go",
     "internal/turn/scene.go",
@@ -304,7 +307,8 @@
     "internal/webapi/chatclock.go",
     "internal/webapi/e2e_clock.go",
     "internal/webapi/handlers_book.go",
-    "internal/webapi/handlers_chat.go"
+    "internal/webapi/handlers_chat.go",
+    "internal/webapi/handlers_workspace.go"
   ],
   "importers_test": [
     "e2e/int12_workshop_test.go",
@@ -322,8 +326,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 28,
+    "commits": 29,
     "recent_subjects": [
+      "T-32-01 Workspace: дерево глав книги, вкладки, редактор, палитра команд, выбор LLM",
       "T-31-11 Структура: веса композиции, BumpUsage, ResetScope, загрузка реестра",
       "T-30-02 Пять клонов parseConfigSection — на configyaml",
       "T-28-04 Финал: удаление priority/step, единая постановка и чистка тестов",
@@ -337,8 +342,7 @@
       "IMP-6 Экспорт опубликованных глав в Markdown, папка ready/",
       "DEC-2 Автозакрытие главы + запись решений владельца DEC-1…4",
       "fix: P0-волна линта — 31 находка: 22 правки + 9 осознанных nolint (bodyclose/nilerr/errcheck/errorlint/rowserrcheck/ineffassign/staticcheck/gocritic/govet); build/vet/test зелёные",
-      "T-10-10 Миграция world 0012: счётчики дрейфа family_usage",
-      "T-07-13 Эпилог и метки пиков"
+      "T-10-10 Миграция world 0012: счётчики дрейфа family_usage"
     ]
   }
 }

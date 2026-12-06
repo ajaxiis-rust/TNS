@@ -3,18 +3,18 @@
   "import_path": "tns65/internal/selector",
   "is_main": false,
   "loc": {
-    "code": 499,
-    "test": 518
+    "code": 531,
+    "test": 580
   },
   "files": [
     {
       "file": "internal/selector/saw.go",
-      "loc": 244,
+      "loc": 276,
       "test": 0
     },
     {
       "file": "internal/selector/saw_test.go",
-      "loc": 261,
+      "loc": 323,
       "test": 1
     },
     {
@@ -42,6 +42,7 @@
     "DefaultSawConfig",
     "K",
     "LoadSawConfig",
+    "MoodMultiplier",
     "NewBoundaryDetector",
     "NewSaw",
     "NewSceneArc",
@@ -52,6 +53,7 @@
     "DefaultSawConfig": 3,
     "K": 1,
     "LoadSawConfig": 2,
+    "MoodMultiplier": 2,
     "NewBoundaryDetector": 1,
     "NewSaw": 1,
     "NewSceneArc": 1,
@@ -79,8 +81,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 4,
+    "commits": 5,
     "recent_subjects": [
+      "T-33-02 Психотип: матрица в Пиле и сигнальный дрейф (D-185)",
       "T-31-05 Пила: подключение, граница сцены, нити, webapi-настройки, ошибки, пустой профиль",
       "T-30-01 Семь секций config.yaml — на configyaml",
       "T-03-09 Селектор — единственный судья",

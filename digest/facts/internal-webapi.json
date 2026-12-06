@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/webapi",
   "is_main": false,
   "loc": {
-    "code": 12134,
-    "test": 11655
+    "code": 12400,
+    "test": 11850
   },
   "files": [
     {
@@ -94,7 +94,7 @@
     },
     {
       "file": "internal/webapi/handlers_chat_test.go",
-      "loc": 1552,
+      "loc": 1548,
       "test": 1
     },
     {
@@ -223,6 +223,16 @@
       "test": 1
     },
     {
+      "file": "internal/webapi/handlers_workspace.go",
+      "loc": 262,
+      "test": 0
+    },
+    {
+      "file": "internal/webapi/handlers_workspace_test.go",
+      "loc": 199,
+      "test": 1
+    },
+    {
       "file": "internal/webapi/model_files.go",
       "loc": 357,
       "test": 0
@@ -254,7 +264,7 @@
     },
     {
       "file": "internal/webapi/routes.go",
-      "loc": 192,
+      "loc": 196,
       "test": 0
     },
     {
@@ -452,8 +462,10 @@
   "importers_test": [],
   "markers": [],
   "git": {
-    "commits": 126,
+    "commits": 128,
     "recent_subjects": [
+      "T-33-02 Психотип: матрица в Пиле и сигнальный дрейф (D-185)",
+      "T-32-01 Workspace: дерево глав книги, вкладки, редактор, палитра команд, выбор LLM",
       "T-31-11 Структура: веса композиции, BumpUsage, ResetScope, загрузка реестра",
       "T-31-09 Базы: контекст запросов и имя файла миграции",
       "T-31-08 Банк: кэш узоров, биндер фактов, выборка, счётчик, окно, вытеснение",
@@ -466,9 +478,7 @@
       "T-30-03 Глобальные переменные четырёх пакетов — в зависимости",
       "T-30-02 Пять клонов parseConfigSection — на configyaml",
       "db: удалить пишущие блоки base.db — полка только для чтения (указание владельца)",
-      "webapi: лемматизатор и реплики намерения в ходовых тестах (лексикон из st.PackDir, D-093)",
-      "T-27-03 WebAPI: сервис с явными зависимостями",
-      "T-27-02 Ход: порции ответа по ходу генерации"
+      "webapi: лемматизатор и реплики намерения в ходовых тестах (лексикон из st.PackDir, D-093)"
     ]
   }
 }

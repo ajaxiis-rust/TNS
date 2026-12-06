@@ -87,6 +87,7 @@
     "internal/book/debt_test.go",
     "internal/book/deepread_test.go",
     "internal/book/digest_test.go",
+    "internal/book/edits_test.go",
     "internal/book/export_test.go",
     "internal/book/publish_gate_test.go",
     "internal/book/toc_test.go",
