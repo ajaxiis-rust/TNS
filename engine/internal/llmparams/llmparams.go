@@ -87,19 +87,19 @@ type Config struct {
 	GenModel     string        // gen_model: имя модели генерации
 	Timeout      time.Duration // gen_timeout: тайм-аут HTTP-клиента слота
 	MaxTokens    *int          // gen_max_tokens; 0 — без ограничения (не отправлять)
-	Temperature  *float64      // gen_temperature
+	Temperature  *float64      // gen_temperature; 0 — не отправлять
 	TopP         *float64      // gen_top_p; 0 — не отправлять
 	TopK         *int          // gen_top_k; 0 — не отправлять
 	Reasoning    *int          // gen_reasoning: -1 — не отправлять, 0 — выключить, >0 — бюджет
 	Retries      int           // gen_retries: повторы запроса слота; 0 — без повторов
 	Concurrency  int           // gen_concurrency: параллельные запросы слота; 0 — ключа нет
 	Ctx          int           // gen_ctx: контекст llama-server; 0 — дефолт 8192
-	Threads      int           // gen_threads: потоки llama-server; 0 — дефолт ядра−1
+	Threads      int           // gen_threads: потоки llama-server; 0 — дефолт физические ядра
 	Parallel     int           // gen_parallel: параллель llama-server; 0 — дефолт 1
 	EmbedAddr    string        // embed_addr: адрес эмбеддера BGE-M3; "" — эмбеддер не подключён
 	EmbedModel   string        // embed_model: имя эмбеддинг-модели; "" — DefaultEmbedModel
 	EmbedTimeout time.Duration // embed_timeout: тайм-аут HTTP-клиента эмбеддера
-	EmbedThreads int           // embed_threads: потоки llama-server эмбеддера; 0 — дефолт 4
+	EmbedThreads int           // embed_threads: потоки llama-server эмбеддера; 0 — дефолт 3
 	Local        *bool         // local: локальные вычисления; nil — ключа нет (экран берёт «да»)
 	Sampling     string        // sampling: режим семплирования (greedy/top_p)
 }
@@ -136,7 +136,9 @@ func ParseSettings(data string) Config {
 				cfg.MaxTokens = &n
 			}
 		case "gen_temperature":
-			if f, err := strconv.ParseFloat(value, 64); err == nil {
+			// ≤ 0 — поле не отправлять: greedy-температура 0 на малых моделях
+			// уводит в петли повторов, работает дефолт модели.
+			if f, err := strconv.ParseFloat(value, 64); err == nil && f > 0 {
 				cfg.Temperature = &f
 			}
 		case "gen_top_p":

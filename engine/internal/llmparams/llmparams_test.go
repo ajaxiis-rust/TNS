@@ -58,6 +58,24 @@ func TestParseSettingsKeys(t *testing.T) {
 	}
 }
 
+// TestParseSettingsTemperatureUnset — «Проверка» T-34-01: gen_temperature ≤ 0
+// не заполняет Temperature (поле не отправляется, работает дефолт модели),
+// положительное значение отправляется как есть.
+func TestParseSettingsTemperatureUnset(t *testing.T) {
+	cfg := ParseSettings("llm:\n  gen_temperature: 0\n")
+	if cfg.Temperature != nil {
+		t.Fatalf("gen_temperature 0 = %v, want nil (поле не отправляется)", cfg.Temperature)
+	}
+	cfg = ParseSettings("llm:\n  gen_temperature: -0.5\n")
+	if cfg.Temperature != nil {
+		t.Fatalf("gen_temperature -0.5 = %v, want nil (поле не отправляется)", cfg.Temperature)
+	}
+	cfg = ParseSettings("llm:\n  gen_temperature: 0.8\n")
+	if cfg.Temperature == nil || *cfg.Temperature != 0.8 {
+		t.Fatalf("gen_temperature = %v, want 0.8", cfg.Temperature)
+	}
+}
+
 // TestParseSettingsScalars — общие правила скаляров: кавычки снимаются,
 // встроенный комментарий отбрасывается, «#» внутри кавычек остаётся.
 func TestParseSettingsScalars(t *testing.T) {
