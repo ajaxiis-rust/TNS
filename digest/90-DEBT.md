@@ -35,6 +35,10 @@ D-185 (матрица психотипа без потребителей) и D-1
 результатам прогонов локальных моделей 26.11 и 03–04.12 открыта D-188
 (флаги и потоки бенча не подключены к спавну станций, gen_temperature: 0
 уходит в запрос как greedy). Открыто 2 записи (1 средняя, 1 низкая).
+Волна P34 (2026-12-06, workflow `tns65-task`): D-188 закрыта задачей
+T-34-01 (коммит 22e848f) — флаги бенча в спавне gen-станции, дефолты
+потоков gen 4 / embed 3, gen_temperature ≤ 0 не отправляется. Открыто
+1 запись (D-187, низкая).
 
 ### D-187 — Поле Pipeline.Draw не потребляется после сигнального дрейфа
 - Модуль: M-38 internal-turn
@@ -47,26 +51,6 @@ grep 06.12), хвост отмечен ревьюером в леджере
 ГПСЧ, который ничего не двигает)
 - Эскиз решения: убрать поле и его документацию вместе с настройкой
 конструктора, проверить тесты конвейера
-
-### D-188 — Результаты бенча локальных моделей не подключены к спавну станций
-- Модуль: M-40 internal/webapi (дефолты — internal/llmparams)
-- Серьёзность: средняя
-- Свидетельство: `engine/internal/webapi/handlers_settings.go:1586` —
-buildModelChildSpec шлёт gen-станции только `--model --host --port -c
---threads --parallel`, флагов `-tb/-fa/mlock/KV` нет;
-`engine/internal/llmparams/llmparams.go:97` (gen_threads: 0 → ядра−1 = 3) и
-`engine/internal/llmparams/llmparams.go:102` (embed_threads: 0 → 4) против
-рекомендации замеров 26.11 (`engine/bench/results/20261126-055930-quick/summary.md`
-— 4 и 3); `engine/config.yaml` `gen_temperature: 0` парсится в 0.0 и уходит в
-запрос как greedy — малые модели на greedy уходят в петли повторов (живой
-прогон 06.12 по raw-протоколу Ткача). Отчёт 03–04.12 вне репозитория
-(TNS-GOLD/state/bench/REPORT.md): оптимум `-t 4 -tb 8 -fa on --load-mode
-mmap+mlock --cache-type-k f16 --cache-type-v f16`, квантизация KV вредит.
-- Что мешает: станции работают не на оптимальных параметрах (потоки 3/4
-вместо 4/3, без mlock и KV f16 — медленнее prefill и непредсказуемый RSS);
-greedy-температура портит выдачу Ткача
-- Эскиз решения: флаги бенча в argv gen-станции, дефолты потоков 4/3,
-gen_temperature ≤ 0 не отправлять, дефолт config.yaml 0.8 (задача T-34-01)
 
 ## Закрытые записи<!-- Волна P21 (2026-11-29): 26 низких записей закрыты задачами T-24-01…10;
      D-083 (средняя) закрыта удалением пакета пекаря (T-24-10).
@@ -1892,3 +1876,23 @@ finale — `engine/internal/turn/psychotype_drift.go:230`,
 дрейф по сигналам реплики с EMA α=0.25 и клампом ±0.10
 
 > ✅ закрыто 2026-12-06 — задача T-33-02 (коммит 470b903).
+### D-188 — Результаты бенча локальных моделей не подключены к спавну станций
+- Модуль: M-40 internal/webapi (дефолты — internal/llmparams)
+- Серьёзность: средняя
+- Свидетельство: `engine/internal/webapi/handlers_settings.go:1586` —
+buildModelChildSpec шлёт gen-станции только `--model --host --port -c
+--threads --parallel`, флагов `-tb/-fa/mlock/KV` нет;
+`engine/internal/llmparams/llmparams.go:97` (gen_threads: 0 → ядра−1 = 3) и
+`engine/internal/llmparams/llmparams.go:102` (embed_threads: 0 → 4) против
+рекомендации замеров 26.11 (`engine/bench/results/20261126-055930-quick/summary.md`
+— 4 и 3); `engine/config.yaml` `gen_temperature: 0` парсится в 0.0 и уходит в
+запрос как greedy — малые модели на greedy уходят в петли повторов (живой
+прогон 06.12 по raw-протоколу Ткача). Отчёт 03–04.12 вне репозитория
+(TNS-GOLD/state/bench/REPORT.md): оптимум `-t 4 -tb 8 -fa on --load-mode
+mmap+mlock --cache-type-k f16 --cache-type-v f16`, квантизация KV вредит.
+- Что мешало: станции работали не на оптимальных параметрах (потоки 3/4
+вместо 4/3, без mlock и KV f16); greedy-температура портила выдачу Ткача
+- Эскиз решения: флаги бенча в argv gen-станции, дефолты потоков 4/3,
+gen_temperature ≤ 0 не отправлять, дефолт config.yaml 0.8 (задача T-34-01)
+
+> ✅ закрыто 2026-12-06 — задача T-34-01 (коммит 22e848f).
