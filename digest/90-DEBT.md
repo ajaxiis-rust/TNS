@@ -25,6 +25,9 @@ D-103…D-184 закрыты задачами T-31-01…13 (workflow `tns65-debt
 /home/ajaxii/PRJ/TrueNeverStory) открыты
 D-185 (матрица психотипа без потребителей) и D-186 (слой state героя без
 писателя, порог смерти недостижим). Открыто 2 записи (1 средняя, 1 высокая).
+Волна P33 (2026-12-06, workflow `tns65-task`): D-186 закрыта задачей T-33-01
+(коммит 2f1f206) — слой state героя сеется при рождении, статы двигаются по
+часам мира. Открыто 1 запись (D-185, средняя).
 
 ### D-185 — Матрица психотипа не потребляется стадиями хода
 - Модуль: M-38 internal-turn
@@ -40,23 +43,6 @@ D-185 (матрица психотипа без потребителей) и D-1
 - Эскиз решения: линейный множитель эха/контрапункта от веса expressiveness;
 дрейф по сигналам реплики с EMA α=0.25 и клампом ±0.10 — план
 `fine/plan/33-jung-health-mechanics.md` (T-33-02)
-
-### D-186 — Слой состояния героя не пишется, статы тела мертвы
-- Модуль: M-38 internal-turn (посев — M-07 internal-birth)
-- Серьёзность: высокая
-- Свидетельство: `engine/internal/turn/secrets.go:148` — readHeroBodyStats
-читает `character_layers character_id=0 layer='state'`; INSERT INTO
-character_layers в продакшене пишут только слои profile/secret/will/tools/
-finale — `engine/internal/turn/psychotype_drift.go:230`,
-`engine/internal/turn/secrets.go:77`, `engine/internal/turn/secrets.go:214`,
-`engine/internal/turn/tools.go:233`, `engine/internal/turn/stages.go:1200`,
-`engine/internal/birth/analysis.go:230`
-- Что мешает: здоровье героя всегда «неизвестно» — порог смерти LT-16.7 и
-сцена прощания недостижимы; восемь статов тела — снимок рождения без
-движения; панель здоровья webapi пуста
-- Эскиз решения: посев слоя при рождении (Tx анализа), движение статов по
-мировым часам стадией после коммита, событие body_stats при |Δ|≥15 — план
-`fine/plan/33-jung-health-mechanics.md` (T-33-01)
 
 ## Закрытые записи<!-- Волна P21 (2026-11-29): 26 низких записей закрыты задачами T-24-01…10;
      D-083 (средняя) закрыта удалением пакета пекаря (T-24-10).
@@ -1851,3 +1837,19 @@ finale — `engine/internal/turn/psychotype_drift.go:230`,
 - Эскиз решения: структура сервиса с явными зависимостями вместо глобусов
 
 > ✅ закрыто 2026-11-29 — задача T-27-03 (коммит 233a428).
+### D-186 — Слой состояния героя не пишется, статы тела мертвы
+- Модуль: M-38 internal-turn (посев — M-07 internal-birth)
+- Серьёзность: высокая
+- Свидетельство: `engine/internal/turn/secrets.go:148` — readHeroBodyStats
+читал `character_layers character_id=0 layer='state'`; INSERT INTO
+character_layers в продакшене писали только слои profile/secret/will/tools/
+finale — `engine/internal/turn/psychotype_drift.go:230`,
+`engine/internal/turn/secrets.go:77`, `engine/internal/turn/tools.go:233`,
+`engine/internal/birth/analysis.go:230`
+- Что мешало: здоровье героя всегда «неизвестно» — порог смерти LT-16.7 и
+сцена прощания недостижимы; восемь статов тела — снимок рождения без
+движения; панель здоровья webapi пуста
+- Эскиз решения: посев слоя при рождении (Tx анализа), движение статов по
+мировым часам стадией после коммита, событие body_stats при |Δ|≥15
+
+> ✅ закрыто 2026-12-06 — задача T-33-01 (коммит 2f1f206).
