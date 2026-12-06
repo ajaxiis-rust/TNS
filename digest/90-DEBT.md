@@ -20,6 +20,42 @@ D-180, D-181, D-182, D-183 закрыты задачами T-30-01…07 (workflo
 Волна P29/P30 (2026-11-30, `fine/plan/31-debt-total-wave.md`): все 65 открытых записей
 D-103…D-184 закрыты задачами T-31-01…13 (workflow `tns65-debt-wave`, два этапа).
 Открыто 0 записей.
+Регистрация P33 (2026-12-06, `fine/plan/33-jung-health-mechanics.md`): по разбору
+первоисточника TrueNeverStory (клон `/home/ajaxii/PRJ/TrueNeverStory`) открыты
+D-185 (матрица психотипа без потребителей) и D-186 (слой state героя без
+писателя, порог смерти недостижим). Открыто 2 записи (1 средняя, 1 высокая).
+
+### D-185 — Матрица психотипа не потребляется стадиями хода
+- Модуль: M-38 internal-turn
+- Серьёзность: средняя
+- Свидетельство: `engine/internal/turn/stages.go:135` — комментарий «стадии,
+выбирающие вес и приоритет, её пока не потребляют — поведение хода не
+меняется»; потребители — только `engine/internal/turn/scene.go:170` (бинарный
+порог) и `engine/internal/selector/saw.go:28` (K из профиля); дрейф
+`engine/internal/turn/psychotype_drift.go:23` срабатывает случайно (15%)
+- Что мешает: психотип героя почти не влияет на ход; Director-механики
+первоисточника (распределение вероятностей по выбору, EMA-бленд,
+поведенческие сигналы) не переведены
+- Эскиз решения: линейный множитель эха/контрапункта от веса expressiveness;
+дрейф по сигналам реплики с EMA α=0.25 и клампом ±0.10 — план
+`fine/plan/33-jung-health-mechanics.md` (T-33-02)
+
+### D-186 — Слой состояния героя не пишется, статы тела мертвы
+- Модуль: M-38 internal-turn (посев — M-07 internal-birth)
+- Серьёзность: высокая
+- Свидетельство: `engine/internal/turn/secrets.go:148` — readHeroBodyStats
+читает `character_layers character_id=0 layer='state'`; INSERT INTO
+character_layers в продакшене пишут только слои profile/secret/will/tools/
+finale — `engine/internal/turn/psychotype_drift.go:230`,
+`engine/internal/turn/secrets.go:77`, `engine/internal/turn/secrets.go:214`,
+`engine/internal/turn/tools.go:233`, `engine/internal/turn/stages.go:1200`,
+`engine/internal/birth/analysis.go:230`
+- Что мешает: здоровье героя всегда «неизвестно» — порог смерти LT-16.7 и
+сцена прощания недостижимы; восемь статов тела — снимок рождения без
+движения; панель здоровья webapi пуста
+- Эскиз решения: посев слоя при рождении (Tx анализа), движение статов по
+мировым часам стадией после коммита, событие body_stats при |Δ|≥15 — план
+`fine/plan/33-jung-health-mechanics.md` (T-33-01)
 
 ## Закрытые записи<!-- Волна P21 (2026-11-29): 26 низких записей закрыты задачами T-24-01…10;
      D-083 (средняя) закрыта удалением пакета пекаря (T-24-10).
