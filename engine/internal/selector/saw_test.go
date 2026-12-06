@@ -259,3 +259,65 @@ func TestPhaseBreakError(t *testing.T) {
 		t.Fatal("PhaseBreak не вернул ошибку записи нити")
 	}
 }
+
+// TestMoodMultiplier — линейная связь веса expressiveness с множителем наклона:
+// mult = 1 + 0.5·(w − 0.5), диапазон [0.75, 1.25] (LT-09.9).
+func TestMoodMultiplier(t *testing.T) {
+	cases := []struct{ weight, want float64 }{
+		{0, 0.75},
+		{0.1, 0.8},
+		{0.5, 1.0},
+		{1, 1.25},
+		{-1, 0.75},
+		{2, 1.25},
+	}
+	for _, c := range cases {
+		if got := selector.MoodMultiplier(c.weight); !near(got, c.want, 1e-9) {
+			t.Errorf("MoodMultiplier(%v) = %v, want %v", c.weight, got, c.want)
+		}
+	}
+}
+
+// TestSawStepMultiplier — Step принимает множитель наклона (0.75…1.25) вместо
+// жёстких значений; без множителя работают прежние 1.25/0.75 по типу связи.
+func TestSawStepMultiplier(t *testing.T) {
+	cfg := selector.DefaultSawConfig()
+	profile := selector.Profile{"extraversion": -1, "rationality": -1} // K=0, rise=0.03
+	cases := []struct {
+		name string
+		mult float64
+		want float64
+	}{
+		{"эхо", 1.25, 0.0375},
+		{"середина", 1, 0.03},
+		{"контрапункт", 0.75, 0.0225},
+		{"кламп сверху", 2, 0.0375},
+		{"кламп снизу", 0.1, 0.0225},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			saw := selector.NewSaw(profile, cfg, 0, nil, nil)
+			if _, err := saw.Step(1, selector.MoodNeutral, c.mult); err != nil {
+				t.Fatalf("Step: %v", err)
+			}
+			if !near(saw.ThreadValue(1), c.want, 1e-9) {
+				t.Errorf("нить = %v, want %v", saw.ThreadValue(1), c.want)
+			}
+		})
+	}
+
+	// Умолчание по типу связи: эхо — 1.25, контрапункт — 0.75.
+	saw := selector.NewSaw(profile, cfg, 0, nil, nil)
+	if _, err := saw.Step(1, selector.MoodEcho); err != nil {
+		t.Fatalf("Step: %v", err)
+	}
+	if _, err := saw.Step(2, selector.MoodCounterpoint); err != nil {
+		t.Fatalf("Step: %v", err)
+	}
+	if !near(saw.ThreadValue(1), 0.0375, 1e-9) {
+		t.Errorf("эхо без множителя = %v, want 0.0375", saw.ThreadValue(1))
+	}
+	if !near(saw.ThreadValue(2), 0.0225, 1e-9) {
+		t.Errorf("контрапункт без множителя = %v, want 0.0225", saw.ThreadValue(2))
+	}
+}

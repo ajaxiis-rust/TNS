@@ -73,9 +73,40 @@ type MoodLink int
 
 const (
 	MoodNeutral      MoodLink = iota // настроение не задано — множитель 1.
-	MoodEcho                         // совпадение настроения — rise × 1.25.
-	MoodCounterpoint                 // контрапункт — rise × 0.75.
+	MoodEcho                         // совпадение настроения — множитель от веса.
+	MoodCounterpoint                 // контрапункт — множитель от веса.
 )
+
+// MoodMultiplier — линейная связь веса expressiveness с множителем наклона
+// (LT-09.9): mult = 1 + 0.5·(w − 0.5), диапазон [0.75, 1.25]. Вес вне [0,1]
+// зажимается: w=1 даёт 1.25, w=0 — 0.75, середина — 1.
+func MoodMultiplier(weight float64) float64 {
+	return 1 + 0.5*(clamp01(weight)-0.5)
+}
+
+// linkMultiplier — множитель по типу связи: прежние значения 1.25/0.75.
+func linkMultiplier(link MoodLink) float64 {
+	switch link {
+	case MoodEcho:
+		return 1.25
+	case MoodCounterpoint:
+		return 0.75
+	default:
+		return 1
+	}
+}
+
+// clampMultiplier зажимает множитель наклона к [0.75, 1.25].
+func clampMultiplier(v float64) float64 {
+	switch {
+	case v < 0.75:
+		return 0.75
+	case v > 1.25:
+		return 1.25
+	default:
+		return v
+	}
+}
 
 // Recommendation — рекомендация Пилы на ход. Статус Пилы — советник, не судья:
 // окончательное решение пути принимает Селектор (T-03-09).
@@ -151,17 +182,18 @@ func (s *Saw) loadThreads() {
 	}
 }
 
-// Step — один ход на нити отношения threadID: нагнетание s += rise (с эхом или
-// контрапунктом по link), разрядка при достижении пика и рекомендация пути.
-// Записывает новое значение нити в saw_state, если Пиле передан писатель.
-func (s *Saw) Step(threadID int64, link MoodLink) (Recommendation, error) {
+// Step — один ход на нити отношения threadID: нагнетание s += rise (с множителем
+// связи link и необязательным линейным mult), разрядка при достижении пика и
+// рекомендация пути. Без mult берутся прежние 1.25/0.75 по типу связи; mult
+// зажимается к [0.75, 1.25]. Записывает новое значение нити в saw_state, если
+// Пиле передан писатель.
+func (s *Saw) Step(threadID int64, link MoodLink, mult ...float64) (Recommendation, error) {
 	rise := s.cfg.RiseMin + (s.cfg.RiseMax-s.cfg.RiseMin)*s.k
-	switch link {
-	case MoodEcho:
-		rise *= 1.25
-	case MoodCounterpoint:
-		rise *= 0.75
+	multiplier := linkMultiplier(link)
+	if len(mult) > 0 && mult[0] > 0 {
+		multiplier = clampMultiplier(mult[0])
 	}
+	rise *= multiplier
 
 	v := clamp01(s.threads[threadID] + rise)
 	s.threads[threadID] = v

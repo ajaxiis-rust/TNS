@@ -181,25 +181,32 @@ func TestSceneBoundaryDetectorKind(t *testing.T) {
 	}
 }
 
-// TestSawLinkOf — связь настроения реплики с психотипом (LT-09.9): тип задаёт
-// выразительность профиля, пустое настроение связи не даёт.
+// TestSawLinkOf — связь настроения реплики с психотипом (LT-09.9): тип связи
+// задаёт порог expressiveness, а множитель наклона растёт линейно от веса.
 func TestSawLinkOf(t *testing.T) {
 	cases := []struct {
 		name   string
 		mood   string
 		matrix psychotype.Matrix
-		want   selector.MoodLink
+		link   selector.MoodLink
+		mult   float64
 	}{
-		{"настроения нет", "", psychotype.Matrix{"expressiveness": 1}, selector.MoodNeutral},
-		{"выразительный", "радость", psychotype.Matrix{"expressiveness": 0.9}, selector.MoodEcho},
-		{"сдержанный", "радость", psychotype.Matrix{"expressiveness": 0.1}, selector.MoodCounterpoint},
-		{"матрицы нет", "радость", nil, selector.MoodCounterpoint},
+		{"настроения нет", "", psychotype.Matrix{"expressiveness": 1}, selector.MoodNeutral, 0},
+		{"выразительный", "радость", psychotype.Matrix{"expressiveness": 1}, selector.MoodEcho, 1.25},
+		{"середина", "радость", psychotype.Matrix{"expressiveness": 0.5}, selector.MoodEcho, 1.0},
+		{"сдержанный", "радость", psychotype.Matrix{"expressiveness": 0}, selector.MoodCounterpoint, 0.75},
+		{"ниже середины", "радость", psychotype.Matrix{"expressiveness": 0.1}, selector.MoodCounterpoint, 0.8},
+		{"матрицы нет", "радость", nil, selector.MoodCounterpoint, 0.75},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			st := &TurnState{Psychotype: c.matrix, Prepath: Prepath{Mood: c.mood}}
-			if got := sawLinkOf(st); got != c.want {
-				t.Errorf("sawLinkOf = %v, want %v", got, c.want)
+			link, mult := sawLinkOf(st)
+			if link != c.link {
+				t.Errorf("sawLinkOf link = %v, want %v", link, c.link)
+			}
+			if !driftCloseEnough(mult, c.mult) {
+				t.Errorf("sawLinkOf mult = %v, want %v", mult, c.mult)
 			}
 		})
 	}

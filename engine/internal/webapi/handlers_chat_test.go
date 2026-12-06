@@ -1477,11 +1477,6 @@ func TestTurnWritesPsychotypeMatrix(t *testing.T) {
 	}
 	_ = core.Close()
 
-	// Бросок подстройки детерминирован: вопрос срабатывает наверняка.
-	oldDraw := testSvc.DriftDraw
-	testSvc.DriftDraw = func() float64 { return 0 }
-	t.Cleanup(func() { testSvc.DriftDraw = oldDraw })
-
 	rr := chatRequest(t, testSvc.handleChatTurn, http.MethodPost, chatTurnPath, `{"world":"alpha","text":"Куда идти?"}`)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST /api/turn: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
@@ -1501,8 +1496,9 @@ func TestTurnWritesPsychotypeMatrix(t *testing.T) {
 	if err := json.Unmarshal([]byte(raw), &matrix); err != nil {
 		t.Fatalf("матрица не JSON: %v", err)
 	}
-	if got := matrix["analysis"]; math.Abs(got-0.525) > 1e-9 {
-		t.Errorf("вес analysis = %v, want 0.525", got)
+	// Вопрос даёт сигнал sociability 0.4: EMA 0.1, вес (0.1+1)/2 = 0.55.
+	if got := matrix["sociability"]; math.Abs(got-0.55) > 1e-9 {
+		t.Errorf("вес sociability = %v, want 0.55", got)
 	}
 	if got := matrix["structure"]; math.Abs(got-0.5) > 1e-9 {
 		t.Errorf("вес structure = %v, want 0.5", got)

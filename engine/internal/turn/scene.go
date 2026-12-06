@@ -161,14 +161,17 @@ func sawThreadOf(st *TurnState) int64 {
 }
 
 // sawLinkOf — связь настроения реплики с психотипом (LT-09.9): настроение не
-// задано — связи нет; выразительный психотип (вес expressiveness не ниже
-// середины) отвечает эхом, сдержанный — контрапунктом.
-func sawLinkOf(st *TurnState) selector.MoodLink {
+// задано — связи нет. Тип связи задаёт порог середины expressiveness (не ниже —
+// эхо, ниже — контрапункт), а множитель наклона растёт линейно от веса:
+// mult = 1 + 0.5·(w − 0.5), диапазон [0.75, 1.25]. Без настроения множитель не
+// задан (0) — Пила берёт умолчание типа связи.
+func sawLinkOf(st *TurnState) (selector.MoodLink, float64) {
 	if st.Prepath.Mood == "" {
-		return selector.MoodNeutral
+		return selector.MoodNeutral, 0
 	}
-	if st.Psychotype["expressiveness"] >= 0.5 {
-		return selector.MoodEcho
+	w := st.Psychotype["expressiveness"]
+	if w >= 0.5 {
+		return selector.MoodEcho, selector.MoodMultiplier(w)
 	}
-	return selector.MoodCounterpoint
+	return selector.MoodCounterpoint, selector.MoodMultiplier(w)
 }

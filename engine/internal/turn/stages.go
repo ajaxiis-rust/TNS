@@ -131,8 +131,9 @@ type TurnState struct {
 	// дизлайк подряд даёт регенерацию или откат к сырому ходу игрока.
 	Feedback FeedbackPlan
 	// Psychotype — весовая матрица хода из world_meta.psychotype_matrix (T-22-02):
-	// имя метрики → вес [0,1]. Читает конвейер на входе; стадии, выбирающие вес и
-	// приоритет, её пока не потребляют — поведение хода не меняется.
+	// имя метрики → вес [0,1]. Читает конвейер на входе; потребители — связь
+	// настроения с Пилой (sawLinkOf, LT-09.9) и сигнальная подстройка психотипа
+	// (psychotypeDriftStage, механика №39).
 	Psychotype psychotype.Matrix
 	// HeroTools — инструменты героя (T-19-09): стартовый набор из hero_birth и
 	// события мира; стадия tools заполняет их до сборки рамки сцены.
@@ -192,7 +193,7 @@ func (p *Pipeline) stages() []Stage {
 		&finaleStage{db: p.DB},
 		&commitStage{db: p.DB, logger: p.Logger},
 		&bodyStatsStage{db: p.DB},
-		&psychotypeDriftStage{db: p.DB, forge: p.ForgeDB, draw: p.Draw},
+		&psychotypeDriftStage{db: p.DB, forge: p.ForgeDB},
 		&auditStage{logger: p.Logger},
 	}
 }
@@ -730,11 +731,11 @@ func (s *selectStage) recommendation(st *TurnState) selector.Recommendation {
 	if thread == 0 {
 		thread = sawThreadOf(st)
 	}
-	link := s.sawLink
+	link, mult := s.sawLink, 0.0
 	if link == selector.MoodNeutral {
-		link = sawLinkOf(st)
+		link, mult = sawLinkOf(st)
 	}
-	rec, err := s.saw.Step(thread, link)
+	rec, err := s.saw.Step(thread, link, mult)
 	if err != nil {
 		// Сбой записи нити в saw_state не отменяет уже посчитанной рекомендации,
 		// но виден в журнале (D-160): иначе память и база расходятся молча.
