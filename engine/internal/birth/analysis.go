@@ -32,6 +32,30 @@ const (
 // оси, 14 метрик и голос; код выводится из знаков осей.
 const profileLayer = "profile"
 
+// stateLayer — слой состояния героя в character_layers (T-33-01, B-07.1).
+const stateLayer = "state"
+
+// heroStateLayer — слой state героя: восемь телесных статов и мировая минута
+// прошлого применения движения. Мир рождается с world_start_min = 0, поэтому
+// отметка стартует от нуля.
+type heroStateLayer struct {
+	Health     int   `json:"health"`
+	Hunger     int   `json:"hunger"`
+	Thirst     int   `json:"thirst"`
+	Fatigue    int   `json:"fatigue"`
+	Comfort    int   `json:"comfort"`
+	Spirit     int   `json:"spirit"`
+	Bladder    int   `json:"bladder"`
+	Bowel      int   `json:"bowel"`
+	AppliedMin int64 `json:"applied_min"`
+}
+
+// restHeroState — стартовое состояние покоя B-07.1: здоровье, комфорт и дух 100,
+// нужды тела 0.
+func restHeroState() heroStateLayer {
+	return heroStateLayer{Health: 100, Comfort: 100, Spirit: 100}
+}
+
 // AnalysisPsychotype — психотип из анализа: код типа из 16, четыре оси и 14
 // метрик в диапазоне [−1, 1].
 type AnalysisPsychotype struct {
@@ -193,8 +217,9 @@ func validateBankCategory(name string, items []string) error {
 }
 
 // StoreAnalysis пишет разбор анализа (шаг 4.2): профиль психотипа — слоем
-// profile в character_layers героя, заявки/крючки/обещания — тремя категориями
-// банка в book_claim.kind, весовая матрица — в world_meta.psychotype_matrix.
+// profile в character_layers героя, слой state с покоем тела (T-33-01),
+// заявки/крючки/обещания — тремя категориями банка в book_claim.kind, весовая
+// матрица — в world_meta.psychotype_matrix.
 // Профиль и банк пишет хэндл core, матрицу — хэндл forge. Ошибка контракта
 // возвращается до записи: таблицы не меняются. Повторный разбор того же анализа
 // не дублирует строки банка.
@@ -214,6 +239,10 @@ func StoreAnalysis(world, forge *db.Handle, raw string) (Analysis, error) {
 	if err != nil {
 		return Analysis{}, fmt.Errorf("birth: собрать слой профиля: %w", err)
 	}
+	state, err := json.Marshal(restHeroState())
+	if err != nil {
+		return Analysis{}, fmt.Errorf("birth: собрать слой состояния: %w", err)
+	}
 	known, err := existingBankRows(world)
 	if err != nil {
 		return Analysis{}, err
@@ -229,6 +258,18 @@ func StoreAnalysis(world, forge *db.Handle, raw string) (Analysis, error) {
 		if _, err := tx.Exec("character_layers",
 			`INSERT INTO character_layers (character_id, layer, payload_json) VALUES (?, ?, ?)`,
 			heroCharacterID, profileLayer, string(layer)); err != nil {
+			return err
+		}
+		// Слой state героя сеется в той же Tx, что и профиль (T-33-01): статы
+		// тела известны с рождения, движение по часам мира стартует от нуля.
+		if _, err := tx.Exec("character_layers",
+			`DELETE FROM character_layers WHERE character_id = ? AND layer = ?`,
+			heroCharacterID, stateLayer); err != nil {
+			return err
+		}
+		if _, err := tx.Exec("character_layers",
+			`INSERT INTO character_layers (character_id, layer, payload_json) VALUES (?, ?, ?)`,
+			heroCharacterID, stateLayer, string(state)); err != nil {
 			return err
 		}
 		for _, row := range analysisBankRows(a) {
