@@ -217,6 +217,17 @@ func TestVerne(t *testing.T) {
 		}
 	}
 
+	// D-189: страховка проводки --fake-embed. Ошибка эмбеддера пишет embed.fail
+	// в журнал ядра; с подменённым эмбеддером таких событий быть не может.
+	jlogPath := filepath.Join(dir, "state", "journal", "engine.log")
+	jlog, err := os.ReadFile(jlogPath)
+	if err != nil {
+		t.Fatalf("журнал ядра %s: %v", jlogPath, err)
+	}
+	if bytes.Contains(jlog, []byte("embed.fail")) {
+		t.Fatalf("в журнале ядра embed.fail: эмбеддер харнесса не подменён (D-189)")
+	}
+
 	if slotCallCount < verneMinWeaverCalls {
 		t.Fatalf("вызовов слота = %d, want ≥ %d: метрики слотов не на чем считать", slotCallCount, verneMinWeaverCalls)
 	}
@@ -392,7 +403,7 @@ func verneLaunchCore(t *testing.T, dir, bin, slotURL string, port int) (*verneCo
 		return nil, fmt.Errorf("лог ядра: %w", err)
 	}
 	addr := fmt.Sprintf("127.0.0.1:%d", port)
-	cmd := exec.Command(bin, "--fake-clock", "--fake-slot", slotURL)
+	cmd := exec.Command(bin, "--fake-clock", "--fake-embed", "--fake-slot", slotURL)
 	cmd.Dir = dir
 	cmd.Stdout = logFile
 	cmd.Stderr = logFile
