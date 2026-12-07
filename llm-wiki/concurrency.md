@@ -8,8 +8,8 @@ Total: 546 sites across 9 kind(s).
 
 | Function | File | Detail |
 |----------|------|--------|
-| `run` | cmd/tns65/main.go:245 | serveErr <- |
-| `runTunnelScript` | cmd/tns65/main.go:835 | done <- |
+| `run` | cmd/tns65/main.go:248 | serveErr <- |
+| `runTunnelScript` | cmd/tns65/main.go:838 | done <- |
 | `TestAwaitCoreStop` | cmd/tns65/swarm_task_test.go:29 | sig <- |
 | `TestAwaitCoreStop` | cmd/tns65/swarm_task_test.go:41 | serveErr <- |
 | `(*liveScoutSlot).Stream` | internal/birth/deep_scout_test.go:45 | ch <- |
@@ -97,11 +97,11 @@ Total: 546 sites across 9 kind(s).
 
 | Function | File | Detail |
 |----------|------|--------|
-| `run` | cmd/tns65/main.go:241 | go  |
-| `run` | cmd/tns65/main.go:296 | go run |
-| `runTunnelScript` | cmd/tns65/main.go:834 | go  |
+| `run` | cmd/tns65/main.go:244 | go  |
+| `run` | cmd/tns65/main.go:299 | go run |
+| `runTunnelScript` | cmd/tns65/main.go:837 | go  |
 | `TestSwitchModelSingleSupervisor` | cmd/tns65/swarm_task_test.go:198 | go  |
-| `verneLaunchCore` | e2e/verne_test.go:411 | go  |
+| `verneLaunchCore` | e2e/verne_test.go:422 | go  |
 | `Birth` | internal/birth/birth.go:275 | go  |
 | `TestWake` | internal/book/wake_test.go:126 | go  |
 | `TestTurnPriority` | internal/core/sched_test.go:36 | go  |
@@ -159,11 +159,11 @@ Total: 546 sites across 9 kind(s).
 | Function | File | Detail |
 |----------|------|--------|
 | `startTelegramBot` | cmd/tns65/main.go:72 | botMu.Lock |
-| `run` | cmd/tns65/main.go:256 | botMu.Lock |
-| `(*childRunner).switchModel` | cmd/tns65/main.go:364 | r.mu.Lock |
-| `(*childRunner).stopChildByName` | cmd/tns65/main.go:387 | r.mu.Lock |
-| `(*childRunner).status` | cmd/tns65/main.go:403 | r.mu.Lock |
-| `(*childRunner).stop` | cmd/tns65/main.go:413 | r.mu.Lock |
+| `run` | cmd/tns65/main.go:259 | botMu.Lock |
+| `(*childRunner).switchModel` | cmd/tns65/main.go:367 | r.mu.Lock |
+| `(*childRunner).stopChildByName` | cmd/tns65/main.go:390 | r.mu.Lock |
+| `(*childRunner).status` | cmd/tns65/main.go:406 | r.mu.Lock |
+| `(*childRunner).stop` | cmd/tns65/main.go:416 | r.mu.Lock |
 | `(*PatternCache).Limit` | internal/bank/bank.go:143 | c.mu.Lock |
 | `(*PatternCache).Evicted` | internal/bank/bank.go:150 | c.mu.Lock |
 | `(*PatternCache).Lookup` | internal/bank/bank.go:163 | c.mu.Lock |
@@ -325,12 +325,12 @@ Total: 546 sites across 9 kind(s).
 | Function | File | Detail |
 |----------|------|--------|
 | `startTelegramBot` | cmd/tns65/main.go:77 | botMu.Unlock |
-| `run` | cmd/tns65/main.go:257 | botMu.Unlock |
-| `(*childRunner).switchModel` | cmd/tns65/main.go:365 | r.mu.Unlock |
-| `(*childRunner).stopChildByName` | cmd/tns65/main.go:391 | r.mu.Unlock |
-| `(*childRunner).stopChildByName` | cmd/tns65/main.go:396 | r.mu.Unlock |
-| `(*childRunner).status` | cmd/tns65/main.go:404 | r.mu.Unlock |
-| `(*childRunner).stop` | cmd/tns65/main.go:415 | r.mu.Unlock |
+| `run` | cmd/tns65/main.go:260 | botMu.Unlock |
+| `(*childRunner).switchModel` | cmd/tns65/main.go:368 | r.mu.Unlock |
+| `(*childRunner).stopChildByName` | cmd/tns65/main.go:394 | r.mu.Unlock |
+| `(*childRunner).stopChildByName` | cmd/tns65/main.go:399 | r.mu.Unlock |
+| `(*childRunner).status` | cmd/tns65/main.go:407 | r.mu.Unlock |
+| `(*childRunner).stop` | cmd/tns65/main.go:418 | r.mu.Unlock |
 | `(*PatternCache).Limit` | internal/bank/bank.go:144 | c.mu.Unlock |
 | `(*PatternCache).Evicted` | internal/bank/bank.go:151 | c.mu.Unlock |
 | `(*PatternCache).Lookup` | internal/bank/bank.go:164 | c.mu.Unlock |

@@ -6,47 +6,47 @@ Total: 1033 error sites.
 
 | Message | Function | File |
 |---------|----------|------|
-| `tns65 lang: missing command (list, build, rollback, pin)` | `runLang` | cmd/tns65/main.go:433 |
-| `tns65 lang list: no arguments expected` | `runLang` | cmd/tns65/main.go:438 |
-| `tns65 lang: unknown command %q` | `runLang` | cmd/tns65/main.go:448 |
-| `tns65 lang build: нужна версия MAJOR.MINOR.PATCH` | `runLangBuild` | cmd/tns65/main.go:488 |
-| `tns65 lang build: нужны файлы-пулы` | `runLangBuild` | cmd/tns65/main.go:492 |
-| `tns65 lang rollback: no arguments expected` | `runLangRollback` | cmd/tns65/main.go:521 |
-| `tns65 lang pin: пины не совпадают: %d` | `runLangPin` | cmd/tns65/main.go:550 |
-| `tns65 world: missing command (birth, list)` | `runWorld` | cmd/tns65/main.go:583 |
-| `tns65 world list: no arguments expected` | `runWorld` | cmd/tns65/main.go:590 |
-| `tns65 world: unknown command %q` | `runWorld` | cmd/tns65/main.go:594 |
-| `tns65 namepool: missing command (fill)` | `runNamePool` | cmd/tns65/main.go:621 |
-| `tns65 namepool: unknown command %q` | `runNamePool` | cmd/tns65/main.go:627 |
-| `tns65 namepool fill: unexpected argument %q` | `runNamePoolFill` | cmd/tns65/main.go:643 |
-| `tns65 namepool fill: флаг --world обязателен` | `runNamePoolFill` | cmd/tns65/main.go:646 |
-| `tns65 namepool fill: %w` | `runNamePoolFill` | cmd/tns65/main.go:655 |
-| `tns65 namepool fill: %w` | `runNamePoolFill` | cmd/tns65/main.go:661 |
-| `tns65 namepool fill: %w` | `runNamePoolFill` | cmd/tns65/main.go:665 |
-| `tns65 book: missing command (export)` | `runBook` | cmd/tns65/main.go:674 |
-| `tns65 book: unknown command %q` | `runBook` | cmd/tns65/main.go:680 |
-| `tns65 book export: unexpected argument %q` | `runBookExport` | cmd/tns65/main.go:696 |
-| `tns65 book export: флаг --world обязателен` | `runBookExport` | cmd/tns65/main.go:699 |
-| `tns65 book export: %w` | `runBookExport` | cmd/tns65/main.go:709 |
-| `tns65 book export: %w` | `runBookExport` | cmd/tns65/main.go:715 |
-| `tns65 world birth: флаг --ancketa обязателен` | `runWorldBirth` | cmd/tns65/main.go:735 |
-| `tns65 world birth: %w` | `runWorldBirth` | cmd/tns65/main.go:740 |
-| `tns65 world birth: чтение анкеты: %w` | `runWorldBirth` | cmd/tns65/main.go:744 |
-| `tns65 tunnel: unexpected argument %q` | `runTunnel` | cmd/tns65/main.go:784 |
-| `tns65 tunnel: %w` | `runTunnel` | cmd/tns65/main.go:789 |
+| `tns65 lang: missing command (list, build, rollback, pin)` | `runLang` | cmd/tns65/main.go:436 |
+| `tns65 lang list: no arguments expected` | `runLang` | cmd/tns65/main.go:441 |
+| `tns65 lang: unknown command %q` | `runLang` | cmd/tns65/main.go:451 |
+| `tns65 lang build: нужна версия MAJOR.MINOR.PATCH` | `runLangBuild` | cmd/tns65/main.go:491 |
+| `tns65 lang build: нужны файлы-пулы` | `runLangBuild` | cmd/tns65/main.go:495 |
+| `tns65 lang rollback: no arguments expected` | `runLangRollback` | cmd/tns65/main.go:524 |
+| `tns65 lang pin: пины не совпадают: %d` | `runLangPin` | cmd/tns65/main.go:553 |
+| `tns65 world: missing command (birth, list)` | `runWorld` | cmd/tns65/main.go:586 |
+| `tns65 world list: no arguments expected` | `runWorld` | cmd/tns65/main.go:593 |
+| `tns65 world: unknown command %q` | `runWorld` | cmd/tns65/main.go:597 |
+| `tns65 namepool: missing command (fill)` | `runNamePool` | cmd/tns65/main.go:624 |
+| `tns65 namepool: unknown command %q` | `runNamePool` | cmd/tns65/main.go:630 |
+| `tns65 namepool fill: unexpected argument %q` | `runNamePoolFill` | cmd/tns65/main.go:646 |
+| `tns65 namepool fill: флаг --world обязателен` | `runNamePoolFill` | cmd/tns65/main.go:649 |
+| `tns65 namepool fill: %w` | `runNamePoolFill` | cmd/tns65/main.go:658 |
+| `tns65 namepool fill: %w` | `runNamePoolFill` | cmd/tns65/main.go:664 |
+| `tns65 namepool fill: %w` | `runNamePoolFill` | cmd/tns65/main.go:668 |
+| `tns65 book: missing command (export)` | `runBook` | cmd/tns65/main.go:677 |
+| `tns65 book: unknown command %q` | `runBook` | cmd/tns65/main.go:683 |
+| `tns65 book export: unexpected argument %q` | `runBookExport` | cmd/tns65/main.go:699 |
+| `tns65 book export: флаг --world обязателен` | `runBookExport` | cmd/tns65/main.go:702 |
+| `tns65 book export: %w` | `runBookExport` | cmd/tns65/main.go:712 |
+| `tns65 book export: %w` | `runBookExport` | cmd/tns65/main.go:718 |
+| `tns65 world birth: флаг --ancketa обязателен` | `runWorldBirth` | cmd/tns65/main.go:738 |
+| `tns65 world birth: %w` | `runWorldBirth` | cmd/tns65/main.go:743 |
+| `tns65 world birth: чтение анкеты: %w` | `runWorldBirth` | cmd/tns65/main.go:747 |
+| `tns65 tunnel: unexpected argument %q` | `runTunnel` | cmd/tns65/main.go:787 |
 | `tns65 tunnel: %w` | `runTunnel` | cmd/tns65/main.go:792 |
-| `tns65 tunnel: start scripts/tunnel.sh: %w` | `runTunnelScript` | cmd/tns65/main.go:826 |
-| `tns65 tunnel: scripts/tunnel.sh: %w` | `runTunnelScript` | cmd/tns65/main.go:841 |
-| `tns65 swarm: missing task (forge-card, deepread)` | `runSwarm` | cmd/tns65/main.go:858 |
-| `tns65 swarm: unknown task %q` | `runSwarm` | cmd/tns65/main.go:866 |
-| `tns65 swarm %s: expected <literary_db> <payload_json>` | `launchSwarmTask` | cmd/tns65/main.go:880 |
+| `tns65 tunnel: %w` | `runTunnel` | cmd/tns65/main.go:795 |
+| `tns65 tunnel: start scripts/tunnel.sh: %w` | `runTunnelScript` | cmd/tns65/main.go:829 |
+| `tns65 tunnel: scripts/tunnel.sh: %w` | `runTunnelScript` | cmd/tns65/main.go:844 |
+| `tns65 swarm: missing task (forge-card, deepread)` | `runSwarm` | cmd/tns65/main.go:861 |
+| `tns65 swarm: unknown task %q` | `runSwarm` | cmd/tns65/main.go:869 |
+| `tns65 swarm %s: expected <literary_db> <payload_json>` | `launchSwarmTask` | cmd/tns65/main.go:883 |
 | `модель недоступна` | `TestRingStep` | cmd/tns65/ring_worker_test.go:106 |
 | `serve failed` | `TestAwaitCoreStop` | cmd/tns65/swarm_task_test.go:41 |
-| `лог ядра: %w` | `verneLaunchCore` | e2e/verne_test.go:392 |
-| `start core: %w` | `verneLaunchCore` | e2e/verne_test.go:401 |
-| `ядро на %s завершилось (код %v) до ...` | `verneLaunchCore` | e2e/verne_test.go:420 |
-| `ядро на %s завершилось после /api/h...` | `verneLaunchCore` | e2e/verne_test.go:433 |
-| `ядро не поднялось на %s\n%s` | `verneLaunchCore` | e2e/verne_test.go:443 |
+| `лог ядра: %w` | `verneLaunchCore` | e2e/verne_test.go:403 |
+| `start core: %w` | `verneLaunchCore` | e2e/verne_test.go:412 |
+| `ядро на %s завершилось (код %v) до ...` | `verneLaunchCore` | e2e/verne_test.go:431 |
+| `ядро на %s завершилось после /api/h...` | `verneLaunchCore` | e2e/verne_test.go:444 |
+| `ядро не поднялось на %s\n%s` | `verneLaunchCore` | e2e/verne_test.go:454 |
 | `%w: %v > %v` | `(*Bank).PickContext` | internal/bank/bank.go:484 |
 | `%w: %v: %v` | `(*Bank).budgetError` | internal/bank/bank.go:498 |
 | `%w: %v` | `(*Bank).budgetError` | internal/bank/bank.go:500 |
