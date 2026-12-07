@@ -50,7 +50,7 @@
     "BaseFixture": 0,
     "BaseSchema": 0,
     "NewClock": 1,
-    "NewFakeEmbed": 1,
+    "NewFakeEmbed": 2,
     "NewFakeSlot": 0,
     "NewSlotSpy": 0
   },
