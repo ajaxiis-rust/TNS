@@ -14,12 +14,19 @@
   }
 
   var chatLog = byId("chat-log");
+  var chatTail = byId("chat-tail");
   var chatForm = byId("chat-form");
   var chatInput = byId("chat-input");
   var chatSend = byId("chat-send");
   var chatCount = byId("chat-count");
   var pending = false;
+  var touched = false;
   var pageActions = null;
+  var commandBox = null;
+  var slashBox = byId("chat-slash");
+  var slashListEl = byId("chat-slash-list");
+  var slashItems = [];
+  var slashIndex = 0;
 
   // turn_id ходов, уже показанных из состояния (канонический рендер).
   var committedTurns = {};
@@ -31,7 +38,7 @@
   var chelnokDone = false;
 
   function activeSlug() {
-    return window.__activeSlug || "";
+    return window.__activeSlug || localStorage.getItem("tns.world") || "";
   }
 
   // Лимит реплики (IMP-7): формула и лимит — в tokenlimit.js, те же числа
@@ -92,20 +99,237 @@
 
   function pageActionsEl() {
     if (!pageActions || !pageActions.parentNode) {
-      pageActions = document.createElement("div");
-      pageActions.className = "page-actions";
-      pageActions.hidden = true;
-      chatLog.appendChild(pageActions);
+      // Сигналы сцены живут в нижней панели рабочего пространства.
+      pageActions = byId("chat-scene-actions");
+      if (!pageActions) {
+        pageActions = document.createElement("div");
+        pageActions.className = "page-actions";
+        pageActions.hidden = true;
+        chatLog.appendChild(pageActions);
+      }
     }
     return pageActions;
   }
 
   function insertIntoLog(node) {
-    var actions = pageActionsEl();
-    if (actions && actions.parentNode === chatLog) {
-      chatLog.insertBefore(node, actions);
+    if (chatTail && chatTail.parentNode === chatLog) {
+      chatLog.insertBefore(node, chatTail);
     } else {
-      chatLog.appendChild(node);
+      var actions = pageActionsEl();
+      if (actions && actions.parentNode === chatLog) {
+        chatLog.insertBefore(node, actions);
+      } else {
+        chatLog.appendChild(node);
+      }
+    }
+    chatLog.scrollTop = chatLog.scrollHeight;
+  }
+
+  // Информационная заметка команды: не ход истории, а снимок из /api/*.
+  function clearCommand() {
+    if (commandBox && commandBox.parentNode) commandBox.parentNode.removeChild(commandBox);
+    commandBox = null;
+  }
+
+  function showInfo(title, rows) {
+    clearCommand();
+    var box = document.createElement("section");
+    box.className = "chat-command";
+    var head = document.createElement("h3");
+    head.textContent = title;
+    box.appendChild(head);
+    var list = document.createElement("dl");
+    var items = rows && rows.length ? rows : [["—", "нет данных"]];
+    items.forEach(function (row) {
+      var dt = document.createElement("dt");
+      dt.textContent = row[0];
+      var dd = document.createElement("dd");
+      dd.textContent = row[1];
+      list.appendChild(dt);
+      list.appendChild(dd);
+    });
+    box.appendChild(list);
+    commandBox = box;
+    insertIntoLog(box);
+  }
+
+  // --- Слэш-команды листа (/статистика, /где, /карта …) ---
+  // Локальные команды показывают заметку из /api/* и ход не создают; команды
+  // движка (/статус, /осмотр, /квесты, /помощь) уходят обычной репликой.
+  function slashCommands() {
+    var ws = window.TNSWorkspace;
+    return ws && ws.slashCommands ? ws.slashCommands() : [];
+  }
+
+  function slashQuery() {
+    if (!chatInput) return null;
+    var first = chatInput.value.split("\n")[0];
+    if (first.charAt(0) !== "/") return null;
+    if (/\s/.test(first)) return null;
+    return first.toLowerCase();
+  }
+
+  function hideSlash() {
+    slashItems = [];
+    slashIndex = 0;
+    if (slashBox) slashBox.hidden = true;
+    if (slashListEl) slashListEl.innerHTML = "";
+  }
+
+  function moveSlash(step) {
+    if (!slashItems.length) return;
+    slashIndex = (slashIndex + step + slashItems.length) % slashItems.length;
+    var nodes = slashListEl.querySelectorAll(".chat-slash__item");
+    Array.prototype.forEach.call(nodes, function (node, i) {
+      node.classList.toggle("is-active", i === slashIndex);
+      node.setAttribute("aria-selected", i === slashIndex ? "true" : "false");
+    });
+    if (nodes[slashIndex]) nodes[slashIndex].scrollIntoView({ block: "nearest" });
+  }
+
+  function completeSlash(cmd) {
+    if (!chatInput || !cmd) return;
+    chatInput.value = cmd.name + " ";
+    var end = chatInput.value.length;
+    chatInput.setSelectionRange(end, end);
+    chatInput.dispatchEvent(new Event("input", { bubbles: true }));
+    chatInput.focus();
+  }
+
+  function runSlash(cmd, send) {
+    if (!cmd) return;
+    completeSlash(cmd);
+    hideSlash();
+    if (!send) return;
+    if (typeof chatForm.requestSubmit === "function") {
+      chatForm.requestSubmit();
+    } else {
+      chatForm.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+    }
+  }
+
+  function renderSlash() {
+    if (!slashBox || !slashListEl) return;
+    var query = slashQuery();
+    if (query == null) {
+      hideSlash();
+      return;
+    }
+    var text = query.toLowerCase();
+    slashItems = slashCommands().filter(function (cmd) {
+      var names = [cmd.name].concat(cmd.aliases || []);
+      return names.some(function (name) {
+        return name.toLowerCase().indexOf(text) === 0;
+      });
+    });
+    slashIndex = 0;
+    slashListEl.innerHTML = "";
+    if (!slashItems.length) {
+      hideSlash();
+      return;
+    }
+    slashItems.forEach(function (cmd, i) {
+      var item = document.createElement("li");
+      item.className = "chat-slash__item" + (i === 0 ? " is-active" : "");
+      item.setAttribute("role", "option");
+      item.setAttribute("aria-selected", i === 0 ? "true" : "false");
+      var name = document.createElement("span");
+      name.className = "chat-slash__name";
+      name.textContent = cmd.name;
+      var title = document.createElement("span");
+      title.className = "chat-slash__title";
+      title.textContent = cmd.title || "";
+      item.appendChild(name);
+      item.appendChild(title);
+      if (cmd.engine) {
+        var tag = document.createElement("span");
+        tag.className = "chat-slash__tag";
+        tag.textContent = "движок";
+        item.appendChild(tag);
+      }
+      // pointerdown с preventDefault держит фокус в поле, чтобы клик не гасил список.
+      item.addEventListener("pointerdown", function (event) {
+        event.preventDefault();
+      });
+      item.addEventListener("click", function () {
+        runSlash(cmd, true);
+      });
+      slashListEl.appendChild(item);
+    });
+    slashBox.hidden = false;
+  }
+
+  // Клавиши поправки, пока открыт список команд: true — событие обработано.
+  function slashKey(event) {
+    if (!slashBox || slashBox.hidden) return false;
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      moveSlash(1);
+      return true;
+    }
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      moveSlash(-1);
+      return true;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      hideSlash();
+      return true;
+    }
+    if (event.key === "Tab") {
+      event.preventDefault();
+      completeSlash(slashItems[slashIndex]);
+      hideSlash();
+      return true;
+    }
+    if (event.key === "Enter" && !event.isComposing) {
+      event.preventDefault();
+      runSlash(slashItems[slashIndex], true);
+      return true;
+    }
+    return false;
+  }
+
+  function findLocalCommand(text) {
+    var token = (text.split(/\s+/)[0] || "").toLowerCase();
+    if (token.charAt(0) !== "/") return null;
+    var found = null;
+    slashCommands().forEach(function (cmd) {
+      if (found || cmd.engine) return;
+      var names = [cmd.name].concat(cmd.aliases || []);
+      if (names.some(function (name) {
+        return name.toLowerCase() === token;
+      })) {
+        found = cmd;
+      }
+    });
+    return found;
+  }
+
+  function openSlash() {
+    if (!chatInput) return;
+    if (!chatInput.value.trim()) {
+      chatInput.value = "/";
+      updateCount();
+    }
+    chatInput.focus();
+    var end = chatInput.value.length;
+    chatInput.setSelectionRange(end, end);
+    renderSlash();
+  }
+
+  function focusTail() {
+    if (!chatInput) return;
+    // На сенсорном экране не открываем клавиатуру до первого касания листа.
+    if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches && !touched) return;
+    var book = byId("book-panel");
+    if (book && !book.hidden) return;
+    if (document.querySelector("dialog[open]")) return;
+    try {
+      chatInput.focus({ preventScroll: true });
+    } catch (err) {
+      chatInput.focus();
     }
     chatLog.scrollTop = chatLog.scrollHeight;
   }
@@ -114,14 +338,26 @@
     var dict = window.I18N || {};
     var btn = document.createElement("button");
     btn.type = "button";
+    btn.className = "chat-signal chat-signal--" + kind;
+    btn.setAttribute("data-kind", kind);
     btn.title = dict["chat." + kind + ".hint"] || label;
     btn.setAttribute("data-tip", btn.title);
     btn.setAttribute("aria-label", label);
-    btn.innerHTML = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="' +
+    btn.setAttribute("aria-pressed", "false");
+    btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="' +
       (kind === "like" ? THUMB_UP : THUMB_DOWN) + '"/></svg>';
-    btn.appendChild(document.createTextNode(label));
     btn.addEventListener("click", function () {
-      postJSON("/api/scene/" + sceneID + "/signal", { kind: kind }).catch(function () {});
+      postJSON("/api/scene/" + sceneID + "/signal", { kind: kind }).then(function () {
+        var box = btn.parentNode;
+        if (box) {
+          box.querySelectorAll(".chat-signal").forEach(function (other) {
+            other.classList.remove("is-active");
+            other.setAttribute("aria-pressed", "false");
+          });
+        }
+        btn.classList.add("is-active");
+        btn.setAttribute("aria-pressed", "true");
+      }).catch(function () {});
     });
     return btn;
   }
@@ -140,15 +376,23 @@
     chatLog.scrollTop = chatLog.scrollHeight;
   }
 
+  function fillMessage(body, role, text) {
+    if (role !== "system" && window.TNSMarkdown) {
+      body.innerHTML = window.TNSMarkdown.render(text || "");
+      return;
+    }
+    body.textContent = role === "player" ? (text || "Ты") : text;
+  }
+
   function appendMessage(role, text) {
-    var dict = window.I18N || {};
     var msg = document.createElement("div");
     msg.className = "chat-msg chat-msg--" + role;
     var body = document.createElement("div");
     body.className = "chat-msg__text";
-    body.textContent = role === "player" ? (text || dict["chat.you"] || "Ты") : text;
+    fillMessage(body, role, text);
     msg.appendChild(body);
     insertIntoLog(msg);
+    return msg;
   }
 
   // Пустая страница: без мира и без ходов лист остаётся листом, но с
@@ -175,7 +419,8 @@
       : "Скажите первое слово — история начнётся.";
     box.appendChild(kicker);
     box.appendChild(text);
-    chatLog.appendChild(box);
+    if (chatTail && chatTail.parentNode === chatLog) chatLog.insertBefore(box, chatTail);
+    else chatLog.appendChild(box);
   }
 
   // Буквенная клавиша — одна буква латиницы или кириллицы (A–Z / А–Я).
@@ -287,6 +532,7 @@
   // возврате; сводка рисуется до первой реплики, действия сцены — внизу листа.
   function rebuildLog(data) {
     committedTurns = {};
+    clearCommand();
     clearEmpty();
     var nodes = chatLog.querySelectorAll(".chat-msg, .chat-return");
     nodes.forEach(function (node) {
@@ -312,6 +558,7 @@
     });
 
     renderPageActions(lastSceneID);
+    requestAnimationFrame(focusTail);
 
     // Пустой чат (пролог или лист без ходов) запускает Челнока; первый ход
     // снимает таймер навсегда.
@@ -323,9 +570,9 @@
     }
   }
 
-  // Живая доставка: черновые чанки генерации дорисовывают пузырь по stream_id
-  // (строки хода ещё нет); после хода rebuildLog пересобирает лист, и
-  // авторитетным остаётся текст ответа хода из /api/state.
+  // Живая доставка: черновые чанки генерации дописывают абзац мира по
+  // stream_id; после хода rebuildLog собирает лист заново, и авторитетным
+  // остаётся текст ответа хода из /api/state.
   function onChunk(payload) {
     var streamID = payload.stream_id;
     var turnID = payload.turn_id;
@@ -336,7 +583,7 @@
     var msg = chatLog.querySelector('[data-turn-id="' + key + '"]');
     if (!msg) {
       msg = document.createElement("div");
-      msg.className = "chat-msg chat-msg--world";
+      msg.className = "chat-msg chat-msg--world is-streaming";
       msg.setAttribute("data-turn-id", key);
       var body = document.createElement("div");
       body.className = "chat-msg__text";
@@ -376,11 +623,16 @@
 
   function setPending(value) {
     pending = value;
+    if (chatTail) chatTail.classList.toggle("is-pending", value);
     if (chatInput) {
       chatInput.disabled = value;
     }
     if (chatSend) {
       chatSend.disabled = value;
+    }
+    var newline = byId("chat-newline");
+    if (newline) {
+      newline.disabled = value;
     }
   }
 
@@ -393,16 +645,30 @@
     if (!text) {
       return;
     }
+    // Локальная слэш-команда: заметка из /api/*, ход истории не создаётся.
+    var local = findLocalCommand(text);
+    if (local) {
+      if (chatInput) {
+        chatInput.value = "";
+      }
+      updateCount();
+      hideSlash();
+      local.run();
+      focusTail();
+      return;
+    }
     // Превышение лимита: реплика не уходит, игрок сразу видит подсказку.
     var tokens = tokenEstimate(text);
     var limit = tokenLimit();
     if (tokens > limit) {
       updateCount();
       appendMessage("system", tokenHint(tokens, limit));
+      focusTail();
       return;
     }
     if (!activeSlug()) {
       emptyNote("no-world");
+      focusTail();
       return;
     }
     if (chatInput) {
@@ -410,13 +676,20 @@
     }
     updateCount();
     setPending(true);
-    appendMessage("player", text);
+    var optimistic = appendMessage("player", text);
     postJSON("/api/turn", { world: activeSlug(), text: text }).then(function () {
       setPending(false);
       refresh();
     }).catch(function (err) {
       setPending(false);
+      if (optimistic && optimistic.parentNode) optimistic.parentNode.removeChild(optimistic);
+      if (chatInput && !chatInput.value) {
+        chatInput.value = text;
+        updateCount();
+        chatInput.dispatchEvent(new Event("input", { bubbles: true }));
+      }
       appendMessage("system", err.message);
+      focusTail();
     });
   }
 
@@ -424,16 +697,16 @@
     var slug = activeSlug();
     if (!slug) {
       emptyNote("no-world");
-      return;
+      focusTail();
+      return Promise.resolve();
     }
-    apiJSON("/api/state?world=" + encodeURIComponent(slug)).then(renderState).catch(function () {});
+    return apiJSON("/api/state?world=" + encodeURIComponent(slug)).then(renderState).catch(function () {}).then(function () {
+      focusTail();
+    });
   }
 
   function init() {
     var dict = window.I18N || {};
-    if (chatInput) {
-      chatInput.placeholder = dict["chat.placeholder"] || "Твои слова — часть истории";
-    }
     if (chatSend) {
       chatSend.setAttribute("aria-label", dict["chat.send"] || "Отправить");
       chatSend.title = chatSend.getAttribute("aria-label");
@@ -444,6 +717,16 @@
     }
     if (chatInput) {
       chatInput.addEventListener("input", updateCount);
+      chatInput.addEventListener("focus", function () {
+        touched = true;
+      });
+      chatInput.addEventListener("input", function () {
+        touched = true;
+      });
+      chatInput.addEventListener("input", renderSlash);
+      chatInput.addEventListener("blur", function () {
+        setTimeout(hideSlash, 120);
+      });
     }
     updateCount();
     if (chatForm) {
@@ -454,7 +737,14 @@
     refresh();
   }
 
-  window.Chat = { refresh: refresh };
+  window.Chat = {
+    refresh: refresh,
+    focus: focusTail,
+    showInfo: showInfo,
+    clearCommand: clearCommand,
+    slashKey: slashKey,
+    openSlash: openSlash,
+  };
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", init);

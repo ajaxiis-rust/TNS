@@ -79,6 +79,30 @@
     ctx.stroke();
   }
 
+  // Подпись узла уходит наружу от центра и не пересекает соседние подписи;
+  // у края панели она прижимается внутрь.
+  function drawLabel(ctx, text, x, y, width, height) {
+    var dx = x - width / 2;
+    var dy = y - height / 2;
+    var dist = Math.sqrt(dx * dx + dy * dy);
+    var dirX = dist < 1 ? 1 : dx / dist;
+    var dirY = dist < 1 ? 0 : dy / dist;
+    var tx = x + dirX * 14;
+    var ty = y + dirY * 14 + 4;
+    var textWidth = ctx.measureText(text).width;
+    if (dirX < -0.3) {
+      ctx.textAlign = "right";
+      tx = Math.max(6 + textWidth, x - 14);
+    } else if (dirX > 0.3) {
+      ctx.textAlign = "left";
+      tx = Math.min(width - 6 - textWidth, x + 14);
+    } else {
+      ctx.textAlign = "center";
+      tx = Math.max(6 + textWidth / 2, Math.min(width - 6 - textWidth / 2, x));
+    }
+    ctx.fillText(text, tx, ty);
+  }
+
   function drawGraph(data) {
     lastData = data;
     var canvas = byId(IDS.canvas);
@@ -108,20 +132,39 @@
 
     var dict = window.I18N || {};
     var nodes = data.nodes || [];
-    if (nodes.length === 0) {
-      setStatus(dict["atlas.graph.empty"] || "Связей пока нет.");
+    var edges = data.edges || [];
+    // Безымянные заглушки не рисуем: остаются персонажи с именем и все, кто
+    // участвует в связи. Связей может не быть — узлы всё равно показываем.
+    var linked = {};
+    edges.forEach(function (e) {
+      linked[e.a_character_id] = true;
+      linked[e.b_character_id] = true;
+    });
+    var shown = nodes.filter(function (n) {
+      return linked[n.id] || String(n.name == null ? "" : n.name).trim() !== "";
+    });
+    if (!shown.length) {
+      setStatus(dict["atlas.graph.empty"] || "Связей пока нет — они появятся по ходу истории.");
       return;
     }
 
     var positions = {};
-    var radius = Math.max(80, Math.min(width, height) / 2 - 70);
-    nodes.forEach(function (n, i) {
-      var angle = (2 * Math.PI * i) / nodes.length - Math.PI / 2;
-      positions[n.id] = {
-        x: width / 2 + radius * Math.cos(angle),
-        y: height / 2 + radius * Math.sin(angle)
-      };
-    });
+    if (shown.length === 1) {
+      positions[shown[0].id] = { x: width / 2, y: height / 2 };
+    } else if (shown.length === 2) {
+      var offset = Math.min(120, width / 4);
+      positions[shown[0].id] = { x: width / 2 - offset, y: height / 2 };
+      positions[shown[1].id] = { x: width / 2 + offset, y: height / 2 };
+    } else {
+      var radius = Math.max(80, Math.min(width, height) / 2 - 70);
+      shown.forEach(function (n, i) {
+        var angle = (2 * Math.PI * i) / shown.length - Math.PI / 2;
+        positions[n.id] = {
+          x: width / 2 + radius * Math.cos(angle),
+          y: height / 2 + radius * Math.sin(angle)
+        };
+      });
+    }
 
     ctx.save();
     ctx.strokeStyle = colors.edge;
@@ -138,12 +181,17 @@
       ctx.stroke();
       ctx.fillStyle = colors.muted;
       ctx.font = "11px system-ui, sans-serif";
-      ctx.fillText(String(e.relation == null ? "" : e.relation), (a.x + b.x) / 2 + 4, (a.y + b.y) / 2 - 4);
+      var relation = String(e.relation == null ? "" : e.relation);
+      if (relation) {
+        var relationWidth = ctx.measureText(relation).width;
+        var relationX = Math.min((a.x + b.x) / 2 + 4, width - relationWidth - 6);
+        ctx.fillText(relation, Math.max(6, relationX), (a.y + b.y) / 2 - 4);
+      }
     });
     ctx.restore();
 
     ctx.font = "13px system-ui, sans-serif";
-    nodes.forEach(function (n) {
+    shown.forEach(function (n) {
       var p = positions[n.id];
       if (!p) {
         return;
@@ -152,11 +200,15 @@
       ctx.arc(p.x, p.y, 8, 0, Math.PI * 2);
       ctx.fillStyle = colors.accent;
       ctx.fill();
-      ctx.fillStyle = colors.text;
-      ctx.fillText(String(n.name == null ? "" : n.name), p.x + 12, p.y + 4);
+      var name = String(n.name == null ? "" : n.name).trim();
+      if (name) {
+        ctx.fillStyle = colors.text;
+        drawLabel(ctx, name, p.x, p.y, width, height);
+      }
     });
+    ctx.textAlign = "start";
 
-    setStatus(dict["atlas.graph.status"] || "Связи между персонажами из социального графа.");
+    setStatus("Персонажей: " + shown.length + (edges.length ? " · связей: " + edges.length : " · связей нет"));
   }
 
   function redraw() {
@@ -185,22 +237,30 @@
     window.addEventListener("resize", scheduleRedraw);
   }
 
-  function loadGraph() {
+  function loadFor(slug) {
+    if (!slug) {
+      drawGraph({ nodes: [] });
+      return Promise.resolve();
+    }
+    return apiJSON("/api/atlas/worlds/graph?world=" + encodeURIComponent(slug)).then(drawGraph);
+  }
+
+  // loadGraph рисует граф выбранного мира; без аргумента — мир рабочего
+  // пространства, иначе активный мир Атласа.
+  function loadGraph(world) {
     if (!byId(IDS.canvas)) {
       return;
     }
     observeViewport();
+    var slug = world || window.__activeSlug || "";
+    if (slug) {
+      loadFor(slug).catch(function (err) {
+        setStatus(err.message);
+      });
+      return;
+    }
     apiJSON("/api/atlas/worlds").then(function (worlds) {
-      var slug = activeSlug(worlds);
-      if (!slug) {
-        drawGraph({ nodes: [] });
-        return null;
-      }
-      return apiJSON("/api/atlas/worlds/graph?world=" + encodeURIComponent(slug));
-    }).then(function (data) {
-      if (data) {
-        drawGraph(data);
-      }
+      return loadFor(activeSlug(worlds));
     }).catch(function (err) {
       setStatus(err.message);
     });
