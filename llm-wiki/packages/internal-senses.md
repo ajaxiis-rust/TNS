@@ -10,7 +10,7 @@
 | `ResolveWithVectors` | method |
 | `Weight` | method |
 | `Embed` | method |
-| `Categories` | var |
+| `Categories` | function |
 | `Contexts` | struct |
 | `Decision` | struct |
 | `DefaultEmbedWeight` | const |
@@ -22,17 +22,19 @@
 | `NewVectorLayer` | function |
 | `Sense` | struct |
 | `SenseContexts` | struct |
+| `TestCategoriesCopy` | function |
+| `TestHasProperNoun` | function |
 | `TestLoadSenses` | function |
 | `TestResolveAmbiguous` | function |
 | `TestResolveSenses` | function |
 | `TestSenseVectors` | function |
 | `TestSenseVectorsFallback` | function |
 | `TestSensesFile` | function |
+| `TestWindowTextFromTokens` | function |
 | `Token` | struct |
 | `Trigger` | struct |
 | `VectorLayer` | struct |
 | `WindowRadius` | const |
-| `WindowText` | function |
 
-**Internal symbols:** 38 (run `gograph focus internal/senses` for details)
+**Internal symbols:** 46 (run `gograph focus internal/senses` for details)
 

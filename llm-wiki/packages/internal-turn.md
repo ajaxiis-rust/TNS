@@ -6,6 +6,8 @@
 
 | Symbol | Kind |
 |--------|------|
+| `Attach` | method |
+| `Bind` | method |
 | `DetectFlirt` | method |
 | `DetectSarcasm` | method |
 | `Run` | method |
@@ -28,6 +30,8 @@
 | `WithWorldCulture` | method |
 | `ElapsedMinutes` | method |
 | `Now` | method |
+| `Name` | method |
+| `Run` | method |
 | `Name` | method |
 | `Run` | method |
 | `Generate` | method |
@@ -73,6 +77,9 @@
 | `Run` | method |
 | `Name` | method |
 | `Run` | method |
+| `Embed` | method |
+| `Name` | method |
+| `Run` | method |
 | `Name` | method |
 | `Run` | method |
 | `Name` | method |
@@ -90,6 +97,7 @@
 | `Lemmatize` | method |
 | `AbsenceReport` | struct |
 | `AssignedSecret` | struct |
+| `BankBinder` | struct |
 | `Binding` | struct |
 | `BranchBank` | const |
 | `BranchHoroscope` | const |
@@ -146,6 +154,7 @@
 | `MoodScale` | struct |
 | `MoodSignals` | struct |
 | `NPC` | struct |
+| `NewBankBinder` | function |
 | `NewSecrets` | function |
 | `NewSlotBinder` | function |
 | `NewTroupe` | function |
@@ -193,9 +202,14 @@
 | `Stage` | interface |
 | `TestAbsence` | function |
 | `TestAudit` | function |
+| `TestBankBinderClosesForm` | function |
 | `TestBankPicksRecordByScenePhrase` | function |
+| `TestBankScenePattern` | function |
+| `TestBodyStatsMove` | function |
+| `TestBodyStatsStageWire` | function |
 | `TestChapterClosesOnSleepAfterCommit` | function |
 | `TestCommitStageAfterCommitFailure` | function |
+| `TestCommitTurnContextCanceled` | function |
 | `TestCommitTurnWritesPosition` | function |
 | `TestCommitTurnWritesWorldDay` | function |
 | `TestCompositionBookBoost` | function |
@@ -211,6 +225,7 @@
 | `TestDetectMoodVectors` | function |
 | `TestDigest` | function |
 | `TestDigestSpawn` | function |
+| `TestExecuteBankSubstitutesFacts` | function |
 | `TestFeedbackEscalation` | function |
 | `TestFinaleMenu` | function |
 | `TestFireDeferred` | function |
@@ -225,9 +240,9 @@
 | `TestNewsSceneDelivery` | function |
 | `TestNewsScenePrompt` | function |
 | `TestNewsSceneRegistered` | function |
-| `TestObservePsychotype` | function |
 | `TestPackDirFromConfig` | function |
 | `TestPipelineBookPoolNames` | function |
+| `TestPipelineCompositionConfig` | function |
 | `TestPipelineDelivers` | function |
 | `TestPipelineOnChunk` | function |
 | `TestPosition` | function |
@@ -238,10 +253,11 @@
 | `TestPrepathVerdicts` | function |
 | `TestProviderSlotProtocols` | function |
 | `TestPsychotypeDriftAccumulates` | function |
-| `TestPsychotypeDriftChanceGate` | function |
+| `TestPsychotypeDriftAtMostTwoMetrics` | function |
 | `TestPsychotypeDriftDoesNotBlockTurn` | function |
+| `TestPsychotypeDriftEmaClamp` | function |
+| `TestPsychotypeDriftEmptyReply` | function |
 | `TestPsychotypeDriftMovesMetrics` | function |
-| `TestPsychotypeDriftNeutral` | function |
 | `TestPsychotypeDriftPreservesBirthSnapshot` | function |
 | `TestPsychotypeMatrixFromWorldMeta` | function |
 | `TestPsychotypeMatrixTurn` | function |
@@ -253,11 +269,19 @@
 | `TestSarcasmMarkers` | function |
 | `TestSarcasmOptional` | function |
 | `TestSarcasmRealPack` | function |
+| `TestSawLinkOf` | function |
+| `TestSawThreadOf` | function |
+| `TestSawWiredTurn` | function |
+| `TestSceneBoundaryDetectorKind` | function |
+| `TestSceneBoundaryTurn` | function |
 | `TestSceneCategoryTags` | function |
+| `TestSceneTagLayersUseTurnEmbedder` | function |
 | `TestSecrets` | function |
 | `TestSedimentCandidateTagsReachBank` | function |
 | `TestSelectAssignsSecret` | function |
+| `TestSelectStageRepeatableAsksPatternCache` | function |
 | `TestSelectorTurns` | function |
+| `TestSignalsOf` | function |
 | `TestSilenceThreshold` | function |
 | `TestSlashCommands` | function |
 | `TestSlotBinder` | function |
@@ -303,5 +327,5 @@
 | `WorldClock` | struct |
 | `WorldMinute` | function |
 
-**Internal symbols:** 433 (run `gograph focus internal/turn` for details)
+**Internal symbols:** 484 (run `gograph focus internal/turn` for details)
 

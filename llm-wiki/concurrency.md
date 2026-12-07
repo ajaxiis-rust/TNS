@@ -1,14 +1,17 @@
 # Concurrency Primitives
 
-Total: 501 sites across 9 kind(s).
+Total: 546 sites across 9 kind(s).
 
 > Review these sites before any concurrent refactor.
 
-## channel_send (82)
+## channel_send (84)
 
 | Function | File | Detail |
 |----------|------|--------|
-| `runTunnelScript` | cmd/tns65/main.go:686 | done <- |
+| `run` | cmd/tns65/main.go:245 | serveErr <- |
+| `runTunnelScript` | cmd/tns65/main.go:835 | done <- |
+| `TestAwaitCoreStop` | cmd/tns65/swarm_task_test.go:29 | sig <- |
+| `TestAwaitCoreStop` | cmd/tns65/swarm_task_test.go:41 | serveErr <- |
 | `(*liveScoutSlot).Stream` | internal/birth/deep_scout_test.go:45 | ch <- |
 | `TestWake` | internal/book/wake_test.go:128 | textCh <- |
 | `TestWake` | internal/book/wake_test.go:129 | errCh <- |
@@ -21,21 +24,20 @@ Total: 501 sites across 9 kind(s).
 | `(*Client).pump` | internal/lemmarpc/client.go:276 | ch <- |
 | `TestClientHungResident` | internal/lemmarpc/client_test.go:215 | firstDone <- |
 | `TestConcurrentImportKeepsAll` | internal/library/library_test.go:143 | errs <- |
-| `startEmbedServer` | internal/models/embed_test.go:34 | reqs <- |
+| `startEmbedServer` | internal/models/embed_test.go:38 | reqs <- |
 | `DownloadFile` | internal/models/fetch.go:186 | errCh <- |
 | `(*OpenAIClient).StreamParams` | internal/models/openai.go:192 | ch <- |
 | `requestBodies` | internal/models/params_test.go:25 | bodies <- |
-| `emitGeminiJSON` | internal/models/provider.go:446 | ch <- |
-| `emitRawLines` | internal/models/provider.go:464 | ch <- |
-| `(*fakeChat).Stream` | internal/models/provider_test.go:33 | ch <- |
-| `(*Weaver).StreamParams` | internal/models/weaver.go:129 | ch <- |
+| `emitGeminiJSON` | internal/models/provider.go:444 | ch <- |
+| `emitRawLines` | internal/models/provider.go:462 | ch <- |
+| `(*Weaver).StreamParams` | internal/models/weaver.go:134 | ch <- |
 | `chunkServer` | internal/models/weaver_test.go:26 | prompts <- |
 | `(*liveSlot).Stream` | internal/paganel/deep_scout_test.go:48 | ch <- |
 | `TestTablesIsolated` | internal/prompts/prompts_test.go:132 | errs <- |
-| `(*fakeClient).StreamParams` | internal/providerroute/router_test.go:64 | ch <- |
-| `(*child).run` | internal/supervisor/child.go:124 | waitCh <- |
-| `(*fakeClock).After` | internal/supervisor/supervisor_test.go:48 | ch <- |
-| `TestRestart` | internal/supervisor/supervisor_test.go:190 | crashCh <- |
+| `(*fakeClient).StreamParams` | internal/providerroute/router_test.go:65 | ch <- |
+| `(*child).run` | internal/supervisor/child.go:139 | waitCh <- |
+| `(*fakeClock).After` | internal/supervisor/supervisor_test.go:49 | ch <- |
+| `TestRestart` | internal/supervisor/supervisor_test.go:203 | crashCh <- |
 | `(*Clock).Advance` | internal/testkit/clock.go:48 | t.ch <- |
 | `TestFakeSlot` | internal/testkit/testkit_test.go:80 | done <- |
 | `TestFeedbackEscalation` | internal/turn/feedback_test.go:88 | ch <- |
@@ -59,10 +61,10 @@ Total: 501 sites across 9 kind(s).
 | `TestStreamOnChunk` | internal/turn/stream_test.go:206 | ch <- |
 | `TestStreamSceneOnChunk` | internal/turn/stream_test.go:239 | ch <- |
 | `TestSedimentCandidateTagsReachBank` | internal/turn/stream_test.go:274 | ch <- |
-| `TestWeaverCallJournal` | internal/turn/stream_test.go:380 | ch <- |
+| `TestWeaverCallJournal` | internal/turn/stream_test.go:377 | ch <- |
 | `TestWeaverGunPlan` | internal/turn/troupe_test.go:324 | ch <- |
 | `TestWeaverGunPlan` | internal/turn/troupe_test.go:355 | ch <- |
-| `(chelnokClock).After` | internal/webapi/handlers_chat.go:55 | ch <- |
+| `(chelnokClock).After` | internal/webapi/handlers_chat.go:56 | ch <- |
 | `(*gatedChunkSlot).Stream` | internal/webapi/handlers_chat_test.go:688 | ch <- |
 | `(*gatedChunkSlot).Stream` | internal/webapi/handlers_chat_test.go:691 | ch <- |
 | `TestTurnStream` | internal/webapi/handlers_chat_test.go:782 | done <- |
@@ -74,32 +76,33 @@ Total: 501 sites across 9 kind(s).
 | `TestTelegramBotForeignChatIgnored` | internal/webapi/telegram_commands_test.go:83 | loopCh <- |
 | `TestTelegramBotForeignChatIgnored` | internal/webapi/telegram_commands_test.go:92 | tgCh <- |
 | `TestStartTelegramLifecycle` | internal/webapi/telegram_runtime_test.go:47 | tgCh <- |
-| `TestTelegramBotForwardsChat` | internal/webapi/tunnel_test.go:150 | loopCh <- |
-| `TestTelegramBotForwardsChat` | internal/webapi/tunnel_test.go:158 | tgCh <- |
-| `TestTelegramBotLongPoll` | internal/webapi/tunnel_test.go:233 | loopCh <- |
-| `TestTelegramBotNoActiveWorld` | internal/webapi/tunnel_test.go:289 | tgCh <- |
-| `TestTelegramBotNoActiveWorld` | internal/webapi/tunnel_test.go:305 | loopCalled <- |
-| `TestTelegramBotSubscribeNews` | internal/webapi/tunnel_test.go:406 | tgCh <- |
-| `TestTelegramBotSubscribeNews` | internal/webapi/tunnel_test.go:429 | done <- |
-| `TestTelegramBotRoundTrip` | internal/webapi/tunnel_test.go:492 | loopCh <- |
-| `TestTelegramBotRoundTrip` | internal/webapi/tunnel_test.go:514 | tgCh <- |
-| `TestTelegramBotLoopbackErrorDoesNotStopPoll` | internal/webapi/tunnel_test.go:586 | tgCh <- |
-| `TestTelegramBotRelaysTooLongHint` | internal/webapi/tunnel_test.go:646 | tgCh <- |
-| `TestTelegramBotStaleTurnReplyNotSent` | internal/webapi/tunnel_test.go:709 | tgCh <- |
-| `newCallbackBot` | internal/webapi/tunnel_test.go:785 | loopCh <- |
-| `newCallbackBot` | internal/webapi/tunnel_test.go:796 | tgCh <- |
-| `TestTelegramBotSignalErrorAnswer` | internal/webapi/tunnel_test.go:983 | tgCh <- |
+| `TestTelegramBotForwardsChat` | internal/webapi/tunnel_test.go:164 | loopCh <- |
+| `TestTelegramBotForwardsChat` | internal/webapi/tunnel_test.go:172 | tgCh <- |
+| `TestTelegramBotLongPoll` | internal/webapi/tunnel_test.go:247 | loopCh <- |
+| `TestTelegramBotNoActiveWorld` | internal/webapi/tunnel_test.go:303 | tgCh <- |
+| `TestTelegramBotNoActiveWorld` | internal/webapi/tunnel_test.go:319 | loopCalled <- |
+| `TestTelegramBotSubscribeNews` | internal/webapi/tunnel_test.go:420 | tgCh <- |
+| `TestTelegramBotSubscribeNews` | internal/webapi/tunnel_test.go:443 | done <- |
+| `TestTelegramBotRoundTrip` | internal/webapi/tunnel_test.go:506 | loopCh <- |
+| `TestTelegramBotRoundTrip` | internal/webapi/tunnel_test.go:528 | tgCh <- |
+| `TestTelegramBotLoopbackErrorDoesNotStopPoll` | internal/webapi/tunnel_test.go:600 | tgCh <- |
+| `TestTelegramBotRelaysTooLongHint` | internal/webapi/tunnel_test.go:660 | tgCh <- |
+| `TestTelegramBotStaleTurnReplyNotSent` | internal/webapi/tunnel_test.go:723 | tgCh <- |
+| `newCallbackBot` | internal/webapi/tunnel_test.go:799 | loopCh <- |
+| `newCallbackBot` | internal/webapi/tunnel_test.go:810 | tgCh <- |
+| `TestTelegramBotSignalErrorAnswer` | internal/webapi/tunnel_test.go:997 | tgCh <- |
 | `(*fakeRouteSlot).StreamParams` | internal/workshop/routed_slot_test.go:39 | ch <- |
 
-## goroutine (53)
+## goroutine (56)
 
 | Function | File | Detail |
 |----------|------|--------|
-| `run` | cmd/tns65/main.go:239 | go  |
-| `run` | cmd/tns65/main.go:284 | go run |
-| `runTunnelScript` | cmd/tns65/main.go:685 | go  |
+| `run` | cmd/tns65/main.go:241 | go  |
+| `run` | cmd/tns65/main.go:296 | go run |
+| `runTunnelScript` | cmd/tns65/main.go:834 | go  |
+| `TestSwitchModelSingleSupervisor` | cmd/tns65/swarm_task_test.go:198 | go  |
 | `verneLaunchCore` | e2e/verne_test.go:411 | go  |
-| `Birth` | internal/birth/birth.go:273 | go  |
+| `Birth` | internal/birth/birth.go:275 | go  |
 | `TestWake` | internal/book/wake_test.go:126 | go  |
 | `TestTurnPriority` | internal/core/sched_test.go:36 | go  |
 | `TestTurnPriority` | internal/core/sched_test.go:80 | go  |
@@ -114,23 +117,25 @@ Total: 501 sites across 9 kind(s).
 | `TestConcurrentImportKeepsAll` | internal/library/library_test.go:139 | go  |
 | `DownloadFile` | internal/models/fetch.go:183 | go  |
 | `(*OpenAIClient).StreamParams` | internal/models/openai.go:174 | go  |
-| `(*ProviderClient).StreamParams` | internal/models/provider.go:358 | go  |
-| `(*fakeChat).Stream` | internal/models/provider_test.go:29 | go  |
-| `(*Weaver).StreamParams` | internal/models/weaver.go:119 | go  |
+| `(*ProviderClient).StreamParams` | internal/models/provider.go:356 | go  |
+| `(*Weaver).StreamParams` | internal/models/weaver.go:124 | go  |
 | `TestTablesIsolated` | internal/prompts/prompts_test.go:127 | go  |
-| `(*child).run` | internal/supervisor/child.go:124 | go  |
-| `TestSecondInstance` | internal/supervisor/lock_test.go:59 | go s.Run |
+| `(*child).run` | internal/supervisor/child.go:139 | go  |
+| `TestSecondInstance` | internal/supervisor/lock_test.go:60 | go s.Run |
 | `(*Supervisor).SwitchModel` | internal/supervisor/status.go:68 | go  |
 | `(*Supervisor).SwitchModel` | internal/supervisor/status.go:78 | go  |
-| `(*Supervisor).Run` | internal/supervisor/supervisor.go:136 | go  |
-| `TestRestart` | internal/supervisor/supervisor_test.go:185 | go s.Run |
-| `TestNoShortReadyBudget` | internal/supervisor/supervisor_test.go:255 | go s.Run |
-| `TestStopOrder` | internal/supervisor/supervisor_test.go:294 | go s.Run |
-| `TestSwitchModel` | internal/supervisor/supervisor_test.go:411 | go s.Run |
-| `TestSwitchModelRollback` | internal/supervisor/supervisor_test.go:450 | go s.Run |
-| `TestStopChild` | internal/supervisor/supervisor_test.go:481 | go s.Run |
-| `TestChildLogPath` | internal/supervisor/supervisor_test.go:520 | go s.Run |
-| `TestStatus` | internal/supervisor/supervisor_test.go:556 | go s.Run |
+| `(*Supervisor).Run` | internal/supervisor/supervisor.go:144 | go  |
+| `TestRestart` | internal/supervisor/supervisor_test.go:198 | go s.Run |
+| `TestNoShortReadyBudget` | internal/supervisor/supervisor_test.go:276 | go s.Run |
+| `TestStopOrder` | internal/supervisor/supervisor_test.go:315 | go s.Run |
+| `TestSwitchModel` | internal/supervisor/supervisor_test.go:432 | go s.Run |
+| `TestSwitchModelRollback` | internal/supervisor/supervisor_test.go:471 | go s.Run |
+| `TestStopChild` | internal/supervisor/supervisor_test.go:502 | go s.Run |
+| `TestChildLogPath` | internal/supervisor/supervisor_test.go:541 | go s.Run |
+| `TestStatus` | internal/supervisor/supervisor_test.go:577 | go s.Run |
+| `TestStopTimeoutKills` | internal/supervisor/supervisor_test.go:632 | go s.Run |
+| `TestChildJournalClosed` | internal/supervisor/supervisor_test.go:691 | go s.Run |
+| `TestChildLogOpenErrorEvent` | internal/supervisor/supervisor_test.go:722 | go s.Run |
 | `TestLaunchContextCancel` | internal/swarm/swarm_test.go:139 | go  |
 | `TestFakeSlot` | internal/testkit/testkit_test.go:78 | go  |
 | `TestSilenceThreshold` | internal/turn/safety_test.go:77 | go  |
@@ -142,32 +147,39 @@ Total: 501 sites across 9 kind(s).
 | `(*Service).handleMcpReprocess` | internal/webapi/handlers_mcp.go:897 | go sv.startForgeQueue |
 | `TestMcpForgeStop` | internal/webapi/handlers_mcp_test.go:903 | go  |
 | `(*Service).restartTelegramChannel` | internal/webapi/handlers_settings.go:914 | go  |
-| `(*Service).StartTelegram` | internal/webapi/tunnel.go:321 | go  |
-| `(*Service).StartTelegram` | internal/webapi/tunnel.go:324 | go  |
-| `(*Service).StartTelegram` | internal/webapi/tunnel.go:336 | go  |
-| `(*TelegramBot).SubscribeNews` | internal/webapi/tunnel.go:674 | go  |
-| `TestTelegramBotSubscribeNews` | internal/webapi/tunnel_test.go:428 | go  |
+| `(*Service).StartTelegram` | internal/webapi/tunnel.go:319 | go  |
+| `(*Service).StartTelegram` | internal/webapi/tunnel.go:322 | go  |
+| `(*Service).StartTelegram` | internal/webapi/tunnel.go:334 | go  |
+| `(*TelegramBot).SubscribeNews` | internal/webapi/tunnel.go:672 | go  |
+| `TestTelegramBotSubscribeNews` | internal/webapi/tunnel_test.go:442 | go  |
 | `(*Hub).serveHTTP` | internal/webapi/ws.go:98 | go c.readLoop |
 
-## mutex_lock (144)
+## mutex_lock (161)
 
 | Function | File | Detail |
 |----------|------|--------|
-| `startTelegramBot` | cmd/tns65/main.go:70 | botMu.Lock |
-| `run` | cmd/tns65/main.go:252 | botMu.Lock |
-| `(*childRunner).switchModel` | cmd/tns65/main.go:337 | r.mu.Lock |
-| `(*childRunner).stopChildByName` | cmd/tns65/main.go:357 | r.mu.Lock |
-| `(*childRunner).status` | cmd/tns65/main.go:373 | r.mu.Lock |
-| `(*childRunner).stop` | cmd/tns65/main.go:383 | r.mu.Lock |
-| `(*PatternCache).Lookup` | internal/bank/bank.go:125 | c.mu.Lock |
-| `(*PatternCache).Remember` | internal/bank/bank.go:137 | c.mu.Lock |
-| `(*PatternCache).Known` | internal/bank/bank.go:148 | c.mu.Lock |
-| `(*PatternCache).Hits` | internal/bank/bank.go:156 | c.mu.Lock |
-| `(*PatternCache).Len` | internal/bank/bank.go:166 | c.mu.Lock |
+| `startTelegramBot` | cmd/tns65/main.go:72 | botMu.Lock |
+| `run` | cmd/tns65/main.go:256 | botMu.Lock |
+| `(*childRunner).switchModel` | cmd/tns65/main.go:364 | r.mu.Lock |
+| `(*childRunner).stopChildByName` | cmd/tns65/main.go:387 | r.mu.Lock |
+| `(*childRunner).status` | cmd/tns65/main.go:403 | r.mu.Lock |
+| `(*childRunner).stop` | cmd/tns65/main.go:413 | r.mu.Lock |
+| `(*PatternCache).Limit` | internal/bank/bank.go:143 | c.mu.Lock |
+| `(*PatternCache).Evicted` | internal/bank/bank.go:150 | c.mu.Lock |
+| `(*PatternCache).Lookup` | internal/bank/bank.go:163 | c.mu.Lock |
+| `(*PatternCache).Remember` | internal/bank/bank.go:177 | c.mu.Lock |
+| `(*PatternCache).Known` | internal/bank/bank.go:208 | c.mu.Lock |
+| `(*PatternCache).Hits` | internal/bank/bank.go:216 | c.mu.Lock |
+| `(*PatternCache).Len` | internal/bank/bank.go:226 | c.mu.Lock |
+| `(*Recent).lookup` | internal/bank/bank.go:244 | r.mu.Lock |
+| `(*Recent).remember` | internal/bank/bank.go:256 | r.mu.Lock |
+| `(*Recent).Len` | internal/bank/bank.go:266 | r.mu.Lock |
+| `(*TagIndex).Loads` | internal/bank/bank.go:289 | x.mu.Lock |
+| `(*TagIndex).best` | internal/bank/bank.go:297 | x.mu.Lock |
 | `(*countingEmbedder).Embed` | internal/birth/anchorbench_test.go:61 | e.mu.Lock |
 | `(*countingEmbedder).Calls` | internal/birth/anchorbench_test.go:68 | e.mu.Lock |
-| `Close` | internal/censor/censor.go:106 | checkersMu.Lock |
-| `checkerFor` | internal/censor/censor.go:124 | checkersMu.Lock |
+| `(*Cache).Close` | internal/censor/censor.go:129 | c.mu.Lock |
+| `(*Cache).checkerFor` | internal/censor/censor.go:147 | c.mu.Lock |
 | `detectorFor` | internal/censor/refusal.go:100 | refusalMu.Lock |
 | `(*Scheduler).AcquireWorkshop` | internal/core/sched.go:37 | s.mu.Lock |
 | `(*Scheduler).AcquireWorkshop` | internal/core/sched.go:49 | s.mu.Lock |
@@ -204,43 +216,52 @@ Total: 501 sites across 9 kind(s).
 | `(*fetchServer).rangeHeaders` | internal/models/fetch_test.go:80 | s.mu.Lock |
 | `(*OpenAIClient).LimitRemaining` | internal/models/openai.go:75 | c.mu.Lock |
 | `(*OpenAIClient).setLimit` | internal/models/openai.go:81 | c.mu.Lock |
-| `(*ProviderClient).LimitRemaining` | internal/models/provider.go:229 | c.mu.Lock |
-| `(*ProviderClient).setLimit` | internal/models/provider.go:235 | c.mu.Lock |
+| `(*ProviderClient).LimitRemaining` | internal/models/provider.go:169 | c.mu.Lock |
+| `(*ProviderClient).setLimit` | internal/models/provider.go:175 | c.mu.Lock |
 | `(*Budget).ScoutSpend` | internal/paganel/corridor.go:221 | b.mu.Lock |
 | `(*Budget).BuildSpend` | internal/paganel/corridor.go:233 | b.mu.Lock |
 | `(*Budget).ScoutSpent` | internal/paganel/corridor.go:244 | b.mu.Lock |
 | `(*Budget).BuildSpent` | internal/paganel/corridor.go:251 | b.mu.Lock |
-| `(*DeepScout).Spent` | internal/paganel/deep_scout.go:85 | s.mu.Lock |
-| `(*DeepScout).takeBudget` | internal/paganel/deep_scout.go:122 | s.mu.Lock |
-| `(*Router).candidates` | internal/providerroute/router.go:144 | r.mu.Lock |
-| `(*Router).delivered` | internal/providerroute/router.go:181 | r.mu.Lock |
-| `(*Router).markFailure` | internal/providerroute/router.go:190 | r.mu.Lock |
-| `(*Router).client` | internal/providerroute/router.go:206 | r.mu.Lock |
-| `(*fakeClient).StreamParams` | internal/providerroute/router_test.go:54 | f.mu.Lock |
-| `(*fakeClient).callCount` | internal/providerroute/router_test.go:74 | f.mu.Lock |
-| `(*fakeClient).lastParams` | internal/providerroute/router_test.go:81 | f.mu.Lock |
-| `(*RoutedProseSlot).ProviderName` | internal/providerroute/slot.go:86 | s.mu.Lock |
-| `(*RoutedProseSlot).LimitRemaining` | internal/providerroute/slot.go:94 | s.mu.Lock |
-| `(*RoutedProseSlot).setMeta` | internal/providerroute/slot.go:100 | s.mu.Lock |
-| `(*child).terminate` | internal/supervisor/child.go:225 | c.mu.Lock |
-| `(*child).setProc` | internal/supervisor/child.go:249 | c.mu.Lock |
-| `(*child).snapshot` | internal/supervisor/child.go:258 | c.mu.Lock |
-| `(*Supervisor).Run` | internal/supervisor/supervisor.go:123 | s.mu.Lock |
-| `(*Supervisor).Stop` | internal/supervisor/supervisor.go:146 | s.mu.Lock |
-| `(*fakeClock).Now` | internal/supervisor/supervisor_test.go:33 | c.mu.Lock |
-| `(*fakeClock).After` | internal/supervisor/supervisor_test.go:39 | c.mu.Lock |
-| `(*fakeRunner).Start` | internal/supervisor/supervisor_test.go:102 | r.mu.Lock |
-| `(*fakeRunner).lastArgs` | internal/supervisor/supervisor_test.go:113 | r.mu.Lock |
-| `(*fakeRunner).recordStop` | internal/supervisor/supervisor_test.go:122 | r.mu.Lock |
-| `(*fakeRunner).startCount` | internal/supervisor/supervisor_test.go:128 | r.mu.Lock |
-| `(*fakeRunner).stopOrder` | internal/supervisor/supervisor_test.go:134 | r.mu.Lock |
-| `TestRestart` | internal/supervisor/supervisor_test.go:173 | mu.Lock |
-| `TestRestart` | internal/supervisor/supervisor_test.go:189 | mu.Lock |
-| `TestNoShortReadyBudget` | internal/supervisor/supervisor_test.go:224 | mu.Lock |
-| `TestNoShortReadyBudget` | internal/supervisor/supervisor_test.go:246 | mu.Lock |
-| `TestNoShortReadyBudget` | internal/supervisor/supervisor_test.go:259 | mu.Lock |
-| `TestNoShortReadyBudget` | internal/supervisor/supervisor_test.go:264 | mu.Lock |
-| `TestChildLogPath` | internal/supervisor/supervisor_test.go:523 | runner.mu.Lock |
+| `(*DeepScout).Spent` | internal/paganel/deep_scout.go:91 | s.mu.Lock |
+| `(*DeepScout).takeBudget` | internal/paganel/deep_scout.go:128 | s.mu.Lock |
+| `(*Router).candidates` | internal/providerroute/router.go:181 | r.mu.Lock |
+| `(*Router).delivered` | internal/providerroute/router.go:218 | r.mu.Lock |
+| `(*Router).markFailure` | internal/providerroute/router.go:227 | r.mu.Lock |
+| `(*Router).client` | internal/providerroute/router.go:243 | r.mu.Lock |
+| `(*fakeClient).StreamParams` | internal/providerroute/router_test.go:55 | f.mu.Lock |
+| `(*fakeClient).callCount` | internal/providerroute/router_test.go:75 | f.mu.Lock |
+| `(*fakeClient).lastParams` | internal/providerroute/router_test.go:82 | f.mu.Lock |
+| `(*RoutedProseSlot).ProviderName` | internal/providerroute/slot.go:87 | s.mu.Lock |
+| `(*RoutedProseSlot).LimitRemaining` | internal/providerroute/slot.go:95 | s.mu.Lock |
+| `(*RoutedProseSlot).Endpoint` | internal/providerroute/slot.go:103 | s.mu.Lock |
+| `(*RoutedProseSlot).setMeta` | internal/providerroute/slot.go:109 | s.mu.Lock |
+| `(*VectorLayer).centroidOf` | internal/senses/vectors.go:245 | l.mu.Lock |
+| `(*VectorLayer).centroidOf` | internal/senses/vectors.go:276 | l.mu.Lock |
+| `(*VectorLayer).windowVector` | internal/senses/vectors.go:285 | l.mu.Lock |
+| `(*VectorLayer).windowVector` | internal/senses/vectors.go:295 | l.mu.Lock |
+| `(*VectorLayer).failed` | internal/senses/vectors.go:325 | l.mu.Lock |
+| `(*VectorLayer).fail` | internal/senses/vectors.go:332 | l.mu.Lock |
+| `(*child).terminate` | internal/supervisor/child.go:246 | c.mu.Lock |
+| `(*child).terminate` | internal/supervisor/child.go:256 | c.mu.Lock |
+| `(*child).setProc` | internal/supervisor/child.go:299 | c.mu.Lock |
+| `(*child).snapshot` | internal/supervisor/child.go:313 | c.mu.Lock |
+| `(*Supervisor).Run` | internal/supervisor/supervisor.go:131 | s.mu.Lock |
+| `(*Supervisor).Stop` | internal/supervisor/supervisor.go:154 | s.mu.Lock |
+| `(*fakeClock).Now` | internal/supervisor/supervisor_test.go:34 | c.mu.Lock |
+| `(*fakeClock).After` | internal/supervisor/supervisor_test.go:40 | c.mu.Lock |
+| `(*fakeRunner).Start` | internal/supervisor/supervisor_test.go:115 | r.mu.Lock |
+| `(*fakeRunner).lastArgs` | internal/supervisor/supervisor_test.go:126 | r.mu.Lock |
+| `(*fakeRunner).recordStop` | internal/supervisor/supervisor_test.go:135 | r.mu.Lock |
+| `(*fakeRunner).startCount` | internal/supervisor/supervisor_test.go:141 | r.mu.Lock |
+| `(*fakeRunner).stopOrder` | internal/supervisor/supervisor_test.go:147 | r.mu.Lock |
+| `TestRestart` | internal/supervisor/supervisor_test.go:186 | mu.Lock |
+| `TestRestart` | internal/supervisor/supervisor_test.go:202 | mu.Lock |
+| `TestNoShortReadyBudget` | internal/supervisor/supervisor_test.go:245 | mu.Lock |
+| `TestNoShortReadyBudget` | internal/supervisor/supervisor_test.go:267 | mu.Lock |
+| `TestNoShortReadyBudget` | internal/supervisor/supervisor_test.go:280 | mu.Lock |
+| `TestNoShortReadyBudget` | internal/supervisor/supervisor_test.go:285 | mu.Lock |
+| `TestChildLogPath` | internal/supervisor/supervisor_test.go:544 | runner.mu.Lock |
+| `TestChildJournalClosed` | internal/supervisor/supervisor_test.go:694 | s.mu.Lock |
 | `(*Clock).Now` | internal/testkit/clock.go:31 | c.mu.Lock |
 | `(*Clock).Advance` | internal/testkit/clock.go:41 | c.mu.Lock |
 | `(*Clock).After` | internal/testkit/clock.go:57 | c.mu.Lock |
@@ -266,7 +287,7 @@ Total: 501 sites across 9 kind(s).
 | `(*Service).beginForge` | internal/webapi/handlers_mcp.go:75 | sv.activeForge.mu.Lock |
 | `(*Service).endForge` | internal/webapi/handlers_mcp.go:87 | sv.activeForge.mu.Lock |
 | `(*Service).stopForge` | internal/webapi/handlers_mcp.go:100 | sv.activeForge.mu.Lock |
-| `newChildEmbedder` | internal/webapi/handlers_settings_test.go:1294 | fe.mu.Lock |
+| `newChildEmbedder` | internal/webapi/handlers_settings_test.go:1299 | fe.mu.Lock |
 | `newCaptureServer` | internal/webapi/telegram_commands_test.go:28 | cs.mu.Lock |
 | `(*captureServer).requests` | internal/webapi/telegram_commands_test.go:41 | cs.mu.Lock |
 | `(*Hub).Close` | internal/webapi/ws.go:48 | h.mu.Lock |
@@ -280,6 +301,7 @@ Total: 501 sites across 9 kind(s).
 | `(*birthSlot).prompt` | internal/workshop/birth_orders_test.go:45 | s.mu.Lock |
 | `(*bookMapProvider).requestBody` | internal/workshop/bookmap_route_test.go:37 | p.mu.Lock |
 | `newBookMapProvider` | internal/workshop/bookmap_route_test.go:50 | p.mu.Lock |
+| `(*censorProfiles).checker` | internal/workshop/censor_profile.go:125 | p.mu.Lock |
 | `(*roleCountingSlot).Generate` | internal/workshop/editor_queue_test.go:24 | s.mu.Lock |
 | `(*roleCountingSlot).roleCalls` | internal/workshop/editor_queue_test.go:31 | s.mu.Lock |
 | `(*PauseTimer).SetLastActive` | internal/workshop/pause.go:62 | t.mu.Lock |
@@ -298,26 +320,33 @@ Total: 501 sites across 9 kind(s).
 | `(*Scheduler).executor` | internal/workshop/scheduler.go:255 | s.mu.Lock |
 | `(*Scheduler).executor` | internal/workshop/scheduler.go:270 | s.mu.Lock |
 
-## mutex_unlock (153)
+## mutex_unlock (170)
 
 | Function | File | Detail |
 |----------|------|--------|
-| `startTelegramBot` | cmd/tns65/main.go:75 | botMu.Unlock |
-| `run` | cmd/tns65/main.go:253 | botMu.Unlock |
-| `(*childRunner).switchModel` | cmd/tns65/main.go:338 | r.mu.Unlock |
-| `(*childRunner).stopChildByName` | cmd/tns65/main.go:361 | r.mu.Unlock |
-| `(*childRunner).stopChildByName` | cmd/tns65/main.go:366 | r.mu.Unlock |
-| `(*childRunner).status` | cmd/tns65/main.go:374 | r.mu.Unlock |
-| `(*childRunner).stop` | cmd/tns65/main.go:385 | r.mu.Unlock |
-| `(*PatternCache).Lookup` | internal/bank/bank.go:126 | c.mu.Unlock |
-| `(*PatternCache).Remember` | internal/bank/bank.go:138 | c.mu.Unlock |
-| `(*PatternCache).Known` | internal/bank/bank.go:149 | c.mu.Unlock |
-| `(*PatternCache).Hits` | internal/bank/bank.go:157 | c.mu.Unlock |
-| `(*PatternCache).Len` | internal/bank/bank.go:167 | c.mu.Unlock |
+| `startTelegramBot` | cmd/tns65/main.go:77 | botMu.Unlock |
+| `run` | cmd/tns65/main.go:257 | botMu.Unlock |
+| `(*childRunner).switchModel` | cmd/tns65/main.go:365 | r.mu.Unlock |
+| `(*childRunner).stopChildByName` | cmd/tns65/main.go:391 | r.mu.Unlock |
+| `(*childRunner).stopChildByName` | cmd/tns65/main.go:396 | r.mu.Unlock |
+| `(*childRunner).status` | cmd/tns65/main.go:404 | r.mu.Unlock |
+| `(*childRunner).stop` | cmd/tns65/main.go:415 | r.mu.Unlock |
+| `(*PatternCache).Limit` | internal/bank/bank.go:144 | c.mu.Unlock |
+| `(*PatternCache).Evicted` | internal/bank/bank.go:151 | c.mu.Unlock |
+| `(*PatternCache).Lookup` | internal/bank/bank.go:164 | c.mu.Unlock |
+| `(*PatternCache).Remember` | internal/bank/bank.go:178 | c.mu.Unlock |
+| `(*PatternCache).Known` | internal/bank/bank.go:209 | c.mu.Unlock |
+| `(*PatternCache).Hits` | internal/bank/bank.go:217 | c.mu.Unlock |
+| `(*PatternCache).Len` | internal/bank/bank.go:227 | c.mu.Unlock |
+| `(*Recent).lookup` | internal/bank/bank.go:245 | r.mu.Unlock |
+| `(*Recent).remember` | internal/bank/bank.go:257 | r.mu.Unlock |
+| `(*Recent).Len` | internal/bank/bank.go:267 | r.mu.Unlock |
+| `(*TagIndex).Loads` | internal/bank/bank.go:290 | x.mu.Unlock |
+| `(*TagIndex).best` | internal/bank/bank.go:298 | x.mu.Unlock |
 | `(*countingEmbedder).Embed` | internal/birth/anchorbench_test.go:63 | e.mu.Unlock |
 | `(*countingEmbedder).Calls` | internal/birth/anchorbench_test.go:69 | e.mu.Unlock |
-| `Close` | internal/censor/censor.go:107 | checkersMu.Unlock |
-| `checkerFor` | internal/censor/censor.go:125 | checkersMu.Unlock |
+| `(*Cache).Close` | internal/censor/censor.go:130 | c.mu.Unlock |
+| `(*Cache).checkerFor` | internal/censor/censor.go:148 | c.mu.Unlock |
 | `detectorFor` | internal/censor/refusal.go:101 | refusalMu.Unlock |
 | `(*Scheduler).AcquireWorkshop` | internal/core/sched.go:44 | s.mu.Unlock |
 | `(*Scheduler).AcquireWorkshop` | internal/core/sched.go:52 | s.mu.Unlock |
@@ -359,45 +388,54 @@ Total: 501 sites across 9 kind(s).
 | `(*fetchServer).rangeHeaders` | internal/models/fetch_test.go:81 | s.mu.Unlock |
 | `(*OpenAIClient).LimitRemaining` | internal/models/openai.go:76 | c.mu.Unlock |
 | `(*OpenAIClient).setLimit` | internal/models/openai.go:83 | c.mu.Unlock |
-| `(*ProviderClient).LimitRemaining` | internal/models/provider.go:230 | c.mu.Unlock |
-| `(*ProviderClient).setLimit` | internal/models/provider.go:237 | c.mu.Unlock |
+| `(*ProviderClient).LimitRemaining` | internal/models/provider.go:170 | c.mu.Unlock |
+| `(*ProviderClient).setLimit` | internal/models/provider.go:177 | c.mu.Unlock |
 | `(*Budget).ScoutSpend` | internal/paganel/corridor.go:222 | b.mu.Unlock |
 | `(*Budget).BuildSpend` | internal/paganel/corridor.go:234 | b.mu.Unlock |
 | `(*Budget).ScoutSpent` | internal/paganel/corridor.go:245 | b.mu.Unlock |
 | `(*Budget).BuildSpent` | internal/paganel/corridor.go:252 | b.mu.Unlock |
-| `(*DeepScout).Spent` | internal/paganel/deep_scout.go:86 | s.mu.Unlock |
-| `(*DeepScout).takeBudget` | internal/paganel/deep_scout.go:123 | s.mu.Unlock |
-| `(*Router).candidates` | internal/providerroute/router.go:145 | r.mu.Unlock |
-| `(*Router).delivered` | internal/providerroute/router.go:183 | r.mu.Unlock |
-| `(*Router).markFailure` | internal/providerroute/router.go:191 | r.mu.Unlock |
-| `(*Router).client` | internal/providerroute/router.go:207 | r.mu.Unlock |
-| `(*fakeClient).StreamParams` | internal/providerroute/router_test.go:58 | f.mu.Unlock |
-| `(*fakeClient).callCount` | internal/providerroute/router_test.go:75 | f.mu.Unlock |
-| `(*fakeClient).lastParams` | internal/providerroute/router_test.go:82 | f.mu.Unlock |
-| `(*RoutedProseSlot).ProviderName` | internal/providerroute/slot.go:87 | s.mu.Unlock |
-| `(*RoutedProseSlot).LimitRemaining` | internal/providerroute/slot.go:95 | s.mu.Unlock |
-| `(*RoutedProseSlot).setMeta` | internal/providerroute/slot.go:103 | s.mu.Unlock |
-| `(*child).terminate` | internal/supervisor/child.go:227 | c.mu.Unlock |
-| `(*child).setProc` | internal/supervisor/child.go:251 | c.mu.Unlock |
-| `(*child).snapshot` | internal/supervisor/child.go:260 | c.mu.Unlock |
-| `(*Supervisor).Run` | internal/supervisor/supervisor.go:125 | s.mu.Unlock |
-| `(*Supervisor).Run` | internal/supervisor/supervisor.go:132 | s.mu.Unlock |
-| `(*Supervisor).Stop` | internal/supervisor/supervisor.go:148 | s.mu.Unlock |
-| `(*Supervisor).Stop` | internal/supervisor/supervisor.go:154 | s.mu.Unlock |
-| `(*fakeClock).Now` | internal/supervisor/supervisor_test.go:34 | c.mu.Unlock |
-| `(*fakeClock).After` | internal/supervisor/supervisor_test.go:42 | c.mu.Unlock |
-| `(*fakeRunner).Start` | internal/supervisor/supervisor_test.go:107 | r.mu.Unlock |
-| `(*fakeRunner).lastArgs` | internal/supervisor/supervisor_test.go:114 | r.mu.Unlock |
-| `(*fakeRunner).recordStop` | internal/supervisor/supervisor_test.go:124 | r.mu.Unlock |
-| `(*fakeRunner).startCount` | internal/supervisor/supervisor_test.go:129 | r.mu.Unlock |
-| `(*fakeRunner).stopOrder` | internal/supervisor/supervisor_test.go:135 | r.mu.Unlock |
-| `TestRestart` | internal/supervisor/supervisor_test.go:175 | mu.Unlock |
-| `TestRestart` | internal/supervisor/supervisor_test.go:191 | mu.Unlock |
-| `TestNoShortReadyBudget` | internal/supervisor/supervisor_test.go:226 | mu.Unlock |
+| `(*DeepScout).Spent` | internal/paganel/deep_scout.go:92 | s.mu.Unlock |
+| `(*DeepScout).takeBudget` | internal/paganel/deep_scout.go:129 | s.mu.Unlock |
+| `(*Router).candidates` | internal/providerroute/router.go:182 | r.mu.Unlock |
+| `(*Router).delivered` | internal/providerroute/router.go:220 | r.mu.Unlock |
+| `(*Router).markFailure` | internal/providerroute/router.go:228 | r.mu.Unlock |
+| `(*Router).client` | internal/providerroute/router.go:244 | r.mu.Unlock |
+| `(*fakeClient).StreamParams` | internal/providerroute/router_test.go:59 | f.mu.Unlock |
+| `(*fakeClient).callCount` | internal/providerroute/router_test.go:76 | f.mu.Unlock |
+| `(*fakeClient).lastParams` | internal/providerroute/router_test.go:83 | f.mu.Unlock |
+| `(*RoutedProseSlot).ProviderName` | internal/providerroute/slot.go:88 | s.mu.Unlock |
+| `(*RoutedProseSlot).LimitRemaining` | internal/providerroute/slot.go:96 | s.mu.Unlock |
+| `(*RoutedProseSlot).Endpoint` | internal/providerroute/slot.go:104 | s.mu.Unlock |
+| `(*RoutedProseSlot).setMeta` | internal/providerroute/slot.go:113 | s.mu.Unlock |
+| `(*VectorLayer).centroidOf` | internal/senses/vectors.go:247 | l.mu.Unlock |
+| `(*VectorLayer).centroidOf` | internal/senses/vectors.go:278 | l.mu.Unlock |
+| `(*VectorLayer).windowVector` | internal/senses/vectors.go:287 | l.mu.Unlock |
+| `(*VectorLayer).windowVector` | internal/senses/vectors.go:297 | l.mu.Unlock |
+| `(*VectorLayer).failed` | internal/senses/vectors.go:326 | l.mu.Unlock |
+| `(*VectorLayer).fail` | internal/senses/vectors.go:334 | l.mu.Unlock |
+| `(*child).terminate` | internal/supervisor/child.go:248 | c.mu.Unlock |
+| `(*child).terminate` | internal/supervisor/child.go:258 | c.mu.Unlock |
+| `(*child).setProc` | internal/supervisor/child.go:301 | c.mu.Unlock |
+| `(*child).snapshot` | internal/supervisor/child.go:315 | c.mu.Unlock |
+| `(*Supervisor).Run` | internal/supervisor/supervisor.go:133 | s.mu.Unlock |
+| `(*Supervisor).Run` | internal/supervisor/supervisor.go:140 | s.mu.Unlock |
+| `(*Supervisor).Stop` | internal/supervisor/supervisor.go:156 | s.mu.Unlock |
+| `(*Supervisor).Stop` | internal/supervisor/supervisor.go:162 | s.mu.Unlock |
+| `(*fakeClock).Now` | internal/supervisor/supervisor_test.go:35 | c.mu.Unlock |
+| `(*fakeClock).After` | internal/supervisor/supervisor_test.go:43 | c.mu.Unlock |
+| `(*fakeRunner).Start` | internal/supervisor/supervisor_test.go:120 | r.mu.Unlock |
+| `(*fakeRunner).lastArgs` | internal/supervisor/supervisor_test.go:127 | r.mu.Unlock |
+| `(*fakeRunner).recordStop` | internal/supervisor/supervisor_test.go:137 | r.mu.Unlock |
+| `(*fakeRunner).startCount` | internal/supervisor/supervisor_test.go:142 | r.mu.Unlock |
+| `(*fakeRunner).stopOrder` | internal/supervisor/supervisor_test.go:148 | r.mu.Unlock |
+| `TestRestart` | internal/supervisor/supervisor_test.go:188 | mu.Unlock |
+| `TestRestart` | internal/supervisor/supervisor_test.go:204 | mu.Unlock |
 | `TestNoShortReadyBudget` | internal/supervisor/supervisor_test.go:247 | mu.Unlock |
-| `TestNoShortReadyBudget` | internal/supervisor/supervisor_test.go:260 | mu.Unlock |
-| `TestNoShortReadyBudget` | internal/supervisor/supervisor_test.go:266 | mu.Unlock |
-| `TestChildLogPath` | internal/supervisor/supervisor_test.go:525 | runner.mu.Unlock |
+| `TestNoShortReadyBudget` | internal/supervisor/supervisor_test.go:268 | mu.Unlock |
+| `TestNoShortReadyBudget` | internal/supervisor/supervisor_test.go:281 | mu.Unlock |
+| `TestNoShortReadyBudget` | internal/supervisor/supervisor_test.go:287 | mu.Unlock |
+| `TestChildLogPath` | internal/supervisor/supervisor_test.go:546 | runner.mu.Unlock |
+| `TestChildJournalClosed` | internal/supervisor/supervisor_test.go:696 | s.mu.Unlock |
 | `(*Clock).Now` | internal/testkit/clock.go:32 | c.mu.Unlock |
 | `(*Clock).Advance` | internal/testkit/clock.go:42 | c.mu.Unlock |
 | `(*Clock).After` | internal/testkit/clock.go:58 | c.mu.Unlock |
@@ -424,7 +462,7 @@ Total: 501 sites across 9 kind(s).
 | `(*Service).beginForge` | internal/webapi/handlers_mcp.go:76 | sv.activeForge.mu.Unlock |
 | `(*Service).endForge` | internal/webapi/handlers_mcp.go:91 | sv.activeForge.mu.Unlock |
 | `(*Service).stopForge` | internal/webapi/handlers_mcp.go:103 | sv.activeForge.mu.Unlock |
-| `newChildEmbedder` | internal/webapi/handlers_settings_test.go:1297 | fe.mu.Unlock |
+| `newChildEmbedder` | internal/webapi/handlers_settings_test.go:1302 | fe.mu.Unlock |
 | `newCaptureServer` | internal/webapi/telegram_commands_test.go:30 | cs.mu.Unlock |
 | `(*captureServer).requests` | internal/webapi/telegram_commands_test.go:42 | cs.mu.Unlock |
 | `(*Hub).Close` | internal/webapi/ws.go:53 | h.mu.Unlock |
@@ -438,6 +476,7 @@ Total: 501 sites across 9 kind(s).
 | `(*birthSlot).prompt` | internal/workshop/birth_orders_test.go:46 | s.mu.Unlock |
 | `(*bookMapProvider).requestBody` | internal/workshop/bookmap_route_test.go:38 | p.mu.Unlock |
 | `newBookMapProvider` | internal/workshop/bookmap_route_test.go:52 | p.mu.Unlock |
+| `(*censorProfiles).checker` | internal/workshop/censor_profile.go:126 | p.mu.Unlock |
 | `(*roleCountingSlot).Generate` | internal/workshop/editor_queue_test.go:26 | s.mu.Unlock |
 | `(*roleCountingSlot).roleCalls` | internal/workshop/editor_queue_test.go:32 | s.mu.Unlock |
 | `(*PauseTimer).SetLastActive` | internal/workshop/pause.go:63 | t.mu.Unlock |
@@ -456,45 +495,49 @@ Total: 501 sites across 9 kind(s).
 | `(*Scheduler).executor` | internal/workshop/scheduler.go:257 | s.mu.Unlock |
 | `(*Scheduler).executor` | internal/workshop/scheduler.go:273 | s.mu.Unlock |
 
-## once_do (11)
+## once_do (15)
 
 | Function | File | Detail |
 |----------|------|--------|
 | `LoadData` | internal/birth/ancketa.go:82 | dataOnce.Do |
 | `(*Scheduler).AcquireWorkshop` | internal/core/sched.go:48 | once.Do |
 | `(*TurnGuard).End` | internal/core/sched.go:74 | g.once.Do |
-| `(*child).markReady` | internal/supervisor/child.go:195 | c.readyOnce.Do |
-| `(*child).stop` | internal/supervisor/child.go:236 | c.stopOnce.Do |
-| `(*execProcess).Stop` | internal/supervisor/child.go:336 | p.stopOnce.Do |
-| `(*fakeProcess).Stop` | internal/supervisor/supervisor_test.go:71 | p.stopOnce.Do |
+| `Root` | internal/enginepath/enginepath.go:26 | rootOnce.Do |
+| `(*child).markReady` | internal/supervisor/child.go:213 | c.readyOnce.Do |
+| `(*child).closeJournal` | internal/supervisor/child.go:277 | c.jlogOnce.Do |
+| `(*child).stop` | internal/supervisor/child.go:286 | c.stopOnce.Do |
+| `(*execProcess).Stop` | internal/supervisor/child.go:392 | p.stopOnce.Do |
+| `(*fakeProcess).Stop` | internal/supervisor/supervisor_test.go:72 | p.stopOnce.Do |
+| `(*fakeProcess).Kill` | internal/supervisor/supervisor_test.go:84 | p.stopOnce.Do |
+| `(*stubbornProcess).Kill` | internal/supervisor/supervisor_test.go:606 | p.stopOnce.Do |
+| `(*singleRunner).Start` | internal/supervisor/supervisor_test.go:618 | r.once.Do |
 | `TestSourceReprocess` | internal/webapi/handlers_mcp_test.go:1006 | releaseOnce.Do |
 | `TestSourceReprocess` | internal/webapi/handlers_mcp_test.go:1143 | releaseOnce.Do |
-| `censorForRating` | internal/workshop/censor_profile.go:144 | rating16Once.Do |
-| `censorForRating` | internal/workshop/censor_profile.go:147 | rating21Once.Do |
+| `(*editLemCache).get` | internal/workshop/editcensor.go:66 | c.once.Do |
 
 ## rwmutex_lock (24)
 
 | Function | File | Detail |
 |----------|------|--------|
-| `SetWakeConfig` | internal/book/config_sections.go:67 | configMu.Lock |
-| `SetDeepReadConfig` | internal/book/config_sections.go:74 | configMu.Lock |
-| `ActiveWakeConfig` | internal/book/config_sections.go:81 | configMu.RLock |
-| `ActiveDeepReadConfig` | internal/book/config_sections.go:88 | configMu.RLock |
-| `SetConfig` | internal/llmparams/llmparams.go:194 | mu.Lock |
-| `SetRoleConfigs` | internal/llmparams/llmparams.go:201 | mu.Lock |
-| `Prompts` | internal/llmparams/llmparams.go:209 | mu.RLock |
-| `Params` | internal/llmparams/llmparams.go:216 | mu.RLock |
-| `Timeout` | internal/llmparams/llmparams.go:229 | mu.RLock |
+| `SetWakeConfig` | internal/book/config_sections.go:24 | configMu.Lock |
+| `SetDeepReadConfig` | internal/book/config_sections.go:31 | configMu.Lock |
+| `ActiveWakeConfig` | internal/book/config_sections.go:38 | configMu.RLock |
+| `ActiveDeepReadConfig` | internal/book/config_sections.go:45 | configMu.RLock |
+| `SetConfig` | internal/llmparams/llmparams.go:240 | mu.Lock |
+| `SetRoleConfigs` | internal/llmparams/llmparams.go:247 | mu.Lock |
+| `Prompts` | internal/llmparams/llmparams.go:255 | mu.RLock |
+| `Params` | internal/llmparams/llmparams.go:262 | mu.RLock |
+| `Timeout` | internal/llmparams/llmparams.go:275 | mu.RLock |
 | `Load` | internal/netgate/gate.go:95 | defaultGate.mu.Lock |
 | `SetLogger` | internal/netgate/gate.go:103 | defaultGate.mu.Lock |
 | `(*gate).client` | internal/netgate/gate.go:134 | g.mu.RLock |
-| `SetLogger` | internal/paganel/config_sections.go:25 | logMu.Lock |
-| `loggerOf` | internal/paganel/config_sections.go:32 | logMu.RLock |
+| `SetLogger` | internal/paganel/config_sections.go:24 | logMu.Lock |
+| `loggerOf` | internal/paganel/config_sections.go:31 | logMu.RLock |
 | `Set` | internal/prompts/prompts.go:71 | mu.Lock |
 | `Text` | internal/prompts/prompts.go:83 | mu.RLock |
 | `ForRole` | internal/prompts/prompts.go:108 | mu.RLock |
-| `SetLemmatizer` | internal/workshop/editcensor.go:35 | editLemMu.Lock |
-| `editLemmatizer` | internal/workshop/editcensor.go:42 | editLemMu.RLock |
+| `SetLemmatizer` | internal/workshop/editcensor.go:36 | editLemMu.Lock |
+| `editLemmatizer` | internal/workshop/editcensor.go:44 | editLemMu.RLock |
 | `SetDeps` | internal/workshop/queue.go:136 | depsMu.Lock |
 | `updateDeps` | internal/workshop/queue.go:143 | depsMu.Lock |
 | `snapshotDeps` | internal/workshop/queue.go:150 | depsMu.RLock |
@@ -505,48 +548,50 @@ Total: 501 sites across 9 kind(s).
 
 | Function | File | Detail |
 |----------|------|--------|
-| `SetWakeConfig` | internal/book/config_sections.go:69 | configMu.Unlock |
-| `SetDeepReadConfig` | internal/book/config_sections.go:76 | configMu.Unlock |
-| `ActiveWakeConfig` | internal/book/config_sections.go:82 | configMu.RUnlock |
-| `ActiveDeepReadConfig` | internal/book/config_sections.go:89 | configMu.RUnlock |
-| `SetConfig` | internal/llmparams/llmparams.go:196 | mu.Unlock |
-| `SetRoleConfigs` | internal/llmparams/llmparams.go:203 | mu.Unlock |
-| `Prompts` | internal/llmparams/llmparams.go:210 | mu.RUnlock |
-| `Params` | internal/llmparams/llmparams.go:219 | mu.RUnlock |
-| `Timeout` | internal/llmparams/llmparams.go:230 | mu.RUnlock |
+| `SetWakeConfig` | internal/book/config_sections.go:26 | configMu.Unlock |
+| `SetDeepReadConfig` | internal/book/config_sections.go:33 | configMu.Unlock |
+| `ActiveWakeConfig` | internal/book/config_sections.go:39 | configMu.RUnlock |
+| `ActiveDeepReadConfig` | internal/book/config_sections.go:46 | configMu.RUnlock |
+| `SetConfig` | internal/llmparams/llmparams.go:242 | mu.Unlock |
+| `SetRoleConfigs` | internal/llmparams/llmparams.go:249 | mu.Unlock |
+| `Prompts` | internal/llmparams/llmparams.go:256 | mu.RUnlock |
+| `Params` | internal/llmparams/llmparams.go:265 | mu.RUnlock |
+| `Timeout` | internal/llmparams/llmparams.go:276 | mu.RUnlock |
 | `Load` | internal/netgate/gate.go:97 | defaultGate.mu.Unlock |
 | `SetLogger` | internal/netgate/gate.go:105 | defaultGate.mu.Unlock |
 | `(*gate).client` | internal/netgate/gate.go:137 | g.mu.RUnlock |
-| `SetLogger` | internal/paganel/config_sections.go:26 | logMu.Unlock |
-| `loggerOf` | internal/paganel/config_sections.go:33 | logMu.RUnlock |
+| `SetLogger` | internal/paganel/config_sections.go:25 | logMu.Unlock |
+| `loggerOf` | internal/paganel/config_sections.go:32 | logMu.RUnlock |
 | `Set` | internal/prompts/prompts.go:72 | mu.Unlock |
 | `Text` | internal/prompts/prompts.go:84 | mu.RUnlock |
 | `ForRole` | internal/prompts/prompts.go:110 | mu.RUnlock |
-| `SetLemmatizer` | internal/workshop/editcensor.go:36 | editLemMu.Unlock |
-| `editLemmatizer` | internal/workshop/editcensor.go:43 | editLemMu.RUnlock |
+| `SetLemmatizer` | internal/workshop/editcensor.go:37 | editLemMu.Unlock |
+| `editLemmatizer` | internal/workshop/editcensor.go:46 | editLemMu.RUnlock |
 | `SetDeps` | internal/workshop/queue.go:138 | depsMu.Unlock |
 | `updateDeps` | internal/workshop/queue.go:145 | depsMu.Unlock |
 | `snapshotDeps` | internal/workshop/queue.go:151 | depsMu.RUnlock |
 | `SetFallbackSlot` | internal/workshop/scheduler.go:241 | fallbackMu.Unlock |
 | `currentFallbackSlot` | internal/workshop/scheduler.go:247 | fallbackMu.RUnlock |
 
-## waitgroup_add (5)
+## waitgroup_add (6)
 
 | Function | File | Detail |
 |----------|------|--------|
+| `TestSwitchModelSingleSupervisor` | cmd/tns65/swarm_task_test.go:197 | wg.Add |
 | `TestRunPipelinePromptTables` | internal/deepread/run_test.go:364 | wg.Add |
 | `TestConcurrentImportKeepsAll` | internal/library/library_test.go:138 | wg.Add |
 | `DownloadFile` | internal/models/fetch.go:182 | wg.Add |
 | `TestTablesIsolated` | internal/prompts/prompts_test.go:126 | wg.Add |
-| `(*Supervisor).Run` | internal/supervisor/supervisor.go:134 | s.wg.Add |
+| `(*Supervisor).Run` | internal/supervisor/supervisor.go:142 | s.wg.Add |
 
-## waitgroup_wait (5)
+## waitgroup_wait (6)
 
 | Function | File | Detail |
 |----------|------|--------|
+| `TestSwitchModelSingleSupervisor` | cmd/tns65/swarm_task_test.go:205 | wg.Wait |
 | `TestRunPipelinePromptTables` | internal/deepread/run_test.go:372 | wg.Wait |
 | `TestConcurrentImportKeepsAll` | internal/library/library_test.go:147 | wg.Wait |
 | `DownloadFile` | internal/models/fetch.go:191 | wg.Wait |
 | `TestTablesIsolated` | internal/prompts/prompts_test.go:138 | wg.Wait |
-| `(*Supervisor).Stop` | internal/supervisor/supervisor.go:159 | s.wg.Wait |
+| `(*Supervisor).Stop` | internal/supervisor/supervisor.go:167 | s.wg.Wait |
 

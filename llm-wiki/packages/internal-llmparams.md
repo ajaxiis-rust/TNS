@@ -28,6 +28,8 @@
 | `TestParseSettingsEmbed` | function |
 | `TestParseSettingsKeys` | function |
 | `TestParseSettingsScalars` | function |
+| `TestParseSettingsSlots` | function |
+| `TestParseSettingsTemperatureUnset` | function |
 | `TestResolvePriority` | function |
 | `Timeout` | function |
 

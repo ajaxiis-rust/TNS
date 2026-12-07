@@ -7,13 +7,17 @@
 | Symbol | Kind |
 |--------|------|
 | `Check` | method |
+| `Close` | method |
+| `Check` | method |
 | `CheckErr` | method |
 | `Refusal` | method |
 | `Lemmatize` | method |
 | `Lemmatize` | method |
+| `Cache` | struct |
 | `Check` | function |
 | `Checker` | struct |
 | `Close` | function |
+| `DefaultCache` | function |
 | `Detector` | struct |
 | `HasNameTag` | function |
 | `IsRefusal` | function |
@@ -22,6 +26,7 @@
 | `LoadStoplist` | function |
 | `LoadStoplistProfile` | function |
 | `New` | function |
+| `NewCache` | function |
 | `NewDetector` | function |
 | `TestCheck` | function |
 | `TestCheckErr` | function |
@@ -31,6 +36,7 @@
 | `TestLoadStoplistProfile` | function |
 | `TestLoadStoplistProfileMissing16` | function |
 | `TestLoadStoplistProfileMissing21` | function |
+| `TestPackLemmatizerBinary` | function |
 | `TestRealProfileCensor` | function |
 | `TestRealRefusals` | function |
 | `TestRealStoplistProfile` | function |
@@ -38,5 +44,5 @@
 | `TestRefusalCachePerLanguage` | function |
 | `TestStoplistGolden` | function |
 
-**Internal symbols:** 26 (run `gograph focus internal/censor` for details)
+**Internal symbols:** 23 (run `gograph focus internal/censor` for details)
 

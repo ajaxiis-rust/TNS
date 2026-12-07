@@ -77,6 +77,7 @@
 | `EnsureSession` | function |
 | `EntryBookButton` | const |
 | `EntryHistoryTab` | const |
+| `ErrChapterNotFound` | var |
 | `ErrChapterNotOpen` | var |
 | `ErrChapterNotProcessed` | var |
 | `ErrChapterNotPublished` | var |
@@ -135,6 +136,7 @@
 | `ReadyDir` | function |
 | `RunEditOrder` | function |
 | `RunWakeupOrder` | function |
+| `SaveChapterText` | function |
 | `SaveClaim` | function |
 | `SaveEpilogue` | function |
 | `ScenePeaks` | function |
@@ -172,6 +174,7 @@
 | `TestPublish` | function |
 | `TestPublishGate` | function |
 | `TestRunWakeupOrder` | function |
+| `TestSaveChapterText` | function |
 | `TestSlotContextDeadline` | function |
 | `TestToc` | function |
 | `TestTrigger` | function |
@@ -199,5 +202,5 @@
 | `WorldStartedAt` | function |
 | `WriteDigest` | function |
 
-**Internal symbols:** 125 (run `gograph focus internal/book` for details)
+**Internal symbols:** 124 (run `gograph focus internal/book` for details)
 

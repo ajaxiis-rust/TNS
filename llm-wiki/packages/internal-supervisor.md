@@ -12,13 +12,19 @@
 | `Stop` | method |
 | `StopChild` | method |
 | `SwitchModel` | method |
+| `Kill` | method |
 | `Stop` | method |
 | `Wait` | method |
 | `After` | method |
 | `Now` | method |
+| `Kill` | method |
 | `Stop` | method |
 | `Wait` | method |
 | `Start` | method |
+| `Start` | method |
+| `Kill` | method |
+| `Stop` | method |
+| `Wait` | method |
 | `Start` | method |
 | `After` | method |
 | `Now` | method |
@@ -30,6 +36,7 @@
 | `Config` | struct |
 | `DefaultPollInterval` | const |
 | `DefaultReadyTimeout` | const |
+| `DefaultStopTimeout` | const |
 | `ErrAlreadyRunning` | var |
 | `ErrNotReady` | var |
 | `ErrStopped` | var |
@@ -42,15 +49,20 @@
 | `ReadyFunc` | type |
 | `Supervisor` | struct |
 | `TestCheckHealth` | function |
+| `TestCheckHealthTimeout` | function |
 | `TestCheckPortFree` | function |
+| `TestChildJournalClosed` | function |
+| `TestChildLogOpenErrorEvent` | function |
 | `TestChildLogPath` | function |
 | `TestLoadChildren` | function |
+| `TestLockErrorNotBusy` | function |
 | `TestNoShortReadyBudget` | function |
 | `TestRestart` | function |
 | `TestSecondInstance` | function |
 | `TestStatus` | function |
 | `TestStopChild` | function |
 | `TestStopOrder` | function |
+| `TestStopTimeoutKills` | function |
 | `TestSwitchModel` | function |
 | `TestSwitchModelRollback` | function |
 | `WithClock` | function |
@@ -58,5 +70,5 @@
 | `WithReady` | function |
 | `WithRunner` | function |
 
-**Internal symbols:** 43 (run `gograph focus internal/supervisor` for details)
+**Internal symbols:** 52 (run `gograph focus internal/supervisor` for details)
 

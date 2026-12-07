@@ -327,6 +327,8 @@
 | `TestEditCensor` | function |
 | `TestEditCensorNameTags` | function |
 | `TestEditChapterThroughEditorRoute` | function |
+| `TestEditPackBinary` | function |
+| `TestEditPackBinaryNoManifest` | function |
 | `TestEditor` | function |
 | `TestEditorJournal` | function |
 | `TestEditorJournalRefuse` | function |
@@ -416,5 +418,5 @@
 | `WriteComplementCard` | function |
 | `WriteComplementCardIfAbsent` | function |
 
-**Internal symbols:** 479 (run `gograph focus internal/workshop` for details)
+**Internal symbols:** 478 (run `gograph focus internal/workshop` for details)
 

@@ -2,67 +2,75 @@
 
 All indexed `errors.New`, `fmt.Errorf`, sentinel `var` declarations, and `panic` calls.
 
-Total: 1011 error sites.
+Total: 1033 error sites.
 
 | Message | Function | File |
 |---------|----------|------|
-| `tns65 lang: missing command (list)` | `runLang` | cmd/tns65/main.go:403 |
-| `tns65 lang list: no arguments expected` | `runLang` | cmd/tns65/main.go:408 |
-| `tns65 lang: unknown command %q` | `runLang` | cmd/tns65/main.go:412 |
-| `tns65 world: missing command (birth, list)` | `runWorld` | cmd/tns65/main.go:434 |
-| `tns65 world list: no arguments expected` | `runWorld` | cmd/tns65/main.go:441 |
-| `tns65 world: unknown command %q` | `runWorld` | cmd/tns65/main.go:445 |
-| `tns65 namepool: missing command (fill)` | `runNamePool` | cmd/tns65/main.go:472 |
-| `tns65 namepool: unknown command %q` | `runNamePool` | cmd/tns65/main.go:478 |
-| `tns65 namepool fill: unexpected argument %q` | `runNamePoolFill` | cmd/tns65/main.go:494 |
-| `tns65 namepool fill: флаг --world обязателен` | `runNamePoolFill` | cmd/tns65/main.go:497 |
-| `tns65 namepool fill: %w` | `runNamePoolFill` | cmd/tns65/main.go:506 |
-| `tns65 namepool fill: %w` | `runNamePoolFill` | cmd/tns65/main.go:512 |
-| `tns65 namepool fill: %w` | `runNamePoolFill` | cmd/tns65/main.go:516 |
-| `tns65 book: missing command (export)` | `runBook` | cmd/tns65/main.go:525 |
-| `tns65 book: unknown command %q` | `runBook` | cmd/tns65/main.go:531 |
-| `tns65 book export: unexpected argument %q` | `runBookExport` | cmd/tns65/main.go:547 |
-| `tns65 book export: флаг --world обязателен` | `runBookExport` | cmd/tns65/main.go:550 |
-| `tns65 book export: %w` | `runBookExport` | cmd/tns65/main.go:560 |
-| `tns65 book export: %w` | `runBookExport` | cmd/tns65/main.go:566 |
-| `tns65 world birth: флаг --ancketa обязателен` | `runWorldBirth` | cmd/tns65/main.go:586 |
-| `tns65 world birth: %w` | `runWorldBirth` | cmd/tns65/main.go:591 |
-| `tns65 world birth: чтение анкеты: %w` | `runWorldBirth` | cmd/tns65/main.go:595 |
-| `tns65 tunnel: unexpected argument %q` | `runTunnel` | cmd/tns65/main.go:635 |
-| `tns65 tunnel: %w` | `runTunnel` | cmd/tns65/main.go:640 |
-| `tns65 tunnel: %w` | `runTunnel` | cmd/tns65/main.go:643 |
-| `tns65 tunnel: start scripts/tunnel.sh: %w` | `runTunnelScript` | cmd/tns65/main.go:677 |
-| `tns65 tunnel: scripts/tunnel.sh: %w` | `runTunnelScript` | cmd/tns65/main.go:692 |
-| `tns65 swarm: missing task (forge-card, deepread)` | `runSwarm` | cmd/tns65/main.go:708 |
-| `tns65 swarm: unknown task %q` | `runSwarm` | cmd/tns65/main.go:716 |
-| `tns65 swarm %s: expected <literary_db> <payload_json>` | `launchSwarmTask` | cmd/tns65/main.go:725 |
+| `tns65 lang: missing command (list, build, rollback, pin)` | `runLang` | cmd/tns65/main.go:433 |
+| `tns65 lang list: no arguments expected` | `runLang` | cmd/tns65/main.go:438 |
+| `tns65 lang: unknown command %q` | `runLang` | cmd/tns65/main.go:448 |
+| `tns65 lang build: нужна версия MAJOR.MINOR.PATCH` | `runLangBuild` | cmd/tns65/main.go:488 |
+| `tns65 lang build: нужны файлы-пулы` | `runLangBuild` | cmd/tns65/main.go:492 |
+| `tns65 lang rollback: no arguments expected` | `runLangRollback` | cmd/tns65/main.go:521 |
+| `tns65 lang pin: пины не совпадают: %d` | `runLangPin` | cmd/tns65/main.go:550 |
+| `tns65 world: missing command (birth, list)` | `runWorld` | cmd/tns65/main.go:583 |
+| `tns65 world list: no arguments expected` | `runWorld` | cmd/tns65/main.go:590 |
+| `tns65 world: unknown command %q` | `runWorld` | cmd/tns65/main.go:594 |
+| `tns65 namepool: missing command (fill)` | `runNamePool` | cmd/tns65/main.go:621 |
+| `tns65 namepool: unknown command %q` | `runNamePool` | cmd/tns65/main.go:627 |
+| `tns65 namepool fill: unexpected argument %q` | `runNamePoolFill` | cmd/tns65/main.go:643 |
+| `tns65 namepool fill: флаг --world обязателен` | `runNamePoolFill` | cmd/tns65/main.go:646 |
+| `tns65 namepool fill: %w` | `runNamePoolFill` | cmd/tns65/main.go:655 |
+| `tns65 namepool fill: %w` | `runNamePoolFill` | cmd/tns65/main.go:661 |
+| `tns65 namepool fill: %w` | `runNamePoolFill` | cmd/tns65/main.go:665 |
+| `tns65 book: missing command (export)` | `runBook` | cmd/tns65/main.go:674 |
+| `tns65 book: unknown command %q` | `runBook` | cmd/tns65/main.go:680 |
+| `tns65 book export: unexpected argument %q` | `runBookExport` | cmd/tns65/main.go:696 |
+| `tns65 book export: флаг --world обязателен` | `runBookExport` | cmd/tns65/main.go:699 |
+| `tns65 book export: %w` | `runBookExport` | cmd/tns65/main.go:709 |
+| `tns65 book export: %w` | `runBookExport` | cmd/tns65/main.go:715 |
+| `tns65 world birth: флаг --ancketa обязателен` | `runWorldBirth` | cmd/tns65/main.go:735 |
+| `tns65 world birth: %w` | `runWorldBirth` | cmd/tns65/main.go:740 |
+| `tns65 world birth: чтение анкеты: %w` | `runWorldBirth` | cmd/tns65/main.go:744 |
+| `tns65 tunnel: unexpected argument %q` | `runTunnel` | cmd/tns65/main.go:784 |
+| `tns65 tunnel: %w` | `runTunnel` | cmd/tns65/main.go:789 |
+| `tns65 tunnel: %w` | `runTunnel` | cmd/tns65/main.go:792 |
+| `tns65 tunnel: start scripts/tunnel.sh: %w` | `runTunnelScript` | cmd/tns65/main.go:826 |
+| `tns65 tunnel: scripts/tunnel.sh: %w` | `runTunnelScript` | cmd/tns65/main.go:841 |
+| `tns65 swarm: missing task (forge-card, deepread)` | `runSwarm` | cmd/tns65/main.go:858 |
+| `tns65 swarm: unknown task %q` | `runSwarm` | cmd/tns65/main.go:866 |
+| `tns65 swarm %s: expected <literary_db> <payload_json>` | `launchSwarmTask` | cmd/tns65/main.go:880 |
 | `модель недоступна` | `TestRingStep` | cmd/tns65/ring_worker_test.go:106 |
+| `serve failed` | `TestAwaitCoreStop` | cmd/tns65/swarm_task_test.go:41 |
 | `лог ядра: %w` | `verneLaunchCore` | e2e/verne_test.go:392 |
 | `start core: %w` | `verneLaunchCore` | e2e/verne_test.go:401 |
 | `ядро на %s завершилось (код %v) до ...` | `verneLaunchCore` | e2e/verne_test.go:420 |
 | `ядро на %s завершилось после /api/h...` | `verneLaunchCore` | e2e/verne_test.go:433 |
 | `ядро не поднялось на %s\n%s` | `verneLaunchCore` | e2e/verne_test.go:443 |
-| `bank: выборка превысила бюджет: %v ...` | `(*Bank).Pick` | internal/bank/bank.go:216 |
-| `bank: выборка превысила бюджет: %v ...` | `(*Bank).PickScene` | internal/bank/bank.go:273 |
-| `%w: %v` | `ParseAnalysis` | internal/birth/analysis.go:94 |
-| `%w: %v` | `ParseAnalysis` | internal/birth/analysis.go:98 |
-| `%w: код %s не сходится со знаками �...` | `ParseAnalysis` | internal/birth/analysis.go:105 |
-| `%w: пустое поле voice.%s` | `ParseAnalysis` | internal/birth/analysis.go:117 |
-| `%w: нет оси %s` | `validateAnalysisProfile` | internal/birth/analysis.go:144 |
-| `%w: ось %s = %v вне [−1,1]` | `validateAnalysisProfile` | internal/birth/analysis.go:147 |
-| `%w: осей %d, want %d` | `validateAnalysisProfile` | internal/birth/analysis.go:151 |
-| `%w: канон метрик: %v` | `validateAnalysisProfile` | internal/birth/analysis.go:155 |
-| `%w: нет метрики %s` | `validateAnalysisProfile` | internal/birth/analysis.go:160 |
-| `%w: метрика %s = %v вне [−1,1]` | `validateAnalysisProfile` | internal/birth/analysis.go:163 |
-| `%w: метрик %d, want %d` | `validateAnalysisProfile` | internal/birth/analysis.go:167 |
-| `%w: пустая категория банка %s` | `validateBankCategory` | internal/birth/analysis.go:186 |
-| `%w: категория банка %s: строк %d, пр...` | `validateBankCategory` | internal/birth/analysis.go:189 |
-| `birth: нет хэндла мира для разбора...` | `StoreAnalysis` | internal/birth/analysis.go:203 |
-| `birth: собрать слой профиля: %w` | `StoreAnalysis` | internal/birth/analysis.go:215 |
-| `birth: канон метрик: %v` | `StoreAnalysis` | internal/birth/analysis.go:251 |
-| `birth: собрать весовую матрицу: %w` | `StoreAnalysis` | internal/birth/analysis.go:259 |
-| `birth: нет хэндла мира для чтения �...` | `ReadProfile` | internal/birth/analysis.go:274 |
-| `birth: разобрать слой профиля: %w` | `ReadProfile` | internal/birth/analysis.go:287 |
+| `%w: %v > %v` | `(*Bank).PickContext` | internal/bank/bank.go:484 |
+| `%w: %v: %v` | `(*Bank).budgetError` | internal/bank/bank.go:498 |
+| `%w: %v` | `(*Bank).budgetError` | internal/bank/bank.go:500 |
+| `%w: %v > %v` | `(*Bank).PickSceneContext` | internal/bank/bank.go:566 |
+| `%w: %v` | `ParseAnalysis` | internal/birth/analysis.go:118 |
+| `%w: %v` | `ParseAnalysis` | internal/birth/analysis.go:122 |
+| `%w: код %s не сходится со знаками �...` | `ParseAnalysis` | internal/birth/analysis.go:129 |
+| `%w: пустое поле voice.%s` | `ParseAnalysis` | internal/birth/analysis.go:141 |
+| `%w: нет оси %s` | `validateAnalysisProfile` | internal/birth/analysis.go:168 |
+| `%w: ось %s = %v вне [−1,1]` | `validateAnalysisProfile` | internal/birth/analysis.go:171 |
+| `%w: осей %d, want %d` | `validateAnalysisProfile` | internal/birth/analysis.go:175 |
+| `%w: канон метрик: %v` | `validateAnalysisProfile` | internal/birth/analysis.go:179 |
+| `%w: нет метрики %s` | `validateAnalysisProfile` | internal/birth/analysis.go:184 |
+| `%w: метрика %s = %v вне [−1,1]` | `validateAnalysisProfile` | internal/birth/analysis.go:187 |
+| `%w: метрик %d, want %d` | `validateAnalysisProfile` | internal/birth/analysis.go:191 |
+| `%w: пустая категория банка %s` | `validateBankCategory` | internal/birth/analysis.go:210 |
+| `%w: категория банка %s: строк %d, пр...` | `validateBankCategory` | internal/birth/analysis.go:213 |
+| `birth: нет хэндла мира для разбора...` | `StoreAnalysis` | internal/birth/analysis.go:228 |
+| `birth: собрать слой профиля: %w` | `StoreAnalysis` | internal/birth/analysis.go:240 |
+| `birth: собрать слой состояния: %w` | `StoreAnalysis` | internal/birth/analysis.go:244 |
+| `birth: канон метрик: %v` | `StoreAnalysis` | internal/birth/analysis.go:292 |
+| `birth: собрать весовую матрицу: %w` | `StoreAnalysis` | internal/birth/analysis.go:300 |
+| `birth: нет хэндла мира для чтения �...` | `ReadProfile` | internal/birth/analysis.go:315 |
+| `birth: разобрать слой профиля: %w` | `ReadProfile` | internal/birth/analysis.go:328 |
 | `birth: собрать леммы синопсиса: %w` | `writeLemmaMeta` | internal/birth/anchor.go:108 |
 | `birth: собрать пересечение лемм с ...` | `writeLemmaMeta` | internal/birth/anchor.go:117 |
 | `birth: эмбеддинг синопсиса: %w` | `selectAnchorWithLemmas` | internal/birth/anchor.go:152 |
@@ -90,22 +98,22 @@ Total: 1011 error sites.
 | `birth: маршалинг anchor_summary: %w` | `writeAnchorMeta` | internal/birth/anchormat.go:141 |
 | `birth: маршалинг anchor_verses: %w` | `writeAnchorMeta` | internal/birth/anchormat.go:145 |
 | `birth: маршалинг anchor_families: %w` | `writeAnchorMeta` | internal/birth/anchormat.go:149 |
-| `%w: %q` | `Birth` | internal/birth/birth.go:169 |
-| `%w: %q` | `Birth` | internal/birth/birth.go:174 |
-| `birth: убрать остаток каталога %s: %w` | `Birth` | internal/birth/birth.go:177 |
-| `birth: проверить каталог мира: %w` | `Birth` | internal/birth/birth.go:180 |
-| `birth: создать каталог мира: %w` | `Birth` | internal/birth/birth.go:198 |
-| `birth: метка состояния: %w` | `Birth` | internal/birth/birth.go:202 |
-| `birth: шаг %q упал (инъекция теста)` | `(*builder).run` | internal/birth/birth.go:332 |
-| `birth: шаг %q: %w` | `(*builder).run` | internal/birth/birth.go:335 |
-| `birth: вызовов слота прозы %d, ожид�...` | `checkNoProseAtBirth` | internal/birth/birth.go:551 |
-| `birth: открыть базу для гвардии пр...` | `checkNoProseAtBirth` | internal/birth/birth.go:555 |
-| `birth: проверить %s: %w` | `checkNoProseAtBirth` | internal/birth/birth.go:561 |
-| `birth: %s непуста: %d строк` | `checkNoProseAtBirth` | internal/birth/birth.go:564 |
-| `birth: маршалинг анкеты: %w` | `ancketaValues` | internal/birth/birth.go:574 |
-| `birth: разбор анкеты: %w` | `ancketaValues` | internal/birth/birth.go:578 |
-| `birth: ключ %q отсутствует в анкете` | `ancketaValues` | internal/birth/birth.go:590 |
-| `%w — заполните синопсис` | `withSynopsisHint` | internal/birth/birth.go:624 |
+| `%w: %q` | `Birth` | internal/birth/birth.go:170 |
+| `%w: %q` | `Birth` | internal/birth/birth.go:175 |
+| `birth: убрать остаток каталога %s: %w` | `Birth` | internal/birth/birth.go:178 |
+| `birth: проверить каталог мира: %w` | `Birth` | internal/birth/birth.go:181 |
+| `birth: создать каталог мира: %w` | `Birth` | internal/birth/birth.go:199 |
+| `birth: метка состояния: %w` | `Birth` | internal/birth/birth.go:203 |
+| `birth: шаг %q упал (инъекция теста)` | `(*builder).run` | internal/birth/birth.go:335 |
+| `birth: шаг %q: %w` | `(*builder).run` | internal/birth/birth.go:338 |
+| `birth: вызовов слота прозы %d, ожид�...` | `checkNoProseAtBirth` | internal/birth/birth.go:554 |
+| `birth: открыть базу для гвардии пр...` | `checkNoProseAtBirth` | internal/birth/birth.go:558 |
+| `birth: проверить %s: %w` | `checkNoProseAtBirth` | internal/birth/birth.go:564 |
+| `birth: %s непуста: %d строк` | `checkNoProseAtBirth` | internal/birth/birth.go:567 |
+| `birth: маршалинг анкеты: %w` | `ancketaValues` | internal/birth/birth.go:577 |
+| `birth: разбор анкеты: %w` | `ancketaValues` | internal/birth/birth.go:581 |
+| `birth: ключ %q отсутствует в анкете` | `ancketaValues` | internal/birth/birth.go:593 |
+| `%w — заполните синопсис` | `withSynopsisHint` | internal/birth/birth.go:627 |
 | `slot down` | `TestBirthLocalPreset` | internal/birth/birth_local_test.go:24 |
 | `нет контрольной суммы базы %s` | `VerifyBaseChecksum` | internal/birth/checksum.go:26 |
 | `читать базу языка для контроль�...` | `VerifyBaseChecksum` | internal/birth/checksum.go:35 |
@@ -169,12 +177,12 @@ Total: 1011 error sites.
 | `book: размерность вектора главы %d...` | `claimDrift` | internal/book/claim.go:373 |
 | `book: world_meta.synopsis не найден` | `claimSynopsis` | internal/book/claim.go:422 |
 | `book: разбор world_meta.synopsis: %w` | `claimSynopsis` | internal/book/claim.go:429 |
-| `book: нет хэндла мира` | `DeepRead` | internal/book/deepread.go:131 |
-| `book: id главы не задан` | `DeepRead` | internal/book/deepread.go:134 |
-| `book: реплика для разбора пуста` | `DeepRead` | internal/book/deepread.go:137 |
-| `book: слот разбора не подключён` | `DeepRead` | internal/book/deepread.go:152 |
-| `book: выход разбора не JSON: %w` | `DeepRead` | internal/book/deepread.go:169 |
-| `book: цитата поля %q не является по...` | `validateDeepRead` | internal/book/deepread.go:225 |
+| `book: нет хэндла мира` | `DeepRead` | internal/book/deepread.go:130 |
+| `book: id главы не задан` | `DeepRead` | internal/book/deepread.go:133 |
+| `book: реплика для разбора пуста` | `DeepRead` | internal/book/deepread.go:136 |
+| `book: слот разбора не подключён` | `DeepRead` | internal/book/deepread.go:151 |
+| `book: выход разбора не JSON: %w` | `DeepRead` | internal/book/deepread.go:168 |
+| `book: цитата поля %q не является по...` | `validateDeepRead` | internal/book/deepread.go:224 |
 | `book: нет хэндла мира` | `WriteDigest` | internal/book/digest.go:74 |
 | `book: id главы не задан` | `WriteDigest` | internal/book/digest.go:77 |
 | `book: нет хэндла мира` | `BuildDigest` | internal/book/digest.go:101 |
@@ -187,6 +195,9 @@ Total: 1011 error sites.
 | `book: заказ edit без id главы` | `editOrderChapterID` | internal/book/editor_runner.go:54 |
 | `book: нет хэндла мира` | `ApplyPlayerEdits` | internal/book/edits.go:48 |
 | `book: id главы не задан` | `ApplyPlayerEdits` | internal/book/edits.go:51 |
+| `book: нет хэндла мира` | `SaveChapterText` | internal/book/edits.go:262 |
+| `book: id главы не задан` | `SaveChapterText` | internal/book/edits.go:265 |
+| `book: пустой текст главы` | `SaveChapterText` | internal/book/edits.go:268 |
 | `book: нет хэндла мира` | `SaveEpilogue` | internal/book/epilogue.go:40 |
 | `book: заголовок эпилога не задан` | `SaveEpilogue` | internal/book/epilogue.go:43 |
 | `book: текст эпилога не задан` | `SaveEpilogue` | internal/book/epilogue.go:46 |
@@ -226,28 +237,28 @@ Total: 1011 error sites.
 | `book: нет хэндла мира` | `List` | internal/book/toc.go:26 |
 | `book: нет хэндла мира` | `OpenChapterText` | internal/book/toc.go:56 |
 | `book: id главы не задан` | `OpenChapterText` | internal/book/toc.go:59 |
-| `book: нет хэндла мира` | `EnsureSession` | internal/book/wake.go:133 |
-| `book: время прихода не задано` | `EnsureSession` | internal/book/wake.go:136 |
-| `book: нет хэндла мира` | `OpenChapter` | internal/book/wake.go:163 |
-| `book: день главы не задан` | `OpenChapter` | internal/book/wake.go:171 |
-| `book: нет хэндла мира` | `PrologueText` | internal/book/wake.go:219 |
-| `book: world_meta.prologue не найден` | `PrologueText` | internal/book/wake.go:224 |
-| `book: разбор world_meta.prologue: %w` | `PrologueText` | internal/book/wake.go:230 |
-| `book: нет хэндла мира` | `EnqueueWakeForge` | internal/book/wake.go:240 |
-| `book: id главы для пробуждения не з...` | `EnqueueWakeForge` | internal/book/wake.go:243 |
-| `book: нет хэндла мира` | `ForgeWakeup` | internal/book/wake.go:262 |
-| `book: id главы для пробуждения не з...` | `ForgeWakeup` | internal/book/wake.go:265 |
-| `book: время ковки не задано` | `ForgeWakeup` | internal/book/wake.go:268 |
-| `book: нет хэндла мира` | `LoadWakeup` | internal/book/wake.go:284 |
-| `book: id главы не задан` | `LoadWakeup` | internal/book/wake.go:287 |
-| `book: нет хэндла мира` | `DeliverWakeup` | internal/book/wake.go:313 |
-| `book: id главы не задан` | `DeliverWakeup` | internal/book/wake.go:316 |
-| `book: нужны часы для пассивного о�...` | `DeliverWakeup` | internal/book/wake.go:324 |
-| `book: ковка не готова и нет слота �...` | `serveWakeup` | internal/book/wake.go:343 |
-| `book: заказ wakeup без мира и слота м�...` | `RunWakeupOrder` | internal/book/wake.go:383 |
-| `book: payload заказа wakeup: %w` | `RunWakeupOrder` | internal/book/wake.go:388 |
-| `book: заказ wakeup без id главы` | `RunWakeupOrder` | internal/book/wake.go:392 |
-| `book: глава %d для пробуждения не н...` | `loadWakeChapter` | internal/book/wake.go:423 |
+| `book: нет хэндла мира` | `EnsureSession` | internal/book/wake.go:132 |
+| `book: время прихода не задано` | `EnsureSession` | internal/book/wake.go:135 |
+| `book: нет хэндла мира` | `OpenChapter` | internal/book/wake.go:162 |
+| `book: день главы не задан` | `OpenChapter` | internal/book/wake.go:170 |
+| `book: нет хэндла мира` | `PrologueText` | internal/book/wake.go:218 |
+| `book: world_meta.prologue не найден` | `PrologueText` | internal/book/wake.go:223 |
+| `book: разбор world_meta.prologue: %w` | `PrologueText` | internal/book/wake.go:229 |
+| `book: нет хэндла мира` | `EnqueueWakeForge` | internal/book/wake.go:239 |
+| `book: id главы для пробуждения не з...` | `EnqueueWakeForge` | internal/book/wake.go:242 |
+| `book: нет хэндла мира` | `ForgeWakeup` | internal/book/wake.go:261 |
+| `book: id главы для пробуждения не з...` | `ForgeWakeup` | internal/book/wake.go:264 |
+| `book: время ковки не задано` | `ForgeWakeup` | internal/book/wake.go:267 |
+| `book: нет хэндла мира` | `LoadWakeup` | internal/book/wake.go:283 |
+| `book: id главы не задан` | `LoadWakeup` | internal/book/wake.go:286 |
+| `book: нет хэндла мира` | `DeliverWakeup` | internal/book/wake.go:312 |
+| `book: id главы не задан` | `DeliverWakeup` | internal/book/wake.go:315 |
+| `book: нужны часы для пассивного о�...` | `DeliverWakeup` | internal/book/wake.go:323 |
+| `book: ковка не готова и нет слота �...` | `serveWakeup` | internal/book/wake.go:342 |
+| `book: заказ wakeup без мира и слота м�...` | `RunWakeupOrder` | internal/book/wake.go:382 |
+| `book: payload заказа wakeup: %w` | `RunWakeupOrder` | internal/book/wake.go:387 |
+| `book: заказ wakeup без id главы` | `RunWakeupOrder` | internal/book/wake.go:391 |
+| `book: глава %d для пробуждения не н...` | `loadWakeChapter` | internal/book/wake.go:422 |
 | `book: нет хэндла мира` | `OpenWindow` | internal/book/window.go:82 |
 | `book: неизвестная точка входа окна` | `OpenWindow` | internal/book/window.go:85 |
 | `cast: нет хэндла литературной базы` | `Build` | internal/cast/build.go:120 |
@@ -281,10 +292,13 @@ Total: 1011 error sites.
 | `cast: упоминание без героя или ку�...` | `InsertMention` | internal/cast/store.go:165 |
 | `cast: нет хэндла литературной базы` | `InsertRole` | internal/cast/store.go:176 |
 | `cast: роль без героя или названия` | `InsertRole` | internal/cast/store.go:179 |
-| `лемматизатор недоступен` | `(errLemmatizer).Lemmatize` | internal/censor/censor_test.go:130 |
-| `db: bad migration filename %q: %w` | `Migrate` | internal/db/migrate.go:58 |
-| `db: нет хэндла для миграции` | `(*Handle).EnsureMigrated` | internal/db/migrate.go:131 |
-| `db: миграции базы %q не определены` | `(*Handle).EnsureMigrated` | internal/db/migrate.go:135 |
+| `лемматизатор недоступен` | `(errLemmatizer).Lemmatize` | internal/censor/censor_test.go:131 |
+| `db: bad migration filename %q: %w` | `migrateFS` | internal/db/migrate.go:71 |
+| `db: migration %s/%s: %w` | `migrateFS` | internal/db/migrate.go:75 |
+| `db: migration %s: %w` | `migrateFS` | internal/db/migrate.go:109 |
+| `db: migration %s: %w` | `migrateFS` | internal/db/migrate.go:114 |
+| `db: нет хэндла для миграции` | `(*Handle).EnsureMigrated` | internal/db/migrate.go:146 |
+| `db: миграции базы %q не определены` | `(*Handle).EnsureMigrated` | internal/db/migrate.go:150 |
 | `deepread: режим походов %q вне списк�...` | `MapRole` | internal/deepread/bookmap.go:68 |
 | `deepread: карта книги: book_id %d` | `BuildBookMap` | internal/deepread/bookmap.go:151 |
 | `deepread: карта книги %d: %w` | `BuildBookMap` | internal/deepread/bookmap.go:176 |
@@ -415,26 +429,26 @@ Total: 1011 error sites.
 | `deepread: прогон разбора без функции` | `RunOnce` | internal/deepread/key.go:324 |
 | `обрыв разбора` | `TestDeepreadKey` | internal/deepread/key_test.go:280 |
 | `deepread: лемматизация строки %d: %w` | `(*Run).lemmatizeText` | internal/deepread/lemmas.go:126 |
-| `deepread: пороги рейтинга вне 0..1: rati...` | `validateRatingConfig` | internal/deepread/run.go:140 |
-| `deepread: разбор книги: book_id %d` | `RunPipeline` | internal/deepread/run.go:175 |
-| `deepread: разбор книги %d: нет чанков` | `RunPipeline` | internal/deepread/run.go:178 |
-| `deepread: лемма-слой: %w` | `runLayers` | internal/deepread/run.go:298 |
-| `deepread: лемма-слой: %w` | `runLayers` | internal/deepread/run.go:301 |
-| `deepread: разбор книги %d: чанк %d без ...` | `resolveChunks` | internal/deepread/run.go:550 |
-| `deepread: разбор книги %d: ord %d` | `resolveChunks` | internal/deepread/run.go:553 |
-| `deepread: хеш чанка %d/%d: %w` | `chunkRowID` | internal/deepread/run.go:589 |
-| `deepread: строка чанка %d/%d: %w` | `chunkRowID` | internal/deepread/run.go:594 |
-| `deepread: строка чанка %d/%d: %w` | `chunkRowID` | internal/deepread/run.go:600 |
-| `deepread: строка чанка %d/%d: %w` | `chunkRowID` | internal/deepread/run.go:604 |
-| `deepread: пак разбора %s: %w` | `resolveRunPaths` | internal/deepread/run.go:633 |
-| `deepread: сводка: чанки: %w` | `summarize` | internal/deepread/run.go:822 |
-| `deepread: сводка: сцены: %w` | `summarize` | internal/deepread/run.go:825 |
-| `deepread: сводка: персонажи: %w` | `summarize` | internal/deepread/run.go:828 |
-| `deepread: сводка: staging: %w` | `summarize` | internal/deepread/run.go:831 |
-| `deepread: сводка: полосы: %w` | `summarize` | internal/deepread/run.go:838 |
-| `deepread: сводка: полосы: %w` | `summarize` | internal/deepread/run.go:845 |
-| `deepread: сводка: полосы: %w` | `summarize` | internal/deepread/run.go:855 |
-| `deepread: сводка разбора: %w` | `writeSummary` | internal/deepread/run.go:890 |
+| `deepread: пороги рейтинга вне 0..1: rati...` | `validateRatingConfig` | internal/deepread/run.go:145 |
+| `deepread: разбор книги: book_id %d` | `RunPipeline` | internal/deepread/run.go:180 |
+| `deepread: разбор книги %d: нет чанков` | `RunPipeline` | internal/deepread/run.go:183 |
+| `deepread: лемма-слой: %w` | `runLayers` | internal/deepread/run.go:303 |
+| `deepread: лемма-слой: %w` | `runLayers` | internal/deepread/run.go:306 |
+| `deepread: разбор книги %d: чанк %d без ...` | `resolveChunks` | internal/deepread/run.go:555 |
+| `deepread: разбор книги %d: ord %d` | `resolveChunks` | internal/deepread/run.go:558 |
+| `deepread: хеш чанка %d/%d: %w` | `chunkRowID` | internal/deepread/run.go:594 |
+| `deepread: строка чанка %d/%d: %w` | `chunkRowID` | internal/deepread/run.go:599 |
+| `deepread: строка чанка %d/%d: %w` | `chunkRowID` | internal/deepread/run.go:605 |
+| `deepread: строка чанка %d/%d: %w` | `chunkRowID` | internal/deepread/run.go:609 |
+| `deepread: пак разбора %s: %w` | `resolveRunPaths` | internal/deepread/run.go:642 |
+| `deepread: сводка: чанки: %w` | `summarize` | internal/deepread/run.go:811 |
+| `deepread: сводка: сцены: %w` | `summarize` | internal/deepread/run.go:814 |
+| `deepread: сводка: персонажи: %w` | `summarize` | internal/deepread/run.go:817 |
+| `deepread: сводка: staging: %w` | `summarize` | internal/deepread/run.go:820 |
+| `deepread: сводка: полосы: %w` | `summarize` | internal/deepread/run.go:827 |
+| `deepread: сводка: полосы: %w` | `summarize` | internal/deepread/run.go:834 |
+| `deepread: сводка: полосы: %w` | `summarize` | internal/deepread/run.go:844 |
+| `deepread: сводка разбора: %w` | `writeSummary` | internal/deepread/run.go:879 |
 | `deepread: пороги salience: NaN` | `validateSalienceConfig` | internal/deepread/salience.go:66 |
 | `deepread: senses_margin %g: нужно 0 ≤ senses_margi...` | `validateSalienceConfig` | internal/deepread/salience.go:69 |
 | `deepread: senses_embed_weight %g: нужно senses_embed...` | `validateSalienceConfig` | internal/deepread/salience.go:72 |
@@ -532,10 +546,18 @@ Total: 1011 error sites.
 | `embedserver: %w` | `checkHealth` | internal/embedserver/embedserver.go:125 |
 | `embedserver: bad base url %q` | `checkHealth` | internal/embedserver/embedserver.go:129 |
 | `embedserver: пулинг не тот: близкие ф�...` | `checkPooling` | internal/embedserver/embedserver.go:179 |
+| `enginepath: рабочий каталог: %w` | `Root` | internal/enginepath/enginepath.go:29 |
+| `enginepath: go.mod не найден от %s` | `RootFrom` | internal/enginepath/enginepath.go:47 |
 | `geo: dayNormKm %v вне диапазона [%v, %v]` | `CheckDayNorm` | internal/geo/days.go:35 |
 | `geo: разбор world_meta.%s: %w` | `ReadDayNorm` | internal/geo/days.go:84 |
 | `geo: промпт содержит запретную п�...` | `CheckPrompt` | internal/geo/days.go:107 |
-| `модель недоступна` | `TestBuildTranslateDegrade` | internal/langpack/langpack_test.go:288 |
+| `langpack: build: %w` | `translatePool` | internal/langpack/build.go:96 |
+| `слот вернул %d строк на %d` | `translatePool` | internal/langpack/build.go:111 |
+| `langpack: build: %w` | `translatePool` | internal/langpack/build.go:131 |
+| `модель недоступна` | `TestBuildTranslateDegrade` | internal/langpack/langpack_test.go:282 |
+| `модель недоступна` | `TestBuildBatchTranslateDegrade` | internal/langpack/langpack_test.go:358 |
+| `langpack: pin: %s нет в manifest.json` | `Pin` | internal/langpack/pin.go:30 |
+| `langpack: pin: %s: %w` | `Pin` | internal/langpack/pin.go:34 |
 | `langpack: invalid version %q` | `validateVersion` | internal/langpack/versions.go:19 |
 | `langpack: invalid version %q` | `validateVersion` | internal/langpack/versions.go:23 |
 | `langpack: invalid version %q` | `validateVersion` | internal/langpack/versions.go:26 |
@@ -545,9 +567,9 @@ Total: 1011 error sites.
 | `langpack: rollback: verify %s: %w` | `Rollback` | internal/langpack/versions.go:114 |
 | `lemmarpc: bad request: %w` | `ReadRequest` | internal/lemmarpc/protocol.go:62 |
 | `lemmarpc: bad response: %w` | `ReadResponse` | internal/lemmarpc/protocol.go:80 |
-| `models: адрес эмбеддера: %w` | `newClient` | internal/models/embed.go:56 |
-| `embedder status %d` | `(*Client).Embed` | internal/models/embed.go:96 |
-| `embedder returned dim %d, want %d` | `(*Client).Embed` | internal/models/embed.go:107 |
+| `models: адрес эмбеддера: %w` | `newClient` | internal/models/embed.go:57 |
+| `embedder status %d` | `(*Client).Embed` | internal/models/embed.go:97 |
+| `embedder returned dim %d, want %d` | `(*Client).Embed` | internal/models/embed.go:108 |
 | `models: загрузка: пустой url` | `DownloadFile` | internal/models/fetch.go:107 |
 | `models: загрузка: пустой путь назн�...` | `DownloadFile` | internal/models/fetch.go:111 |
 | `models: загрузка: url %q` | `DownloadFile` | internal/models/fetch.go:115 |
@@ -584,20 +606,16 @@ Total: 1011 error sites.
 | `models: слияние: %w` | `mergeParts` | internal/models/fetch.go:555 |
 | `models: слияние: %w` | `mergeParts` | internal/models/fetch.go:558 |
 | `models: адрес провайдера %q` | `NewOpenAIClientTimeout` | internal/models/openai.go:50 |
-| `%w: status %d` | `(*OpenAIClient).StreamParams` | internal/models/openai.go:168 |
-| `%w: status %d` | `(*OpenAIClient).StreamParams` | internal/models/openai.go:170 |
-| `models: адрес провайдера %q` | `ListOpenAIModels` | internal/models/openai.go:243 |
-| `%w: status %d` | `ListOpenAIModels` | internal/models/openai.go:260 |
-| `%w: list models: status %d` | `ListOpenAIModels` | internal/models/openai.go:262 |
-| `%w: %w` | `ListOpenAIModels` | internal/models/openai.go:266 |
-| `models: список моделей: %w` | `ListOpenAIModels` | internal/models/openai.go:270 |
-| `models: адрес провайдера: %w` | `NewProviderClientTimeout` | internal/models/provider.go:206 |
-| `%w: status %d` | `(*ProviderClient).StreamParams` | internal/models/provider.go:352 |
-| `%w: status %d` | `(*ProviderClient).StreamParams` | internal/models/provider.go:354 |
-| `%w: %w` | `classifyDoErr` | internal/models/provider.go:380 |
-| `conn refused` | `TestProviderContract` | internal/models/provider_test.go:256 |
-| `models: адрес слота прозы: %w` | `NewWeaverTimeout` | internal/models/weaver.go:47 |
-| `models: слот прозы status %d` | `(*Weaver).StreamParams` | internal/models/weaver.go:116 |
+| `models: адрес провайдера %q` | `ListOpenAIModels` | internal/models/openai.go:245 |
+| `%w: status %d` | `ListOpenAIModels` | internal/models/openai.go:262 |
+| `%w: list models: status %d` | `ListOpenAIModels` | internal/models/openai.go:264 |
+| `%w: %w` | `ListOpenAIModels` | internal/models/openai.go:268 |
+| `models: список моделей: %w` | `ListOpenAIModels` | internal/models/openai.go:272 |
+| `models: адрес провайдера: %w` | `NewProviderClientTimeout` | internal/models/provider.go:146 |
+| `%w: %w` | `classifyDoErr` | internal/models/provider.go:378 |
+| `conn refused` | `TestProviderContract` | internal/models/provider_test.go:87 |
+| `models: адрес слота прозы: %w` | `NewWeaverTimeout` | internal/models/weaver.go:48 |
+| `models: слот прозы status %d` | `(*Weaver).StreamParams` | internal/models/weaver.go:121 |
 | `namepool: нет хэндла литературной б...` | `Fill` | internal/namepool/pool.go:46 |
 | `paganel: хэндл мира не задан` | `BuildAtlasView` | internal/paganel/atlas_view.go:78 |
 | `paganel: читать places: %w` | `readAtlasPlaces` | internal/paganel/atlas_view.go:126 |
@@ -630,7 +648,7 @@ Total: 1011 error sites.
 | `paganel: заявленный срок %v вне допу...` | `validateCorridorPlan` | internal/paganel/corridor.go:163 |
 | `paganel: сумма дней маршрута %.2f бол...` | `validateCorridorPlan` | internal/paganel/corridor.go:166 |
 | `paganel: %w` | `NewDaysCalc` | internal/paganel/days.go:23 |
-| `paganel: протокол %q не поддерживае�...` | `newScoutSlot` | internal/paganel/deep_scout.go:348 |
+| `paganel: протокол %q не поддерживае�...` | `newScoutSlot` | internal/paganel/deep_scout.go:362 |
 | `разведка вернула статус %d` | `(*liveSlot).Stream` | internal/paganel/deep_scout_test.go:45 |
 | `paganel: хэндл ковки не задан` | `(*ForgeRing).Forge` | internal/paganel/forge_ring.go:152 |
 | `paganel: слот ковки кольца не подкл...` | `(*ForgeRing).Forge` | internal/paganel/forge_ring.go:155 |
@@ -706,76 +724,77 @@ Total: 1011 error sites.
 | `paganel: текущее кольцо: %w` | `CurrentRing` | internal/paganel/rings.go:173 |
 | `paganel: очередь колец: %w` | `HasPendingRing` | internal/paganel/rings.go:188 |
 | `paganel: следующее кольцо: %w` | `NextQueuedRing` | internal/paganel/rings.go:207 |
-| `paganel: режим походов %q вне списка...` | `ScoutTask` | internal/paganel/scout_route.go:28 |
+| `paganel: режим походов %q вне списка...` | `ScoutTask` | internal/paganel/scout_route.go:26 |
 | `paganel: build_budget %q не число` | `parsePaganelSection` | internal/paganel/settings.go:83 |
 | `paganel: build_budget %d вне допустимого` | `parsePaganelSection` | internal/paganel/settings.go:86 |
-| `portgate: bad local_address` | `parseLocalAddr` | internal/portgate/portgate_linux.go:86 |
-| `portgate: bad ip length` | `parseLocalAddr` | internal/portgate/portgate_linux.go:108 |
-| `portgate: bad ip hex length` | `decodeHexIP` | internal/portgate/portgate_linux.go:119 |
+| `portgate: запись ports.whitelist %q: %w` | `validateWhitelist` | internal/portgate/portgate.go:140 |
+| `portgate: запись ports.whitelist %q не loopback` | `validateWhitelist` | internal/portgate/portgate.go:143 |
+| `portgate: bad local_address` | `parseLocalAddr` | internal/portgate/portgate_linux.go:117 |
+| `portgate: bad ip length` | `parseLocalAddr` | internal/portgate/portgate_linux.go:139 |
+| `portgate: bad ip hex length` | `decodeHexIP` | internal/portgate/portgate_linux.go:150 |
+| `нет /proc/net/tcp` | `TestCollectErrorLogged` | internal/portgate/portgate_test.go:204 |
 | `prompts: %s: %w` | `LoadTable` | internal/prompts/prompts.go:45 |
 | `prompts: %s: %w` | `LoadTable` | internal/prompts/prompts.go:49 |
-| `providerroute: провайдер %q не найден в...` | `slotClientFactory` | internal/providerroute/router.go:117 |
-| `providerroute: провайдер %q не отдаёт м...` | `slotClientFactory` | internal/providerroute/router.go:128 |
-| `нет подставного клиента %q` | `testRouter` | internal/providerroute/router_test.go:100 |
-| `%w: status 500` | `TestRouterFailover` | internal/providerroute/router_test.go:246 |
-| `%w: status 429` | `TestRouterQuarantine429` | internal/providerroute/router_test.go:281 |
-| `%w: status 401` | `TestRouterKeyRejectedUntilRestart` | internal/providerroute/router_test.go:358 |
-| `%w: status 402` | `TestRouterOutOfCreditUntilRestart` | internal/providerroute/router_test.go:377 |
-| `%w: status 502` | `TestRouterAllFail` | internal/providerroute/router_test.go:424 |
-| `%w: status 503` | `TestRouterAllFail` | internal/providerroute/router_test.go:425 |
-| `%w: status 400` | `TestRouterNoFailoverOn400` | internal/providerroute/router_test.go:486 |
-| `%w: задача %s` | `(*RoutedProseSlot).StreamParams` | internal/providerroute/slot.go:45 |
-| `%w: задача %s: %w` | `(*RoutedProseSlot).StreamParams` | internal/providerroute/slot.go:80 |
-| `sediment: лишние данные после JSON-ве�...` | `parseVerdict` | internal/sediment/autocritic.go:205 |
-| `sediment: неизвестный вердикт %q` | `parseVerdict` | internal/sediment/autocritic.go:211 |
+| `providerroute: чтение %s: %w` | `readSettingsKeys` | internal/providerroute/route.go:196 |
+| `providerroute: %s:%d: строка без знака =` | `readSettingsKeys` | internal/providerroute/route.go:205 |
+| `providerroute: провайдер %q не найден в...` | `slotClientFactory` | internal/providerroute/router.go:154 |
+| `providerroute: провайдер %q не отдаёт м...` | `slotClientFactory` | internal/providerroute/router.go:165 |
+| `нет подставного клиента %q` | `testRouter` | internal/providerroute/router_test.go:101 |
+| `%w: status 429` | `TestStatusAndRetryAfterFromField` | internal/providerroute/router_test.go:584 |
+| `%w: задача %s` | `(*RoutedProseSlot).StreamParams` | internal/providerroute/slot.go:46 |
+| `%w: задача %s: %w` | `(*RoutedProseSlot).StreamParams` | internal/providerroute/slot.go:81 |
+| `sediment: лишние данные после JSON-ве�...` | `parseVerdict` | internal/sediment/autocritic.go:196 |
+| `sediment: неизвестный вердикт %q` | `parseVerdict` | internal/sediment/autocritic.go:202 |
 | `заготовок больше нет` | `(*fakeAutocriticSlot).Generate` | internal/sediment/autocritic_test.go:32 |
-| `sediment: идемпотентность: %w` | `(*Pipeline).Run` | internal/sediment/pipeline.go:68 |
-| `%w: status=%q` | `(*Pipeline).Run` | internal/sediment/pipeline.go:84 |
-| `sediment: очистка: %w` | `(*Pipeline).Run` | internal/sediment/pipeline.go:89 |
-| `sediment: дедуп: %w` | `(*Pipeline).Run` | internal/sediment/pipeline.go:97 |
-| `sediment: дедуп: %w` | `(*Pipeline).Run` | internal/sediment/pipeline.go:101 |
+| `sediment: идемпотентность: %w` | `(*Pipeline).Run` | internal/sediment/pipeline.go:69 |
+| `%w: status=%q` | `(*Pipeline).Run` | internal/sediment/pipeline.go:85 |
+| `sediment: очистка: %w` | `(*Pipeline).Run` | internal/sediment/pipeline.go:90 |
+| `sediment: дедуп: %w` | `(*Pipeline).Run` | internal/sediment/pipeline.go:98 |
+| `sediment: дедуп: %w` | `(*Pipeline).Run` | internal/sediment/pipeline.go:102 |
+| `sediment: вектор: %w` | `(*Pipeline).Run` | internal/sediment/pipeline.go:113 |
 | `sediment: эмбеддер не задан` | `Vectorize` | internal/sediment/vector.go:17 |
 | `sediment: эмбеддинг очищенной запи�...` | `Vectorize` | internal/sediment/vector.go:21 |
 | `sediment: размерность вектора %d, want %d` | `Vectorize` | internal/sediment/vector.go:24 |
 | `sediment: размерность вектора %d, want %d` | `VectorBlob` | internal/sediment/vector.go:32 |
 | `sediment: длина BLOB %d не кратна 4` | `VectorFromBlob` | internal/sediment/vector.go:44 |
-| `%w: %s` | `Write` | internal/sediment/write.go:45 |
-| `senses: %s: %w` | `Load` | internal/senses/senses.go:112 |
-| `senses: %s: версия схемы %d, ожидалась 1` | `Load` | internal/senses/senses.go:115 |
-| `senses: %s: словарь смыслов пуст` | `Load` | internal/senses/senses.go:118 |
-| `senses: %s: смысл %d: пустая лемма` | `Load` | internal/senses/senses.go:130 |
-| `senses: %s: %s/%s: пустая часть речи` | `Load` | internal/senses/senses.go:133 |
-| `senses: %s: %s: пустое имя смысла` | `Load` | internal/senses/senses.go:136 |
-| `senses: %s: %s/%s: категория %q вне канона` | `Load` | internal/senses/senses.go:139 |
-| `senses: %s: %s/%s: триггеров %d, нужно не...` | `Load` | internal/senses/senses.go:143 |
-| `senses: %s: %s/%s: триггер без леммы` | `Load` | internal/senses/senses.go:151 |
-| `senses: %s: %s/%s: триггер %q: вес %g вне %g...` | `Load` | internal/senses/senses.go:154 |
-| `senses: %s: %s/%s: триггер %q повторяется` | `Load` | internal/senses/senses.go:158 |
-| `senses: %s: смысл %s/%s/%s повторяется` | `Load` | internal/senses/senses.go:167 |
-| `senses: контексты смыслов без слов...` | `LoadContexts` | internal/senses/vectors.go:56 |
-| `senses: %s: %w` | `LoadContexts` | internal/senses/vectors.go:65 |
-| `senses: %s: версия схемы %d, ожидалась 1` | `LoadContexts` | internal/senses/vectors.go:68 |
-| `senses: %s: контексты смыслов пусты` | `LoadContexts` | internal/senses/vectors.go:71 |
-| `senses: %s: контексты %d: пустые лемм�...` | `LoadContexts` | internal/senses/vectors.go:80 |
-| `senses: %s: %s/%s/%s: смысла нет в словаре` | `LoadContexts` | internal/senses/vectors.go:83 |
-| `senses: %s: контексты смысла %s/%s/%s по...` | `LoadContexts` | internal/senses/vectors.go:87 |
-| `senses: %s: %s/%s/%s: контекстов %d, нужно...` | `LoadContexts` | internal/senses/vectors.go:91 |
-| `senses: %s: %s/%s/%s: пустой контекст` | `LoadContexts` | internal/senses/vectors.go:99 |
-| `senses: %s: %s/%s/%s: контекст %q повторя�...` | `LoadContexts` | internal/senses/vectors.go:102 |
-| `senses: %s: %s/%s/%s: имя собственное в к...` | `LoadContexts` | internal/senses/vectors.go:106 |
-| `senses: %s: у смысла %s/%s нет контекст...` | `LoadContexts` | internal/senses/vectors.go:118 |
-| `эмбеддер недоступен` | `(*failEmbed).Embed` | internal/senses/vectors_test.go:70 |
-| `structural: family_primary не указан` | `(Composition).Validate` | internal/structural/composition.go:60 |
-| `structural: pattern_secondary %q совпадает с fa...` | `(Composition).Validate` | internal/structural/composition.go:63 |
-| `structural: техника %q вне списка` | `(Composition).Validate` | internal/structural/composition.go:66 |
-| `structural: моральная позиция %q вне �...` | `(Composition).Validate` | internal/structural/composition.go:69 |
-| `structural: нет хэндла мира` | `BumpUsage` | internal/structural/drift.go:38 |
-| `structural: область счётчика %q вне ('c...` | `BumpUsage` | internal/structural/drift.go:41 |
-| `structural: семейство счётчика не за...` | `BumpUsage` | internal/structural/drift.go:44 |
-| `structural: нет хэндла мира` | `Usage` | internal/structural/drift.go:57 |
-| `structural: область счётчика %q вне ('c...` | `Usage` | internal/structural/drift.go:60 |
-| `structural: нет хэндла мира` | `ResetScope` | internal/structural/drift.go:87 |
-| `structural: область счётчика %q вне ('c...` | `ResetScope` | internal/structural/drift.go:90 |
+| `%w: %s` | `Write` | internal/sediment/write.go:46 |
+| `sediment: сериализация slots: %w` | `Write` | internal/sediment/write.go:63 |
+| `senses: %s: %w` | `Load` | internal/senses/senses.go:118 |
+| `senses: %s: версия схемы %d, ожидалась 1` | `Load` | internal/senses/senses.go:121 |
+| `senses: %s: словарь смыслов пуст` | `Load` | internal/senses/senses.go:124 |
+| `senses: %s: смысл %d: пустая лемма` | `Load` | internal/senses/senses.go:136 |
+| `senses: %s: %s/%s: пустая часть речи` | `Load` | internal/senses/senses.go:139 |
+| `senses: %s: %s: пустое имя смысла` | `Load` | internal/senses/senses.go:142 |
+| `senses: %s: %s/%s: категория %q вне канона` | `Load` | internal/senses/senses.go:145 |
+| `senses: %s: %s/%s: триггеров %d, нужно не...` | `Load` | internal/senses/senses.go:149 |
+| `senses: %s: %s/%s: триггер без леммы` | `Load` | internal/senses/senses.go:157 |
+| `senses: %s: %s/%s: триггер %q: вес %g вне %g...` | `Load` | internal/senses/senses.go:160 |
+| `senses: %s: %s/%s: триггер %q повторяется` | `Load` | internal/senses/senses.go:164 |
+| `senses: %s: смысл %s/%s/%s повторяется` | `Load` | internal/senses/senses.go:173 |
+| `senses: контексты смыслов без слов...` | `LoadContexts` | internal/senses/vectors.go:57 |
+| `senses: %s: %w` | `LoadContexts` | internal/senses/vectors.go:66 |
+| `senses: %s: версия схемы %d, ожидалась 1` | `LoadContexts` | internal/senses/vectors.go:69 |
+| `senses: %s: контексты смыслов пусты` | `LoadContexts` | internal/senses/vectors.go:72 |
+| `senses: %s: контексты %d: пустые лемм�...` | `LoadContexts` | internal/senses/vectors.go:81 |
+| `senses: %s: %s/%s/%s: смысла нет в словаре` | `LoadContexts` | internal/senses/vectors.go:84 |
+| `senses: %s: контексты смысла %s/%s/%s по...` | `LoadContexts` | internal/senses/vectors.go:88 |
+| `senses: %s: %s/%s/%s: контекстов %d, нужно...` | `LoadContexts` | internal/senses/vectors.go:92 |
+| `senses: %s: %s/%s/%s: пустой контекст` | `LoadContexts` | internal/senses/vectors.go:100 |
+| `senses: %s: %s/%s/%s: контекст %q повторя�...` | `LoadContexts` | internal/senses/vectors.go:103 |
+| `senses: %s: %s/%s/%s: имя собственное в к...` | `LoadContexts` | internal/senses/vectors.go:107 |
+| `senses: %s: у смысла %s/%s нет контекст...` | `LoadContexts` | internal/senses/vectors.go:119 |
+| `эмбеддер недоступен` | `(*failEmbed).Embed` | internal/senses/vectors_test.go:71 |
+| `structural: family_primary не указан` | `(Composition).Validate` | internal/structural/composition.go:71 |
+| `structural: pattern_secondary %q совпадает с fa...` | `(Composition).Validate` | internal/structural/composition.go:74 |
+| `structural: техника %q вне списка` | `(Composition).Validate` | internal/structural/composition.go:77 |
+| `structural: моральная позиция %q вне �...` | `(Composition).Validate` | internal/structural/composition.go:80 |
+| `structural: нет хэндла мира` | `BumpUsage` | internal/structural/drift.go:46 |
+| `structural: область счётчика %q вне ('c...` | `BumpUsage` | internal/structural/drift.go:49 |
+| `structural: семейство счётчика не за...` | `BumpUsage` | internal/structural/drift.go:52 |
+| `structural: нет хэндла мира` | `Usage` | internal/structural/drift.go:65 |
+| `structural: область счётчика %q вне ('c...` | `Usage` | internal/structural/drift.go:68 |
+| `structural: нет хэндла мира` | `ResetScope` | internal/structural/drift.go:95 |
+| `structural: область счётчика %q вне ('c...` | `ResetScope` | internal/structural/drift.go:98 |
 | `structural: read %s: %w` | `LoadFamilies` | internal/structural/family.go:37 |
 | `structural: %s: %w` | `LoadFamilies` | internal/structural/family.go:41 |
 | `structural: семей %d, want 14` | `LoadFamilies` | internal/structural/family.go:44 |
@@ -784,18 +803,20 @@ Total: 1011 error sites.
 | `structural: запись %d: резерв %q не явл�...` | `LoadFamilies` | internal/structural/family.go:55 |
 | `structural: запись %d: дубль имени %q` | `LoadFamilies` | internal/structural/family.go:58 |
 | `structural: семейство %q без ключевых...` | `LoadFamilies` | internal/structural/family.go:62 |
-| `structural: w_family %.3f превышает порог %...` | `parseCompositionSection` | internal/structural/score.go:138 |
-| `supervisor: health %s: status %d` | `CheckHealth` | internal/supervisor/health.go:34 |
+| `structural: w_family %.3f превышает порог %...` | `parseCompositionSection` | internal/structural/score.go:111 |
+| `supervisor: health %s: status %d` | `CheckHealth` | internal/supervisor/health.go:35 |
+| `supervisor: lock %s: %w` | `Acquire` | internal/supervisor/lock.go:41 |
+| `flock: input/output error` | `TestLockErrorNotBusy` | internal/supervisor/lock_test.go:121 |
 | `supervisor: port %d is already in use: %w` | `CheckPortFree` | internal/supervisor/port.go:18 |
 | `supervisor: child %q not found` | `(*Supervisor).SwitchModel` | internal/supervisor/status.go:51 |
 | `supervisor: switch model %q: %w (rolled back)` | `(*Supervisor).SwitchModel` | internal/supervisor/status.go:80 |
 | `supervisor: child %q not found` | `(*Supervisor).StopChild` | internal/supervisor/status.go:104 |
-| `supervisor: child %q: bad port %q` | `setField` | internal/supervisor/supervisor.go:279 |
-| `supervisor: child %q: bad ready_timeout %q` | `setField` | internal/supervisor/supervisor.go:289 |
-| `supervisor: child %q: bad poll_interval %q` | `setField` | internal/supervisor/supervisor.go:295 |
-| `boom` | `TestRestart` | internal/supervisor/supervisor_test.go:190 |
-| `not ready` | `TestNoShortReadyBudget` | internal/supervisor/supervisor_test.go:252 |
-| `not ready` | `TestSwitchModelRollback` | internal/supervisor/supervisor_test.go:446 |
+| `supervisor: child %q: bad port %q` | `setField` | internal/supervisor/supervisor.go:299 |
+| `supervisor: child %q: bad ready_timeout %q` | `setField` | internal/supervisor/supervisor.go:309 |
+| `supervisor: child %q: bad poll_interval %q` | `setField` | internal/supervisor/supervisor.go:315 |
+| `boom` | `TestRestart` | internal/supervisor/supervisor_test.go:203 |
+| `not ready` | `TestNoShortReadyBudget` | internal/supervisor/supervisor_test.go:273 |
+| `not ready` | `TestSwitchModelRollback` | internal/supervisor/supervisor_test.go:467 |
 | `swarm: task %s: %w` | `LaunchContext` | internal/swarm/launch.go:82 |
 | `swarm: task %s: read handshake: %w` | `LaunchContext` | internal/swarm/launch.go:94 |
 | `swarm: task %s: %w` | `LaunchContext` | internal/swarm/launch.go:122 |
@@ -810,28 +831,28 @@ Total: 1011 error sites.
 | `очередь колец недоступна` | `TestRingQueueHook` | internal/turn/ring_trigger_test.go:54 |
 | `провайдер недоступен` | `TestSilenceThreshold` | internal/turn/safety_test.go:99 |
 | `turn: неизвестный протокол прова�...` | `ProviderSlotTimeout` | internal/turn/slots.go:254 |
-| `turn: нет хэндла мира` | `ChooseFinale` | internal/turn/stages.go:1059 |
-| `turn: открытый финал не ждёт выбора` | `ChooseFinale` | internal/turn/stages.go:1066 |
-| `turn: неизвестный путь открытого ...` | `ChooseFinale` | internal/turn/stages.go:1090 |
-| `turn: инъекция отказа на таблице t...` | `commitTurn` | internal/turn/stopcrane.go:52 |
-| `turn: инъекция отказа на таблице s...` | `commitTurn` | internal/turn/stopcrane.go:60 |
-| `turn: инъекция отказа на таблице e...` | `commitTurn` | internal/turn/stopcrane.go:67 |
-| `turn: инъекция отказа на таблице v...` | `commitTurn` | internal/turn/stopcrane.go:74 |
-| `turn: инъекция отказа на таблице t...` | `commitTurn` | internal/turn/stopcrane.go:81 |
-| `turn: инъекция отказа на таблице c...` | `commitTurn` | internal/turn/stopcrane.go:88 |
-| `turn: вектор хода dim=%d, want %d` | `insertVector` | internal/turn/stopcrane.go:176 |
-| `отказ` | `TestWeaverCallJournal` | internal/turn/stream_test.go:413 |
+| `turn: нет хэндла мира` | `ChooseFinale` | internal/turn/stages.go:1106 |
+| `turn: открытый финал не ждёт выбора` | `ChooseFinale` | internal/turn/stages.go:1113 |
+| `turn: неизвестный путь открытого ...` | `ChooseFinale` | internal/turn/stages.go:1137 |
+| `turn: инъекция отказа на таблице t...` | `commitTurn` | internal/turn/stopcrane.go:54 |
+| `turn: инъекция отказа на таблице s...` | `commitTurn` | internal/turn/stopcrane.go:62 |
+| `turn: инъекция отказа на таблице e...` | `commitTurn` | internal/turn/stopcrane.go:69 |
+| `turn: инъекция отказа на таблице v...` | `commitTurn` | internal/turn/stopcrane.go:76 |
+| `turn: инъекция отказа на таблице t...` | `commitTurn` | internal/turn/stopcrane.go:83 |
+| `turn: инъекция отказа на таблице c...` | `commitTurn` | internal/turn/stopcrane.go:90 |
+| `turn: вектор хода dim=%d, want %d` | `insertVector` | internal/turn/stopcrane.go:178 |
+| `отказ` | `TestWeaverCallJournal` | internal/turn/stream_test.go:411 |
 | `turn: карточка лица %d: %w` | `(*Troupe).Spawn` | internal/turn/troupe.go:327 |
 | `turn: карточка лица %d: %w` | `(*Troupe).Spawn` | internal/turn/troupe.go:331 |
 | `webapi: пачка пуста (нет кодов псих...` | `(*Service).promoteFanficCast` | internal/webapi/handlers_atlas.go:371 |
 | `restart boom` | `TestChannelPutRestartErrorWarning` | internal/webapi/handlers_channel_test.go:198 |
-| `bad coeffs value: %s must be in [0,1]` | `collectCoeffUpdates` | internal/webapi/handlers_coeffs.go:186 |
-| `bad coeffs value: time.night_threshold_min must be >= 1` | `collectCoeffUpdates` | internal/webapi/handlers_coeffs.go:232 |
+| `bad coeffs value: %s must be in [0,1]` | `collectCoeffUpdates` | internal/webapi/handlers_coeffs.go:193 |
+| `bad coeffs value: time.night_threshold_min must be >= 1` | `collectCoeffUpdates` | internal/webapi/handlers_coeffs.go:239 |
 | `world_meta.source_book_id: %w` | `(*Service).readSourceBookID` | internal/webapi/handlers_forge.go:138 |
 | `книга-источник не привязана к п...` | `(*Service).forgeSourceBook` | internal/webapi/handlers_forge.go:171 |
 | `файл книги: %w` | `(*Service).forgeSourceBook` | internal/webapi/handlers_forge.go:180 |
 | `книга полки %q не найдена` | `(*Service).shelfBookByID` | internal/webapi/handlers_forge.go:215 |
-| `нет модели` | `TestAtlasForgeNoModel` | internal/webapi/handlers_forge_test.go:183 |
+| `нет модели` | `TestAtlasForgeNoModel` | internal/webapi/handlers_forge_test.go:217 |
 | `webapi: config.yaml без секции llm` | `(*Service).writeLlamaServerPath` | internal/webapi/handlers_llama_install.go:213 |
 | `llama-server not found after install` | `(*Service).handleLlamaInstall` | internal/webapi/handlers_llama_install.go:525 |
 | `install script timed out` | `(*Service).runLlamaInstallScript` | internal/webapi/handlers_llama_install.go:575 |
@@ -841,25 +862,26 @@ Total: 1011 error sites.
 | `source manifest write failed` | `(*Service).forgeQueuedBooks` | internal/webapi/handlers_mcp.go:705 |
 | `source manifest write failed` | `(*Service).forgeQueuedBooks` | internal/webapi/handlers_mcp.go:736 |
 | `спека ковки без заказа` | `TestSourceReprocess` | internal/webapi/handlers_mcp_test.go:1010 |
-| `%w: status %d` | `fetchGeminiModels` | internal/webapi/handlers_provider_models.go:113 |
-| `gemini list models: status %d` | `fetchGeminiModels` | internal/webapi/handlers_provider_models.go:115 |
-| `%w: status 402` | `TestProviderModelsList` | internal/webapi/handlers_provider_models_test.go:148 |
+| `%w: status %d` | `fetchGeminiModels` | internal/webapi/handlers_provider_models.go:114 |
+| `gemini list models: status %d` | `fetchGeminiModels` | internal/webapi/handlers_provider_models.go:116 |
+| `%w: status 402` | `TestProviderModelsList` | internal/webapi/handlers_provider_models_test.go:149 |
 | `duplicate provider %q` | `validateRoute` | internal/webapi/handlers_settings.go:503 |
 | `unknown provider %q` | `validateRoute` | internal/webapi/handlers_settings.go:509 |
 | `local must be last` | `validateRoute` | internal/webapi/handlers_settings.go:514 |
-| `webapi: config key %s not found` | `updateConfigScalars` | internal/webapi/handlers_settings.go:2339 |
+| `webapi: config key %s not found` | `updateConfigScalars` | internal/webapi/handlers_settings.go:2329 |
 | `webapi: имя модели: %w` | `modelSourceName` | internal/webapi/model_files.go:80 |
 | `webapi: имя модели: пустое имя в url %q` | `modelSourceName` | internal/webapi/model_files.go:84 |
 | `%w: %q (allowed: 127.0.0.1, localhost)` | `Listen` | internal/webapi/server.go:57 |
 | `webapi: server is not listening` | `(*Server).Serve` | internal/webapi/server.go:123 |
 | `webapi: response writer does not support hijacking` | `(*statusWriter).Hijack` | internal/webapi/server.go:191 |
 | `webapi: bad web.port %q` | `parseWeb` | internal/webapi/server.go:230 |
+| `ковка: реестр семей: %w` | `(*Service).applyDefaults` | internal/webapi/service.go:402 |
 | `webapi: loopback %s %s: status %d` | `(*TelegramBot).loopbackJSON` | internal/webapi/telegram_commands.go:139 |
-| `webapi: forward chat: status %d` | `(*TelegramBot).ForwardChat` | internal/webapi/tunnel.go:400 |
-| `webapi: telegram getUpdates: ok=false: %s` | `(*TelegramBot).GetUpdates` | internal/webapi/tunnel.go:469 |
-| `webapi: telegram answerCallbackQuery: status %d` | `(*TelegramBot).answerCallback` | internal/webapi/tunnel.go:595 |
-| `webapi: telegram sendMessage: status %d` | `(*TelegramBot).sendTelegramMessage` | internal/webapi/tunnel.go:822 |
-| `webapi: chat state: status %d` | `(*TelegramBot).turnReply` | internal/webapi/tunnel.go:849 |
+| `webapi: forward chat: status %d` | `(*TelegramBot).ForwardChat` | internal/webapi/tunnel.go:398 |
+| `webapi: telegram getUpdates: ok=false: %s` | `(*TelegramBot).GetUpdates` | internal/webapi/tunnel.go:467 |
+| `webapi: telegram answerCallbackQuery: status %d` | `(*TelegramBot).answerCallback` | internal/webapi/tunnel.go:593 |
+| `webapi: telegram sendMessage: status %d` | `(*TelegramBot).sendTelegramMessage` | internal/webapi/tunnel.go:820 |
+| `webapi: chat state: status %d` | `(*TelegramBot).turnReply` | internal/webapi/tunnel.go:847 |
 | `webapi: неизвестный настраиваемый...` | `writeWorldTunables` | internal/webapi/world_readonly.go:164 |
 | `webapi: websocket frame too large` | `readWSFrame` | internal/webapi/wsframe.go:109 |
 | `webapi: unmasked client frame` | `readWSFrame` | internal/webapi/wsframe.go:112 |
@@ -874,8 +896,8 @@ Total: 1011 error sites.
 | `slot down` | `TestExecuteBirthOrdersSlotFailure` | internal/workshop/birth_orders_test.go:333 |
 | `workshop: нет хэндла литературной б...` | `InsertBook` | internal/workshop/book.go:36 |
 | `workshop: книга без имени, языка или...` | `InsertBook` | internal/workshop/book.go:39 |
-| `workshop: нет хэндла мира для чтени�...` | `WorldRating` | internal/workshop/censor_profile.go:39 |
-| `workshop: разбор world_meta.%s: %w` | `WorldRating` | internal/workshop/censor_profile.go:51 |
+| `workshop: нет хэндла мира для чтени�...` | `WorldRating` | internal/workshop/censor_profile.go:41 |
+| `workshop: разбор world_meta.%s: %w` | `WorldRating` | internal/workshop/censor_profile.go:53 |
 | `workshop: arcs.json: %w` | `LoadArcs` | internal/workshop/complement.go:33 |
 | `workshop: слот ковки карточки не по�...` | `RunForgeCard` | internal/workshop/complement.go:271 |
 | `workshop: карточка не JSON: %w` | `WriteComplementCard` | internal/workshop/complement.go:318 |
@@ -925,16 +947,16 @@ Total: 1011 error sites.
 | `workshop: нет хэндла мира для чтени�...` | `readWorldMetaString` | internal/workshop/epoch.go:278 |
 | `workshop: world_meta.%s не найден` | `readWorldMetaString` | internal/workshop/epoch.go:283 |
 | `workshop: разбор world_meta.%s: %w` | `readWorldMetaString` | internal/workshop/epoch.go:290 |
-| `workshop: теги чанка %d: %w` | `RunForgeBook` | internal/workshop/forge_book.go:116 |
-| `workshop: ковка чанка %d: %w` | `RunForgeBook` | internal/workshop/forge_book.go:126 |
-| `workshop: карта книги %d: %w` | `RunForgeBook` | internal/workshop/forge_book.go:142 |
-| `workshop: разбор книги %d: %w` | `RunForgeBook` | internal/workshop/forge_book.go:159 |
-| `workshop: теги банка книги %d: %w` | `RunForgeBook` | internal/workshop/forge_book.go:170 |
-| `workshop: пул имён книги %d: %w` | `RunForgeBook` | internal/workshop/forge_book.go:175 |
-| `workshop: список имён карты книги: %w` | `buildBookCast` | internal/workshop/forge_book.go:207 |
-| `workshop: лемматизатор карты книги: %w` | `buildBookCast` | internal/workshop/forge_book.go:217 |
-| `workshop: вектор чанка книги: %w` | `writeBankVector` | internal/workshop/forge_book.go:305 |
-| `workshop: вектор чанка книги dim=%d, want %d` | `writeBankVector` | internal/workshop/forge_book.go:308 |
+| `workshop: теги чанка %d: %w` | `RunForgeBook` | internal/workshop/forge_book.go:118 |
+| `workshop: ковка чанка %d: %w` | `RunForgeBook` | internal/workshop/forge_book.go:128 |
+| `workshop: карта книги %d: %w` | `RunForgeBook` | internal/workshop/forge_book.go:144 |
+| `workshop: разбор книги %d: %w` | `RunForgeBook` | internal/workshop/forge_book.go:161 |
+| `workshop: теги банка книги %d: %w` | `RunForgeBook` | internal/workshop/forge_book.go:172 |
+| `workshop: пул имён книги %d: %w` | `RunForgeBook` | internal/workshop/forge_book.go:177 |
+| `workshop: список имён карты книги: %w` | `buildBookCast` | internal/workshop/forge_book.go:212 |
+| `workshop: лемматизатор карты книги: %w` | `buildBookCast` | internal/workshop/forge_book.go:222 |
+| `workshop: вектор чанка книги: %w` | `writeBankVector` | internal/workshop/forge_book.go:310 |
+| `workshop: вектор чанка книги dim=%d, want %d` | `writeBankVector` | internal/workshop/forge_book.go:313 |
 | `workshop: читать вход ковки %s: %w` | `ParseBookInput` | internal/workshop/forge_input.go:73 |
 | `%w: %s (принимаются только txt и fb2)` | `unsupportedFormat` | internal/workshop/forge_input.go:173 |
 | `workshop: читать вход ковки %s: %w` | `NormalizeBookFile` | internal/workshop/forge_input.go:287 |

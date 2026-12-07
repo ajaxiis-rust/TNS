@@ -30,6 +30,7 @@
 | `EscalationNone` | const |
 | `EscalationRollback` | const |
 | `EscalationSoft` | const |
+| `EventAutocriticDegraded` | const |
 | `EventAutocriticVerdict` | const |
 | `EventCensorReject` | const |
 | `EventClean` | const |
@@ -87,5 +88,5 @@
 | `Write` | function |
 | `WrittenScene` | struct |
 
-**Internal symbols:** 53 (run `gograph focus internal/sediment` for details)
+**Internal symbols:** 54 (run `gograph focus internal/sediment` for details)
 

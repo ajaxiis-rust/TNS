@@ -129,6 +129,7 @@
 | `TestChatStateReturnNewsAfterAbsence` | function |
 | `TestChatWorldClock` | function |
 | `TestChelnokBank` | function |
+| `TestChelnokBankBindsFacts` | function |
 | `TestChelnokWakeup` | function |
 | `TestChildEmbedRollback` | function |
 | `TestChildModelLLMFlags` | function |
@@ -136,6 +137,7 @@
 | `TestChildStartAfterInstall` | function |
 | `TestCoeffsJournal` | function |
 | `TestCoeffsMath` | function |
+| `TestCoeffsSawFromSelector` | function |
 | `TestCommandHelp` | function |
 | `TestCommandModelBadProvider` | function |
 | `TestCommandModelBadRole` | function |
@@ -156,9 +158,12 @@
 | `TestFirstRunRejectsBadStep` | function |
 | `TestFirstRunStartsIncomplete` | function |
 | `TestFirstRunStepIdempotent` | function |
+| `TestForgeBookRunMissingFamilies` | function |
 | `TestForgeDash` | function |
 | `TestForgeStageCard` | function |
+| `TestGenStationBenchFlags` | function |
 | `TestGenThreadsDefault` | function |
+| `TestGenThreadsFrom` | function |
 | `TestHealth` | function |
 | `TestHealthWord` | function |
 | `TestLLMSettingsConfig` | function |
@@ -267,6 +272,7 @@
 | `TestTelegramBotStaleTurnReplyNotSent` | function |
 | `TestTelegramBotSubscribeNews` | function |
 | `TestTelegramBotUnknownCallbackDataIgnored` | function |
+| `TestTelegramClientTimeout` | function |
 | `TestTunablesRoute` | function |
 | `TestTunablesWrite` | function |
 | `TestTunnelOutboundOnly` | function |
@@ -286,10 +292,14 @@
 | `TestWizardScreenServed` | function |
 | `TestWizardStationChecksUseGlyphs` | function |
 | `TestWizardTextsForOwner` | function |
+| `TestWorkspaceChapter` | function |
+| `TestWorkspaceLLMSelect` | function |
+| `TestWorkspaceSave` | function |
+| `TestWorkspaceToc` | function |
 | `TestWriteSettingsKeysMode` | function |
 | `TunnelConfig` | struct |
 | `WSMessage` | struct |
 | `WorkshopScheduler` | interface |
 
-**Internal symbols:** 824 (run `gograph focus internal/webapi` for details)
+**Internal symbols:** 841 (run `gograph focus internal/webapi` for details)
 

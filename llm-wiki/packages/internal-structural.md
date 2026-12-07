@@ -7,7 +7,7 @@
 | Symbol | Kind |
 |--------|------|
 | `Validate` | method |
-| `AdjacentPairs` | var |
+| `AdjacentPairs` | function |
 | `BumpUsage` | function |
 | `Candidate` | struct |
 | `Composition` | struct |
@@ -20,15 +20,17 @@
 | `IsAdjacentPair` | function |
 | `LoadCompositionConfig` | function |
 | `LoadFamilies` | function |
-| `MoralStances` | var |
+| `MoralStances` | function |
 | `Query` | struct |
 | `RegistrySHA256` | function |
 | `ResetScope` | function |
 | `ScopeBook` | const |
 | `ScopeChapter` | const |
 | `Score` | function |
-| `Techniques` | var |
+| `Techniques` | function |
 | `TestAdjacentPairs` | function |
+| `TestBumpUsageInTx` | function |
+| `TestCanonCopies` | function |
 | `TestCompositionConfigLoaded` | function |
 | `TestCompositionValidate` | function |
 | `TestDriftCounters` | function |
@@ -42,5 +44,5 @@
 | `ValidMoralStance` | function |
 | `ValidTechnique` | function |
 
-**Internal symbols:** 18 (run `gograph focus internal/structural` for details)
+**Internal symbols:** 22 (run `gograph focus internal/structural` for details)
 
