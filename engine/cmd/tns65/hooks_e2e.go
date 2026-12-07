@@ -91,6 +91,9 @@ func applyE2EWebDeps(d *webapi.Deps) {
 	if e2eWebDeps.Clock != nil {
 		d.Clock = e2eWebDeps.Clock
 	}
+	if e2eWebDeps.Embedder != nil {
+		d.Embedder = e2eWebDeps.Embedder
+	}
 	if e2eWebDeps.Weaver != nil {
 		d.Weaver = e2eWebDeps.Weaver
 	}
@@ -109,7 +112,7 @@ func runE2ECore(args []string) int {
 	fs := flag.NewFlagSet("tns65", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fakeClock := fs.Bool("fake-clock", false, "фейковые часы (e2e)")
-	_ = fs.Bool("fake-embed", false, "детерминированный эмбеддер 1024 (e2e)")
+	fakeEmbed := fs.Bool("fake-embed", false, "детерминированный эмбеддер 1024 (e2e)")
 	fakeSlot := fs.String("fake-slot", "", "адрес подставного слота Ткача (e2e)")
 	fakeTelegram := fs.String("fake-telegram", "", "адрес фейка Telegram Bot API (e2e)")
 	if err := fs.Parse(args); err != nil {
@@ -118,6 +121,10 @@ func runE2ECore(args []string) int {
 	}
 	if *fakeClock {
 		e2eWebDeps.Clock = testkit.NewClock()
+	}
+	// D-189: эмбеддер харнесса без станции — детерминированные векторы 1024.
+	if *fakeEmbed {
+		e2eWebDeps.Embedder = testkit.NewFakeEmbed()
 	}
 	if *fakeTelegram != "" {
 		e2eWebDeps.TelegramBaseURL = *fakeTelegram
