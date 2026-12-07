@@ -37,12 +37,12 @@
 
 | Struct | Methods | Fields | Outgoing calls | Severity |
 |--------|---------|--------|----------------|----------|
-| `Service` | 0 | 72 | 0 | CRITICAL |
-| `Deps` | 0 | 54 | 0 | CRITICAL |
+| `Service` | 0 | 71 | 0 | CRITICAL |
+| `Deps` | 0 | 53 | 0 | CRITICAL |
 | `TurnState` | 0 | 42 | 0 | HIGH |
 | `Config` | 6 | 20 | 3 | MEDIUM |
 | `Config` | 6 | 19 | 3 | MEDIUM |
-| `Pipeline` | 0 | 20 | 0 | MEDIUM |
+| `Pipeline` | 0 | 19 | 0 | MEDIUM |
 | `Ancketa` | 0 | 16 | 0 | MEDIUM |
 | `builder` | 0 | 16 | 0 | MEDIUM |
 | `settingsResponse` | 0 | 16 | 0 | MEDIUM |

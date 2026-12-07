@@ -875,7 +875,7 @@ Total: 1033 error sites.
 | `webapi: server is not listening` | `(*Server).Serve` | internal/webapi/server.go:123 |
 | `webapi: response writer does not support hijacking` | `(*statusWriter).Hijack` | internal/webapi/server.go:191 |
 | `webapi: bad web.port %q` | `parseWeb` | internal/webapi/server.go:230 |
-| `ковка: реестр семей: %w` | `(*Service).applyDefaults` | internal/webapi/service.go:402 |
+| `ковка: реестр семей: %w` | `(*Service).applyDefaults` | internal/webapi/service.go:399 |
 | `webapi: loopback %s %s: status %d` | `(*TelegramBot).loopbackJSON` | internal/webapi/telegram_commands.go:139 |
 | `webapi: forward chat: status %d` | `(*TelegramBot).ForwardChat` | internal/webapi/tunnel.go:398 |
 | `webapi: telegram getUpdates: ok=false: %s` | `(*TelegramBot).GetUpdates` | internal/webapi/tunnel.go:467 |
