@@ -22,7 +22,7 @@ ID модуля — M-38, пакет `engine/internal/turn` (`internal/turn`). �
 | Файл | Назначение |
 |---|---|
 | `internal/turn/pipeline.go`, `internal/turn/cut.go` | реестр стадий, резка реплики, сборка состояния хода, труппа и культура мира |
-| `internal/turn/stages.go` | 20 стадий хода, смерть, открытый финал, коммит |
+| `internal/turn/stages.go` | 23 стадии хода, смерть, открытый финал, коммит |
 | `internal/turn/prepath.go` | словари намерений и настроения, флирт и сарказм, предвыбор, рамка сцены |
 | `internal/turn/slots.go` | биндер токенов и фабрика слота генерации (`ProviderSlotTimeout`) |
 | `internal/turn/troupe.go` | лица мира, идиолект и табу речи, память реакций, ружья |
@@ -55,28 +55,27 @@ ID модуля — M-38, пакет `engine/internal/turn` (`internal/turn`). �
 
 ## Подключение к живому контуру
 
-У 19 экспортированных функций есть только два квалифицированных вызова
-`turn.Func` из продакшна: `MatchSceneHoroscope` (`internal/webapi/handlers_chat.go`),
-`ProviderSlotTimeout` (`internal/providerroute/router.go`). Методы и
-конструктор wiring не считает: конвейер жив через `turn.Pipeline` в
-`internal/webapi/handlers_chat.go:238` — там заполнены поля `Logger`, `DB`, `LitDB`,
-`DriftDB`, `BaseDBPath`, `Lang`, `Clock`, `LastActive`, `Weaver`, `Lemmatizer`,
-`Embedder`, а методы `Run` и `stages` работают на каждом ходе.
+Конвейер жив через `turn.Pipeline` в `internal/webapi/handlers_chat.go:214` —
+заполнены `Logger`, `DB`, `LitDB`, `BankState`, `BankWriter`, `DriftDB`,
+`ForgeDB`, `BaseDBPath`, `Lang`, `Clock`, `World`, `LastActive`, `Weaver`,
+`Lemmatizer`, `Embedder`, `Providers`, `OnChunk`; методы `Run` и `stages`
+работают на каждом ходе. Квалифицированные вызовы `turn.Func` из продакшна
+других пакетов: `MatchSceneHoroscope` и `NewBankBinder`
+(`internal/webapi/handlers_chat.go`), `ChooseFinale`
+(`internal/webapi/handlers_finale.go:67`, меню финала), `NewWorldClockAt` и
+`WorldMinute` (часы мира, `internal/webapi/chatclock.go:28`), `FireDeferred`
+(`internal/webapi/e2e_clock.go:66`), `SetRingQueueHook` (`cmd/tns65/main.go`),
+`NewTroupe` (рождение), `ProviderSlotTimeout`
+(`internal/providerroute/router.go`).
 
-Тёмные подсистемы (проверено grep'ом конструкторов и типов):
-
-- сдвиг положения героя: поле `PositionShift` не заполняет ни один продакшн-вызов,
-  стадия всегда выходит без работы;
-- появление лица (`Spawn`), пул имён (`PickPoolName`) и реестр ружей (`RegisterGun`,
-  `NextElement`) зовутся только тестами; живой ход зовёт `LoadRoster` и
-  `RecordMeeting`;
-- детекторы издёвки и флирта (`DetectSarcasm`, `DetectFlirt`) вызываются только из
-  тестов (`e2e/verne_test.go`);
-- `ChooseFinale` не подключён: меню финала показывается, выбрать путь нечем;
-- `NewWorldClock` в продакшне не создаётся, пауза считает время по Unix-минутам;
-- `Assign` тайн не зовётся из продакшна — полотно тайн всегда пустое;
-- `nearEdge` не вызывается вовсе;
-- весовая матрица психотипа не пишется: `ForgeDB` в продакшн-конвейере не задан.
+Тёмные подсистемы (сверка grep'ом 07.12.2026, волны P33–P35): прежний список
+пуст — `PositionShift` пишется в `timejump.go:266` и применяется стадией
+положения; `Spawn`/`NextElement`/`PickPoolName`/`RegisterGun` работают в
+живом ходе (`digest.go:168`, `stages.go:904`, `troupe.go:402`); детекторы
+издёвки и флирта зовутся стадией предпути (`stages.go:476`); часы мира
+собираются `NewWorldClockAt` из `world_meta`; тайны назначаются
+`secrets.Assign` (`stages.go:713`); матрица психотипа пишется через `ForgeDB`
+(T-33-02); `nearEdge` удалён; поле `Draw` убрано (D-187, T-35-01).
 
 ## Данные
 
@@ -102,6 +101,8 @@ workshop. Потребители: `internal/webapi` (`internal/webapi/handlers_c
 
 ## Долг модуля
 
-Записи D-048…D-059 закрыты P21–P23; D-092, D-093, D-101 — P26. Открытых
-записей нет. Реестр — `digest/90-DEBT.md`. Факты —
-`digest/facts/internal-turn.json`. История: T-03…T-29, 67 коммитов.
+Записи D-048…D-059 закрыты P21–P23; D-092, D-093, D-101 — P26; D-187 — P35
+(T-35-01). Открыта D-189 (средняя): e2e TestVerne и полный gates.sh красные
+без живой эмбед-станции — харнесс не подменяет чатовый эмбеддер. Реестр —
+`digest/90-DEBT.md`. Факты — `digest/facts/internal-turn.json`. История:
+T-03…T-35, 79 коммитов.

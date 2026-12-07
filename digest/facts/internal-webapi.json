@@ -3,7 +3,7 @@
   "import_path": "tns65/internal/webapi",
   "is_main": false,
   "loc": {
-    "code": 12416,
+    "code": 12412,
     "test": 11906
   },
   "files": [
@@ -89,7 +89,7 @@
     },
     {
       "file": "internal/webapi/handlers_chat.go",
-      "loc": 911,
+      "loc": 910,
       "test": 0
     },
     {
@@ -289,7 +289,7 @@
     },
     {
       "file": "internal/webapi/service.go",
-      "loc": 433,
+      "loc": 430,
       "test": 0
     },
     {
@@ -462,8 +462,9 @@
   "importers_test": [],
   "markers": [],
   "git": {
-    "commits": 129,
+    "commits": 130,
     "recent_subjects": [
+      "T-35-01 Уборка мёртвого поля Pipeline.Draw и цепочки DriftDraw (D-187)",
       "T-34-01 Станция: флаги бенча llama-server, потоки 4/3, температура без greedy-ловушки (D-188)",
       "T-33-02 Психотип: матрица в Пиле и сигнальный дрейф (D-185)",
       "T-32-01 Workspace: дерево глав книги, вкладки, редактор, палитра команд, выбор LLM",
@@ -477,8 +478,7 @@
       "T-30-07 Секция llm и туннель с тайм-аутом",
       "T-30-04 Один подъём к корню go.mod",
       "T-30-03 Глобальные переменные четырёх пакетов — в зависимости",
-      "T-30-02 Пять клонов parseConfigSection — на configyaml",
-      "db: удалить пишущие блоки base.db — полка только для чтения (указание владельца)"
+      "T-30-02 Пять клонов parseConfigSection — на configyaml"
     ]
   }
 }
