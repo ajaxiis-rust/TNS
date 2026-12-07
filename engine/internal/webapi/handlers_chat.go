@@ -229,7 +229,6 @@ func (sv *Service) handleChatTurn(w http.ResponseWriter, r *http.Request) {
 		Weaver:     sv.Weaver,
 		Lemmatizer: sv.Lemmatizer,
 		Embedder:   sv.Embedder,
-		Draw:       sv.DriftDraw,
 		Providers:  models.ProviderConfig{CallJournalPath: sv.ProviderUsagePath},
 		OnChunk: func(text string) {
 			sv.broadcastTurnDraft(streamID, text)

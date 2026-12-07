@@ -76,7 +76,7 @@ func newSceneWorld(t *testing.T, placeID int64) *sceneWorld {
 	// коммит пишет строку turns (как в TestPipelineDelivers).
 	packDir := filepath.Join(t.TempDir(), "packs", "ru")
 	return &sceneWorld{
-		pipeline: &Pipeline{DB: core, ForgeDB: forge, PackDir: packDir, Draw: func() float64 { return 1 }},
+		pipeline: &Pipeline{DB: core, ForgeDB: forge, PackDir: packDir},
 		core:     core,
 		forge:    forge,
 	}

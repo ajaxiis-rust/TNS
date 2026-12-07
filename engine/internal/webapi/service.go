@@ -39,7 +39,6 @@ type Service struct {
 	Lemmatizer turn.Lemmatizer
 	Embedder   models.Embedder
 	AtlasEmbed models.Embedder
-	DriftDraw  func() float64
 
 	// Пути и фабрики подмены.
 	WorldsRoot         string
@@ -137,7 +136,6 @@ type Deps struct {
 	Lemmatizer turn.Lemmatizer
 	Embedder   models.Embedder
 	AtlasEmbed models.Embedder
-	DriftDraw  func() float64
 	Sched      WorkshopScheduler
 
 	WorldsRoot         string
@@ -202,7 +200,6 @@ func NewService(d Deps) *Service {
 		Lemmatizer:          d.Lemmatizer,
 		Embedder:            d.Embedder,
 		AtlasEmbed:          d.AtlasEmbed,
-		DriftDraw:           d.DriftDraw,
 		WorldsRoot:          d.WorldsRoot,
 		BaseRoot:            d.BaseRoot,
 		BookRoot:            d.BookRoot,
