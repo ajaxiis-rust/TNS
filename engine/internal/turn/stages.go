@@ -888,6 +888,17 @@ func (s *executeStage) weaverReply(ctx context.Context, st *TurnState) (string, 
 		clock = wallClock{}
 	}
 	instruction := prompts.ForRole(roleWeaver, "weaver_instruction", models.WeaverInstruction)
+	// Намёки на тайны лиц (T-37-04, §24): в промпт идут только тайны с флагом
+	// «намекать»; строка собирается после того, как st.Secrets прочитаны стадией
+	// тайны и дополнены распоряжением Селектора.
+	if hints := secretHintLines(st.Secrets, st.Roster); len(hints) > 0 {
+		instruction += "\n" + strings.Join(hints, "\n")
+	}
+	// Инструменты героя — фактор сцены (T-37-04, §55): набор читается из рамки
+	// сцены, обновлённой событиями мира на стадии tools.
+	if tools := heroToolsFactor(st.Prepath.Frame); tools != "" {
+		instruction += "\n" + tools
+	}
 	if guide := compositionGuide(st.Composition); guide != "" {
 		instruction += "\n" + guide
 	}

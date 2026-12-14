@@ -101,6 +101,36 @@ func (s *Secrets) Assigned(characterID int64) (Secret, bool, error) {
 	return sec, true, nil
 }
 
+// secretHintLines — строки намёков для промпта генерации (T-37-04, §24): только
+// тайны с флагом «намекать»; лицо называется по имени труппы, тайна не
+// раскрывается прямо.
+func secretHintLines(assigned []AssignedSecret, roster *Roster) []string {
+	if len(assigned) == 0 {
+		return nil
+	}
+	names := make(map[int64]string)
+	if roster != nil {
+		for _, npc := range roster.NPCs {
+			if npc.Name != "" {
+				names[npc.ID] = npc.Name
+			}
+		}
+	}
+	out := make([]string, 0, len(assigned))
+	for _, a := range assigned {
+		if !a.Secret.Hint || strings.TrimSpace(a.Secret.Name) == "" {
+			continue
+		}
+		name := names[a.CharacterID]
+		if name == "" {
+			continue
+		}
+		out = append(out, "У лица "+name+" есть скрытая тайна («"+a.Secret.Name+
+			"»): намекай на неё полутонами, деталями и жестами, не раскрывай прямо.")
+	}
+	return out
+}
+
 // deathHealthThreshold — порог смерти (LT-16.7): при падении здоровья героя до 2%
 // движок гарантирует сцену прощания; до порога смерть не навязывается.
 const deathHealthThreshold = 2

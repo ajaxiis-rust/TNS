@@ -681,6 +681,24 @@ type SceneFrame struct {
 	HeroTools []HeroTool
 }
 
+// heroToolsFactor — фактор сцены для промпта Ткача (T-37-04, §55): инструменты
+// героя из рамки сцены. Пусто — опор нет, строка в промпт не добавляется.
+func heroToolsFactor(frame SceneFrame) string {
+	if len(frame.HeroTools) == 0 {
+		return ""
+	}
+	names := make([]string, 0, len(frame.HeroTools))
+	for _, tool := range frame.HeroTools {
+		if name := strings.TrimSpace(tool.Name); name != "" {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return "Инструменты героя (опоры): " + strings.Join(names, ", ") + "."
+}
+
 // Preselect — решение предвыбора: запись из пула банка или преднабор промпта
 // Ткача. Окончательное решение пути — за Селектором (T-03-09), предвыбор лишь
 // готовит заготовку.

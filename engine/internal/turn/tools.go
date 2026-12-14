@@ -156,8 +156,8 @@ func (s *toolsStage) Run(_ context.Context, st *TurnState) error {
 }
 
 // seedHeroTools записывает стартовый набор героя из hero_birth, если слоя ещё
-// нет: набор фиксируется до первого хода героя и дальше меняется только
-// событием мира.
+// нет: набор фиксируется до первого хода героя событием мира hero_tools и дальше
+// меняется только событием мира.
 func seedHeroTools(h *db.Handle) error {
 	if h == nil {
 		return nil
@@ -169,7 +169,22 @@ func seedHeroTools(h *db.Handle) error {
 	if err != nil {
 		return err
 	}
-	return writeHeroTools(h, HeroTools{Tools: startingTools(birth)})
+	tools := startingTools(birth)
+	payload, err := json.Marshal(heroToolEvent{Add: tools})
+	if err != nil {
+		return err
+	}
+	res, err := h.Exec("events",
+		`INSERT INTO events (day, kind, payload_json, source) VALUES (?, ?, ?, ?)`,
+		0, toolEventKind, string(payload), eventSourceCore)
+	if err != nil {
+		return err
+	}
+	lastID, err := res.LastInsertId()
+	if err != nil {
+		return err
+	}
+	return writeHeroTools(h, HeroTools{Tools: tools, LastEventID: lastID})
 }
 
 // readHeroBirth читает hero_birth из world_meta; значение пишется рождением
