@@ -238,11 +238,18 @@ func (s *timejumpStage) Run(_ context.Context, st *TurnState) error {
 	if det == nil {
 		det = loadTimeDetector(st.PackDir)
 	}
-	if det == nil {
-		return nil // пакета нет — декларацию не распознать, ход не прерван.
+	var span TimeSpan
+	var ok bool
+	if det != nil {
+		span, ok = det.Detect(st.Input.PlayerText)
 	}
-	span, ok := det.Detect(st.Input.PlayerText)
 	if !ok {
+		// Перемещение к известному месту без скачка времени (D-193, канон п.22).
+		shift, err := s.positionShiftForMove(st)
+		if err != nil {
+			return err
+		}
+		st.PositionShift = shift
 		return nil
 	}
 	st.TimeJump.Span = span
@@ -267,6 +274,29 @@ func (s *timejumpStage) Run(_ context.Context, st *TurnState) error {
 	st.TimeJump.PathLine = jumpPathLine
 	st.Reply = jumpPathLine + "\n" + st.Reply
 	return nil
+}
+
+// positionShiftForMove — сдвиг положения при перемещении к известному месту без
+// скачка времени (D-193, канон п.22): намерение «перемещение» ведёт героя к
+// ближайшему известному месту; место меняется, дельты — полный вектор. nil —
+// намерения нет или мест нет.
+func (s *timejumpStage) positionShiftForMove(st *TurnState) (*PositionShift, error) {
+	if s.db == nil || st.Prepath.Intent.Name != "перемещение" {
+		return nil, nil
+	}
+	cur, err := readHeroPosition(s.db)
+	if err != nil {
+		return nil, err
+	}
+	target, ok, err := nearestPlace(s.db, cur)
+	if err != nil || !ok {
+		return nil, err
+	}
+	dist := geo.Distance(geo.Place{X: cur.X, Y: cur.Y}, geo.Place{X: target.X, Y: target.Y})
+	if dist <= 0 {
+		return nil, nil
+	}
+	return &PositionShift{DX: target.X - cur.X, DY: target.Y - cur.Y, PlaceID: target.ID}, nil
 }
 
 // positionShiftForJump — сдвиг положения на скачке движения (T-03-15, D-048):

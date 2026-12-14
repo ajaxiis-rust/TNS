@@ -76,6 +76,7 @@ type Input struct {
 	Emotional    bool           // эмоция или уникальность реплики (LT-05.4).
 	Saw          Recommendation // рекомендация Пилы (T-03-06); советник, не судья.
 	BankEmpty    bool           // банк пуст: неопределённость падает на страховку.
+	Scene        SceneFacts     // факты сцены (D-192): граница сцены и арка.
 }
 
 // Select применяет таблицу решений по порядку (T-03-09, шаг 1): стоп-кран →
@@ -84,6 +85,14 @@ type Input struct {
 // рекомендация Пилы не обязательна к исполнению (LT-05.6) — её опережают
 // повторяемое и эмоция.
 func Select(in Input) Decision {
+	// Граница сцены обнуляет повторяемость: новая сцена не повторяется.
+	repeatable := in.Repeatable && !in.Scene.Changed()
+	// Арка сцены — второй сигнал скоринга момента: пик дуги даёт пик, даже
+	// если Пила советует банк.
+	saw := in.Saw
+	if in.Scene.Peak() {
+		saw = RecommendWeaver
+	}
 	switch {
 	case in.Stop:
 		return Decision{Path: PathAbort, Rule: RuleStopCrane}
@@ -91,13 +100,13 @@ func Select(in Input) Decision {
 		return Decision{Path: PathCommand, Rule: RuleCommand}
 	case in.HardFallback:
 		return Decision{Path: PathFallback, Rule: RuleHardFallback}
-	case in.Repeatable:
+	case repeatable:
 		return Decision{Path: PathBank, Rule: RuleRepeatable}
 	case in.Emotional:
 		return Decision{Path: PathWeaver, Rule: RuleEmotion}
-	case in.Saw == RecommendWeaver:
+	case saw == RecommendWeaver:
 		return Decision{Path: PathWeaver, Rule: RuleSawRecommendation}
-	case in.Saw == RecommendBank:
+	case saw == RecommendBank:
 		return Decision{Path: PathBank, Rule: RuleSawRecommendation}
 	default:
 		if in.BankEmpty {

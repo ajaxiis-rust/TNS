@@ -75,6 +75,9 @@ type TurnState struct {
 	// SceneBoundary — итог датчика границы сцены (D-156): сменился ли признак
 	// места, времени или деятелей на этом ходе.
 	SceneBoundary selector.Boundary
+	// SceneArc — значение арки сцены на этом ходе (D-192): факт сцены для
+	// скоринга момента Селектора.
+	SceneArc float64
 	// SelectorDecision — решение Селектора (T-03-09): номер сработавшего правила
 	// и его имя, пишется в turns.selector_decision.
 	SelectorDecision string
@@ -660,6 +663,7 @@ func (s *selectStage) Run(_ context.Context, st *TurnState) error {
 		Emotional:    isEmotional(st) || st.WillHook,
 		Saw:          rec,
 		BankEmpty:    s.bankEmpty(),
+		Scene:        selector.SceneFactsOf(st.SceneBoundary, st.SceneArc),
 	}
 	dec := selector.Select(in)
 	st.Path = string(dec.Path)

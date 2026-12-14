@@ -3,6 +3,8 @@ package turn
 import (
 	"context"
 	"encoding/json"
+	"sort"
+	"strings"
 
 	"tns65/internal/book"
 	"tns65/internal/db"
@@ -31,9 +33,10 @@ type sceneStage struct {
 func (*sceneStage) Name() string { return "scene" }
 
 func (s *sceneStage) Run(_ context.Context, st *TurnState) error {
-	sign := sceneSignOf(st)
+	prev, hasPrev := readSceneSign(s.forge)
+	sign := sceneSignOfPrev(st, prev, hasPrev, s.db)
 	d := selector.NewBoundaryDetector()
-	if prev, ok := readSceneSign(s.forge); ok {
+	if hasPrev {
 		// Прошлый снимок — предыдущий ход: датчик сравнивает с ним, а не с пустотой.
 		d.Check(prev)
 	}
@@ -52,6 +55,7 @@ func (s *sceneStage) Run(_ context.Context, st *TurnState) error {
 	} else {
 		_ = arc.Grow(s.rise())
 	}
+	st.SceneArc = arc.Value()
 	// Сбой вспомогательного сигнала ход не валит: граница и арка — советники,
 	// как и Пила; ответ игроку важнее снимка для следующего хода.
 	_ = writeSceneSign(s.forge, sign)
@@ -66,8 +70,16 @@ func (s *sceneStage) rise() float64 {
 
 // sceneSignOf собирает признаки сцены хода: место — рамка сцены (его же пишет
 // коммит в scenes.place_id), время — день мира (минуты одного дня границей не
-// считаются), деятели — лица труппы, цитата перемещения — намерение реплики.
+// считаются), деятели — состав сцены (ближний круг плюс названные в реплике),
+// цитата перемещения — намерение реплики.
 func sceneSignOf(st *TurnState) selector.SceneSign {
+	return sceneSignOfPrev(st, selector.SceneSign{}, false, nil)
+}
+
+// sceneSignOfPrev собирает признаки сцены с учётом прошлого снимка: состав
+// сцены — ближний круг NPC плюс лица, названные в реплике (детект по леммам),
+// глагол смены меняет состав, глагол состояния — нет (D-191, канон п.22).
+func sceneSignOfPrev(st *TurnState, prev selector.SceneSign, hasPrev bool, h *db.Handle) selector.SceneSign {
 	sign := selector.SceneSign{
 		Place: st.Prepath.Frame.HeroPlaceID,
 		Time:  st.WorldMin / book.DayMinutes,
@@ -76,12 +88,140 @@ func sceneSignOf(st *TurnState) selector.SceneSign {
 		sign.Move = st.Prepath.Intent.Quote
 	}
 	if st.Roster != nil {
-		sign.Participants = make([]int64, 0, len(st.Roster.NPCs))
-		for _, npc := range st.Roster.NPCs {
-			sign.Participants = append(sign.Participants, npc.ID)
-		}
+		sign.Participants = sceneParticipants(st, prev, hasPrev, h)
 	}
 	return sign
+}
+
+// sceneToken — слово реплики для детекции имён и глаголов смены.
+type sceneToken struct {
+	form  string
+	lemma string
+}
+
+// sceneTokensOf разворачивает резку реплики в сегменты токенов: токены
+// лемматизатора, иначе леммы, иначе слова реплики как есть.
+func sceneTokensOf(st *TurnState) [][]sceneToken {
+	var out [][]sceneToken
+	for _, seg := range st.Cut.Segments {
+		var toks []sceneToken
+		if len(seg.Tokens) > 0 {
+			for _, t := range seg.Tokens {
+				toks = append(toks, sceneToken{form: t.Form, lemma: t.Lemma})
+			}
+		} else if len(seg.Lemmas) > 0 {
+			for i, l := range seg.Lemmas {
+				form := l
+				if fields := strings.Fields(seg.Text); i < len(fields) {
+					form = fields[i]
+				}
+				toks = append(toks, sceneToken{form: form, lemma: l})
+			}
+		}
+		if len(toks) > 0 {
+			out = append(out, toks)
+		}
+	}
+	if len(out) == 0 && strings.TrimSpace(st.Input.PlayerText) != "" {
+		var toks []sceneToken
+		for _, w := range strings.Fields(st.Input.PlayerText) {
+			w = strings.Trim(w, ".,!?;:…\"'«»()")
+			if w != "" {
+				toks = append(toks, sceneToken{form: w, lemma: w})
+			}
+		}
+		if len(toks) > 0 {
+			out = append(out, toks)
+		}
+	}
+	return out
+}
+
+// normalizeSceneWord приводит слово к нижнему регистру и заменяет «ё» на «е».
+func normalizeSceneWord(s string) string {
+	return strings.NewReplacer("ё", "е").Replace(strings.ToLower(strings.TrimSpace(s)))
+}
+
+// departureVerbs — леммы и формы глаголов смены состава с уходом лица (канон
+// п.22: покинул, ушёл, умер). Глагол состояния состава не меняет.
+var departureVerbs = map[string]bool{
+	"покинуть": true, "уйти": true, "уехать": true, "умереть": true,
+	"скончаться": true, "погибнуть": true,
+	"покинул": true, "покинула": true, "ушёл": true, "ушел": true, "ушла": true,
+	"умер": true, "умерла": true, "уехал": true, "уехала": true, "погиб": true,
+}
+
+// sceneParticipants собирает состав сцены: ближний круг NPC (память встреч,
+// иначе прошлый состав сцены) плюс лица, названные в реплике по леммам;
+// названное с глаголом смены лицо состав покидает.
+func sceneParticipants(st *TurnState, prev selector.SceneSign, hasPrev bool, h *db.Handle) []int64 {
+	names := map[string]int64{}
+	for _, npc := range st.Roster.NPCs {
+		if npc.ID == heroCharacterID || npc.Name == "" {
+			continue
+		}
+		for _, form := range []string{npc.Name, npc.NameActive, npc.NamePassive} {
+			if key := normalizeSceneWord(form); key != "" {
+				names[key] = npc.ID
+			}
+		}
+	}
+
+	named := make([]int64, 0)
+	departed := map[int64]bool{}
+	for _, seg := range sceneTokensOf(st) {
+		var segNamed []int64
+		hasDeparture := false
+		for _, tok := range seg {
+			if departureVerbs[normalizeSceneWord(tok.lemma)] || departureVerbs[normalizeSceneWord(tok.form)] {
+				hasDeparture = true
+			}
+			for _, key := range []string{normalizeSceneWord(tok.lemma), normalizeSceneWord(tok.form)} {
+				if id, ok := names[key]; ok {
+					segNamed = append(segNamed, id)
+				}
+			}
+		}
+		if len(segNamed) == 0 {
+			continue
+		}
+		for _, id := range segNamed {
+			named = append(named, id)
+			if hasDeparture {
+				departed[id] = true
+			}
+		}
+	}
+
+	cast := map[int64]bool{}
+	if hasPrev {
+		for _, id := range prev.Participants {
+			cast[id] = true
+		}
+	} else if close, err := closeCircleIDs(h); err == nil {
+		for _, npc := range st.Roster.NPCs {
+			if npc.ID == heroCharacterID {
+				continue
+			}
+			if close[npc.ID] {
+				cast[npc.ID] = true
+			}
+		}
+	}
+	for _, id := range named {
+		if departed[id] {
+			delete(cast, id)
+		} else {
+			cast[id] = true
+		}
+	}
+
+	out := make([]int64, 0, len(cast))
+	for id := range cast {
+		out = append(out, id)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out
 }
 
 // readSceneSign читает снимок признаков предыдущего хода; ключа нет, база не

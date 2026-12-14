@@ -318,6 +318,29 @@ func (t *Troupe) LoadRoster() (Roster, error) {
 	return r, rows.Err()
 }
 
+// closeCircleIDs — ближний круг NPC (D-191, канон п.22): лица, о которых в
+// памяти мира есть встречи (memory_topics). LoadRoster читает всю труппу,
+// ближний круг — подмножество состава сцены.
+func closeCircleIDs(h *db.Handle) (map[int64]bool, error) {
+	if h == nil {
+		return nil, nil
+	}
+	rows, err := h.Query(`SELECT DISTINCT character_id FROM memory_topics`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}
+
 // Spawn — мгновенное появление персонажа из книги (LT-16.1): архетип, голос и
 // внешность из карточки, предыстория пустая до второго обращения. Пустое имя
 // карточки (B-05.3) назначается из пула базы языка, если он подключён.

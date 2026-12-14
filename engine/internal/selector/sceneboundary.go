@@ -120,6 +120,38 @@ func (a *SceneArc) Reset() error {
 // Value — текущее значение арки сцены.
 func (a *SceneArc) Value() float64 { return a.value }
 
+// SceneFacts — факты сцены для Селектора (D-192): сигнал границы сцены (флаг
+// смены признака) и значение арки (скор момента). Читатель фактов — Селектор:
+// граница обнуляет повторяемость, пик арки входит в скоринг момента.
+type SceneFacts struct {
+	Boundary Boundary
+	Arc      float64
+}
+
+// NewSceneFacts читает сигнал границы и значение арки сцены в факты Селектора;
+// nil-арка даёт ноль.
+func NewSceneFacts(b Boundary, arc *SceneArc) SceneFacts {
+	f := SceneFacts{Boundary: b}
+	if arc != nil {
+		f.Arc = arc.Value()
+	}
+	return f
+}
+
+// SceneFactsOf собирает факты сцены из значения арки (например, из памяти хода).
+func SceneFactsOf(b Boundary, arc float64) SceneFacts {
+	return SceneFacts{Boundary: b, Arc: clamp01(arc)}
+}
+
+// Changed — флаг границы сцены: сменился хотя бы один признак.
+func (f SceneFacts) Changed() bool { return f.Boundary.Changed }
+
+// Score — скор момента по арке сцены в [0,1].
+func (f SceneFacts) Score() float64 { return clamp01(f.Arc) }
+
+// Peak — арка сцены на пике (порог пика — default-конфиг Пилы).
+func (f SceneFacts) Peak() bool { return f.Score() >= DefaultSawConfig().Peak }
+
 // persist пишет значение арки в scene_arc одной строкой (scene_id, value,
 // updated_at); без писателя — ничего.
 func (a *SceneArc) persist() error {
