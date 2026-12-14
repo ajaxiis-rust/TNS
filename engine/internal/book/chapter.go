@@ -338,6 +338,14 @@ func closeChapter(h *db.Handle, c Chapter, now string) error {
 		} else if n == 0 {
 			return ErrSessionNotOpen
 		}
+
+		// Закрытие главы закрывает последние открытые сцены её сессии (D-190):
+		// конвейер оседания принимает только сцены со статусом closed.
+		if _, err := tx.Exec("scenes",
+			`UPDATE scenes SET status = 'closed' WHERE session_id = ? AND status = 'open'`,
+			c.SessionID); err != nil {
+			return err
+		}
 		return nil
 	})
 }

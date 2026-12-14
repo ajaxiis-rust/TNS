@@ -165,14 +165,20 @@ func TestINT12(t *testing.T) {
 	}
 	report["close_intent"] = intent
 
-	ch := int12OpenChapter(t, h)
-	if err := ch.Close(h, time.Now().UTC().Format(time.RFC3339)); err != nil {
-		t.Fatalf("закрыть главу: %v", err)
+	// Глава закрывается живым ходом по реплике сна (D-019): ручное закрытие
+	// обошло бы живой путь.
+	var chapterID int64
+	var chapterStatus string
+	if err := h.QueryRow(`SELECT id, status FROM book_chapters ORDER BY id DESC LIMIT 1`).Scan(&chapterID, &chapterStatus); err != nil {
+		t.Fatalf("статус главы: %v", err)
+	}
+	if chapterStatus != string(book.StatusClosed) {
+		t.Fatalf("статус главы после реплики сна = %q, want closed", chapterStatus)
 	}
 
 	// Сцена-кандидат оседания: закрытая сцена с привязкой биндера, чтобы очистка
-	// вырезала имя в слот {NAME}. Живой ход оставляет сцены open (дефект), статус
-	// закрытой сцены в e2e-сценарии ставится напрямую.
+	// вырезала имя в слот {NAME}. Сцену закрывает живой путь — закрытие главы
+	// (D-190); прозу кандидата подставляем под очистку имени.
 	orders := int12SedimentOrders(t, h)
 	if len(orders) == 0 {
 		t.Fatalf("очередь: заказов оседания нет (turns=%d, scenes=%d, queue=%d)",
@@ -185,11 +191,15 @@ func TestINT12(t *testing.T) {
 	if err := h.QueryRow(`SELECT id FROM scenes WHERE turn_id = ? ORDER BY id DESC LIMIT 1`, turnID).Scan(&sceneID); err != nil {
 		t.Fatalf("сцена хода %d: %v", turnID, err)
 	}
-	if _, err := h.Exec("scenes", `UPDATE scenes SET prose = ?, status = 'closed' WHERE id = ?`, int12SceneProse, sceneID); err != nil {
+	if _, err := h.Exec("scenes", `UPDATE scenes SET prose = ? WHERE id = ?`, int12SceneProse, sceneID); err != nil {
 		t.Fatalf("UPDATE scenes: %v", err)
 	}
-	if _, err := h.Exec("scenes", `UPDATE scenes SET status = 'closed' WHERE status = 'open'`); err != nil {
-		t.Fatalf("закрыть сцены: %v", err)
+	var sceneStatus string
+	if err := h.QueryRow(`SELECT status FROM scenes WHERE id = ?`, sceneID).Scan(&sceneStatus); err != nil {
+		t.Fatalf("SELECT scenes.status: %v", err)
+	}
+	if sceneStatus != "closed" {
+		t.Fatalf("статус сцены хода = %q, want closed (живой путь не закрыл сцену)", sceneStatus)
 	}
 	var charID int64
 	if err := h.QueryRow(`SELECT id FROM characters ORDER BY id LIMIT 1`).Scan(&charID); err != nil {
@@ -218,7 +228,7 @@ func TestINT12(t *testing.T) {
 	}
 
 	// Заготовка следующего дня — тяжёлый ночной заказ (W-01.7, CB-01.2).
-	if err := book.EnqueueWakeForge(h, ch.ID); err != nil {
+	if err := book.EnqueueWakeForge(h, chapterID); err != nil {
 		t.Fatalf("EnqueueWakeForge: %v", err)
 	}
 
@@ -235,6 +245,10 @@ func TestINT12(t *testing.T) {
 	// строки были готовы к запуску.
 	clock.Advance(time.Since(time.Unix(0, 0).UTC()))
 	slot := &int12Slot{}
+	// Виды вне реестра (wakeup, edit) в ночном прогоне идут тестовой шиной слота:
+	// e2e-слот фиксирует роль и отвечает заготовкой без станции.
+	workshop.SetFallbackSlot(slot)
+	defer workshop.SetFallbackSlot(nil)
 	sched := workshop.NewScheduler(h, clock, slot, logger)
 
 	// Шаг 1: простой меньше порога вида — заказы оседания не исполняются.
@@ -372,25 +386,6 @@ func TestINT12(t *testing.T) {
 	}
 
 	writeReport(t, "int12", report)
-}
-
-// int12OpenChapter читает открытую главу и её сессию: книга связи глав-сессий не
-// хранит, её держит ядро (T-07-01).
-func int12OpenChapter(t *testing.T, h *db.Handle) book.Chapter {
-	t.Helper()
-	var ch book.Chapter
-	var status, kind string
-	if err := h.QueryRow(
-		`SELECT id, day, title, status, kind FROM book_chapters WHERE status = 'open' ORDER BY id DESC LIMIT 1`).
-		Scan(&ch.ID, &ch.Day, &ch.Title, &status, &kind); err != nil {
-		t.Fatalf("открытая глава: %v", err)
-	}
-	ch.Status = book.ChapterStatus(status)
-	ch.Kind = book.ChapterKind(kind)
-	if err := h.QueryRow(`SELECT id FROM sessions WHERE ended_at IS NULL ORDER BY id DESC LIMIT 1`).Scan(&ch.SessionID); err != nil {
-		t.Fatalf("открытая сессия главы: %v", err)
-	}
-	return ch
 }
 
 // int12SedimentOrders возвращает queued-заказы оседания с turn_id сцены.

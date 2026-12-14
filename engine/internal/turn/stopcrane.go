@@ -23,11 +23,12 @@ const heroCharacterID = 0
 
 // Значения, которые пишет коммит хода в оперативную базу мира.
 const (
-	sceneStatusOpen = "open"
-	eventKindTurn   = "turn_committed"
-	eventSourceCore = "core"
-	embedModel      = "bge-m3"
-	embedLang       = "ru"
+	sceneStatusOpen   = "open"
+	sceneStatusClosed = "closed"
+	eventKindTurn     = "turn_committed"
+	eventSourceCore   = "core"
+	embedModel        = "bge-m3"
+	embedLang         = "ru"
 )
 
 // commitTurn фиксирует ход одной транзакцией: turns, scenes, events, vectors,
@@ -130,8 +131,17 @@ func trustLevel(c Confirmation) int {
 }
 
 // writeScene пишет сцену хода и возвращает её идентификатор базы — его получают
-// привязки токенов token_bindings.
+// привязки токенов token_bindings. Граница сцены закрывает прежние открытые сцены
+// сессии (D-190): оседание берёт только закрытые сцены; последнюю сцену сессии
+// закрывает закрытие главы (book.Chapter.Close).
 func writeScene(tx *db.Tx, st *TurnState, turnID, day int64) (int64, error) {
+	if st.SceneBoundary.Changed {
+		if _, err := tx.Exec("scenes",
+			`UPDATE scenes SET status = ? WHERE session_id = ? AND status = ?`,
+			sceneStatusClosed, st.Input.SessionID, sceneStatusOpen); err != nil {
+			return 0, err
+		}
+	}
 	res, err := tx.Exec("scenes",
 		`INSERT INTO scenes (session_id, day, place_id, status, prose, turn_id) VALUES (?, ?, ?, ?, ?, ?)`,
 		st.Input.SessionID, day, st.Prepath.Frame.HeroPlaceID, sceneStatusOpen, st.Reply, turnID)
