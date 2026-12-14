@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"tns65/internal/llmparams"
 	"tns65/internal/models"
 )
 
@@ -60,6 +61,19 @@ type ProseSlot interface {
 	Stream(ctx context.Context, prompt string) (<-chan string, error)
 }
 
+// proseParamsSlot — слот, принимающий параметры генерации (T-37-07, П1): путь
+// Ткача передаёт params, если слот их поддерживает; прочие слоты получают
+// прежний Stream (пустые params — дефолт модели).
+type proseParamsSlot interface {
+	StreamParams(ctx context.Context, prompt string, params models.GenerateParams) (<-chan string, error)
+}
+
+// paramsForWeaver — параметры запроса Ткача по роли weaver из снимка настроек:
+// состав роли главнее станковых llm: (llmparams.Resolve, как в мастерской).
+func paramsForWeaver() models.GenerateParams {
+	return llmparams.Params(roleWeaver)
+}
+
 // Clock — источник времени порога тишины: канал срабатывает по пересечении
 // дедлайна на инжектируемых часах (testkit.Clock удовлетворяет контракту).
 type Clock interface {
@@ -83,7 +97,15 @@ func streamWeaver(ctx context.Context, slot ProseSlot, prompt string, clock Cloc
 	if slot == nil {
 		return fallback, false
 	}
-	ch, err := slot.Stream(ctx, prompt)
+	var (
+		ch  <-chan string
+		err error
+	)
+	if ps, ok := slot.(proseParamsSlot); ok {
+		ch, err = ps.StreamParams(ctx, prompt, paramsForWeaver())
+	} else {
+		ch, err = slot.Stream(ctx, prompt)
+	}
 	if err != nil {
 		return fallback, true
 	}
