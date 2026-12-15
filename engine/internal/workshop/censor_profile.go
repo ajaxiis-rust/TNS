@@ -16,7 +16,6 @@ import (
 	"tns65/internal/censor"
 	"tns65/internal/db"
 	"tns65/internal/enginepath"
-	"tns65/internal/lemmarpc"
 )
 
 // Rating16Plus / Rating18Plus / Rating21Plus — рейтинги цензуры мира (B-01,
@@ -135,8 +134,9 @@ func (p *censorProfiles) checker(rating string) *censor.Checker {
 // defaultCensorProfiles — кэш профилей для censorForRating без своего кэша.
 var defaultCensorProfiles = newCensorProfiles()
 
-// buildRatingCensor собирает чекер профиля рейтинга из пакета ru; nil — пакет
-// или резидент лемматизатора недоступны (fail-closed).
+// buildRatingCensor собирает чекер профиля рейтинга из пакета ru через общий
+// кэш censor (T-37-02); nil — пакет или резидент лемматизатора недоступны
+// (fail-closed).
 func buildRatingCensor(rating string) *censor.Checker {
 	root, _ := enginepath.Root()
 	if root == "" {
@@ -146,15 +146,7 @@ func buildRatingCensor(rating string) *censor.Checker {
 		return nil
 	}
 	packDir := filepath.Join(root, "packs", censorPackLang)
-	stoplist, err := censor.LoadStoplistProfile(packDir, rating)
-	if err != nil {
-		return nil
-	}
-	binary := editPackBinary(root)
-	if binary == "" {
-		return nil
-	}
-	return censor.New(lemmarpc.NewClient(binary, nil), stoplist)
+	return censor.DefaultCache().ProfileChecker(packDir, rating)
 }
 
 // censorForRating возвращает Цензора рейтинга: 16+ — база + stoplist_16.txt,
@@ -178,9 +170,10 @@ func censorForRatingOn(profiles *censorProfiles, rating string) Censor {
 	}
 }
 
-// censorForWorld возвращает Цензора ковки по рейтингу мира: тестовая подмена
+// CensorForWorld возвращает Цензора по рейтингу мира: тестовая подмена
 // (SetCensor) имеет приоритет, иначе рейтинг выбирает профиль словаря.
-func censorForWorld(world *db.Handle) Censor {
+// Общая точка выбора профиля для ковки гороскопа и живого хода (T-37-02).
+func CensorForWorld(world *db.Handle) Censor {
 	if override := snapshotDeps().Censor; override != nil {
 		return override
 	}

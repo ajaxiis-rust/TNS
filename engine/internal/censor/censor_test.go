@@ -194,6 +194,49 @@ func TestCheckerCache(t *testing.T) {
 	}
 }
 
+// TestProfileCheckerCache — кэш профилей рейтинга (T-37-02): чекер профиля
+// собирается один раз на пакет и рейтинг; отказ сборки кэшируется nil
+// (fail-closed); профили разных рейтингов не смешиваются.
+func TestProfileCheckerCache(t *testing.T) {
+	cache := NewCache()
+	defer cache.Close()
+
+	packDir := t.TempDir()
+	writePackFile(t, packDir, stoplistFile, "блядь\n")
+	writePackFile(t, packDir, stoplist16File, "дебил\n")
+	writePackFile(t, packDir, stoplist21File, "тварь\n")
+	writePackFile(t, packDir, "manifest.json", `{"lemmatizer": {"binary": "несуществующий-резидент"}}`)
+
+	p16 := cache.ProfileChecker(packDir, "16+")
+	if p16 == nil {
+		t.Fatal("ProfileChecker(16+): чекер не собран")
+	}
+	if again := cache.ProfileChecker(packDir, "16+"); again != p16 {
+		t.Fatal("ProfileChecker(16+): повторный вызов собрал новый чекер")
+	}
+	p18 := cache.ProfileChecker(packDir, "18+")
+	p21 := cache.ProfileChecker(packDir, "21+")
+	if p18 == nil || p18 == p16 {
+		t.Fatalf("ProfileChecker(18+) = %v, want отдельный чекер базы", p18)
+	}
+	if p21 == nil || p21 == p16 {
+		t.Fatalf("ProfileChecker(21+) = %v, want отдельный чекер профиля 21+", p21)
+	}
+
+	missing := t.TempDir()
+	writePackFile(t, missing, stoplistFile, "блядь\n")
+	writePackFile(t, missing, "manifest.json", `{"lemmatizer": {"binary": "несуществующий-резидент"}}`)
+	if ch := cache.ProfileChecker(missing, "16+"); ch != nil {
+		t.Fatalf("профиль 16+ без stoplist_16.txt дал чекер %v, want nil", ch)
+	}
+	if ch := cache.ProfileChecker(missing, "16+"); ch != nil {
+		t.Fatalf("повторный вызов без профиля дал %v, want nil (кэш отказа)", ch)
+	}
+	if ok, hits := cache.CheckProfileIn("любой текст", "", "16+"); ok || hits != nil {
+		t.Fatalf("CheckProfileIn без каталога пакета = (%v, %v), want (false, nil)", ok, hits)
+	}
+}
+
 // TestStoplistGolden — golden-согласованность словаря и лемматизатора (E-01):
 // каждая строка packs/ru/stoplist.txt — одно слово, и реальный резидент пакета
 // лемматизирует его в ту же лемму (идемпотентность). Ловит расхождение

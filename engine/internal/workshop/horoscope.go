@@ -232,7 +232,7 @@ func RunHoroscopeForge(ctx context.Context, world *db.Handle, literary *db.Handl
 
 	// Цензура без исключений (W-13.9): тексты веток до записи; профиль словаря
 	// выбирается по рейтингу мира (16+ — расширенный, 18+ — база).
-	cen := censorForWorld(world)
+	cen := CensorForWorld(world)
 	for _, b := range ho.Branches {
 		for _, text := range []string{b.Ref, b.Theme, b.ProbeText} {
 			if ok, hits := cen.Check(text); !ok {

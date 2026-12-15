@@ -59,6 +59,11 @@ const (
 // речи, чтобы словарный гейт табу не отбрасывал ответ.
 const verneSlotProse = "Ветер трогает паруса, и палуба отвечает тихим скрипом. Мир держит ответ, пока ты идёшь вперёд."
 
+// verneForbiddenProse — ответ слота для проверки цензуры живого хода (T-37-02):
+// слово «дебил» из stoplist_16.txt профиля 16+ (рейтинг мира в анкете). Знак
+// после запретного слова не ставится, чтобы лемма совпала со словарём.
+const verneForbiddenProse = "Он зовёт тебя дебилом и смеётся"
+
 // verneBook — книжка-фикстура harness (шаг 1): десять абзацев связной прозы
 // приключенческого романа. Ими подаётся вход игрока вместо живого ввода; в
 // абзацах есть тональность, сарказм, эротика и повторные упоминания лиц.
@@ -96,8 +101,10 @@ func TestVerne(t *testing.T) {
 	dir := verneWorldDir(t)
 
 	// Подставной слот прозы: каждый третий вызов отвечает отказом (HTTP 503),
-	// прочие — штатной прозой. Счётчики — метрика отказов слота.
+	// прочие — штатной прозой. Счётчики — метрика отказов слота. forceForbidden
+	// включает ответ с запретной леммой для проверки живого цензора (T-37-02).
 	var slotCalls, slotRefusals int64
+	var forceForbidden atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if atomic.AddInt64(&slotCalls, 1)%verneRefuseEvery == 0 {
 			atomic.AddInt64(&slotRefusals, 1)
@@ -105,6 +112,10 @@ func TestVerne(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/plain")
+		if forceForbidden.Load() {
+			_, _ = w.Write([]byte(verneForbiddenProse))
+			return
+		}
 		_, _ = w.Write([]byte(verneSlotProse))
 	}))
 	defer srv.Close()
@@ -254,6 +265,22 @@ func TestVerne(t *testing.T) {
 	}
 	if memoryReinforce < verneMinReinforce {
 		t.Fatalf("повторных встреч в памяти = %d, want ≥ %d", memoryReinforce, verneMinReinforce)
+	}
+
+	// Цензор живого хода (T-37-02): ответ слота с запретной леммой профиля 16+
+	// не доставляется игроку — брак уводит живой ход на путь fallback.
+	forceForbidden.Store(true)
+	c.postTurn(t, slug, verneBook[0])
+	after := verneTurnsFromDB(t, wdb)
+	last := after[len(after)-1]
+	if strings.Contains(strings.ToLower(last.ReplyText), "дебил") {
+		t.Fatalf("цензор пропустил запретную лемму в ответ игроку: %q", last.ReplyText)
+	}
+	if last.Path != "fallback" {
+		t.Fatalf("путь цензора = %q, want fallback (цензор не сработал на ответе хода)", last.Path)
+	}
+	if last.Degraded != 1 {
+		t.Fatalf("деградация цензора = %d, want 1", last.Degraded)
 	}
 }
 

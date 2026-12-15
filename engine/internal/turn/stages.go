@@ -151,9 +151,9 @@ const fallbackReply = "Мир слушает, но пока не находит 
 const reaskReply = "Я не уверен, что верно понял тебя. Скажи иначе."
 
 // stages — упорядоченный реестр стадий (шаг 2): возврат → резка → предварительный
-// путь → подтверждение → выбор пути → исполнение → время 1:1 → страховка →
-// сводка/вести → коммит → подстройка психотипа (T-22-15). Каждая задача P2
-// добавляет свою стадию отдельным файлом и одной строкой реестра.
+// путь → подтверждение → выбор пути → исполнение → цензура ответа → время 1:1 →
+// страховка → сводка/вести → коммит → подстройка психотипа (T-22-15). Каждая
+// задача P2 добавляет свою стадию отдельным файлом и одной строкой реестра.
 func (p *Pipeline) stages() []Stage {
 	// Челнок (T-03-07): банк рутины над литературной базой мира. Банк выбирает
 	// запись кодом и слот генерации не вызывает; без LitDB банк не подключён —
@@ -184,6 +184,7 @@ func (p *Pipeline) stages() []Stage {
 		&selectStage{db: p.DB, weaver: p.Weaver, bank: shuttle, saw: saw, logger: p.Logger},
 		&feedbackStage{db: p.DB, logger: p.Logger},
 		&executeStage{weaver: p.Weaver, onChunk: p.OnChunk, bank: shuttle, binder: bankBinder, logger: p.Logger, providers: p.Providers},
+		&censorStage{db: p.worldHandle(), packDir: p.packDir(), censor: p.Censor},
 		&timejumpStage{db: p.DB},
 		&safetyStage{},
 		&digestStage{db: p.DB, scene: workshop.GenerationSlot(), sceneCfg: DefaultNewsSceneConfig()},

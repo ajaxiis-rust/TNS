@@ -78,6 +78,9 @@ type Pipeline struct {
 	// Weaver — слот Ткача для пути генерации прозы (T-03-08); nil — слот мёртв,
 	// ход уходит на страховку.
 	Weaver ProseSlot
+	// Censor — фильтр цензуры ответа живого хода (T-37-02); nil — профиль
+	// словаря пакета по рейтингу мира (world_meta.censorship).
+	Censor Censor
 	// Lemmatizer — лемматизатор резки реплики (T-03-02); nil — лемм нет, гипотеза
 	// намерения не считается.
 	Lemmatizer Lemmatizer

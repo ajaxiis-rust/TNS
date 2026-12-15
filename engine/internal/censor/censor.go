@@ -168,6 +168,55 @@ func (c *Cache) checkerFor(root, lang string) *Checker {
 	return ch
 }
 
+// profileCheckerFor возвращает кэшированный чекер профиля рейтинга rating из
+// каталога пакета packDir (T-37-02): словарь — LoadStoplistProfile, резидент
+// лемматизатора — из манифеста пакета. Отказ сборки кэшируется nil (fail-closed).
+func (c *Cache) profileCheckerFor(packDir, rating string) *Checker {
+	key := "profile\x00" + packDir + "\x00" + rating
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.checkers == nil {
+		c.checkers = map[string]*Checker{}
+	}
+	if ch, ok := c.checkers[key]; ok {
+		return ch
+	}
+	stoplist, err := LoadStoplistProfile(packDir, rating)
+	if err != nil {
+		c.checkers[key] = nil
+		return nil
+	}
+	binary := packLemmatizerBinary(packDir)
+	if binary == "" {
+		c.checkers[key] = nil
+		return nil
+	}
+	ch := New(lemmarpc.NewClient(binary, nil), stoplist)
+	c.checkers[key] = ch
+	return ch
+}
+
+// ProfileChecker возвращает кэшированный чекер профиля рейтинга rating из
+// каталога пакета packDir (T-37-02); nil — профиль недоступен (fail-closed).
+// Общий чекер для живого хода и ковки: резидент лемматизатора один на процесс.
+func (c *Cache) ProfileChecker(packDir, rating string) *Checker {
+	return c.profileCheckerFor(packDir, rating)
+}
+
+// CheckProfileIn проверяет text профилем запретных лемм рейтинга rating из
+// каталога пакета packDir (T-37-02): живой ход выбирает профиль по рейтингу
+// мира. Чекер и резидент лемматизатора кэшируются; отказ сборки — fail-closed.
+func (c *Cache) CheckProfileIn(text, packDir, rating string) (bool, []string) {
+	if packDir == "" {
+		return false, nil
+	}
+	ch := c.profileCheckerFor(packDir, rating)
+	if ch == nil {
+		return false, nil
+	}
+	return ch.Check(text)
+}
+
 // Check — единый словарный фильтр пакета (T-04-11): лемматизирует text клиентом
 // T-01-09 и сверяет леммы со stoplist.txt пакета lang. Совпадение по лемме
 // ловит и словоформу. Чекер и резидент лемматизатора кэшируются в Cache —
