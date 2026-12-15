@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/selector",
   "is_main": false,
   "loc": {
-    "code": 531,
-    "test": 580
+    "code": 817,
+    "test": 823
   },
   "files": [
     {
@@ -19,7 +19,7 @@
     },
     {
       "file": "internal/selector/sceneboundary.go",
-      "loc": 134,
+      "loc": 198,
       "test": 0
     },
     {
@@ -28,13 +28,28 @@
       "test": 1
     },
     {
+      "file": "internal/selector/scenefacts_test.go",
+      "loc": 123,
+      "test": 1
+    },
+    {
       "file": "internal/selector/selector.go",
-      "loc": 121,
+      "loc": 137,
       "test": 0
     },
     {
       "file": "internal/selector/selector_test.go",
       "loc": 143,
+      "test": 1
+    },
+    {
+      "file": "internal/selector/tools.go",
+      "loc": 206,
+      "test": 0
+    },
+    {
+      "file": "internal/selector/tools_test.go",
+      "loc": 120,
       "test": 1
     }
   ],
@@ -42,23 +57,31 @@
     "DefaultSawConfig",
     "K",
     "LoadSawConfig",
+    "LoadState",
     "MoodMultiplier",
     "NewBoundaryDetector",
     "NewSaw",
     "NewSceneArc",
+    "NewSceneFacts",
     "RecommendationCode",
-    "Select"
+    "SceneFactsOf",
+    "Select",
+    "StateJSON"
   ],
   "wiring_external_callers": {
     "DefaultSawConfig": 3,
     "K": 1,
     "LoadSawConfig": 2,
+    "LoadState": 0,
     "MoodMultiplier": 2,
     "NewBoundaryDetector": 1,
     "NewSaw": 1,
     "NewSceneArc": 1,
+    "NewSceneFacts": 0,
     "RecommendationCode": 1,
-    "Select": 1
+    "SceneFactsOf": 1,
+    "Select": 1,
+    "StateJSON": 1
   },
   "internal_imports": [
     "tns65/internal/configyaml",
@@ -66,23 +89,34 @@
     "tns65/internal/journal"
   ],
   "importers": [
+    "internal/turn/censor.go",
+    "internal/turn/prepath.go",
     "internal/turn/scene.go",
     "internal/turn/stages.go",
+    "internal/webapi/handlers_chat.go",
     "internal/webapi/handlers_coeffs.go"
   ],
   "importers_test": [
     "internal/book/claim_test.go",
     "internal/turn/audit_test.go",
     "internal/turn/bankbinder_test.go",
+    "internal/turn/consumers_test.go",
     "internal/turn/death_test.go",
+    "internal/turn/scene_canon_test.go",
+    "internal/turn/scene_close_test.go",
     "internal/turn/scene_test.go",
     "internal/turn/stopcrane_test.go",
     "internal/webapi/handlers_coeffs_test.go"
   ],
   "markers": [],
   "git": {
-    "commits": 5,
+    "commits": 10,
     "recent_subjects": [
+      "T-37-05 Потребители векторов слов, предвыбора и вердиктов сарказма/флирта (D-198, остаток)",
+      "Merge branch 'main' into digest-spike",
+      "scene: расширение словаря выбытия — завершённые глаголы положения и выбытие по состоянию",
+      "T-37-06 Пила: сбой фазы событиями и подготовка к пику (D-199)",
+      "T-37-03 Датчик границы сцены по канону п.22 TNS65-PARADIGM.md (D-191, D-192, D-193)",
       "T-33-02 Психотип: матрица в Пиле и сигнальный дрейф (D-185)",
       "T-31-05 Пила: подключение, граница сцены, нити, webapi-настройки, ошибки, пустой профиль",
       "T-30-01 Семь секций config.yaml — на configyaml",

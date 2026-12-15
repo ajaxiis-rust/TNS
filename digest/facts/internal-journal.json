@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/journal",
   "is_main": false,
   "loc": {
-    "code": 446,
-    "test": 552
+    "code": 449,
+    "test": 554
   },
   "files": [
     {
@@ -19,7 +19,7 @@
     },
     {
       "file": "internal/journal/events.go",
-      "loc": 79,
+      "loc": 82,
       "test": 0
     },
     {
@@ -29,7 +29,7 @@
     },
     {
       "file": "internal/journal/journal_test.go",
-      "loc": 552,
+      "loc": 554,
       "test": 1
     }
   ],
@@ -82,6 +82,7 @@
     "internal/turn/feedback.go",
     "internal/turn/pipeline.go",
     "internal/turn/stages.go",
+    "internal/turn/timejump.go",
     "internal/turn/troupe.go",
     "internal/webapi/chat_lemmatizer_e2e.go",
     "internal/webapi/chat_lemmatizer_pack.go",
@@ -102,6 +103,7 @@
     "internal/workshop/editor.go",
     "internal/workshop/forge_input.go",
     "internal/workshop/logger.go",
+    "internal/workshop/luck.go",
     "internal/workshop/order_runner.go",
     "internal/workshop/queue.go",
     "internal/workshop/scheduler.go",
@@ -136,6 +138,7 @@
     "internal/sediment/pipeline_test.go",
     "internal/sediment/write_test.go",
     "internal/selector/saw_test.go",
+    "internal/selector/tools_test.go",
     "internal/supervisor/supervisor_test.go",
     "internal/swarm/swarm_test.go",
     "internal/turn/audit_test.go",
@@ -163,8 +166,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 25,
+    "commits": 26,
     "recent_subjects": [
+      "T-37-11 Удача: три точки входа (D-194)",
       "T-26-04 Журнал: reopen после сбоя ротации",
       "T-25-12 Малые: реестр и закрытие журнала, блокировка импорта полки",
       "T-25-05 Каст: резолвер ролей, API карты книги, один проход лемматизации, идемпотентный промоушен, список имён",
@@ -178,8 +182,7 @@
       "FIX-5 Честный журнал: нет события editor.digest.call",
       "FIX-6 Событие turn.composition c registry_changed=true не эмитится",
       "fix: Ткач подключён в релизной сборке (ProviderSlotFromConfig, тег-сплит по образцу лемматизатора, slot.wiring_fail); lemmarpc responseTimeout 2с (живой lemma.fail под нагрузкой)",
-      "fix: P0-волна линта — 31 находка: 22 правки + 9 осознанных nolint (bodyclose/nilerr/errcheck/errorlint/rowserrcheck/ineffassign/staticcheck/gocritic/govet); build/vet/test зелёные",
-      "T-03-18 Интеграция внешнего провайдера Gemini в слот Ткача"
+      "fix: P0-волна линта — 31 находка: 22 правки + 9 осознанных nolint (bodyclose/nilerr/errcheck/errorlint/rowserrcheck/ineffassign/staticcheck/gocritic/govet); build/vet/test зелёные"
     ]
   }
 }

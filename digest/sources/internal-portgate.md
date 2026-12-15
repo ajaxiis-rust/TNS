@@ -38,7 +38,8 @@
 // Allows сообщает, допустим ли адрес: loopback и порт в белом списке.
 → func (w Whitelist) Allows(addr netip.AddrPort) bool {
 
-// Socket — слушающий сокет процесса ядра или его ребёнка.
+// Socket — слушающий сокет процесса ядра или его ребёнка; Foreign — слушатель
+// чужого процесса (D-211).
 → type Socket struct {
 
 // Result — решение гейта.
@@ -47,6 +48,10 @@
 // Evaluate сверяет сокеты с белым списком без доступа к /proc — чистая функция,
 // на ней построены тесты на фикстурах.
 → func Evaluate(wl Whitelist, sockets []Socket) Result {
+
+			// D-211: чужой слушатель на порту белого списка займёт порт ядра —
+			// отказ старта кодом 3; чужие сокеты вне списка гейту безразличны.
+→ 			if _, ok := wl.ports[s.Addr.Port()]; ok {
 
 // platformCollect — сборщик слушающих сокетов текущей платформы. Подменяется
 // в portgate_linux.go и portgate_windows.go; на иных платформах старт запрещён
@@ -77,11 +82,16 @@
 ### internal/portgate/portgate_linux.go
 
 ```go
-// collectLinux собирает слушающие сокеты процессов ядра и его детей: читает
-// /proc/net/tcp, tcp6, udp и udp6, оставляет записи со state LISTEN (0A) для
-// TCP и привязанные, но не подключённые сокеты для UDP; inode каждого сокета
+// collectLinux собирает слушающие сокеты процессов ядра и его детей, а также
+// чужих TCP-слушателей на портах белого списка (D-211): читает /proc/net/tcp,
+// tcp6, udp и udp6, оставляет записи со state LISTEN (0A) для TCP и
+// привязанные, но не подключённые сокеты для UDP; inode каждого сокета
 // привязывается к ядру или его детям через /proc/<pid>/fd (D-140).
 → func collectLinux() ([]Socket, error) {
+
+// collectFromProc собирает сокеты из содержимого файлов /proc: свои — по
+// списку inode ours, чужие TCP-слушатели — с флагом Foreign (D-211).
+→ func collectFromProc(tcp, tcp6, udp, udp6 string, ours map[uint64]struct{}) []Socket {
 
 // matchSockets объединяет записи /proc/net/tcp, tcp6, udp и udp6, оставляя
 // сокеты, чей inode в ours.
@@ -92,6 +102,15 @@
 // берутся только строки со state LISTEN (0A); для UDP — только не подключённые
 // сокеты (нулевой rem_address).
 → func parseProcNet(data string, ours map[uint64]struct{}, listenOnly bool) []netip.AddrPort {
+
+// parseProcNetForeign разбирает содержимое /proc/net/tcp или tcp6: возвращает
+// слушающие сокеты чужих процессов (inode вне ours) — по ним гейт узнаёт
+// занятый порт белого списка (D-211).
+→ func parseProcNetForeign(data string, ours map[uint64]struct{}) []netip.AddrPort {
+
+// parseProcNetFilter разбирает /proc/net/tcp или /proc/net/udp, оставляя
+// сокеты, для которых keep(inode) истинно.
+→ func parseProcNetFilter(data string, listenOnly bool, keep func(uint64) bool) []netip.AddrPort {
 
 		// f[0]=слот, f[1]=local_address, f[2]=rem_address, f[3]=state, f[9]=inode.
 → 		if len(f) < 10 {
@@ -148,8 +167,9 @@
 → func descendantOfWin(pid, root uint32, parents map[uint32]uint32) bool {
 ```
 
-## История коммитов (4)
+## История коммитов (5)
 
+- T-37-16 Портовый гейт: чужие слушатели (D-211)
 - T-31-02 Порт-гейт: повторная проверка, причины отказа, белый список, Windows, UDP
 - T-30-01 Семь секций config.yaml — на configyaml
 - T-01-12 Порт-гейт при старте

@@ -3,13 +3,13 @@
   "import_path": "tns65/internal/book",
   "is_main": false,
   "loc": {
-    "code": 3682,
-    "test": 3317
+    "code": 3788,
+    "test": 3604
   },
   "files": [
     {
       "file": "internal/book/chapter.go",
-      "loc": 656,
+      "loc": 664,
       "test": 0
     },
     {
@@ -19,7 +19,7 @@
     },
     {
       "file": "internal/book/claim.go",
-      "loc": 444,
+      "loc": 508,
       "test": 0
     },
     {
@@ -34,7 +34,7 @@
     },
     {
       "file": "internal/book/debt_test.go",
-      "loc": 158,
+      "loc": 281,
       "test": 1
     },
     {
@@ -69,12 +69,12 @@
     },
     {
       "file": "internal/book/edits.go",
-      "loc": 343,
+      "loc": 368,
       "test": 0
     },
     {
       "file": "internal/book/edits_test.go",
-      "loc": 296,
+      "loc": 354,
       "test": 1
     },
     {
@@ -104,12 +104,12 @@
     },
     {
       "file": "internal/book/publish_gate.go",
-      "loc": 215,
+      "loc": 217,
       "test": 0
     },
     {
       "file": "internal/book/publish_gate_test.go",
-      "loc": 393,
+      "loc": 421,
       "test": 1
     },
     {
@@ -139,12 +139,12 @@
     },
     {
       "file": "internal/book/wake.go",
-      "loc": 434,
+      "loc": 441,
       "test": 0
     },
     {
       "file": "internal/book/wake_test.go",
-      "loc": 413,
+      "loc": 491,
       "test": 1
     },
     {
@@ -163,6 +163,7 @@
     "ActiveWakeConfig",
     "ApplyPlayerEdits",
     "ApproveClaim",
+    "ApproveClaimText",
     "AssembleChapter",
     "AutoClose",
     "BuildDigest",
@@ -202,6 +203,7 @@
     "Process",
     "PrologueText",
     "ProposeClaim",
+    "ProposedClaim",
     "Publish",
     "ReadyDir",
     "RunEditOrder",
@@ -225,16 +227,17 @@
     "ActiveWakeConfig": 0,
     "ApplyPlayerEdits": 1,
     "ApproveClaim": 0,
+    "ApproveClaimText": 1,
     "AssembleChapter": 0,
     "AutoClose": 2,
     "BuildDigest": 0,
     "CanPublish": 0,
-    "ClaimDrift": 0,
+    "ClaimDrift": 1,
     "CloseIntentOf": 0,
     "CloseIntents": 0,
     "CountDigestSentences": 0,
-    "CurrentClaim": 0,
-    "DayOfWorld": 7,
+    "CurrentClaim": 1,
+    "DayOfWorld": 9,
     "DeepRead": 2,
     "DefaultDeepReadConfig": 1,
     "DefaultWakeConfig": 1,
@@ -264,12 +267,13 @@
     "Process": 0,
     "PrologueText": 1,
     "ProposeClaim": 1,
+    "ProposedClaim": 1,
     "Publish": 1,
     "ReadyDir": 0,
     "RunEditOrder": 2,
     "RunWakeupOrder": 1,
     "SaveChapterText": 3,
-    "SaveClaim": 0,
+    "SaveClaim": 1,
     "SaveEpilogue": 1,
     "ScenePeaks": 0,
     "SetDeepReadConfig": 1,
@@ -320,14 +324,22 @@
     "internal/turn/digest_test.go",
     "internal/turn/pipeline_test.go",
     "internal/turn/prepath_test.go",
+    "internal/turn/scene_close_test.go",
     "internal/turn/scene_test.go",
+    "internal/webapi/handlers_book_test.go",
     "internal/webapi/handlers_chat_test.go",
+    "internal/webapi/handlers_workspace_test.go",
     "internal/workshop/routed_slot_editor_test.go"
   ],
   "markers": [],
   "git": {
-    "commits": 29,
+    "commits": 34,
     "recent_subjects": [
+      "T-37-14 Сохранение главы через Цензор правок (D-210)",
+      "T-37-13 Заявка книги: маршрут и UI, зазор в дайджесте (D-203)",
+      "T-37-09 Очередь: Пифия и кольца заказами, приоритеты, чекпойнт (D-195, D-201)",
+      "Merge branch 'main' into digest-spike",
+      "T-37-01 Закрытие сцен по границе и главе, оседание живых сцен по живому пути (D-190, высокая)",
       "T-32-01 Workspace: дерево глав книги, вкладки, редактор, палитра команд, выбор LLM",
       "T-31-11 Структура: веса композиции, BumpUsage, ResetScope, загрузка реестра",
       "T-30-02 Пять клонов parseConfigSection — на configyaml",
@@ -337,12 +349,7 @@
       "T-26-07 Пробуждение: глава и ковка в реплике",
       "T-25-08 Turn: одни мировые часы, день мира, пути пакета от конфигурации",
       "T-25-04 Книга: заявка и дрейф, проверка дайджеста, один разбор секций, окно, тайм-ауты",
-      "T-24-03 Книга: эпилог в конце содержания, неизменяемые намерения закрытия",
-      "feat(pack): внешний файл промптов packs/ru/prompts.json",
-      "IMP-6 Экспорт опубликованных глав в Markdown, папка ready/",
-      "DEC-2 Автозакрытие главы + запись решений владельца DEC-1…4",
-      "fix: P0-волна линта — 31 находка: 22 правки + 9 осознанных nolint (bodyclose/nilerr/errcheck/errorlint/rowserrcheck/ineffassign/staticcheck/gocritic/govet); build/vet/test зелёные",
-      "T-10-10 Миграция world 0012: счётчики дрейфа family_usage"
+      "T-24-03 Книга: эпилог в конце содержания, неизменяемые намерения закрытия"
     ]
   }
 }

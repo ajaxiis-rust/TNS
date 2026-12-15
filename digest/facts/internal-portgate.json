@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/portgate",
   "is_main": false,
   "loc": {
-    "code": 533,
-    "test": 251
+    "code": 576,
+    "test": 326
   },
   "files": [
     {
@@ -14,17 +14,17 @@
     },
     {
       "file": "internal/portgate/portgate.go",
-      "loc": 147,
+      "loc": 157,
       "test": 0
     },
     {
       "file": "internal/portgate/portgate_linux.go",
-      "loc": 258,
+      "loc": 291,
       "test": 0
     },
     {
       "file": "internal/portgate/portgate_test.go",
-      "loc": 251,
+      "loc": 326,
       "test": 1
     },
     {
@@ -57,8 +57,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 4,
+    "commits": 5,
     "recent_subjects": [
+      "T-37-16 Портовый гейт: чужие слушатели (D-211)",
       "T-31-02 Порт-гейт: повторная проверка, причины отказа, белый список, Windows, UDP",
       "T-30-01 Семь секций config.yaml — на configyaml",
       "T-01-12 Порт-гейт при старте",

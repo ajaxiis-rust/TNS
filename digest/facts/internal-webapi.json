@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/webapi",
   "is_main": false,
   "loc": {
-    "code": 12412,
-    "test": 11906
+    "code": 12675,
+    "test": 12453
   },
   "files": [
     {
@@ -74,12 +74,12 @@
     },
     {
       "file": "internal/webapi/handlers_book.go",
-      "loc": 462,
+      "loc": 615,
       "test": 0
     },
     {
       "file": "internal/webapi/handlers_book_test.go",
-      "loc": 505,
+      "loc": 687,
       "test": 1
     },
     {
@@ -89,12 +89,12 @@
     },
     {
       "file": "internal/webapi/handlers_chat.go",
-      "loc": 910,
+      "loc": 920,
       "test": 0
     },
     {
       "file": "internal/webapi/handlers_chat_test.go",
-      "loc": 1548,
+      "loc": 1674,
       "test": 1
     },
     {
@@ -179,12 +179,12 @@
     },
     {
       "file": "internal/webapi/handlers_monitor.go",
-      "loc": 309,
+      "loc": 360,
       "test": 0
     },
     {
       "file": "internal/webapi/handlers_monitor_test.go",
-      "loc": 217,
+      "loc": 323,
       "test": 1
     },
     {
@@ -224,12 +224,12 @@
     },
     {
       "file": "internal/webapi/handlers_workspace.go",
-      "loc": 262,
+      "loc": 266,
       "test": 0
     },
     {
       "file": "internal/webapi/handlers_workspace_test.go",
-      "loc": 199,
+      "loc": 251,
       "test": 1
     },
     {
@@ -264,7 +264,7 @@
     },
     {
       "file": "internal/webapi/routes.go",
-      "loc": 196,
+      "loc": 198,
       "test": 0
     },
     {
@@ -274,7 +274,7 @@
     },
     {
       "file": "internal/webapi/scout_wiring.go",
-      "loc": 21,
+      "loc": 54,
       "test": 0
     },
     {
@@ -319,7 +319,7 @@
     },
     {
       "file": "internal/webapi/telegram_runtime_test.go",
-      "loc": 142,
+      "loc": 223,
       "test": 1
     },
     {
@@ -329,7 +329,7 @@
     },
     {
       "file": "internal/webapi/tunnel.go",
-      "loc": 925,
+      "loc": 935,
       "test": 0
     },
     {
@@ -428,6 +428,7 @@
     "tns65/internal/book",
     "tns65/internal/cast",
     "tns65/internal/configyaml",
+    "tns65/internal/core",
     "tns65/internal/db",
     "tns65/internal/deepread",
     "tns65/internal/embedserver",
@@ -462,23 +463,23 @@
   "importers_test": [],
   "markers": [],
   "git": {
-    "commits": 130,
+    "commits": 138,
     "recent_subjects": [
+      "T-37-15 Вести станка в Telegram (D-207)",
+      "T-37-12 Паганель: коридоры, разведка пути, карта игрока (D-204, D-205)",
+      "T-37-17 Документация: девять правок по реестру (D-196)",
+      "T-37-14 Сохранение главы через Цензор правок (D-210)",
+      "T-37-13 Заявка книги: маршрут и UI, зазор в дайджесте (D-203)",
+      "Merge branch 'main' into digest-spike",
+      "T-37-08 Страж планировщика для живого хода (D-208)",
+      "T-37-06 Пила: сбой фазы событиями и подготовка к пику (D-199)",
       "T-35-01 Уборка мёртвого поля Pipeline.Draw и цепочки DriftDraw (D-187)",
       "T-34-01 Станция: флаги бенча llama-server, потоки 4/3, температура без greedy-ловушки (D-188)",
       "T-33-02 Психотип: матрица в Пиле и сигнальный дрейф (D-185)",
       "T-32-01 Workspace: дерево глав книги, вкладки, редактор, палитра команд, выбор LLM",
       "T-31-11 Структура: веса композиции, BumpUsage, ResetScope, загрузка реестра",
       "T-31-09 Базы: контекст запросов и имя файла миграции",
-      "T-31-08 Банк: кэш узоров, биндер фактов, выборка, счётчик, окно, вытеснение",
-      "T-31-06 Модели: мёртвая деградация, пресеты, проверка токенов, нулевой вектор, тайм-аут списка",
-      "T-31-05 Пила: подключение, граница сцены, нити, webapi-настройки, ошибки, пустой профиль",
-      "T-31-03 Роутер провайдеров + типизированные ошибки провайдера",
-      "T-30-05 Языковой пакет из конфигурации во всех шести местах",
-      "T-30-07 Секция llm и туннель с тайм-аутом",
-      "T-30-04 Один подъём к корню go.mod",
-      "T-30-03 Глобальные переменные четырёх пакетов — в зависимости",
-      "T-30-02 Пять клонов parseConfigSection — на configyaml"
+      "T-31-08 Банк: кэш узоров, биндер фактов, выборка, счётчик, окно, вытеснение"
     ]
   }
 }

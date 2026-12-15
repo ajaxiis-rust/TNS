@@ -4,7 +4,7 @@
   "is_main": false,
   "loc": {
     "code": 578,
-    "test": 2393
+    "test": 2398
   },
   "files": [
     {
@@ -74,7 +74,7 @@
     },
     {
       "file": "internal/db/world_test.go",
-      "loc": 676,
+      "loc": 681,
       "test": 1
     },
     {
@@ -180,10 +180,12 @@
     "internal/sediment/write.go",
     "internal/selector/saw.go",
     "internal/selector/sceneboundary.go",
+    "internal/selector/tools.go",
     "internal/structural/drift.go",
     "internal/testkit/basefixture.go",
     "internal/turn/absence.go",
     "internal/turn/body_stats_move.go",
+    "internal/turn/censor.go",
     "internal/turn/composition.go",
     "internal/turn/digest.go",
     "internal/turn/fate.go",
@@ -213,6 +215,7 @@
     "internal/webapi/handlers_mcp.go",
     "internal/webapi/handlers_settings.go",
     "internal/webapi/handlers_workspace.go",
+    "internal/webapi/scout_wiring.go",
     "internal/webapi/service.go",
     "internal/webapi/world_readonly.go",
     "internal/workshop/bank_tags.go",
@@ -309,13 +312,17 @@
     "internal/sediment/write_test.go",
     "internal/selector/saw_test.go",
     "internal/structural/drift_test.go",
+    "internal/turn/censor_test.go",
     "internal/turn/composition_test.go",
+    "internal/turn/luck_points_test.go",
     "internal/turn/namepool_test.go",
+    "internal/turn/paganel_wiring_test.go",
     "internal/turn/pipeline_test.go",
     "internal/turn/position_test.go",
     "internal/turn/psychotype_drift_test.go",
     "internal/turn/psychotype_matrix_test.go",
     "internal/turn/ring_trigger_test.go",
+    "internal/turn/scene_close_test.go",
     "internal/turn/scene_test.go",
     "internal/turn/stream_test.go",
     "internal/turn/tools_test.go",
@@ -352,6 +359,7 @@
     "internal/workshop/forge_plan_test.go",
     "internal/workshop/generate_test.go",
     "internal/workshop/horoscope_match_test.go",
+    "internal/workshop/horoscope_peak_test.go",
     "internal/workshop/horoscope_test.go",
     "internal/workshop/local_test.go",
     "internal/workshop/luck_test.go",
@@ -369,8 +377,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 41,
+    "commits": 42,
     "recent_subjects": [
+      "T-37-14 Сохранение главы через Цензор правок (D-210)",
       "T-31-09 Базы: контекст запросов и имя файла миграции",
       "T-31-08 Банк: кэш узоров, биндер фактов, выборка, счётчик, окно, вытеснение",
       "T-31-07 Запуск ядра: ошибки сервера, журнал ребёнка, ковка, пути, задачи, гонка, бюджеты",
@@ -384,8 +393,7 @@
       "T-22-08 `deepread/window` + `configkeys` + Forms + политика алиасов D-22-6",
       "T-22-05 Миграция literary 0009: pool_names + писатель",
       "fix(bank): теги записей банка из разбора книги + миграция 0008",
-      "T-17-06 Гефест в записях литбазы",
-      "T-17-04 Профиль игрока: психотип и привычки"
+      "T-17-06 Гефест в записях литбазы"
     ]
   }
 }

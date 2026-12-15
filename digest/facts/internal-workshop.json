@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/workshop",
   "is_main": false,
   "loc": {
-    "code": 7866,
-    "test": 8446
+    "code": 8119,
+    "test": 8988
   },
   "files": [
     {
@@ -19,12 +19,12 @@
     },
     {
       "file": "internal/workshop/birth_orders.go",
-      "loc": 176,
+      "loc": 326,
       "test": 0
     },
     {
       "file": "internal/workshop/birth_orders_test.go",
-      "loc": 430,
+      "loc": 641,
       "test": 1
     },
     {
@@ -44,7 +44,7 @@
     },
     {
       "file": "internal/workshop/censor_profile.go",
-      "loc": 192,
+      "loc": 185,
       "test": 0
     },
     {
@@ -134,7 +134,7 @@
     },
     {
       "file": "internal/workshop/epoch.go",
-      "loc": 293,
+      "loc": 313,
       "test": 0
     },
     {
@@ -179,7 +179,7 @@
     },
     {
       "file": "internal/workshop/forge_plan.go",
-      "loc": 262,
+      "loc": 277,
       "test": 0
     },
     {
@@ -199,7 +199,7 @@
     },
     {
       "file": "internal/workshop/horoscope.go",
-      "loc": 340,
+      "loc": 343,
       "test": 0
     },
     {
@@ -210,6 +210,11 @@
     {
       "file": "internal/workshop/horoscope_match_test.go",
       "loc": 276,
+      "test": 1
+    },
+    {
+      "file": "internal/workshop/horoscope_peak_test.go",
+      "loc": 66,
       "test": 1
     },
     {
@@ -229,12 +234,12 @@
     },
     {
       "file": "internal/workshop/luck.go",
-      "loc": 278,
+      "loc": 304,
       "test": 0
     },
     {
       "file": "internal/workshop/luck_test.go",
-      "loc": 179,
+      "loc": 249,
       "test": 1
     },
     {
@@ -244,7 +249,7 @@
     },
     {
       "file": "internal/workshop/order_runner.go",
-      "loc": 235,
+      "loc": 248,
       "test": 0
     },
     {
@@ -269,7 +274,7 @@
     },
     {
       "file": "internal/workshop/pythia.go",
-      "loc": 497,
+      "loc": 504,
       "test": 0
     },
     {
@@ -279,12 +284,12 @@
     },
     {
       "file": "internal/workshop/queue.go",
-      "loc": 365,
+      "loc": 382,
       "test": 0
     },
     {
       "file": "internal/workshop/queue_test.go",
-      "loc": 429,
+      "loc": 497,
       "test": 1
     },
     {
@@ -319,12 +324,12 @@
     },
     {
       "file": "internal/workshop/scheduler.go",
-      "loc": 341,
+      "loc": 350,
       "test": 0
     },
     {
       "file": "internal/workshop/scheduler_test.go",
-      "loc": 597,
+      "loc": 724,
       "test": 1
     },
     {
@@ -353,6 +358,7 @@
     "ApplyForgePlan",
     "BookByID",
     "Cancel",
+    "CensorForWorld",
     "ClassifyFamily",
     "CollectSamples",
     "Compose",
@@ -376,9 +382,12 @@
     "EnsureEpochDemand",
     "EnsureHoroscopeOrder",
     "EnsurePlayerBook",
+    "EnsurePythiaDemand",
+    "EnsureRingOrder",
     "EnsureStyleDemand",
     "EpochFromWorld",
     "EpochPrompt",
+    "EpochReferenceText",
     "ExecuteBirthOrders",
     "FactCheck",
     "ForgeBankRecord",
@@ -419,8 +428,10 @@
     "ProviderForRating",
     "ProviderForWorld",
     "ReadEpochReference",
+    "ReadForgePlan",
     "ReconcileComplement",
     "RecordRoll",
+    "RecordRollPoint",
     "RemeltScene",
     "ReplayRolls",
     "ResolveCastRole",
@@ -433,7 +444,6 @@
     "RunForgeCard",
     "RunHoroscopeForge",
     "RunHoroscopeOrder",
-    "RunNightPythia",
     "RunPythia",
     "RunPythiaOrder",
     "RunSedimentOrder",
@@ -464,6 +474,7 @@
     "ApplyForgePlan": 1,
     "BookByID": 1,
     "Cancel": 0,
+    "CensorForWorld": 0,
     "ClassifyFamily": 0,
     "CollectSamples": 0,
     "Compose": 0,
@@ -487,9 +498,12 @@
     "EnsureEpochDemand": 1,
     "EnsureHoroscopeOrder": 1,
     "EnsurePlayerBook": 0,
+    "EnsurePythiaDemand": 1,
+    "EnsureRingOrder": 1,
     "EnsureStyleDemand": 1,
     "EpochFromWorld": 0,
     "EpochPrompt": 0,
+    "EpochReferenceText": 0,
     "ExecuteBirthOrders": 0,
     "FactCheck": 0,
     "ForgeBankRecord": 0,
@@ -509,12 +523,12 @@
     "LiveHoroscopeTopic": 1,
     "LoadArcs": 1,
     "LoadHoroscopeMatchConfig": 0,
-    "LoadRollEvents": 0,
+    "LoadRollEvents": 1,
     "LoadStyleConfig": 0,
     "MatchHoroscope": 1,
     "MetaKeyFor": 0,
     "NewLocalSource": 0,
-    "NewLuck": 0,
+    "NewLuck": 2,
     "NewOrderRunners": 1,
     "NewPauseTimer": 0,
     "NewRoutedWorkshopSlot": 3,
@@ -530,8 +544,10 @@
     "ProviderForRating": 0,
     "ProviderForWorld": 0,
     "ReadEpochReference": 0,
+    "ReadForgePlan": 0,
     "ReconcileComplement": 0,
     "RecordRoll": 0,
+    "RecordRollPoint": 1,
     "RemeltScene": 0,
     "ReplayRolls": 0,
     "ResolveCastRole": 0,
@@ -544,7 +560,6 @@
     "RunForgeCard": 1,
     "RunHoroscopeForge": 0,
     "RunHoroscopeOrder": 0,
-    "RunNightPythia": 1,
     "RunPythia": 0,
     "RunPythiaOrder": 0,
     "RunSedimentOrder": 0,
@@ -563,10 +578,10 @@
     "StylePrompt": 0,
     "StylizeClassic": 0,
     "SyncBankTags": 0,
-    "Validate": 2,
+    "Validate": 4,
     "ValidateDigest": 1,
     "Weight": 0,
-    "WorldRating": 0,
+    "WorldRating": 1,
     "WriteComplementCard": 0,
     "WriteComplementCardIfAbsent": 0
   },
@@ -600,6 +615,9 @@
     "internal/book/edits.go",
     "internal/book/wake.go",
     "internal/paganel/localmode.go",
+    "internal/turn/absence.go",
+    "internal/turn/censor.go",
+    "internal/turn/digest.go",
     "internal/turn/news_scene.go",
     "internal/turn/stages.go",
     "internal/turn/stream.go",
@@ -612,10 +630,12 @@
     "internal/webapi/telegram_commands.go"
   ],
   "importers_test": [
+    "cmd/tns65/ring_worker_test.go",
     "cmd/tns65/shared_literary_test.go",
     "e2e/int12_workshop_test.go",
     "e2e/int6_cut_test.go",
     "e2e/int7_digest_test.go",
+    "e2e/verne_test.go",
     "internal/birth/birth_local_test.go",
     "internal/book/chapter_test.go",
     "internal/book/digest_test.go",
@@ -626,8 +646,11 @@
     "internal/deepread/style_test.go",
     "internal/paganel/localmode_test.go",
     "internal/turn/absence_test.go",
+    "internal/turn/censor_test.go",
     "internal/turn/digest_test.go",
+    "internal/turn/luck_points_test.go",
     "internal/turn/news_scene_test.go",
+    "internal/turn/scene_close_test.go",
     "internal/turn/stream_test.go",
     "internal/turn/timejump_test.go",
     "internal/webapi/handlers_atlas_test.go",
@@ -638,8 +661,13 @@
   ],
   "markers": [],
   "git": {
-    "commits": 92,
+    "commits": 97,
     "recent_subjects": [
+      "T-37-11 Удача: три точки входа (D-194)",
+      "T-37-10 План варки в постановку заказов, epoch/style в выбор банка (D-202)",
+      "T-37-09 Очередь: Пифия и кольца заказами, приоритеты, чекпойнт (D-195, D-201)",
+      "T-37-06 Пила: сбой фазы событиями и подготовка к пику (D-199)",
+      "T-37-02 Цензорная ступень на выдаче живого хода (D-209, высокая)",
       "T-31-13 Синглтон-кэши на процесс в трёх пакетах",
       "T-31-09 Базы: контекст запросов и имя файла миграции",
       "T-31-04 Осаждение: вектор дедупа, префильтр, порог, имена событий, границы слов, slots",
@@ -649,12 +677,7 @@
       "T-30-03 Глобальные переменные четырёх пакетов — в зависимости",
       "T-30-02 Пять клонов parseConfigSection — на configyaml",
       "db: удалить пишущие блоки base.db — полка только для чтения (указание владельца)",
-      "T-29-04 Мастерская: комментарий эпохи и ошибки world_meta не глотаются",
-      "T-29-03 Мастерская: незарегистрированный вид — ошибка, фолбэк только тестовой шиной",
-      "T-28-04 Финал: удаление priority/step, единая постановка и чистка тестов",
-      "T-28-03 Планировщик: min_idle/not_before вместо ступеней и priority",
-      "T-28-02 Очередь: дедуп через key, строки получают not_before",
-      "T-27-01 Книга: маршрут правок игрока, форма, карта"
+      "T-29-04 Мастерская: комментарий эпохи и ошибки world_meta не глотаются"
     ]
   }
 }

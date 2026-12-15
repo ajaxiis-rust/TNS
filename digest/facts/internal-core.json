@@ -36,9 +36,12 @@
   },
   "internal_imports": [],
   "importers": [
+    "internal/webapi/handlers_chat.go",
     "internal/workshop/queue.go"
   ],
-  "importers_test": [],
+  "importers_test": [
+    "internal/webapi/handlers_chat_test.go"
+  ],
   "markers": [],
   "git": {
     "commits": 5,

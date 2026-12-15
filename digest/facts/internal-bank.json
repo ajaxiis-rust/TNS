@@ -3,18 +3,18 @@
   "import_path": "tns65/internal/bank",
   "is_main": false,
   "loc": {
-    "code": 755,
-    "test": 603
+    "code": 763,
+    "test": 648
   },
   "files": [
     {
       "file": "internal/bank/bank.go",
-      "loc": 755,
+      "loc": 763,
       "test": 0
     },
     {
       "file": "internal/bank/bank_test.go",
-      "loc": 221,
+      "loc": 266,
       "test": 1
     },
     {
@@ -66,13 +66,15 @@
   ],
   "importers_test": [
     "internal/turn/bankbinder_test.go",
+    "internal/turn/consumers_test.go",
     "internal/turn/scenetags_test.go",
     "internal/turn/stopcrane_test.go"
   ],
   "markers": [],
   "git": {
-    "commits": 5,
+    "commits": 6,
     "recent_subjects": [
+      "T-37-10 План варки в постановку заказов, epoch/style в выбор банка (D-202)",
       "T-31-08 Банк: кэш узоров, биндер фактов, выборка, счётчик, окно, вытеснение",
       "fix(bank): дефолтная рутина вместо fallback при непустом банке",
       "fix(bank): теги записей банка из разбора книги + миграция 0008",

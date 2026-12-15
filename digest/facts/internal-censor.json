@@ -3,18 +3,18 @@
   "import_path": "tns65/internal/censor",
   "is_main": false,
   "loc": {
-    "code": 407,
-    "test": 625
+    "code": 456,
+    "test": 668
   },
   "files": [
     {
       "file": "internal/censor/censor.go",
-      "loc": 262,
+      "loc": 311,
       "test": 0
     },
     {
       "file": "internal/censor/censor_test.go",
-      "loc": 464,
+      "loc": 507,
       "test": 1
     },
     {
@@ -54,13 +54,13 @@
   "wiring_external_callers": {
     "Check": 5,
     "Close": 0,
-    "DefaultCache": 0,
+    "DefaultCache": 3,
     "HasNameTag": 3,
     "IsRefusal": 2,
     "LoadRefusals": 0,
     "LoadStoplist": 0,
-    "LoadStoplistProfile": 1,
-    "New": 1,
+    "LoadStoplistProfile": 0,
+    "New": 0,
     "NewCache": 0,
     "NewDetector": 0
   },
@@ -73,6 +73,7 @@
     "cmd/tns65/main.go",
     "internal/cast/scan.go",
     "internal/paganel/forge_ring.go",
+    "internal/turn/censor.go",
     "internal/turn/news_scene.go",
     "internal/workshop/censor_profile.go",
     "internal/workshop/editcensor.go",
@@ -85,8 +86,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 11,
+    "commits": 12,
     "recent_subjects": [
+      "T-37-02 Цензорная ступень на выдаче живого хода (D-209, высокая)",
       "T-31-13 Синглтон-кэши на процесс в трёх пакетах",
       "T-30-06 Манифест пакета — одно чтение через langpack",
       "T-30-04 Один подъём к корню go.mod",

@@ -3,13 +3,13 @@
   "import_path": "tns65/internal/turn",
   "is_main": false,
   "loc": {
-    "code": 7891,
-    "test": 7760
+    "code": 8677,
+    "test": 9334
   },
   "files": [
     {
       "file": "internal/turn/absence.go",
-      "loc": 156,
+      "loc": 173,
       "test": 0
     },
     {
@@ -53,6 +53,16 @@
       "test": 1
     },
     {
+      "file": "internal/turn/censor.go",
+      "loc": 74,
+      "test": 0
+    },
+    {
+      "file": "internal/turn/censor_test.go",
+      "loc": 203,
+      "test": 1
+    },
+    {
       "file": "internal/turn/clock.go",
       "loc": 88,
       "test": 0
@@ -83,6 +93,11 @@
       "test": 1
     },
     {
+      "file": "internal/turn/consumers_test.go",
+      "loc": 91,
+      "test": 1
+    },
+    {
       "file": "internal/turn/cut.go",
       "loc": 90,
       "test": 0
@@ -99,7 +114,7 @@
     },
     {
       "file": "internal/turn/digest.go",
-      "loc": 206,
+      "loc": 212,
       "test": 0
     },
     {
@@ -133,6 +148,16 @@
       "test": 1
     },
     {
+      "file": "internal/turn/live_factors_test.go",
+      "loc": 129,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/luck_points_test.go",
+      "loc": 126,
+      "test": 1
+    },
+    {
       "file": "internal/turn/namepool.go",
       "loc": 73,
       "test": 0
@@ -153,8 +178,13 @@
       "test": 1
     },
     {
+      "file": "internal/turn/paganel_wiring_test.go",
+      "loc": 181,
+      "test": 1
+    },
+    {
       "file": "internal/turn/pipeline.go",
-      "loc": 208,
+      "loc": 244,
       "test": 0
     },
     {
@@ -174,7 +204,7 @@
     },
     {
       "file": "internal/turn/prepath.go",
-      "loc": 770,
+      "loc": 816,
       "test": 0
     },
     {
@@ -190,6 +220,11 @@
     {
       "file": "internal/turn/prepath_test.go",
       "loc": 360,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/prompt_consumers_test.go",
+      "loc": 196,
       "test": 1
     },
     {
@@ -229,7 +264,7 @@
     },
     {
       "file": "internal/turn/sarcasm.go",
-      "loc": 431,
+      "loc": 446,
       "test": 0
     },
     {
@@ -239,12 +274,22 @@
     },
     {
       "file": "internal/turn/scene.go",
-      "loc": 177,
+      "loc": 408,
       "test": 0
     },
     {
+      "file": "internal/turn/scene_canon_test.go",
+      "loc": 253,
+      "test": 1
+    },
+    {
+      "file": "internal/turn/scene_close_test.go",
+      "loc": 178,
+      "test": 1
+    },
+    {
       "file": "internal/turn/scene_test.go",
-      "loc": 236,
+      "loc": 264,
       "test": 1
     },
     {
@@ -259,7 +304,7 @@
     },
     {
       "file": "internal/turn/secrets.go",
-      "loc": 239,
+      "loc": 269,
       "test": 0
     },
     {
@@ -274,12 +319,12 @@
     },
     {
       "file": "internal/turn/stages.go",
-      "loc": 1282,
+      "loc": 1412,
       "test": 0
     },
     {
       "file": "internal/turn/stopcrane.go",
-      "loc": 207,
+      "loc": 240,
       "test": 0
     },
     {
@@ -299,8 +344,13 @@
     },
     {
       "file": "internal/turn/timejump.go",
-      "loc": 420,
+      "loc": 528,
       "test": 0
+    },
+    {
+      "file": "internal/turn/timejump_move_test.go",
+      "loc": 59,
+      "test": 1
     },
     {
       "file": "internal/turn/timejump_test.go",
@@ -309,7 +359,7 @@
     },
     {
       "file": "internal/turn/tools.go",
-      "loc": 305,
+      "loc": 320,
       "test": 0
     },
     {
@@ -319,7 +369,7 @@
     },
     {
       "file": "internal/turn/troupe.go",
-      "loc": 527,
+      "loc": 550,
       "test": 0
     },
     {
@@ -333,8 +383,13 @@
       "test": 1
     },
     {
+      "file": "internal/turn/weaver_params_test.go",
+      "loc": 130,
+      "test": 1
+    },
+    {
       "file": "internal/turn/weaver_path.go",
-      "loc": 113,
+      "loc": 135,
       "test": 0
     },
     {
@@ -430,6 +485,7 @@
     "internal/webapi/e2e_slot.go",
     "internal/webapi/handlers_chat.go",
     "internal/webapi/handlers_finale.go",
+    "internal/webapi/scout_wiring.go",
     "internal/webapi/service.go"
   ],
   "importers_test": [
@@ -440,23 +496,23 @@
   ],
   "markers": [],
   "git": {
-    "commits": 79,
+    "commits": 93,
     "recent_subjects": [
-      "T-35-01 Уборка мёртвого поля Pipeline.Draw и цепочки DriftDraw (D-187)",
-      "T-33-02 Психотип: матрица в Пиле и сигнальный дрейф (D-185)",
-      "T-33-01 Тело: посев слоя state героя и движение статов по часам мира (D-186)",
-      "T-31-11 Структура: веса композиции, BumpUsage, ResetScope, загрузка реестра",
-      "T-31-10 Чувства: окно омонима, WindowText, кэш векторов, теги хода, имена собственные",
-      "T-31-09 Базы: контекст запросов и имя файла миграции",
-      "T-31-08 Банк: кэш узоров, биндер фактов, выборка, счётчик, окно, вытеснение",
-      "T-31-05 Пила: подключение, граница сцены, нити, webapi-настройки, ошибки, пустой профиль",
-      "T-30-04 Один подъём к корню go.mod",
-      "T-30-03 Глобальные переменные четырёх пакетов — в зависимости",
-      "T-30-02 Пять клонов parseConfigSection — на configyaml",
-      "db: удалить пишущие блоки base.db — полка только для чтения (указание владельца)",
-      "T-29-02 Ход: языковой пакет из конфигурации вместо литерала packs/ru",
-      "T-29-01 Ход: день мира в событиях и ружья труппы отмечаются выстрелившими",
-      "T-28-04 Финал: удаление priority/step, единая постановка и чистка тестов"
+      "T-37-19 BodyState в рамку сцены и меню финала в UI (D-200)",
+      "T-37-12 Паганель: коридоры, разведка пути, карта игрока (D-204, D-205)",
+      "T-37-11 Удача: три точки входа (D-194)",
+      "T-37-18 Словарь выбытия сцены в языковой пакет (хвост T-37-03, D-193)",
+      "T-37-05 Потребители векторов слов, предвыбора и вердиктов сарказма/флирта (D-198, остаток)",
+      "Merge branch 'main' into digest-spike",
+      "scene: расширение словаря выбытия — завершённые глаголы положения и выбытие по состоянию",
+      "T-37-06 Пила: сбой фазы событиями и подготовка к пику (D-199)",
+      "T-37-02 Цензорная ступень на выдаче живого хода (D-209, высокая)",
+      "LEDGER+PLAN: P37 этап А — 4 задачи закрыты (T-37-01, T-37-03, T-37-04, T-37-07)",
+      "T-37-07 Параметры Ткача в живом ходе (D-206)",
+      "T-37-04 Потребители тайн и инструментов героя (D-197, D-198)",
+      "T-37-03 Датчик границы сцены по канону п.22 TNS65-PARADIGM.md (D-191, D-192, D-193)",
+      "T-37-01 Закрытие сцен по границе и главе, оседание живых сцен по живому пути (D-190, высокая)",
+      "T-35-01 Уборка мёртвого поля Pipeline.Draw и цепочки DriftDraw (D-187)"
     ]
   }
 }

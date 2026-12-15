@@ -32,7 +32,7 @@
     "RuneWeight"
   ],
   "wiring_external_callers": {
-    "Check": 3,
+    "Check": 4,
     "DefaultLimits": 2,
     "Estimate": 0,
     "Hint": 0,

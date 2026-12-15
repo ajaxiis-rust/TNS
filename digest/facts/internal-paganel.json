@@ -3,8 +3,8 @@
   "import_path": "tns65/internal/paganel",
   "is_main": false,
   "loc": {
-    "code": 3093,
-    "test": 3241
+    "code": 3236,
+    "test": 3388
   },
   "files": [
     {
@@ -34,12 +34,12 @@
     },
     {
       "file": "internal/paganel/corridor.go",
-      "loc": 278,
+      "loc": 350,
       "test": 0
     },
     {
       "file": "internal/paganel/corridor_test.go",
-      "loc": 188,
+      "loc": 235,
       "test": 1
     },
     {
@@ -104,12 +104,12 @@
     },
     {
       "file": "internal/paganel/player_map.go",
-      "loc": 92,
+      "loc": 127,
       "test": 0
     },
     {
       "file": "internal/paganel/player_map_test.go",
-      "loc": 155,
+      "loc": 202,
       "test": 1
     },
     {
@@ -159,12 +159,12 @@
     },
     {
       "file": "internal/paganel/scout_route.go",
-      "loc": 163,
+      "loc": 199,
       "test": 0
     },
     {
       "file": "internal/paganel/scout_route_test.go",
-      "loc": 420,
+      "loc": 473,
       "test": 1
     },
     {
@@ -210,6 +210,7 @@
     "LoadRoutedScout",
     "MarkHeroPlaceKnown",
     "MarkPlaceKnown",
+    "MarkTurnPlacesKnown",
     "NearEdge",
     "NewBudget",
     "NewDaysCalc",
@@ -229,6 +230,7 @@
     "ReadTravelMode",
     "RealDays",
     "RecordCorridor",
+    "RecordMoveCorridor",
     "RequeueRing",
     "ScoutTask",
     "SetHeroPlace",
@@ -260,9 +262,10 @@
     "LoadDeepScout": 0,
     "LoadGeomodel": 0,
     "LoadPaganelConfig": 2,
-    "LoadRoutedScout": 2,
+    "LoadRoutedScout": 3,
     "MarkHeroPlaceKnown": 0,
     "MarkPlaceKnown": 0,
+    "MarkTurnPlacesKnown": 1,
     "NearEdge": 0,
     "NewBudget": 0,
     "NewDaysCalc": 0,
@@ -270,7 +273,7 @@
     "NewForgeRing": 1,
     "NewLocalMode": 0,
     "NewPrefilter": 1,
-    "NextQueuedRing": 1,
+    "NextQueuedRing": 2,
     "PlaceBeyondEdge": 0,
     "QueueRingTriggers": 1,
     "ReadBuildBudget": 0,
@@ -281,7 +284,8 @@
     "ReadRing": 0,
     "ReadTravelMode": 1,
     "RealDays": 0,
-    "RecordCorridor": 0,
+    "RecordCorridor": 1,
+    "RecordMoveCorridor": 1,
     "RequeueRing": 3,
     "ScoutTask": 0,
     "SetHeroPlace": 0,
@@ -323,8 +327,9 @@
   ],
   "markers": [],
   "git": {
-    "commits": 29,
+    "commits": 30,
     "recent_subjects": [
+      "T-37-12 Паганель: коридоры, разведка пути, карта игрока (D-204, D-205)",
       "T-31-04 Осаждение: вектор дедупа, префильтр, порог, имена событий, границы слов, slots",
       "T-31-03 Роутер провайдеров + типизированные ошибки провайдера",
       "T-30-03 Глобальные переменные четырёх пакетов — в зависимости",
@@ -338,8 +343,7 @@
       "feat(pack): внешний файл промптов packs/ru/prompts.json",
       "Э5 Паганель в игре — разведка по режиму походов через маршрут",
       "DEC-4 Глубокая разведка Паганеля при рождении — живой прогон + обязательное логирование",
-      "fix: P0-волна линта — 31 находка: 22 правки + 9 осознанных nolint (bodyclose/nilerr/errcheck/errorlint/rowserrcheck/ineffassign/staticcheck/gocritic/govet); build/vet/test зелёные",
-      "T-06-14 Префильтр Паганеля для оседания"
+      "fix: P0-волна линта — 31 находка: 22 правки + 9 осознанных nolint (bodyclose/nilerr/errcheck/errorlint/rowserrcheck/ineffassign/staticcheck/gocritic/govet); build/vet/test зелёные"
     ]
   }
 }
