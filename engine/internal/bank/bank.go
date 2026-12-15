@@ -80,13 +80,21 @@ func (p ScenePattern) Key() string {
 	return strings.Join(people, "+") + "|" + loc + "|" + kind
 }
 
+// Теги справочника эпохи и стилизованных заготовок (D-202): входят в выбор
+// сцены, чтобы записи bank_pool с этими тегами были доступны варке и Пиле.
+const (
+	sceneTagEpoch = "epoch"
+	sceneTagStyle = "style"
+)
+
 // Tags — теги сцены для обычного выбора из bank_pool (T-03-07): участники,
-// локация и тип сцены узора, затем прочие теги сцены.
+// локация и тип сцены узора, затем прочие теги сцены и теги epoch/style (D-202).
 func (p ScenePattern) Tags() []string {
-	tags := make([]string, 0, len(p.Participants)+len(p.SceneTags)+2)
+	tags := make([]string, 0, len(p.Participants)+len(p.SceneTags)+4)
 	tags = append(tags, p.Participants...)
 	tags = append(tags, p.Location, p.SceneType)
 	tags = append(tags, p.SceneTags...)
+	tags = append(tags, sceneTagEpoch, sceneTagStyle)
 	return sortedKeys(tagSet(tags))
 }
 

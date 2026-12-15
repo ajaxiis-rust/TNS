@@ -2,10 +2,14 @@ package workshop
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
+	"unicode/utf8"
 
 	"tns65/internal/db"
 	"tns65/internal/journal"
@@ -17,6 +21,136 @@ const (
 	MetaKeyAnalysis  = "analysis"
 	MetaKeyForgePlan = "forge_plan"
 )
+
+// Смещения not_before при постановке заказа (D-202): forge_plan приоритетнее
+// прочих заказов, заказы, варящие цели плана из world_meta.forge_plan, получают
+// приоритет плана.
+const (
+	forgePlanPriorityShift  = -time.Minute
+	planTargetPriorityShift = -time.Minute
+)
+
+// ForgePlanChapter — глава плана варки книги из world_meta.forge_plan.
+type ForgePlanChapter struct {
+	Day   int    `json:"day"`
+	Title string `json:"title"`
+	Goal  string `json:"goal"`
+}
+
+// ForgePlanResult — план варки всей книги из world_meta.forge_plan (D-202):
+// завязка, главы по дням, арки и пики. Читается при постановке заказов.
+type ForgePlanResult struct {
+	Premise  string             `json:"premise"`
+	Chapters []ForgePlanChapter `json:"chapters"`
+	Arcs     []string           `json:"arcs"`
+	Peaks    []string           `json:"peaks"`
+}
+
+// ReadForgePlan читает план варки из world_meta ключом MetaKeyForgePlan: false —
+// плана ещё нет, сбой разбора — ошибка.
+func ReadForgePlan(world *db.Handle) (ForgePlanResult, bool, error) {
+	var raw string
+	err := world.QueryRow(`SELECT value FROM world_meta WHERE "key" = ?`, MetaKeyForgePlan).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ForgePlanResult{}, false, nil
+	}
+	if err != nil {
+		return ForgePlanResult{}, false, err
+	}
+	if strings.TrimSpace(raw) == "" {
+		return ForgePlanResult{}, false, nil
+	}
+	var plan ForgePlanResult
+	if err := json.Unmarshal([]byte(raw), &plan); err != nil {
+		return ForgePlanResult{}, false, fmt.Errorf("workshop: разбор world_meta.%s: %w", MetaKeyForgePlan, err)
+	}
+	return plan, true, nil
+}
+
+// Targets — цели плана варки: заголовки и цели глав, арки, пики.
+func (p ForgePlanResult) Targets() []string {
+	targets := make([]string, 0, len(p.Chapters)*2+len(p.Arcs)+len(p.Peaks))
+	for _, ch := range p.Chapters {
+		targets = append(targets, ch.Title, ch.Goal)
+	}
+	targets = append(targets, p.Arcs...)
+	targets = append(targets, p.Peaks...)
+	return targets
+}
+
+// MatchesOrder сообщает, варит ли заказ цель плана: строковые значения его
+// payload совпадают с целью плана или содержат её (без учёта регистра).
+func (p ForgePlanResult) MatchesOrder(payload string) bool {
+	values := payloadStrings(payload)
+	if len(values) == 0 {
+		return false
+	}
+	for _, target := range p.Targets() {
+		target = strings.ToLower(strings.TrimSpace(target))
+		if utf8.RuneCountInString(target) < 3 {
+			continue
+		}
+		for _, value := range values {
+			value = strings.ToLower(strings.TrimSpace(value))
+			if utf8.RuneCountInString(value) < 3 {
+				continue
+			}
+			if value == target || strings.Contains(value, target) || strings.Contains(target, value) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// payloadStrings собирает строковые значения payload заказа (вложенно).
+func payloadStrings(payload string) []string {
+	raw := strings.TrimSpace(payload)
+	if raw == "" {
+		return nil
+	}
+	var v any
+	if err := json.Unmarshal([]byte(raw), &v); err != nil {
+		return []string{raw}
+	}
+	var out []string
+	var walk func(any)
+	walk = func(x any) {
+		switch t := x.(type) {
+		case string:
+			if t = strings.TrimSpace(t); t != "" {
+				out = append(out, t)
+			}
+		case []any:
+			for _, e := range t {
+				walk(e)
+			}
+		case map[string]any:
+			for _, e := range t {
+				walk(e)
+			}
+		}
+	}
+	walk(v)
+	return out
+}
+
+// orderPriorityShiftFor возвращает смещение срока готовности заказа при
+// постановке в очередь мира h: forge_plan приоритетнее прочих, заказы, варящие
+// цели плана (главы, арки, пики), получают приоритет плана смещением not_before.
+func orderPriorityShiftFor(h *db.Handle, kind Kind, payload string) time.Duration {
+	if kind == KindForgePlan {
+		return forgePlanPriorityShift
+	}
+	if h == nil {
+		return 0
+	}
+	plan, ok, err := ReadForgePlan(h)
+	if err != nil || !ok || !plan.MatchesOrder(payload) {
+		return 0
+	}
+	return planTargetPriorityShift
+}
 
 // Ключи анкеты, из которых собираются промпты заказов рождения (B-03.5).
 const (
@@ -71,7 +205,7 @@ func ExecuteBirthOrders(ctx context.Context, deps RunnerDeps, o *Order) (string,
 	}
 	out, resumed := checkpointOutput(o)
 	if !resumed {
-		prompt, err := birthOrderPrompt(deps.Forge, o.Kind)
+		prompt, err := birthOrderPrompt(deps.Forge, deps.Literary, o.Kind)
 		if err != nil {
 			return "", err
 		}
@@ -111,8 +245,9 @@ func logAnalysisStoreFailed(o *Order, err error) {
 }
 
 // birthOrderPrompt собирает промпт заказа из world_meta: analysis — пролог,
-// описание и синопсис, forge_plan — описание, синопсис и пролог всей книги.
-func birthOrderPrompt(forge *db.Handle, kind Kind) (string, error) {
+// описание и синопсис, forge_plan — описание, синопсис, пролог всей книги и
+// справочник эпохи из банка (D-202).
+func birthOrderPrompt(forge, literary *db.Handle, kind Kind) (string, error) {
 	prologue, err := readWorldMetaString(forge, metaKeyPrologue)
 	if err != nil {
 		return "", err
@@ -129,7 +264,12 @@ func birthOrderPrompt(forge *db.Handle, kind Kind) (string, error) {
 	case KindAnalysis:
 		return analysisPrompt(prologue, description, synopsis), nil
 	case KindForgePlan:
-		return forgePlanPrompt(prologue, description, synopsis), nil
+		// Справочник эпохи — дополнение промпта: сбой чтения плана не валит.
+		epochRef, err := EpochReferenceText(literary)
+		if err != nil {
+			epochRef = ""
+		}
+		return forgePlanPrompt(prologue, description, synopsis, epochRef), nil
 	default:
 		return "", fmt.Errorf("workshop: у заказа %s нет промпта рождения", kind)
 	}
@@ -160,8 +300,9 @@ func analysisPrompt(prologue, description, synopsis string) string {
 	return b.String()
 }
 
-// forgePlanPrompt — промпт плана ковки всей книги (шаг 4.1).
-func forgePlanPrompt(prologue, description, synopsis string) string {
+// forgePlanPrompt — промпт плана ковки всей книги (шаг 4.1): при наличии
+// справочника эпохи в банке реалии и география идут в промпт плана (D-202).
+func forgePlanPrompt(prologue, description, synopsis, epochRef string) string {
 	var b strings.Builder
 	b.WriteString("Составь план ковки всей книги мира: завязка, главы по дням, арки и пики.")
 	b.WriteString("\nОписание мира:\n")
@@ -170,6 +311,10 @@ func forgePlanPrompt(prologue, description, synopsis string) string {
 	b.WriteString(strings.TrimSpace(synopsis))
 	b.WriteString("\nПролог:\n")
 	b.WriteString(strings.TrimSpace(prologue))
+	if ref := strings.TrimSpace(epochRef); ref != "" {
+		b.WriteString("\nСправочник эпохи:\n")
+		b.WriteString(ref)
+	}
 	b.WriteString("\n")
 	b.WriteString(JSONContract([]FieldSpec{
 		{Name: "premise", Type: "string", Note: "завязка книги"},

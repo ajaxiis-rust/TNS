@@ -219,3 +219,48 @@ func TestBank(t *testing.T) {
 		t.Fatalf("запись core в bank_pool = %v, want ErrForeignWriter", err)
 	}
 }
+
+// TestBankSceneTagsEpochStyle — теги epoch и style входят в теги сцены (D-202):
+// записи bank_pool в прод-форме (tags='epoch'/'style') выбираются Челноком по
+// узору сцены с пустыми SceneTags.
+func TestBankSceneTagsEpochStyle(t *testing.T) {
+	tags := bank.ScenePattern{SceneType: "осмотр"}.Tags()
+	for _, want := range []string{"epoch", "style"} {
+		found := false
+		for _, tag := range tags {
+			if tag == want {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("теги сцены = %v, want тег %q", tags, want)
+		}
+	}
+
+	for _, tc := range []struct {
+		name, kind, text, tag, origin string
+	}{
+		{"epoch", "routine", "Реалии эпохи: рынки и замки.", "epoch", "epoch:Средневековье"},
+		{"style", "drama", "Стилизация под классика.", "style", "style:1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, _, litPath, logger := newTestBank(t)
+			forge := openForge(t, litPath, logger)
+			if _, err := forge.Exec("bank_pool",
+				`INSERT INTO bank_pool (kind, text, lang, tags, trust_level, origin, created_at) VALUES (?, ?, 'ru', ?, 2, ?, '2026-01-01T00:00:00Z')`,
+				tc.kind, tc.text, tc.tag, tc.origin); err != nil {
+				t.Fatalf("INSERT bank_pool %q: %v", tc.origin, err)
+			}
+
+			shuttle := bank.New(openReader(t, litPath, logger), nil, nil, nil, bank.NewState().Options()...)
+			rec, err := shuttle.PickScene(bank.ScenePattern{SceneType: "осмотр"})
+			if err != nil {
+				t.Fatalf("PickScene(%s): %v", tc.name, err)
+			}
+			if rec.Tags != tc.tag {
+				t.Fatalf("выбрана запись с тегами %q, want %q", rec.Tags, tc.tag)
+			}
+		})
+	}
+}

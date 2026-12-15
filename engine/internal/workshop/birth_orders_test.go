@@ -498,3 +498,144 @@ func TestExecuteBirthOrdersCheckpoint(t *testing.T) {
 		t.Fatalf("world_meta.%s = %q, want %q", workshop.MetaKeyForgePlan, got, planAnswer)
 	}
 }
+
+// TestEnqueueBirthOrdersForgePlanPriority — план варки приоритетен при постановке
+// (D-202): not_before заказа forge_plan смещён раньше analysis.
+func TestEnqueueBirthOrdersForgePlanPriority(t *testing.T) {
+	core, _ := newBirthWorld(t)
+	if err := workshop.EnqueueBirthOrders(core); err != nil {
+		t.Fatalf("EnqueueBirthOrders: %v", err)
+	}
+	notBeforeOf := func(kind workshop.Kind) time.Time {
+		t.Helper()
+		var raw string
+		if err := core.QueryRow(
+			`SELECT not_before FROM workshop_queue WHERE kind = ?`, string(kind)).Scan(&raw); err != nil {
+			t.Fatalf("SELECT not_before(%s): %v", kind, err)
+		}
+		parsed, err := time.Parse(time.RFC3339, raw)
+		if err != nil {
+			t.Fatalf("not_before(%s) = %q не RFC3339: %v", kind, raw, err)
+		}
+		return parsed
+	}
+	plan := notBeforeOf(workshop.KindForgePlan)
+	analysis := notBeforeOf(workshop.KindAnalysis)
+	if !plan.Before(analysis) {
+		t.Fatalf("not_before forge_plan = %v, want раньше analysis %v", plan, analysis)
+	}
+}
+
+// TestForgePlanTargetOrdersPriority — план варки из world_meta.forge_plan читается
+// при постановке заказов (D-202): заказ, варящий цель плана (арка/глава/пик),
+// получает приоритет смещением not_before раньше прочих заказов.
+func TestForgePlanTargetOrdersPriority(t *testing.T) {
+	core, forge := newBirthWorld(t)
+	if err := workshop.EnqueueBirthOrders(core); err != nil {
+		t.Fatalf("EnqueueBirthOrders: %v", err)
+	}
+	planAnswer := `{"premise":"путь","chapters":[{"day":1,"title":"Торг у пристани","goal":"Сделка с купцом"}],"arcs":["Месть"],"peaks":["Пожар в порту"]}`
+	slot := &birthSlot{
+		world:    core,
+		answers:  map[string]string{"analysis": `{"psychotype":{}}`, "forge_plan": planAnswer},
+		prompts:  map[string]string{},
+		statuses: map[string]string{},
+	}
+	clk := testkit.NewClock()
+	startClock(clk)
+	s := workshop.NewScheduler(core, clk, slot, nil)
+	s.SetOrderRunners(workshop.NewOrderRunners(),
+		workshop.RunnerDeps{World: core, Forge: forge, Slot: slot})
+	clk.Advance(4 * time.Hour)
+	if err := s.Run(context.Background(), false); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	plan, ok, err := workshop.ReadForgePlan(core)
+	if err != nil || !ok {
+		t.Fatalf("ReadForgePlan = (%v, %v), want план из world_meta", ok, err)
+	}
+	if len(plan.Arcs) != 1 || plan.Arcs[0] != "Месть" {
+		t.Fatalf("арки плана = %v, want [Месть]", plan.Arcs)
+	}
+
+	if err := workshop.Enqueue(core, workshop.KindComplement, workshop.DefaultProvider,
+		workshop.ComplementPayload{Arc: "Месть", SceneID: 1}); err != nil {
+		t.Fatalf("Enqueue(цель плана): %v", err)
+	}
+	if err := workshop.Enqueue(core, workshop.KindComplement, workshop.DefaultProvider,
+		workshop.ComplementPayload{Arc: "Дружба", SceneID: 2}); err != nil {
+		t.Fatalf("Enqueue(вне плана): %v", err)
+	}
+
+	rows, err := core.Query(
+		`SELECT not_before FROM workshop_queue WHERE kind = ? ORDER BY id`, string(workshop.KindComplement))
+	if err != nil {
+		t.Fatalf("SELECT not_before: %v", err)
+	}
+	defer rows.Close()
+	var times []time.Time
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			t.Fatalf("scan not_before: %v", err)
+		}
+		parsed, err := time.Parse(time.RFC3339, raw)
+		if err != nil {
+			t.Fatalf("not_before = %q не RFC3339: %v", raw, err)
+		}
+		times = append(times, parsed)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("rows: %v", err)
+	}
+	if len(times) != 2 {
+		t.Fatalf("заказов complement: %d, want 2", len(times))
+	}
+	if !times[0].Before(times[1]) {
+		t.Fatalf("not_before цели плана = %v, want раньше заказа вне плана %v", times[0], times[1])
+	}
+}
+
+// TestExecuteBirthOrdersForgePlanUsesEpochReference — справочник эпохи из банка
+// доступен варке плана (D-202): промпт forge_plan читает реалии эпохи через
+// ReadEpochReference.
+func TestExecuteBirthOrdersForgePlanUsesEpochReference(t *testing.T) {
+	core, forge := newBirthWorld(t)
+
+	litPath := filepath.Join(t.TempDir(), "literary.db")
+	newDB(t, litPath, "literary")
+	lit, err := db.OpenWriterAs(litPath, db.DBLiterary, db.WriterForge, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(literary): %v", err)
+	}
+	defer lit.Close()
+	const epochText = "Реалии эпохи: замки, рынки и дороги."
+	if _, err := lit.Exec("bank_pool",
+		`INSERT INTO bank_pool (kind, text, lang, tags, trust_level, origin, created_at)
+		 VALUES ('routine', ?, 'ru', 'epoch', 2, 'epoch:Средневековье', '2026-01-01T00:00:00Z')`, epochText); err != nil {
+		t.Fatalf("INSERT bank_pool epoch: %v", err)
+	}
+
+	if err := workshop.EnqueueBirthOrders(core); err != nil {
+		t.Fatalf("EnqueueBirthOrders: %v", err)
+	}
+	slot := &birthSlot{
+		world:    core,
+		answers:  map[string]string{"analysis": `{"psychotype":{}}`, "forge_plan": `{"premise":"брат"}`},
+		prompts:  map[string]string{},
+		statuses: map[string]string{},
+	}
+	clk := testkit.NewClock()
+	startClock(clk)
+	s := workshop.NewScheduler(core, clk, slot, nil)
+	s.SetOrderRunners(workshop.NewOrderRunners(),
+		workshop.RunnerDeps{World: core, Literary: lit, Forge: forge, Slot: slot})
+	clk.Advance(4 * time.Hour)
+	if err := s.Run(context.Background(), false); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if prompt := slot.prompt("forge_plan"); !strings.Contains(prompt, epochText) {
+		t.Fatalf("промпт forge_plan без справочника эпохи: %q", prompt)
+	}
+}

@@ -216,7 +216,8 @@ func enqueueKeyed(h *db.Handle, kind Kind, provider Provider, key string, payloa
 	}
 	res, err := h.Exec("workshop_queue",
 		`INSERT INTO workshop_queue (kind, payload_json, status, resumable, attempts, created_at, key, not_before) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(key) WHERE status IN ('queued','running') DO NOTHING`,
-		string(kind), string(raw), string(StatusQueued), resumable, 0, nowUTC(), nullKey(key), notBefore(kind))
+		string(kind), string(raw), string(StatusQueued), resumable, 0, nowUTC(), nullKey(key),
+		notBefore(kind, orderPriorityShiftFor(h, kind, string(raw))))
 	if err != nil {
 		return false, err
 	}
@@ -361,9 +362,10 @@ var kindDelay = map[Kind]time.Duration{
 	KindWakeup:     -wakeupPriorityShift,
 }
 
-// notBefore — срок готовности строки очереди в RFC3339 UTC.
-func notBefore(kind Kind) string {
-	return time.Now().UTC().Add(kindDelay[kind]).Format(time.RFC3339)
+// notBefore — срок готовности строки очереди в RFC3339 UTC: задержка вида плюс
+// приоритетное смещение заказа (forge_plan и цели плана идут раньше, D-202).
+func notBefore(kind Kind, shift time.Duration) string {
+	return time.Now().UTC().Add(kindDelay[kind] + shift).Format(time.RFC3339)
 }
 
 // nullKey — значение колонки key: пустой ключ пишется NULL, иначе частичный

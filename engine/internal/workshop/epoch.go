@@ -266,6 +266,26 @@ func ReadEpochReference(lit *db.Handle) ([]EpochReference, error) {
 	return out, rows.Err()
 }
 
+// EpochReferenceText собирает реалии эпохи из банка в текст для промптов варки
+// (W-19.5, D-202): справочник эпохи доступен варке. Банка нет или записей нет —
+// пустая строка без ошибки.
+func EpochReferenceText(lit *db.Handle) (string, error) {
+	if lit == nil {
+		return "", nil
+	}
+	refs, err := ReadEpochReference(lit)
+	if err != nil {
+		return "", err
+	}
+	parts := make([]string, 0, len(refs))
+	for _, ref := range refs {
+		if text := strings.TrimSpace(ref.Text); text != "" {
+			parts = append(parts, text)
+		}
+	}
+	return strings.Join(parts, "\n\n"), nil
+}
+
 // epochOrigin — origin записи справочника эпохи.
 func epochOrigin(epoch string) string {
 	return epochOriginPrefix + epoch

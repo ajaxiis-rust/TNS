@@ -319,7 +319,7 @@ func (s *Scheduler) markFinished(o *Order, checkpoint string, runErr error) erro
 	if runErr != nil && checkpoint != "" && o.RequeueAllowed() {
 		_, err := s.db.Exec("workshop_queue",
 			`UPDATE workshop_queue SET status = ?, started_at = NULL, finished_at = NULL, checkpoint_json = ?, not_before = ? WHERE id = ?`,
-			string(StatusQueued), checkpoint, notBefore(o.Kind), o.ID)
+			string(StatusQueued), checkpoint, notBefore(o.Kind, 0), o.ID)
 		return err
 	}
 	status := StatusDone
