@@ -47,9 +47,9 @@ func TestManifest(t *testing.T) {
 	}
 	// 12 файлов v1 + appearance.json (IMP-9) + sarcasm.json (T-18-02) + senses.json (T-15-01)
 	// + senses_contexts.json (T-15-03) + prompts.json (П4 GEN-PARAMS-PROMPTS)
-	// + names.txt семей имён (T-14-28).
-	if len(m.Files) != 18 {
-		t.Fatalf("файлов в манифесте: %d, want 18", len(m.Files))
+	// + names.txt семей имён (T-14-28) + lexicon_scene.json (D-193).
+	if len(m.Files) != 19 {
+		t.Fatalf("файлов в манифесте: %d, want 19", len(m.Files))
 	}
 
 	// Контракты форматов (шаг 6).

@@ -3,6 +3,8 @@ package turn
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -143,51 +145,70 @@ func normalizeSceneWord(s string) string {
 	return strings.NewReplacer("ё", "е").Replace(strings.ToLower(strings.TrimSpace(s)))
 }
 
-// departureVerbs — леммы и формы глаголов выбытия лица из активного состава
-// сцены (канон п.22: покинул, ушёл, умер). Две группы: завершённые глаголы
-// смены положения (отъехал, отбыл, выбежал) и выбытие по состоянию
-// (отключился, заснул — деятель перестаёт действовать, как «умер» канона).
-// Прочие глаголы состояния (ждёт, вскрикнул) состава не меняют.
-var departureVerbs = map[string]bool{
-	"покинуть": true, "уйти": true, "уехать": true, "умереть": true,
-	"скончаться": true, "погибнуть": true,
-	"покинул": true, "покинула": true, "ушёл": true, "ушел": true, "ушла": true,
-	"умер": true, "умерла": true, "уехал": true, "уехала": true, "погиб": true,
-	// завершённые глаголы смены положения.
-	"отъехать": true, "отбыть": true, "убежать": true, "выйти": true,
-	"выскользнуть": true, "отправиться": true, "удалиться": true,
-	"отъехал": true, "отъехала": true, "отбыл": true, "отбыла": true,
-	"убежал": true, "убежала": true, "вышел": true, "вышла": true,
-	"выскользнул": true, "выскользнула": true, "отправился": true,
-	"отправилась": true, "удалился": true, "удалилась": true,
-	// выбытие по состоянию: деятель без сознания (продолжение класса «умер»).
-	"отключиться": true, "заснуть": true,
-	"отключился": true, "отключилась": true, "заснул": true, "заснула": true,
+// sceneDictFile — имя файла словаря выбытия сцены в каталоге языкового пакета
+// (D-193): русские слова живут в пакете, не в коде.
+const sceneDictFile = "lexicon_scene.json"
+
+// sceneDict — словарь выбытия сцены из языкового пакета: глаголы выбытия
+// лица из активного состава (depart_verbs), глаголы выбытия по состоянию
+// (state_verbs, только фразой с существительным) и существительные выбытия
+// по состоянию (state_nouns).
+type sceneDict struct {
+	departVerbs map[string]bool
+	stateVerbs  map[string]bool
+	stateNouns  map[string]bool
 }
 
-// stateExitVerbs — глаголы выбытия по состоянию: срабатывают только фразой с
-// существительным («потерял сознание», «лишился чувств», «впал в
-// беспамятство»), одиночный глагол слишком общий («потерял ключи»).
-var stateExitVerbs = map[string]bool{
-	"потерять": true, "потерял": true, "потеряла": true,
-	"лишиться": true, "лишился": true, "лишилась": true,
-	"впасть": true, "впал": true, "впала": true,
+// loadSceneDict читает словарь выбытия сцены из каталога языкового пакета
+// packDir по образцу loadLexicon: пустой каталог или ошибка — словаря нет
+// (nil), детекция выбытия не срабатывает, ход не прерывается.
+func loadSceneDict(packDir string) *sceneDict {
+	if packDir == "" {
+		return nil
+	}
+	b, err := os.ReadFile(filepath.Join(packDir, sceneDictFile))
+	if err != nil {
+		return nil
+	}
+	var raw struct {
+		DepartVerbs []string `json:"depart_verbs"`
+		StateVerbs  []string `json:"state_verbs"`
+		StateNouns  []string `json:"state_nouns"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return nil
+	}
+	d := &sceneDict{
+		departVerbs: make(map[string]bool, len(raw.DepartVerbs)),
+		stateVerbs:  make(map[string]bool, len(raw.StateVerbs)),
+		stateNouns:  make(map[string]bool, len(raw.StateNouns)),
+	}
+	for _, w := range raw.DepartVerbs {
+		if k := normalizeSceneWord(w); k != "" {
+			d.departVerbs[k] = true
+		}
+	}
+	for _, w := range raw.StateVerbs {
+		if k := normalizeSceneWord(w); k != "" {
+			d.stateVerbs[k] = true
+		}
+	}
+	for _, w := range raw.StateNouns {
+		if k := normalizeSceneWord(w); k != "" {
+			d.stateNouns[k] = true
+		}
+	}
+	return d
 }
 
-// stateExitNouns — существительные выбытия по состоянию: «потерял сознание»,
-// «лишился чувств», «впал в беспамятство», «без сознания». Парой соседних
-// токенов сегмента в любую сторону («сознание потерял»); «без» — только
-// вперёд («без сознания»).
-var stateExitNouns = map[string]bool{
-	"сознание": true, "сознания": true, "беспамятство": true, "беспамятства": true,
-	"чувств": true, "чувства": true, "чувство": true,
-}
-
-// stateExitPhrase сообщает, есть ли в сегменте фраза выбытия по состоянию.
-// Глагол и существительное — в пределах двух токенов («потерял сознание»,
-// «впал в беспамятство»), порядок любой («сознание потерял»); «без» —
-// только впереди существительного («без сознания»).
-func stateExitPhrase(seg []sceneToken) bool {
+// stateExitPhrase сообщает, есть ли в сегменте фраза выбытия по состоянию
+// по словарю пакета. Глагол и существительное — в пределах двух токенов,
+// порядок любой; «без» — только впереди существительного. Словаря нет —
+// фразы выбытия нет.
+func stateExitPhrase(seg []sceneToken, dict *sceneDict) bool {
+	if dict == nil {
+		return false
+	}
 	norm := make([]string, 0, len(seg))
 	for _, tok := range seg {
 		if w := normalizeSceneWord(tok.lemma); w != "" {
@@ -197,19 +218,19 @@ func stateExitPhrase(seg []sceneToken) bool {
 		}
 	}
 	for i, w := range norm {
-		if w == "без" && i+1 < len(norm) && stateExitNouns[norm[i+1]] {
+		if w == "без" && i+1 < len(norm) && dict.stateNouns[norm[i+1]] {
 			return true
 		}
-		if !stateExitVerbs[w] {
+		if !dict.stateVerbs[w] {
 			continue
 		}
 		for j := i + 1; j <= i+2 && j < len(norm); j++ {
-			if stateExitNouns[norm[j]] {
+			if dict.stateNouns[norm[j]] {
 				return true
 			}
 		}
 		for j := i - 1; j >= i-2 && j >= 0; j-- {
-			if stateExitNouns[norm[j]] {
+			if dict.stateNouns[norm[j]] {
 				return true
 			}
 		}
@@ -233,13 +254,14 @@ func sceneParticipants(st *TurnState, prev selector.SceneSign, hasPrev bool, h *
 		}
 	}
 
+	dict := loadSceneDict(st.PackDir)
 	named := make([]int64, 0)
 	departed := map[int64]bool{}
 	for _, seg := range sceneTokensOf(st) {
 		var segNamed []int64
 		hasDeparture := false
 		for _, tok := range seg {
-			if departureVerbs[normalizeSceneWord(tok.lemma)] || departureVerbs[normalizeSceneWord(tok.form)] {
+			if dict != nil && (dict.departVerbs[normalizeSceneWord(tok.lemma)] || dict.departVerbs[normalizeSceneWord(tok.form)]) {
 				hasDeparture = true
 			}
 			for _, key := range []string{normalizeSceneWord(tok.lemma), normalizeSceneWord(tok.form)} {
@@ -248,7 +270,7 @@ func sceneParticipants(st *TurnState, prev selector.SceneSign, hasPrev bool, h *
 				}
 			}
 		}
-		if stateExitPhrase(seg) {
+		if stateExitPhrase(seg, dict) {
 			hasDeparture = true
 		}
 		if len(segNamed) == 0 {

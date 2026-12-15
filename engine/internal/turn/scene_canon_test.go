@@ -2,12 +2,25 @@ package turn
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
 	"tns65/internal/lemmarpc"
 	"tns65/internal/selector"
 )
+
+// loadRealScenePackDir — каталог реального пакета ru от корня движка:
+// словарь выбытия сцены читается из packs/ru/lexicon_scene.json.
+func loadRealScenePackDir(t *testing.T) string {
+	t.Helper()
+	dir := filepath.Join("..", "..", "packs", "ru")
+	if _, err := os.Stat(filepath.Join(dir, sceneDictFile)); err != nil {
+		t.Fatalf("словарь сцены в пакете ru: %v", err)
+	}
+	return dir
+}
 
 // seedSceneCast сеет лица труппы и память встреч в core-базе мира.
 func seedSceneCast(t *testing.T, w *sceneWorld, names map[int64]string, met []int64) {
@@ -48,7 +61,8 @@ func TestSceneCastCanon(t *testing.T) {
 		seedSceneCast(t, w, map[int64]string{1: "Иван", 2: "Марья", 3: "Пётр"}, []int64{1})
 		stage := &sceneStage{db: w.core, forge: w.forge, cfg: selector.DefaultSawConfig()}
 		st := &TurnState{
-			Input: TurnInput{PlayerText: "Иду к Петру."},
+			Input:   TurnInput{PlayerText: "Иду к Петру."},
+			PackDir: loadRealScenePackDir(t),
 			Roster: &Roster{NPCs: []NPC{
 				{ID: 1, Name: "Иван"},
 				{ID: 2, Name: "Марья"},
@@ -78,9 +92,10 @@ func TestSceneCastCanon(t *testing.T) {
 		roster := &Roster{NPCs: []NPC{{ID: 1, Name: "Иван"}, {ID: 2, Name: "Марья"}}}
 
 		st := &TurnState{
-			Input:  TurnInput{PlayerText: "Иван ждёт."},
-			Roster: roster,
-			Cut:    sceneTokens("Иван", "иван", "ждёт", "ждать"),
+			Input:   TurnInput{PlayerText: "Иван ждёт."},
+			Roster:  roster,
+			PackDir: loadRealScenePackDir(t),
+			Cut:     sceneTokens("Иван", "иван", "ждёт", "ждать"),
 		}
 		if err := stage.Run(context.Background(), st); err != nil {
 			t.Fatalf("scene первый ход: %v", err)
@@ -95,9 +110,10 @@ func TestSceneCastCanon(t *testing.T) {
 
 		// Глагол состояния: тот же деятель — состав не меняется, границы нет.
 		st2 := &TurnState{
-			Input:  TurnInput{PlayerText: "Иван ждёт."},
-			Roster: roster,
-			Cut:    sceneTokens("Иван", "иван", "ждёт", "ждать"),
+			Input:   TurnInput{PlayerText: "Иван ждёт."},
+			Roster:  roster,
+			PackDir: loadRealScenePackDir(t),
+			Cut:     sceneTokens("Иван", "иван", "ждёт", "ждать"),
 		}
 		if err := stage.Run(context.Background(), st2); err != nil {
 			t.Fatalf("scene state: %v", err)
@@ -108,9 +124,10 @@ func TestSceneCastCanon(t *testing.T) {
 
 		// Глагол смены: Иван ушёл — состав меняется, граница по участникам.
 		st3 := &TurnState{
-			Input:  TurnInput{PlayerText: "Иван ушёл."},
-			Roster: roster,
-			Cut:    sceneTokens("Иван", "иван", "ушёл", "уйти"),
+			Input:   TurnInput{PlayerText: "Иван ушёл."},
+			Roster:  roster,
+			PackDir: loadRealScenePackDir(t),
+			Cut:     sceneTokens("Иван", "иван", "ушёл", "уйти"),
 		}
 		if err := stage.Run(context.Background(), st3); err != nil {
 			t.Fatalf("scene leave: %v", err)
@@ -155,9 +172,10 @@ func TestSceneExitVerbsCanon(t *testing.T) {
 
 			// Первый ход: Иван назван — в составе.
 			st := &TurnState{
-				Input:  TurnInput{PlayerText: "Иван рядом."},
-				Roster: roster,
-				Cut:    sceneTokens("Иван", "иван", "рядом", "рядом"),
+				Input:   TurnInput{PlayerText: "Иван рядом."},
+				Roster:  roster,
+				PackDir: loadRealScenePackDir(t),
+				Cut:     sceneTokens("Иван", "иван", "рядом", "рядом"),
 			}
 			if err := stage.Run(context.Background(), st); err != nil {
 				t.Fatalf("scene первый ход: %v", err)
@@ -166,9 +184,10 @@ func TestSceneExitVerbsCanon(t *testing.T) {
 			// Второй ход: глагол выбытия в сегменте с именем.
 			words := append([]string{"Иван", "иван"}, tc.words...)
 			st2 := &TurnState{
-				Input:  TurnInput{PlayerText: "Иван " + tc.name + "."},
-				Roster: roster,
-				Cut:    sceneTokens(words...),
+				Input:   TurnInput{PlayerText: "Иван " + tc.name + "."},
+				Roster:  roster,
+				PackDir: loadRealScenePackDir(t),
+				Cut:     sceneTokens(words...),
 			}
 			if err := stage.Run(context.Background(), st2); err != nil {
 				t.Fatalf("scene exit: %v", err)
@@ -183,6 +202,38 @@ func TestSceneExitVerbsCanon(t *testing.T) {
 				t.Fatalf("«%s»: Иван в составе=%v, want %v", tc.name, hasIvan, !tc.exit)
 			}
 		})
+	}
+}
+
+// TestSceneDictDegrades — пустой PackDir: словаря выбытия нет, детекция
+// выбытия не срабатывает, ход не прерывается.
+func TestSceneDictDegrades(t *testing.T) {
+	w := newSceneWorld(t, 10)
+	seedSceneCast(t, w, map[int64]string{1: "Иван", 2: "Марья"}, nil)
+	stage := &sceneStage{db: w.core, forge: w.forge, cfg: selector.DefaultSawConfig()}
+	roster := &Roster{NPCs: []NPC{{ID: 1, Name: "Иван"}, {ID: 2, Name: "Марья"}}}
+	st := &TurnState{
+		Input:  TurnInput{PlayerText: "Иван рядом."},
+		Roster: roster,
+		Cut:    sceneTokens("Иван", "иван", "рядом", "рядом"),
+	}
+	if err := stage.Run(context.Background(), st); err != nil {
+		t.Fatalf("scene первый ход: %v", err)
+	}
+	st2 := &TurnState{
+		Input:  TurnInput{PlayerText: "Иван ушёл."},
+		Roster: roster,
+		Cut:    sceneTokens("Иван", "иван", "ушёл", "уйти"),
+	}
+	if err := stage.Run(context.Background(), st2); err != nil {
+		t.Fatalf("scene без словаря: %v", err)
+	}
+	if st2.SceneBoundary.Changed {
+		t.Fatalf("без словаря граница не ожидалась: %+v", st2.SceneBoundary)
+	}
+	sign, _ := readSceneSign(w.forge)
+	if !slices.Contains(sign.Participants, int64(1)) {
+		t.Fatalf("без словаря состав = %v, want Иван в составе", sign.Participants)
 	}
 }
 
