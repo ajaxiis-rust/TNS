@@ -125,6 +125,67 @@ func TestSceneCastCanon(t *testing.T) {
 	})
 }
 
+// TestSceneExitVerbsCanon — расширение словаря выбытия (канон п.22): завершённые
+// глаголы смены положения (отъехал, выбежал) и выбытие по состоянию
+// (отключился, потерял сознание, без чувств) убирают лицо из активного состава
+// и дают границу по участникам; «потерял» без существительного выбытия не даёт.
+func TestSceneExitVerbsCanon(t *testing.T) {
+	cases := []struct {
+		name  string
+		words []string
+		exit  bool
+	}{
+		{"отъехал к ферме", []string{"отъехал", "отъехать"}, true},
+		{"отправился домой", []string{"отправился", "отправиться"}, true},
+		{"выскользнул из зала", []string{"выскользнул", "выскользнуть"}, true},
+		{"отключился", []string{"отключился", "отключиться"}, true},
+		{"заснул", []string{"заснул", "заснуть"}, true},
+		{"потерял сознание", []string{"потерял", "потерять", "сознание", "сознание"}, true},
+		{"лишился чувств", []string{"лишился", "лишиться", "чувств", "чувств"}, true},
+		{"впал в беспамятство", []string{"впал", "впасть", "в", "в", "беспамятство", "беспамятство"}, true},
+		{"без сознания", []string{"без", "без", "сознания", "сознание"}, true},
+		{"потерял ключи", []string{"потерял", "потерять", "ключи", "ключ"}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newSceneWorld(t, 10)
+			seedSceneCast(t, w, map[int64]string{1: "Иван", 2: "Марья"}, nil)
+			stage := &sceneStage{db: w.core, forge: w.forge, cfg: selector.DefaultSawConfig()}
+			roster := &Roster{NPCs: []NPC{{ID: 1, Name: "Иван"}, {ID: 2, Name: "Марья"}}}
+
+			// Первый ход: Иван назван — в составе.
+			st := &TurnState{
+				Input:  TurnInput{PlayerText: "Иван рядом."},
+				Roster: roster,
+				Cut:    sceneTokens("Иван", "иван", "рядом", "рядом"),
+			}
+			if err := stage.Run(context.Background(), st); err != nil {
+				t.Fatalf("scene первый ход: %v", err)
+			}
+
+			// Второй ход: глагол выбытия в сегменте с именем.
+			words := append([]string{"Иван", "иван"}, tc.words...)
+			st2 := &TurnState{
+				Input:  TurnInput{PlayerText: "Иван " + tc.name + "."},
+				Roster: roster,
+				Cut:    sceneTokens(words...),
+			}
+			if err := stage.Run(context.Background(), st2); err != nil {
+				t.Fatalf("scene exit: %v", err)
+			}
+			changed := st2.SceneBoundary.Changed && st2.SceneBoundary.Reason == selector.ReasonParticipants
+			if changed != tc.exit {
+				t.Fatalf("«%s»: граница=%v (%+v), want exit=%v", tc.name, changed, st2.SceneBoundary, tc.exit)
+			}
+			sign, _ := readSceneSign(w.forge)
+			hasIvan := slices.Contains(sign.Participants, int64(1))
+			if hasIvan == tc.exit {
+				t.Fatalf("«%s»: Иван в составе=%v, want %v", tc.name, hasIvan, !tc.exit)
+			}
+		})
+	}
+}
+
 // TestMovementLexiconCanon — лексикон движка пополнен глаголами движения из
 // канона п.22: «вышли», «прошли», «перешли», «проехали» (и их леммы) дают
 // намерение «перемещение».

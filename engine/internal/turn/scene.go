@@ -78,7 +78,8 @@ func sceneSignOf(st *TurnState) selector.SceneSign {
 
 // sceneSignOfPrev собирает признаки сцены с учётом прошлого снимка: состав
 // сцены — ближний круг NPC плюс лица, названные в реплике (детект по леммам),
-// глагол смены меняет состав, глагол состояния — нет (D-191, канон п.22).
+// глагол выбытия (смена положения или выбытие по состоянию — канон п.22,
+// класс «умер») меняет состав, прочий глагол состояния — нет.
 func sceneSignOfPrev(st *TurnState, prev selector.SceneSign, hasPrev bool, h *db.Handle) selector.SceneSign {
 	sign := selector.SceneSign{
 		Place: st.Prepath.Frame.HeroPlaceID,
@@ -142,13 +143,78 @@ func normalizeSceneWord(s string) string {
 	return strings.NewReplacer("ё", "е").Replace(strings.ToLower(strings.TrimSpace(s)))
 }
 
-// departureVerbs — леммы и формы глаголов смены состава с уходом лица (канон
-// п.22: покинул, ушёл, умер). Глагол состояния состава не меняет.
+// departureVerbs — леммы и формы глаголов выбытия лица из активного состава
+// сцены (канон п.22: покинул, ушёл, умер). Две группы: завершённые глаголы
+// смены положения (отъехал, отбыл, выбежал) и выбытие по состоянию
+// (отключился, заснул — деятель перестаёт действовать, как «умер» канона).
+// Прочие глаголы состояния (ждёт, вскрикнул) состава не меняют.
 var departureVerbs = map[string]bool{
 	"покинуть": true, "уйти": true, "уехать": true, "умереть": true,
 	"скончаться": true, "погибнуть": true,
 	"покинул": true, "покинула": true, "ушёл": true, "ушел": true, "ушла": true,
 	"умер": true, "умерла": true, "уехал": true, "уехала": true, "погиб": true,
+	// завершённые глаголы смены положения.
+	"отъехать": true, "отбыть": true, "убежать": true, "выйти": true,
+	"выскользнуть": true, "отправиться": true, "удалиться": true,
+	"отъехал": true, "отъехала": true, "отбыл": true, "отбыла": true,
+	"убежал": true, "убежала": true, "вышел": true, "вышла": true,
+	"выскользнул": true, "выскользнула": true, "отправился": true,
+	"отправилась": true, "удалился": true, "удалилась": true,
+	// выбытие по состоянию: деятель без сознания (продолжение класса «умер»).
+	"отключиться": true, "заснуть": true,
+	"отключился": true, "отключилась": true, "заснул": true, "заснула": true,
+}
+
+// stateExitVerbs — глаголы выбытия по состоянию: срабатывают только фразой с
+// существительным («потерял сознание», «лишился чувств», «впал в
+// беспамятство»), одиночный глагол слишком общий («потерял ключи»).
+var stateExitVerbs = map[string]bool{
+	"потерять": true, "потерял": true, "потеряла": true,
+	"лишиться": true, "лишился": true, "лишилась": true,
+	"впасть": true, "впал": true, "впала": true,
+}
+
+// stateExitNouns — существительные выбытия по состоянию: «потерял сознание»,
+// «лишился чувств», «впал в беспамятство», «без сознания». Парой соседних
+// токенов сегмента в любую сторону («сознание потерял»); «без» — только
+// вперёд («без сознания»).
+var stateExitNouns = map[string]bool{
+	"сознание": true, "сознания": true, "беспамятство": true, "беспамятства": true,
+	"чувств": true, "чувства": true, "чувство": true,
+}
+
+// stateExitPhrase сообщает, есть ли в сегменте фраза выбытия по состоянию.
+// Глагол и существительное — в пределах двух токенов («потерял сознание»,
+// «впал в беспамятство»), порядок любой («сознание потерял»); «без» —
+// только впереди существительного («без сознания»).
+func stateExitPhrase(seg []sceneToken) bool {
+	norm := make([]string, 0, len(seg))
+	for _, tok := range seg {
+		if w := normalizeSceneWord(tok.lemma); w != "" {
+			norm = append(norm, w)
+		} else if w := normalizeSceneWord(tok.form); w != "" {
+			norm = append(norm, w)
+		}
+	}
+	for i, w := range norm {
+		if w == "без" && i+1 < len(norm) && stateExitNouns[norm[i+1]] {
+			return true
+		}
+		if !stateExitVerbs[w] {
+			continue
+		}
+		for j := i + 1; j <= i+2 && j < len(norm); j++ {
+			if stateExitNouns[norm[j]] {
+				return true
+			}
+		}
+		for j := i - 1; j >= i-2 && j >= 0; j-- {
+			if stateExitNouns[norm[j]] {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // sceneParticipants собирает состав сцены: ближний круг NPC (память встреч,
@@ -181,6 +247,9 @@ func sceneParticipants(st *TurnState, prev selector.SceneSign, hasPrev bool, h *
 					segNamed = append(segNamed, id)
 				}
 			}
+		}
+		if stateExitPhrase(seg) {
+			hasDeparture = true
 		}
 		if len(segNamed) == 0 {
 			continue
