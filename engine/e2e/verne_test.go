@@ -305,6 +305,36 @@ func TestVerne(t *testing.T) {
 		}
 	}
 
+	// D-205: карта игрока наполняется известными местами по ходам — место героя
+	// записано в player_map, а не осталось «неизвестным».
+	var knownPlaces int
+	if err := wdb.QueryRow(`SELECT COUNT(*) FROM player_map`).Scan(&knownPlaces); err != nil {
+		t.Fatalf("COUNT(player_map): %v", err)
+	}
+	if knownPlaces == 0 {
+		t.Fatal("player_map пуст: карта игрока не наполняется известными местами (D-205)")
+	}
+
+	// D-204: движение героя к другому известному месту пишет коридор в corridors.
+	forge, err := db.OpenWriterAs(worldDB, db.DBWorld, db.WriterForge, nil)
+	if err != nil {
+		t.Fatalf("открыть базу мира для места: %v", err)
+	}
+	if _, err := forge.Exec("places",
+		`INSERT INTO places (name, kind, x, y) VALUES ('Соседний город', 'city', 0, 0.5)`); err != nil {
+		_ = forge.Close()
+		t.Fatalf("INSERT places: %v", err)
+	}
+	_ = forge.Close()
+	c.postTurn(t, slug, verneBook[0])
+	var corridors int
+	if err := wdb.QueryRow(`SELECT COUNT(*) FROM corridors`).Scan(&corridors); err != nil {
+		t.Fatalf("COUNT(corridors): %v", err)
+	}
+	if corridors == 0 {
+		t.Fatal("коридоров в базе 0: движение героя не записало коридор (D-204)")
+	}
+
 	// Заявка книги (T-37-13): предложение просматривается, утверждается и
 	// правится; полоса дайджеста показывает зазор «заявка ↔ книга».
 	verneSeedPublishedChapter(t, worldDB)

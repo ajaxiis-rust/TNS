@@ -94,6 +94,29 @@ func commitTurn(ctx context.Context, st *TurnState, h *db.Handle, failTable stri
 	})
 }
 
+// markTurnPlacesKnown передаёт места подтверждённого хода хуку карты (D-205):
+// место героя после сдвига события (Position) и места сцены из привязок токенов.
+// День — день мира хода, тот же, что у сцены и события коммита.
+func markTurnPlacesKnown(h *db.Handle, st *TurnState, hook MarkPlacesKnownFunc) error {
+	if hook == nil {
+		return nil
+	}
+	heroPlaceID := st.Prepath.Frame.HeroPlaceID
+	if st.Position.Shifted && st.Position.PlaceID != 0 {
+		heroPlaceID = st.Position.PlaceID
+	}
+	seen := make(map[int64]bool, len(st.Bindings))
+	scenePlaceIDs := make([]int64, 0, len(st.Bindings))
+	for _, b := range st.Bindings {
+		if b.PlaceID == 0 || seen[b.PlaceID] {
+			continue
+		}
+		seen[b.PlaceID] = true
+		scenePlaceIDs = append(scenePlaceIDs, b.PlaceID)
+	}
+	return hook(h, heroPlaceID, scenePlaceIDs, int(book.DayOfWorld(st.WorldMin)))
+}
+
 // shouldCommit — стоп-кран: слеш-команда и подтверждённый смысл коммитятся;
 // неподтверждённая ветка в мир не пишется (LT-07.3). Лексикон не загружен —
 // подтверждать нечего, ход с fallback-ответом коммитится.

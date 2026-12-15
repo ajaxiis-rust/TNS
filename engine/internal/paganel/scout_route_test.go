@@ -418,3 +418,56 @@ func TestRoutedScoutSettingsFailure(t *testing.T) {
 		t.Fatalf("в журнале нет события %s:\n%s", journal.EventSlotWiring, raw)
 	}
 }
+
+// TestRoutedScoutFetchTowardEdge — разведка пути из timejump при движении к
+// краю известного (T-37-12, D-204): у края — один прицельный вызов Fetch;
+// когда известные места закрывают все сектора, вызова нет.
+func TestRoutedScoutFetchTowardEdge(t *testing.T) {
+	allowScoutLoopback(t)
+	var calls atomic.Int32
+	srv := scoutAnswerServer(&calls, "справка пути")
+	defer srv.Close()
+
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "config.yaml")
+	providersPath := filepath.Join(dir, "providers.toml")
+	settingsPath := filepath.Join(dir, "settings.toml")
+	usagePath := filepath.Join(dir, "usage.jsonl")
+	writeScoutFile(t, configPath, "routes:\n  scout_real: scout-real\n\n"+
+		"paganel:\n  scout_enabled: true\n  scout_budget: 3\n  scout_timeout: 5s\n  key_ref: scout-real\n")
+	writeScoutFile(t, providersPath, scoutProvidersTOML(srv.URL, srv.URL))
+	writeScoutFile(t, settingsPath, "scout-real = \"sk-real\"\n")
+
+	scout := paganel.LoadRoutedScout(configPath, providersPath, settingsPath, usagePath, nil)
+	if scout == nil {
+		t.Fatal("LoadRoutedScout вернул nil")
+	}
+	h, _ := newCalibrateWorld(t)
+	defer h.Close()
+	setTravelMode(t, h, string(paganel.TravelReal))
+
+	// Пустая земля — край в любом направлении: вызов разведки идёт.
+	text, err := scout.FetchTowardEdge(context.Background(), h, 0, 0)
+	if err != nil {
+		t.Fatalf("FetchTowardEdge(край): %v", err)
+	}
+	if !strings.Contains(text, "справка пути") || calls.Load() != 1 {
+		t.Fatalf("ответ = %q, вызовов = %d, want вызов разведки", text, calls.Load())
+	}
+
+	// Восемь мест в пределах порога закрывают все сектора: герой не у края.
+	for i, xy := range [][2]float64{{0, 0.1}, {0.1, 0.1}, {0.1, 0}, {0.1, -0.1}, {0, -0.1}, {-0.1, -0.1}, {-0.1, 0}, {-0.1, 0.1}} {
+		if _, err := h.Exec("places",
+			`INSERT INTO places (name, kind, x, y) VALUES (?, 'city', ?, ?)`,
+			fmt.Sprintf("место-%d", i), xy[0], xy[1]); err != nil {
+			t.Fatalf("INSERT places: %v", err)
+		}
+	}
+	text, err = scout.FetchTowardEdge(context.Background(), h, 0, 0)
+	if err != nil {
+		t.Fatalf("FetchTowardEdge(не край): %v", err)
+	}
+	if text != "" || calls.Load() != 1 {
+		t.Fatalf("не у края: ответ = %q, вызовов = %d, want пропуск", text, calls.Load())
+	}
+}

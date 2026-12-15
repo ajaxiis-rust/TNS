@@ -20,6 +20,10 @@ type PlayerMapPlace struct {
 	Drawn   bool   // признак прорисованного места; прорисовка — в браузере.
 }
 
+// ErrHeroNotAtPlace — герой не привязан к месту: известность по character_state
+// не выводится, вызывающий может отметить место рамки явно.
+var ErrHeroNotAtPlace = errors.New("paganel: герой не у места")
+
 // MarkPlaceKnown помечает место известным игроку (T-06-12, шаги 1–2): пишет в
 // player_map place_id, known_at (день) и drawn хэндлом core. Повторная пометка
 // обновляет known_at и drawn (посещение после ковки). Место за краем, ещё не
@@ -56,12 +60,43 @@ func MarkHeroPlaceKnown(core *db.Handle, day int, drawn bool) (int64, error) {
 		return 0, err
 	}
 	if hero.PlaceID == 0 {
-		return 0, errors.New("paganel: герой не у места")
+		return 0, ErrHeroNotAtPlace
 	}
 	if err := MarkPlaceKnown(core, hero.PlaceID, day, drawn); err != nil {
 		return 0, err
 	}
 	return hero.PlaceID, nil
+}
+
+// MarkTurnPlacesKnown помечает известными места подтверждённого хода (D-205):
+// место героя (MarkHeroPlaceKnown читает character_state уже после коммита) и
+// места сцены — привязки токенов-мест. Герой вне места — отмечается место
+// рамки heroPlaceID; повторная пометка обновляет known_at.
+func MarkTurnPlacesKnown(core *db.Handle, heroPlaceID int64, scenePlaceIDs []int64, day int, drawn bool) error {
+	if core == nil {
+		return errors.New("paganel: хэндл ядра не задан")
+	}
+	heroID, err := MarkHeroPlaceKnown(core, day, drawn)
+	if err != nil && !errors.Is(err, ErrHeroNotAtPlace) {
+		return err
+	}
+	seen := make(map[int64]bool, len(scenePlaceIDs)+2)
+	if heroID != 0 {
+		seen[heroID] = true
+	}
+	ids := make([]int64, 0, len(scenePlaceIDs)+1)
+	ids = append(ids, heroPlaceID)
+	ids = append(ids, scenePlaceIDs...)
+	for _, id := range ids {
+		if id == 0 || seen[id] {
+			continue
+		}
+		if err := MarkPlaceKnown(core, id, day, drawn); err != nil {
+			return err
+		}
+		seen[id] = true
+	}
+	return nil
 }
 
 // ReadPlayerMap читает известные игроку места из player_map (только чтение).

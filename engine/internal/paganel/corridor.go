@@ -140,6 +140,78 @@ func RecordCorridor(core *db.Handle, plan CorridorPlan) (Corridor, error) {
 	return corridor, nil
 }
 
+// MoveCorridor — параметры коридора фактического перемещения героя между
+// местами (D-204): концы пути, дни дороги, заявленный срок и мировая минута
+// старта для остановок.
+type MoveCorridor struct {
+	FromPlaceID  int64
+	ToPlaceID    int64
+	Days         float64
+	PromisedDays float64
+	StartMin     int64
+}
+
+// RecordMoveCorridor записывает коридор движения в corridors хэндлом core
+// (D-204): имена концов и опорные точки берутся из places, заявленный срок не
+// меньше фактического пути; дальше RecordCorridor пишет строку и остановки.
+func RecordMoveCorridor(core *db.Handle, mv MoveCorridor) (Corridor, error) {
+	if core == nil {
+		return Corridor{}, errors.New("paganel: хэндл ядра не задан")
+	}
+	if mv.FromPlaceID == 0 || mv.ToPlaceID == 0 {
+		return Corridor{}, errors.New("paganel: коридор движения без концов")
+	}
+	if mv.FromPlaceID == mv.ToPlaceID {
+		return Corridor{}, errors.New("paganel: коридор движения без перемещения")
+	}
+	fromName, err := placeNameByID(core, mv.FromPlaceID)
+	if err != nil {
+		return Corridor{}, err
+	}
+	toName, err := placeNameByID(core, mv.ToPlaceID)
+	if err != nil {
+		return Corridor{}, err
+	}
+	days := mv.Days
+	if days < 0 {
+		days = 0
+	}
+	promised := mv.PromisedDays
+	if promised < days {
+		promised = days
+	}
+	ringID, err := latestRingID(core)
+	if err != nil {
+		return Corridor{}, err
+	}
+	return RecordCorridor(core, CorridorPlan{
+		RingID:       ringID,
+		FromPlaceID:  mv.FromPlaceID,
+		ToPlaceID:    mv.ToPlaceID,
+		Waypoints:    []Waypoint{{Name: fromName, Day: 0}, {Name: toName, Day: days}},
+		PromisedDays: promised,
+		StartMin:     mv.StartMin,
+	})
+}
+
+// placeNameByID читает имя места из places (только чтение).
+func placeNameByID(h *db.Handle, placeID int64) (string, error) {
+	var name string
+	if err := h.QueryRow(`SELECT name FROM places WHERE id = ?`, placeID).Scan(&name); err != nil {
+		return "", fmt.Errorf("paganel: место %d: %w", placeID, err)
+	}
+	return name, nil
+}
+
+// latestRingID возвращает последнее кольцо мира; колец нет — 0.
+func latestRingID(h *db.Handle) (int64, error) {
+	var id int64
+	if err := h.QueryRow(`SELECT COALESCE(MAX(id), 0) FROM rings`).Scan(&id); err != nil {
+		return 0, fmt.Errorf("paganel: читать rings: %w", err)
+	}
+	return id, nil
+}
+
 // validateCorridorPlan проверяет маршрут-обещание: концы, опорные точки,
 // неотрицательные дни и схождение суммы дней с обещанием (шаги 1–2).
 func validateCorridorPlan(plan CorridorPlan) error {

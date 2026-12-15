@@ -193,13 +193,13 @@ func (p *Pipeline) stages() []Stage {
 		&feedbackStage{db: p.DB, logger: p.Logger},
 		&executeStage{weaver: p.Weaver, onChunk: p.OnChunk, bank: shuttle, binder: bankBinder, logger: p.Logger, providers: p.Providers},
 		&censorStage{db: p.worldHandle(), packDir: p.packDir(), censor: p.Censor},
-		&timejumpStage{db: p.DB},
+		&timejumpStage{db: p.DB, corridor: p.RecordCorridor, scout: p.Scout, logger: p.Logger},
 		&safetyStage{},
 		&digestStage{db: p.DB, forge: p.ForgeDB, scene: workshop.GenerationSlot(), sceneCfg: DefaultNewsSceneConfig()},
 		&positionStage{db: p.DB},
 		&deathStage{db: p.DB},
 		&finaleStage{db: p.DB},
-		&commitStage{db: p.DB, logger: p.Logger},
+		&commitStage{db: p.DB, logger: p.Logger, placesKnown: p.MarkPlacesKnown},
 		&bodyStatsStage{db: p.DB},
 		&psychotypeDriftStage{db: p.DB, forge: p.ForgeDB},
 		&auditStage{logger: p.Logger},
@@ -1316,9 +1316,10 @@ func saveFinale(h *db.Handle, menu FinaleMenu) error {
 // ход одной транзакцией (стоп-кран в stopcrane.go); неподтверждённая ветка
 // записей в мир не оставляет.
 type commitStage struct {
-	db        *db.Handle
-	logger    *journal.Logger // журнал станка: сбой записей после коммита виден
-	FailTable string          // тестовый крючок отката (T-03-05, «Проверка»); пусто в проде.
+	db          *db.Handle
+	logger      *journal.Logger     // журнал станка: сбой записей после коммита виден
+	placesKnown MarkPlacesKnownFunc // известность мест хода в player_map (D-205); nil — не пишется.
+	FailTable   string              // тестовый крючок отката (T-03-05, «Проверка»); пусто в проде.
 }
 
 func (*commitStage) Name() string { return "commit" }
@@ -1350,6 +1351,14 @@ func (s *commitStage) Run(ctx context.Context, st *TurnState) error {
 	// мастерской (T-03-10, шаг 3); в игровые таблицы кандидат не пишется.
 	if err := queueSedimentCandidates(s.db, st.Candidates); err != nil {
 		s.logAfterCommit("sediment_queue", err)
+	}
+	// После коммита места хода становятся известными игроку (D-205): место
+	// героя и места сцены пишутся в player_map; неподтверждённый ход не пишет
+	// (стоп-кран), сбой виден в журнале и ход не валит.
+	if committed {
+		if err := markTurnPlacesKnown(s.db, st, s.placesKnown); err != nil {
+			s.logAfterCommit("player_map", err)
+		}
 	}
 	// После коммита триггеры колец Паганеля ставят кольцо в очередь, если герой
 	// у края карты (T-26-01); сбой постановки виден в журнале, ход не валит.

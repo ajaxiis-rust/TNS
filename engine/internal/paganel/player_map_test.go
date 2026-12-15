@@ -153,3 +153,50 @@ func TestPlayerMap(t *testing.T) {
 		}
 	})
 }
+
+// TestMarkTurnPlacesKnown — места хода становятся известными (T-37-12, D-205):
+// место героя и места сцены пишутся в player_map днём подтверждённого хода;
+// герой вне места — известность по месту рамки.
+func TestMarkTurnPlacesKnown(t *testing.T) {
+	t.Run("место героя и места сцены известны", func(t *testing.T) {
+		path := newRingWorld(t)
+		forge := openRingForge(t, path)
+		if _, err := forge.Exec("places",
+			`INSERT INTO places (id, name, kind, x, y) VALUES (1, 'Лес', 'city', 0, 0), (2, 'Город', 'city', 0, 1)`); err != nil {
+			t.Fatalf("INSERT places: %v", err)
+		}
+		core := openRingCore(t, path)
+		if _, err := paganel.SetHeroPlace(core, 1); err != nil {
+			t.Fatalf("SetHeroPlace: %v", err)
+		}
+		if err := paganel.MarkTurnPlacesKnown(core, 1, []int64{1, 2}, 4, false); err != nil {
+			t.Fatalf("MarkTurnPlacesKnown: %v", err)
+		}
+		for _, id := range []int64{1, 2} {
+			got, ok := playerMapPlace(t, core, id)
+			if !ok {
+				t.Fatalf("место %d отсутствует в player_map", id)
+			}
+			if got.KnownAt != "4" {
+				t.Fatalf("known_at места %d = %q, want 4", id, got.KnownAt)
+			}
+		}
+	})
+
+	t.Run("герой вне места отмечает место рамки", func(t *testing.T) {
+		path := newRingWorld(t)
+		forge := openRingForge(t, path)
+		if _, err := forge.Exec("places",
+			`INSERT INTO places (id, name, kind, x, y) VALUES (1, 'Лес', 'city', 0, 0)`); err != nil {
+			t.Fatalf("INSERT places: %v", err)
+		}
+		core := openRingCore(t, path)
+		if err := paganel.MarkTurnPlacesKnown(core, 1, nil, 5, false); err != nil {
+			t.Fatalf("MarkTurnPlacesKnown: %v", err)
+		}
+		got, ok := playerMapPlace(t, core, 1)
+		if !ok || got.KnownAt != "5" {
+			t.Fatalf("место рамки в player_map = (%+v, %v), want known_at 5", got, ok)
+		}
+	})
+}

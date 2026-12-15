@@ -69,6 +69,42 @@ func (r *RoutedScout) Fetch(ctx context.Context, h *db.Handle, topic string) (st
 	return r.Run(ctx, mode, []string{topic})
 }
 
+// FetchTowardEdge — прицельный вызов разведки при движении героя (D-204):
+// дешёвая механическая проверка края известной земли (HeroNearEdge) без LLM;
+// у края — один вызов Fetch темой пути между местами, не у края — пропуск.
+// Неподключённый маршрут — ErrScoutNotRouted от Fetch: ход от него не зависит.
+func (r *RoutedScout) FetchTowardEdge(ctx context.Context, h *db.Handle, fromPlaceID, toPlaceID int64) (string, error) {
+	if r == nil || h == nil {
+		return "", nil
+	}
+	near, err := HeroNearEdge(h, RingThresholdDays)
+	if err != nil {
+		return "", err
+	}
+	if !near {
+		return "", nil
+	}
+	topic := "путь"
+	var fromName, toName string
+	if fromPlaceID != 0 {
+		if name, err := placeNameByID(h, fromPlaceID); err == nil {
+			fromName = name
+		}
+	}
+	if toPlaceID != 0 {
+		if name, err := placeNameByID(h, toPlaceID); err == nil {
+			toName = name
+		}
+	}
+	switch {
+	case fromName != "" && toName != "":
+		topic = "путь от места «" + fromName + "» до места «" + toName + "»"
+	case toName != "":
+		topic = "путь до места «" + toName + "»"
+	}
+	return r.Fetch(ctx, h, topic)
+}
+
 // BirthScout — разведка при рождении мира по режиму походов анкеты (D-141):
 // темы рождения идут маршрутом режима scout_real|scout_fiction|scout_mixed с
 // ротацией, откатом и карантином. nil — режим не подключён: разведка

@@ -13,6 +13,7 @@ import (
 	"tns65/internal/configyaml"
 	"tns65/internal/db"
 	"tns65/internal/geo"
+	"tns65/internal/journal"
 	"tns65/internal/workshop"
 )
 
@@ -226,11 +227,23 @@ type jumpOrder struct {
 type timejumpStage struct {
 	db       *db.Handle
 	detector *TimeDetector
+	corridor CorridorRecordFunc
+	scout    RouteScout
+	logger   *journal.Logger
+}
+
+// moveStep — итог сдвига героя к известному месту: само положение и параметры
+// пути для коридора и разведки (D-204).
+type moveStep struct {
+	shift       *PositionShift
+	fromPlaceID int64
+	toPlaceID   int64
+	days        float64
 }
 
 func (*timejumpStage) Name() string { return "timejump" }
 
-func (s *timejumpStage) Run(_ context.Context, st *TurnState) error {
+func (s *timejumpStage) Run(ctx context.Context, st *TurnState) error {
 	if st.Command != nil {
 		return nil // слеш-команда времени не декларирует.
 	}
@@ -245,11 +258,11 @@ func (s *timejumpStage) Run(_ context.Context, st *TurnState) error {
 	}
 	if !ok {
 		// Перемещение к известному месту без скачка времени (D-193, канон п.22).
-		shift, err := s.positionShiftForMove(st)
+		step, err := s.positionShiftForMove(st)
 		if err != nil {
 			return err
 		}
-		st.PositionShift = shift
+		s.applyMove(ctx, st, step, 0)
 		return nil
 	}
 	st.TimeJump.Span = span
@@ -266,21 +279,64 @@ func (s *timejumpStage) Run(_ context.Context, st *TurnState) error {
 	}
 	// Скачок движения — событие хода, сдвигающее героя кодом (T-03-15, D-048):
 	// поле PositionShift заполняется до стадии положения.
-	shift, err := s.positionShiftForJump(st, span)
+	step, err := s.positionShiftForJump(st, span)
 	if err != nil {
 		return err
 	}
-	st.PositionShift = shift
+	s.applyMove(ctx, st, step, float64(span.DurationMin)/float64(MinutesPerDay))
 	st.TimeJump.PathLine = jumpPathLine
 	st.Reply = jumpPathLine + "\n" + st.Reply
 	return nil
+}
+
+// applyMove применяет сдвиг положения и сообщает о движении Паганелю (D-204):
+// коридор фактического перемещения пишется, когда герой дошёл до другого места;
+// разведка пути спрашивается на любом движении — близость к краю проверяет она.
+// Сбой записи или разведки ход не валит: он виден событием журнала станка.
+func (s *timejumpStage) applyMove(ctx context.Context, st *TurnState, step *moveStep, declaredDays float64) {
+	if step == nil {
+		return
+	}
+	st.PositionShift = step.shift
+	if s.corridor != nil && step.shift != nil && step.shift.PlaceID != 0 &&
+		step.fromPlaceID != 0 && step.toPlaceID != 0 && step.fromPlaceID != step.toPlaceID {
+		promised := step.days
+		if declaredDays > promised {
+			promised = declaredDays
+		}
+		if err := s.corridor(s.db, CorridorMove{
+			FromPlaceID:  step.fromPlaceID,
+			ToPlaceID:    step.toPlaceID,
+			Days:         step.days,
+			PromisedDays: promised,
+			StartMin:     st.WorldMin,
+		}); err != nil {
+			s.logMove("corridor", err)
+		}
+	}
+	if s.scout != nil && step.toPlaceID != 0 {
+		if _, err := s.scout.FetchTowardEdge(ctx, s.db, step.fromPlaceID, step.toPlaceID); err != nil {
+			s.logMove("scout", err)
+		}
+	}
+}
+
+// logMove пишет сбой записи коридора или разведки пути в журнал станка.
+func (s *timejumpStage) logMove(step string, err error) {
+	if s.logger == nil {
+		return
+	}
+	_ = s.logger.Event("turn", journal.EventTurnStage,
+		journal.Field{Key: "stage", Value: "timejump"},
+		journal.Field{Key: "step", Value: step},
+		journal.Field{Key: "error", Value: err.Error()})
 }
 
 // positionShiftForMove — сдвиг положения при перемещении к известному месту без
 // скачка времени (D-193, канон п.22): намерение «перемещение» ведёт героя к
 // ближайшему известному месту; место меняется, дельты — полный вектор. nil —
 // намерения нет или мест нет.
-func (s *timejumpStage) positionShiftForMove(st *TurnState) (*PositionShift, error) {
+func (s *timejumpStage) positionShiftForMove(st *TurnState) (*moveStep, error) {
 	if s.db == nil || st.Prepath.Intent.Name != "перемещение" {
 		return nil, nil
 	}
@@ -296,7 +352,13 @@ func (s *timejumpStage) positionShiftForMove(st *TurnState) (*PositionShift, err
 	if dist <= 0 {
 		return nil, nil
 	}
-	return &PositionShift{DX: target.X - cur.X, DY: target.Y - cur.Y, PlaceID: target.ID}, nil
+	norm := readDayNormOrDefault(s.db)
+	return &moveStep{
+		shift:       &PositionShift{DX: target.X - cur.X, DY: target.Y - cur.Y, PlaceID: target.ID},
+		fromPlaceID: cur.PlaceID,
+		toPlaceID:   target.ID,
+		days:        dist / norm,
+	}, nil
 }
 
 // positionShiftForJump — сдвиг положения на скачке движения (T-03-15, D-048):
@@ -304,7 +366,7 @@ func (s *timejumpStage) positionShiftForMove(st *TurnState) (*PositionShift, err
 // означает, что герой эти часы или дни шёл. Направление в реплике не называется,
 // поэтому сдвиг приближает героя к ближайшему известному месту не дальше нормы
 // дня мира за каждые сутки скачка; дошёл — место меняется. nil — сдвига нет.
-func (s *timejumpStage) positionShiftForJump(st *TurnState, span TimeSpan) (*PositionShift, error) {
+func (s *timejumpStage) positionShiftForJump(st *TurnState, span TimeSpan) (*moveStep, error) {
 	if s.db == nil || span.DurationMin <= 0 || st.Prepath.Intent.Name != "перемещение" {
 		return nil, nil
 	}
@@ -320,19 +382,35 @@ func (s *timejumpStage) positionShiftForJump(st *TurnState, span TimeSpan) (*Pos
 	if dist <= 0 {
 		return nil, nil
 	}
-	norm, err := geo.ReadDayNorm(s.db)
-	if err != nil {
-		norm = geo.DefaultDayNormKm
-	}
+	norm := readDayNormOrDefault(s.db)
 	travel := float64(span.DurationMin) / float64(MinutesPerDay) * norm
 	if travel <= 0 {
 		return nil, nil
 	}
 	frac := travel / dist
 	if frac >= 1 {
-		return &PositionShift{DX: target.X - cur.X, DY: target.Y - cur.Y, PlaceID: target.ID}, nil
+		return &moveStep{
+			shift:       &PositionShift{DX: target.X - cur.X, DY: target.Y - cur.Y, PlaceID: target.ID},
+			fromPlaceID: cur.PlaceID,
+			toPlaceID:   target.ID,
+			days:        dist / norm,
+		}, nil
 	}
-	return &PositionShift{DX: (target.X - cur.X) * frac, DY: (target.Y - cur.Y) * frac}, nil
+	return &moveStep{
+		shift:       &PositionShift{DX: (target.X - cur.X) * frac, DY: (target.Y - cur.Y) * frac},
+		fromPlaceID: cur.PlaceID,
+		toPlaceID:   target.ID,
+		days:        travel / norm,
+	}, nil
+}
+
+// readDayNormOrDefault читает норму дня мира; сбой — заводская норма.
+func readDayNormOrDefault(h *db.Handle) float64 {
+	norm, err := geo.ReadDayNorm(h)
+	if err != nil || norm <= 0 {
+		return geo.DefaultDayNormKm
+	}
+	return norm
 }
 
 // heroTargetPlace — известное место, к которому движется герой на скачке.

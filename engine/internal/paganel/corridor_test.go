@@ -186,3 +186,50 @@ func TestCorridor(t *testing.T) {
 		}
 	})
 }
+
+// TestRecordMoveCorridor — коридор движения из скачка/перемещения (T-37-12,
+// D-204): концы — места до и после сдвига, имена берутся из places, кольцо —
+// последнее в очереди, срок не меньше фактического пути.
+func TestRecordMoveCorridor(t *testing.T) {
+	path := newRingWorld(t)
+	forge := openRingForge(t, path)
+	if _, err := forge.Exec("places",
+		`INSERT INTO places (id, name, kind, x, y) VALUES (1, 'Лес', 'city', 0, 0), (2, 'Город', 'city', 0, 1)`); err != nil {
+		t.Fatalf("INSERT places: %v", err)
+	}
+	core := openRingCore(t, path)
+	ring, err := paganel.EnqueueRing(core, paganel.DefaultPaganelConfig())
+	if err != nil {
+		t.Fatalf("EnqueueRing: %v", err)
+	}
+
+	c, err := paganel.RecordMoveCorridor(core, paganel.MoveCorridor{
+		FromPlaceID:  1,
+		ToPlaceID:    2,
+		Days:         1.5,
+		PromisedDays: 2,
+		StartMin:     1440,
+	})
+	if err != nil {
+		t.Fatalf("RecordMoveCorridor: %v", err)
+	}
+	if c.ID == 0 || c.RingID != ring.ID || c.FromPlaceID != 1 || c.ToPlaceID != 2 || c.PromisedDays != 2 {
+		t.Fatalf("коридор = %+v, want ring %d, 1→2, promised 2", c, ring.ID)
+	}
+
+	var status, waypoints string
+	if err := core.QueryRow(
+		`SELECT status, waypoints_json FROM corridors WHERE id = ?`, c.ID).Scan(&status, &waypoints); err != nil {
+		t.Fatalf("SELECT corridors: %v", err)
+	}
+	if status != paganel.CorridorQueued {
+		t.Fatalf("статус = %q, want %q", status, paganel.CorridorQueued)
+	}
+	var wpts []paganel.Waypoint
+	if err := json.Unmarshal([]byte(waypoints), &wpts); err != nil {
+		t.Fatalf("waypoints_json: %v", err)
+	}
+	if len(wpts) != 2 || wpts[0].Name != "Лес" || wpts[1].Name != "Город" || wpts[1].Day != 1.5 {
+		t.Fatalf("опорные точки = %+v, want [Лес 0, Город 1.5]", wpts)
+	}
+}

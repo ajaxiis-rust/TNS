@@ -25,6 +25,30 @@ type TurnInput struct {
 	At         time.Time
 }
 
+// CorridorMove — событие перемещения героя между местами для записи коридора
+// Паганелем (D-204): концы пути, дни дороги, заявленный срок и минута старта.
+type CorridorMove struct {
+	FromPlaceID  int64
+	ToPlaceID    int64
+	Days         float64
+	PromisedDays float64
+	StartMin     int64
+}
+
+// CorridorRecordFunc записывает коридор движения хэндлом мира; подключается
+// ядром к paganel.RecordCorridor, nil — запись не выполняется.
+type CorridorRecordFunc func(h *db.Handle, move CorridorMove) error
+
+// RouteScout — прицельная разведка пути при движении к краю известного (D-204):
+// механическая проверка края и вызов Fetch по теме пути. nil — разведка выключена.
+type RouteScout interface {
+	FetchTowardEdge(ctx context.Context, h *db.Handle, fromPlaceID, toPlaceID int64) (string, error)
+}
+
+// MarkPlacesKnownFunc помечает места подтверждённого хода известными игроку
+// (D-205): место героя и места сцены днём хода.
+type MarkPlacesKnownFunc func(h *db.Handle, heroPlaceID int64, scenePlaceIDs []int64, day int) error
+
 // TurnOutput — результат хода (T-03-01, шаг 1): ответ игроку, путь, признак
 // деградации и латентность.
 type TurnOutput struct {
@@ -92,6 +116,15 @@ type Pipeline struct {
 	// матрицу в world_meta после коммита хода (T-22-15). nil — матрица не
 	// пишется, профиль обновляется без неё.
 	ForgeDB *db.Handle
+	// RecordCorridor — запись коридора движения стадией timejump (D-204); nil —
+	// коридоры не пишутся.
+	RecordCorridor CorridorRecordFunc
+	// MarkPlacesKnown — известность мест хода в player_map на коммите (D-205);
+	// nil — карта игрока не пополняется.
+	MarkPlacesKnown MarkPlacesKnownFunc
+	// Scout — разведка пути при движении к краю известного (D-204); nil —
+	// разведка выключена или маршрут не подключён.
+	Scout RouteScout
 	// OnChunk — получает чанки генерации Ткача по мере готовности (D-061):
 	// ответ доставляется по ходу, а не после возврата конвейера. nil — чанки
 	// копятся молча, поведение прежнее.
