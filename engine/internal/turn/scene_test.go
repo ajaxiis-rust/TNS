@@ -122,6 +122,34 @@ func TestSawWiredTurn(t *testing.T) {
 	}
 }
 
+// TestSawPhaseBreakFromWorldEvents — событие мира (неожиданная весть) сбивает
+// фазу Пилы в живом ходе (D-199): нить уменьшается вдвое до шага хода.
+func TestSawPhaseBreakFromWorldEvents(t *testing.T) {
+	w := newSceneWorld(t, 0)
+	w.run(t, "Я иду по дороге к городу.")
+
+	var before float64
+	if err := w.core.QueryRow(`SELECT value FROM saw_state WHERE character_id = ? AND thread_id = 0`,
+		heroCharacterID).Scan(&before); err != nil {
+		t.Fatalf("saw_state до события: %v", err)
+	}
+	if _, err := w.core.Exec("events",
+		`INSERT INTO events (day, kind, payload_json, source) VALUES (0, 'news', '{"texts":["Весть"]}', 'core')`); err != nil {
+		t.Fatalf("INSERT news: %v", err)
+	}
+	w.run(t, "Я иду по дороге к городу.")
+
+	var after float64
+	if err := w.core.QueryRow(`SELECT value FROM saw_state WHERE character_id = ? AND thread_id = 0`,
+		heroCharacterID).Scan(&after); err != nil {
+		t.Fatalf("saw_state после события: %v", err)
+	}
+	// K=1: rise = 0.08; сбой фазы даёт before/2 + 0.08 вместо before + 0.08.
+	if want := before*0.5 + 0.08; !driftCloseEnough(after, want) {
+		t.Errorf("нить после вести = %v, want %v (сбой фазы)", after, want)
+	}
+}
+
 // TestSceneBoundaryTurn — граница сцены подключена к ходу (D-156): смена места
 // обнуляет арку, повтор места растит её; снимок признаков живёт в world_meta.
 func TestSceneBoundaryTurn(t *testing.T) {

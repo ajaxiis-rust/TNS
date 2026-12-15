@@ -648,6 +648,13 @@ type selectStage struct {
 func (*selectStage) Name() string { return "select" }
 
 func (s *selectStage) Run(_ context.Context, st *TurnState) error {
+	// Сбой фазы Пилы событием мира (D-199): смерть, разрыв связи, весть.
+	if s.saw != nil {
+		if _, err := s.saw.ApplyWorldEvents(); err != nil && s.logger != nil {
+			_ = s.logger.Event("turn", journal.EventSawPhaseBreak,
+				journal.Field{Key: "err", Value: err.Error()})
+		}
+	}
 	rec := s.recommendation(st)
 	_, hasWill, err := readWill(s.db)
 	if err != nil {

@@ -33,11 +33,12 @@ const horoscopeEmbedModel = "bge-m3"
 const horoscopeOwnerTable = "horoscope_issue"
 
 // HoroscopePayload — payload заказа horoscope (шаг 1): сцена-источник спроса,
-// карта игрока Пифии и прогноз Пилы.
+// карта игрока Пифии, прогноз Пилы и снимок состояния Пилы (saw_state, D-199).
 type HoroscopePayload struct {
 	SceneID  int64  `json:"scene_id"`
 	Pythia   string `json:"pythia"`
 	Forecast string `json:"forecast"`
+	SawState string `json:"saw_state,omitempty"`
 }
 
 // HoroscopeOutput — строгий JSON ковки гороскопа (шаг 2): ветки ответа и прогноз
@@ -172,15 +173,17 @@ func LiveHoroscopeTopic(h *db.Handle) (SceneTopic, bool, error) {
 
 // defaultHoroscopePrompt — дефолт промпта ковки гороскопа (без файла пакета):
 // сцена, карта игрока и прогноз Пилы (шаг 1).
-const defaultHoroscopePrompt = `{"task":"horoscope","scene_id":"{scene_id}","pythia":"{pythia}","forecast":"{forecast}"}`
+const defaultHoroscopePrompt = `{"task":"horoscope","scene_id":"{scene_id}","pythia":"{pythia}","forecast":"{forecast}","saw_state":"{saw_state}"}`
 
 // HoroscopePrompt строит промпт ковки гороскопа: сцена, карта игрока, прогноз
-// Пилы и контракт вывода со схемой HoroscopeOutput (МК-4.1).
+// Пилы, состояние Пилы (saw_state, D-199) и контракт вывода со схемой
+// HoroscopeOutput (МК-4.1).
 func HoroscopePrompt(p HoroscopePayload) string {
 	prompt := prompts.Render(HoroscopeRole, "horoscope", defaultHoroscopePrompt, map[string]any{
-		"scene_id": p.SceneID,
-		"pythia":   p.Pythia,
-		"forecast": p.Forecast,
+		"scene_id":  p.SceneID,
+		"pythia":    p.Pythia,
+		"forecast":  p.Forecast,
+		"saw_state": p.SawState,
 	})
 	return withJSONContract(prompt, horoscopeFields())
 }

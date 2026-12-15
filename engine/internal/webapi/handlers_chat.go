@@ -17,6 +17,7 @@ import (
 	"tns65/internal/journal"
 	"tns65/internal/models"
 	"tns65/internal/sediment"
+	"tns65/internal/selector"
 	"tns65/internal/textlimit"
 	"tns65/internal/turn"
 	"tns65/internal/workshop"
@@ -687,6 +688,7 @@ func ensureHoroscopeTopic(h *db.Handle, sessionID int64) error {
 		SceneID:  topic.SceneID,
 		Pythia:   chatPythiaMap(h),
 		Forecast: chatHoroscopeForecast,
+		SawState: selector.StateJSON(h, selector.HeroCharacterID),
 	})
 	return err
 }

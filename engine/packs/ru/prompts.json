@@ -6,7 +6,7 @@
   "ladder.step2": "{\"offscreen\":true}",
   "ladder.step3": "{\"offscreen\":true}",
   "cast": "{\"task\":\"cast-role\",\"hero\":\"{hero}\",\"chunk\":\"{chunk}\",\"roles\":\"{roles}\"}",
-  "horoscope": "{\"task\":\"horoscope\",\"scene_id\":\"{scene_id}\",\"pythia\":\"{pythia}\",\"forecast\":\"{forecast}\"}",
+  "horoscope": "{\"task\":\"horoscope\",\"scene_id\":\"{scene_id}\",\"pythia\":\"{pythia}\",\"forecast\":\"{forecast}\",\"saw_state\":\"{saw_state}\"}",
   "pythia": "{\"task\":\"pythia\",\"hero_birth\":\"{hero_birth}\",\"psychotype\":\"{psychotype}\",\"turns\":\"{turns}\"}",
   "editor": "{\"task\":\"editor\",\"scene\":\"{scene}\",\"punct\":\"{punct}\"}",
   "editor_digest": "{\"task\":\"editor-digest\",\"text\":\"{text}\"}",

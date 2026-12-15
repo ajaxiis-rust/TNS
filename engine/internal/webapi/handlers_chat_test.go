@@ -990,6 +990,10 @@ func TestChatHoroscopeTopicChange(t *testing.T) {
 	if scene := lastScene(); got[0].SceneID != scene {
 		t.Fatalf("сцена заказа = %d, want текущая %d", got[0].SceneID, scene)
 	}
+	// Состояние Пилы (saw_state, D-199) уходит в payload заказа гороскопа.
+	if !strings.Contains(got[0].SawState, `"total"`) {
+		t.Fatalf("payload гороскопа без saw_state: %q", got[0].SawState)
+	}
 
 	// Повтор в том же месте тему не меняет — заказа не прибавляется.
 	turn()
