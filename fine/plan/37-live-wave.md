@@ -1,4 +1,4 @@
-# Волна P37 «Живой ход» (T-37-01…T-37-18)
+# Волна P37 «Живой ход» (T-37-01…T-37-19)
 
 REG-T37, 14.12.2026. Источник — реестр долга `work/AUDIT-REGISTRY-20261214.md`, 22 открытые записи D-190…D-211 (2 высокая, 15 средняя, 5 низкая). Волна закрывает 17 атомарных задач в двух очередях workflow `tns65-debt-wave`:
 
@@ -47,6 +47,7 @@ REG-T37, 14.12.2026. Источник — реестр долга `work/AUDIT-RE
 - **Проверка:** `cd engine && go build ./... && go test ./internal/turn/ ./internal/censor/ -count=1 -timeout 10m` → зелёный; e2e-Verne проходит с цензором на реплике.
 - **Документы:** зеркало `DOCS/02-ARCHITECTURE.md:79` (цензор на живой ход).
 - **Исполнитель:** `code`.
+> ✅ закрыт 2026-12-15 — коммит 752027f (censorStage после execute: Check по профилю рейтинга, брак → fallback; ревью 1/3).
 
 ---
 
@@ -117,6 +118,7 @@ REG-T37, 14.12.2026. Источник — реестр долга `work/AUDIT-RE
 - **Проверка:** `cd engine && go build ./... && go test ./internal/turn/ -count=1 -timeout 10m` → векторы и предвыбор в фактах; вердикты сарказма/флирта в стадию.
 - **Документы:** зеркало `DOCS/01-PARADIGM.md:125` и `GLOSSARY.md:78`.
 - **Исполнитель:** `code`.
+> ✅ закрыт 2026-12-15 — коммит 2a7e102 (ранние векторы и предвыбор в факты Селектора; вердикты сарказма/флирта в стадиях; ревью 1/3).
 
 ---
 
@@ -138,6 +140,7 @@ REG-T37, 14.12.2026. Источник — реестр долга `work/AUDIT-RE
 - **Проверка:** `cd engine && go build ./... && go test ./internal/selector/ ./internal/workshop/ -count=1 -timeout 10m` → `PhaseBreak` срабатывает от событий; payload гороска содержит `saw_state`.
 - **Документы:** зеркало `DOCS/MECHANICS.md:155`, §12 и `DOCS/MECHANICS.md:157`, §12.
 - **Исполнитель:** `code`.
+> ✅ закрыт 2026-12-15 — коммит d7cef39 (PhaseBreak от событий, saw_state в payload гороскопа; ревью 1/3; пин манифеста 3f38473).
 
 ---
 
@@ -176,6 +179,7 @@ REG-T37, 14.12.2026. Источник — реестр долга `work/AUDIT-RE
 - **Проверка:** `cd engine && go build ./... && go test ./internal/core/ -count=1 -timeout 10m` → `BeginTurn` сжимает семафор; ковка на время хода блокируется.
 - **Документы:** зеркало `digest/modules/M-00-small-packages.md:19` (ход впереди).
 - **Исполнитель:** `code`.
+> ✅ закрыт 2026-12-15 — коммит a516144 (BeginTurn/TurnGuard.End вокруг Pipeline.Run; ревью 1/3).
 
 ---
 
@@ -200,6 +204,7 @@ REG-T37, 14.12.2026. Источник — реестр долга `work/AUDIT-RE
 - **Проверка:** `cd engine && go build ./... && go test ./internal/workshop/ -count=1 -timeout 10m` → pythia и ring ставятся в очередь; приоритеты и чекпойнт работают.
 - **Документы:** зеркало `DOCS/MECHANICS.md:223`, §17 (приоритеты очереди).
 - **Исполнитель:** `code`.
+> ✅ закрыт 2026-12-15 — коммит 2e97294 (KindPythia/KindRing заказами, приоритет пробуждения, чекпойнт wakeup/forge_plan; ревью 1/3).
 
 ---
 
@@ -224,6 +229,7 @@ REG-T37, 14.12.2026. Источник — реестр долга `work/AUDIT-RE
 - **Проверка:** `cd engine && go build ./... && go test ./internal/workshop/ ./internal/bank/ -count=1 -timeout 10m` → ForgePlan, epoch, style visible in bank; gates.sh зелёный.
 - **Документы:** зеркало `DOCS/MECHANICS.md:521`, `DOCS/MECHANICS.md:703`, `DOCS/MECHANICS.md:495`.
 - **Исполнитель:** `code`.
+> ✅ закрыт 2026-12-15 — коммит 498222a (forge_plan приоритетен, теги epoch/style в выборе банка; ревью 1/3).
 
 ---
 
@@ -244,6 +250,7 @@ REG-T37, 14.12.2026. Источник — реестр долга `work/AUDIT-RE
 - **Проверка:** `cd engine && go build ./... && go test ./internal/workshop/ ./internal/journal/ -count=1 -timeout 10m` → три точки Roll; журнал пополнен.
 - **Документы:** зеркало `DOCS/MECHANICS.md:177` и `DOCS/MECHANICS.md:746`.
 - **Исполнитель:** `code`.
+> ✅ закрыт 2026-12-15 — коммит e2f9997 (luck.Roll в трёх точках, событие luck_roll в журнал; ревью 1/3).
 
 ---
 
@@ -268,6 +275,7 @@ REG-T37, 14.12.2026. Источник — реестр долга `work/AUDIT-RE
 - **Проверка:** `cd engine && go build ./... && go test ./internal/paganel/ -count=1 -timeout 10m` → RecordCorridor и Fetch работают; карта игрок видит известные места.
 - **Документы:** зеркало `DOCS/MECHANICS.md:241`, §14 (кэширование); `DOCS/MECHANICS.md:264`, §17 (корудор пути-обещания).
 - **Исполнитель:** `code`.
+> ✅ закрыт 2026-12-15 — коммит 605636a (RecordCorridor/Fetch из перемещений, MarkPlaceKnown из коммита хода; ревью 1/3).
 
 ---
 
@@ -289,6 +297,7 @@ REG-T37, 14.12.2026. Источник — реестр долга `work/AUDIT-RE
 - **Проверка:** `cd engine && go build ./... && go test ./internal/book/ -count=1 -timeout 10m` → маршруты работают; UI-Claim обновлён; дайджест показывает зазор.
 - **Документы:** зеркало `DOCS/MECHANICS.md:527`, §42 и `GLOSSARY.md:73`.
 - **Исполнитель:** `code`.
+> ✅ закрыт 2026-12-15 — коммит c5126fe (GET/POST /api/book/claim, UI окна книги, зазор вектором в дайджесте; ревью 1/3).
 
 ---
 
@@ -308,6 +317,7 @@ REG-T37, 14.12.2026. Источник — реестр долга `work/AUDIT-RE
 - **Проверка:** `cd engine && go build ./... && go test ./internal/book/ -count=1 -timeout 10m` → save chapter через Цензор; publish gate честен; эпилог проходит без правок.
 - **Документы:** зеркало `DOCS/02-ARCHITECTURE.md:86` (Цензор правок 1:1).
 - **Исполнитель:** `code`.
+> ✅ закрыт 2026-12-15 — коммит 9d8090e (SaveChapterText через Цензор правок, censor_passed, эпилог — исключение; ревью 1/3).
 
 ---
 
@@ -327,6 +337,7 @@ REG-T37, 14.12.2026. Источник — реестр долга `work/AUDIT-RE
 - **Проверка:** `cd engine && go build ./... && go test ./internal/webapi/ -count=1 -timeout 10m` → station.news публикуется; bot пересылает в Telegram.
 - **Документы:** зеркало `GLOSSARY.md:96` (вести — другая механика) и `tunnel.go:55-57` (комментарии).
 - **Исполнитель:** `code`.
+> ✅ закрыт 2026-12-15 — коммит bf59bf0 (события станка в station.news, пересылка ботом в Telegram; ревью 1/3).
 
 ---
 
@@ -345,6 +356,7 @@ REG-T37, 14.12.2026. Источник — реестр долга `work/AUDIT-RE
 - **Проверка:** `cd engine && go build ./... && go test ./internal/portgate/ -count=1 -timeout 10m` → чужой входящий → код 3; gates.sh зелёный.
 - **Документы:** зеркало `digest/modules/M-25-internal-portgate.md:44-45` (ограничение собра).
 - **Исполнитель:** `code`.
+> ✅ закрыт 2026-12-15 — коммит d13f6ee (сборщик /proc/net/tcp: чужой слушатель → код 3, portgate.deny; ревью 1/3).
 
 ---
 
@@ -374,6 +386,7 @@ REG-T37, 14.12.2026. Источник — реестр долга `work/AUDIT-RE
 - **Проверка:** `cd engine && go build ./... && engine/scripts/docs-check.sh` → exit 0.
 - **Документы:** `work/AUDIT-REGISTRY-20261214.md` секция 0.
 - **Исполнитель:** `docs`.
+> ✅ закрыт 2026-12-15 — коммит 18863d5 (девять текстов DOCS к коду, MECHANICS.md в карту, 5.6 т/с — рабочее; ревью 1/3).
 
 ---
 
@@ -393,6 +406,27 @@ REG-T37, 14.12.2026. Источник — реестр долга `work/AUDIT-RE
   4. Запустить `gates.sh` (включая langpack-гейт и проверку пакета build.sh) — зелёный.
 - **Проверка:** `cd engine && go build ./... && go test ./internal/turn/ -count=1 -timeout 10m` → TestSceneExitVerbsCanon зелёный со словарём из пакета; `grep -n "покинуть\|отключиться\|сознание" engine/internal/turn/scene.go` → пусто (русских слов в коде нет); `go run ./cmd/tns65 lang pin --check` → ok.
 - **Документы:** зеркало `DOCS/10-STATION-SETTINGS.md` не требуется; отметить в `digest/modules/M-38-internal-turn.md` при закрытии (оркестратор).
+- **Исполнитель:** `code`.
+> ✅ закрыт 2026-12-15 — коммит 0bf415d (lexicon_scene.json в packs/ru, загрузка из PackDir, Go-карты удалены; ревью 1/3).
+
+---
+
+
+### T-37-19. BodyState в рамку сцены и меню финала в UI (D-200)
+
+- **Атомы:** D-200.
+- **Выдержки атомов:** `engine/internal/turn/body_stats_move.go:124` — строка телесного состояния заполняется, рамка сцены её не несёт (`engine/internal/turn/prepath.go:673`); меню финала — текст в reply (`engine/internal/turn/stages.go:1088`), структурированного выбора в UI нет: `engine/web` упоминаний finale не содержит, маршрут POST /api/turn/finale (`engine/internal/webapi/routes.go:74`) фронт не вызывает.
+- **Зависит от:** нет.
+- **Читать:** `engine/internal/turn/body_stats_move.go` (bodyStateLine); `engine/internal/turn/prepath.go` (SceneFrame, HeroTools по образцу T-37-04); `engine/internal/turn/stages.go:1088` (reply финала); `engine/internal/webapi/routes.go:74` (POST /api/turn/finale); `engine/web/static/chat.js`.
+- **Создаём:** 1) BodyState — в рамку сцены (SceneFrame) и промпт Ткача, как HeroTools в T-37-04; 2) меню финала в UI — обработчик в chat.js с тремя кнопками на POST /api/turn/finale.
+- **Правится:** `engine/internal/turn/prepath.go`; `engine/internal/turn/weaver_path.go` (промпт); `engine/web/static/chat.js`; `engine/web/manifest.json` (пин, если chat.js менялся — build.sh пересчитает).
+- **Писатель:** `core` (рамка и промпт) + `web` (меню).
+- **Шаги:**
+  1. В `engine/internal/turn/prepath.go` — добавить `BodyState` в SceneFrame из `st.BodyState`; в промпт Ткача — строку телесного состояния по образцу HeroTools.
+  2. В `engine/web/static/chat.js` — при reply финала рендерить три кнопки выбора, клик — POST /api/turn/finale с выбранным вариантом.
+  3. Проверить: `cd engine && go test ./internal/turn/ ./internal/webapi/ -count=1` и ui-гейт build.sh.
+- **Проверка:** `cd engine && go build ./... && go test ./internal/turn/ ./internal/webapi/ -count=1 -timeout 10m` → BodyState в промпте; UI-меню финала вызывает маршрут; gates.sh зелёный.
+- **Документы:** зеркало `DOCS/MECHANICS.md` §55 (тело героя).
 - **Исполнитель:** `code`.
 
 ---
