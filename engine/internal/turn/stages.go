@@ -643,10 +643,14 @@ func intentLemmas(lex *Lexicon, name string) []string {
 }
 
 // assembleFrame собирает рамку сцены из механики: место и настроение героя из
-// character_state, инструменты героя из слоя tools, от слов реплики не зависят.
-func (s *prepathStage) assembleFrame(_ *TurnState) SceneFrame {
+// character_state, инструменты героя из слоя tools, строку телесного состояния
+// героя из хода или слоя state, от слов реплики не зависят.
+func (s *prepathStage) assembleFrame(st *TurnState) SceneFrame {
 	var f SceneFrame
 	if s.db == nil {
+		if st != nil {
+			f.BodyState = st.BodyState
+		}
 		return f
 	}
 	_ = s.db.QueryRow(`SELECT place_id, mood FROM character_state WHERE character_id = 0`).
@@ -657,6 +661,13 @@ func (s *prepathStage) assembleFrame(_ *TurnState) SceneFrame {
 	}
 	if tools, ok, err := readHeroTools(s.db); err == nil && ok {
 		f.HeroTools = tools.Tools
+	}
+	// Тело героя (T-37-19, D-200): строка хода, а без неё — текущий слой state,
+	// который bodyStatsStage двигает после коммита прошлого хода.
+	if st != nil && st.BodyState != "" {
+		f.BodyState = st.BodyState
+	} else if body, ok, err := readHeroBodyStats(s.db); err == nil && ok {
+		f.BodyState = bodyStateLine(body)
 	}
 	return f
 }
@@ -993,6 +1004,11 @@ func (s *executeStage) weaverReply(ctx context.Context, st *TurnState) (string, 
 	// сцены, обновлённой событиями мира на стадии tools.
 	if tools := heroToolsFactor(st.Prepath.Frame); tools != "" {
 		instruction += "\n" + tools
+	}
+	// Тело героя — фактор сцены (T-37-19, D-200): строка телесного состояния
+	// из рамки сцены, собранной по статам, которые двигает bodyStatsStage.
+	if body := bodyStateFactor(st.Prepath.Frame); body != "" {
+		instruction += "\n" + body
 	}
 	if guide := compositionGuide(st.Composition); guide != "" {
 		instruction += "\n" + guide

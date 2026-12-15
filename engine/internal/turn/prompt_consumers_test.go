@@ -124,3 +124,73 @@ func TestHeroToolsPrompt(t *testing.T) {
 		t.Fatalf("в промпте осталась утраченная опора: %q", prompt)
 	}
 }
+
+// TestBodyStatePrompt — T-37-19 (D-200): строка телесного состояния героя из
+// слоя state попадает в рамку сцены и промпт Ткача; тело в покое строки не даёт.
+func TestBodyStatePrompt(t *testing.T) {
+	run := func(t *testing.T, seed bodyStateSeed) string {
+		t.Helper()
+		p, _ := newTestPipeline(t)
+		seedBodyState(t, p, seed)
+		st := &TurnState{
+			Input:    TurnInput{SessionID: 1, PlayerText: "Я осматриваюсь."},
+			Path:     pathWeaver,
+			WorldMin: 600,
+		}
+		if err := (&prepathStage{db: p.DB}).Run(context.Background(), st); err != nil {
+			t.Fatalf("prepath: %v", err)
+		}
+		if st.Prepath.Frame.BodyState == "" {
+			t.Fatal("рамка сцены не несёт строку телесного состояния")
+		}
+		ch := make(chan string, 1)
+		ch <- "Тишина."
+		close(ch)
+		slot := &fakeProseSlot{ch: ch}
+		if err := (&executeStage{weaver: slot}).Run(context.Background(), st); err != nil {
+			t.Fatalf("execute: %v", err)
+		}
+		return slot.lastPrompt()
+	}
+
+	t.Run("здоровье 40 и усталость 65 — строка в промпте", func(t *testing.T) {
+		prompt := run(t, bodyStateSeed{Health: 40, Fatigue: 65, Comfort: 100, Spirit: 100, AppliedMin: 600})
+		if !strings.Contains(prompt, "Тело: здоровье 40 из 100, усталость 65 из 100") {
+			t.Fatalf("в промпте нет строки телесного состояния: %q", prompt)
+		}
+	})
+
+	t.Run("тело в покое — строки нет", func(t *testing.T) {
+		p, _ := newTestPipeline(t)
+		seedBodyState(t, p, bodyStateSeed{Health: 100, Comfort: 100, Spirit: 100, AppliedMin: 600})
+		st := &TurnState{
+			Input:    TurnInput{SessionID: 1, PlayerText: "Я осматриваюсь."},
+			Path:     pathWeaver,
+			WorldMin: 600,
+		}
+		if err := (&prepathStage{db: p.DB}).Run(context.Background(), st); err != nil {
+			t.Fatalf("prepath: %v", err)
+		}
+		if st.Prepath.Frame.BodyState != "" {
+			t.Fatalf("тело в покое дало строку: %q", st.Prepath.Frame.BodyState)
+		}
+	})
+
+	t.Run("строка хода перекрывает слой state", func(t *testing.T) {
+		p, _ := newTestPipeline(t)
+		seedBodyState(t, p, bodyStateSeed{Health: 100, Comfort: 100, Spirit: 100, AppliedMin: 600})
+		const body = "Тело: здоровье 40 из 100, усталость 65 из 100, голод 0, жажда 0."
+		st := &TurnState{
+			Input:     TurnInput{SessionID: 1, PlayerText: "Я осматриваюсь."},
+			Path:      pathWeaver,
+			WorldMin:  600,
+			BodyState: body,
+		}
+		if err := (&prepathStage{db: p.DB}).Run(context.Background(), st); err != nil {
+			t.Fatalf("prepath: %v", err)
+		}
+		if st.Prepath.Frame.BodyState != body {
+			t.Fatalf("строка рамки = %q, want %q", st.Prepath.Frame.BodyState, body)
+		}
+	})
+}

@@ -8,6 +8,9 @@
   var TURN_TOPIC = "turn.stream";
   var THUMB_UP = "M7 10v10H4V10h3Zm0 0 4-7c1.4 0 2.2 1 2 2.4L12.5 9H19a2 2 0 0 1 2 2.3l-1 6A2 2 0 0 1 18 19H7";
   var THUMB_DOWN = "M17 14V4h3v10h-3Zm0 0-4 7c-1.4 0-2.2-1-2-2.4l.5-3.6H5a2 2 0 0 1-2-2.3l1-6A2 2 0 0 1 6 5h11";
+  // Текст меню открытого финала (T-37-19, D-200): finaleMenuReply стадии
+  // finale; по нему chat.js рендерит три кнопки выбора пути.
+  var FINALE_MENU_REPLY = "Герой завершил путь. Мир спрашивает однажды: принять финал — эпилог твоей книги; переиграть — мир, который помнит прошлого героя; новый мир — новая анкета.";
 
   function byId(id) {
     return document.getElementById(id);
@@ -23,6 +26,8 @@
   var touched = false;
   var pageActions = null;
   var commandBox = null;
+  var finaleBox = null;
+  var finaleChosenSlugs = {};
   var slashBox = byId("chat-slash");
   var slashListEl = byId("chat-slash-list");
   var slashItems = [];
@@ -376,6 +381,84 @@
     chatLog.scrollTop = chatLog.scrollHeight;
   }
 
+  function finaleStorageKey() {
+    return "tns.finale." + activeSlug();
+  }
+
+  function finaleAlreadyChosen() {
+    if (finaleChosenSlugs[activeSlug()]) {
+      return true;
+    }
+    try {
+      return !!localStorage.getItem(finaleStorageKey());
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function markFinaleChosen() {
+    finaleChosenSlugs[activeSlug()] = true;
+    try {
+      localStorage.setItem(finaleStorageKey(), "1");
+    } catch (err) {}
+  }
+
+  // Меню открытого финала (T-37-19, D-200): при reply финала рендерить три
+  // кнопки выбора пути, клик — POST /api/turn/finale с выбранным вариантом.
+  function finaleButton(path, label) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "icon-btn chat-finale__btn";
+    btn.style.marginRight = "6px";
+    btn.setAttribute("data-finale-path", path);
+    btn.textContent = label;
+    btn.addEventListener("click", function () {
+      var box = finaleBox;
+      if (box) {
+        box.querySelectorAll("button").forEach(function (other) {
+          other.disabled = true;
+        });
+      }
+      postJSON("/api/turn/finale", { world: activeSlug(), path: path }).then(function () {
+        markFinaleChosen();
+        refresh();
+      }).catch(function (err) {
+        if (box) {
+          box.querySelectorAll("button").forEach(function (other) {
+            other.disabled = false;
+          });
+        }
+        appendMessage("system", err.message);
+        focusTail();
+      });
+    });
+    return btn;
+  }
+
+  function renderFinaleMenu(turn) {
+    if (finaleBox && finaleBox.parentNode) {
+      finaleBox.parentNode.removeChild(finaleBox);
+    }
+    finaleBox = null;
+    if (!turn || (turn.reply_text || "").trim() !== FINALE_MENU_REPLY) {
+      return;
+    }
+    if (finaleAlreadyChosen()) {
+      return;
+    }
+    var box = document.createElement("div");
+    box.className = "chat-command chat-finale";
+    box.id = "chat-finale";
+    var title = document.createElement("h3");
+    title.textContent = "Выбор финала";
+    box.appendChild(title);
+    box.appendChild(finaleButton("accept", "Принять финал"));
+    box.appendChild(finaleButton("replay", "Переиграть"));
+    box.appendChild(finaleButton("new_world", "Новый мир"));
+    insertIntoLog(box);
+    finaleBox = box;
+  }
+
   function fillMessage(body, role, text) {
     if (role !== "system" && window.TNSMarkdown) {
       body.innerHTML = window.TNSMarkdown.render(text || "");
@@ -543,6 +626,7 @@
 
     var lastSceneID = "";
     var turns = data.turns || [];
+    var lastTurn = null;
     // Пролог — первое сообщение чата (шаг 3, B-04): лог пересобирается с нуля
     // на каждом состоянии, поэтому пролог ставится первым всегда и не двоится.
     if (data.prologue) {
@@ -555,8 +639,10 @@
       if (t.scene_id) {
         lastSceneID = t.scene_id;
       }
+      lastTurn = t;
     });
 
+    renderFinaleMenu(lastTurn);
     renderPageActions(lastSceneID);
     requestAnimationFrame(focusTail);
 
