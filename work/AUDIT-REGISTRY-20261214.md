@@ -128,28 +128,34 @@
 - Заявлено: DOCS/00-START-HERE.md:17 — «Движок создаёт три базы данных»
 - Факт кода: engine/internal/birth/birth.go:345,350 — создаются <slug>.db и literary.db; base.db поставляется готовой
 - Вердикт: расхождение
+- Исправлено (T-37-17): DOCS/00-START-HERE.md — движок создаёт две базы (`<slug>.db` и `literary.db`), `base.db` поставляется готовой
 
 #### Документация: «GLOSSARY.md — единственный словарь»
 - Заявлено: DOCS/00-START-HERE.md:69 — «это единственный словарь, вторых определений в документах нет»
-- Факт: в репозитории 4 файла — GLOSSARY.md, dev/GLOSSARY.md, RAW/GLOSSARY-20261012.md, work/GLOSSARY-ANCHOR-DRAFT-20261121.md
+- Факт: в репозитории 4 файла — GLOSSARY.md, dev/GLOSSARY.md, fine/04-spec/00-glossary.md, work/GLOSSARY-ANCHOR-DRAFT-20261121.md
 - Вердикт: расхождение
+- Исправлено (T-37-17): DOCS/00-START-HERE.md — перечислены четыре файла словаря, якорь — `GLOSSARY.md`
 
 #### Документация: «Живой ход пишет только в world(name).db»
 - Заявлено: DOCS/00-START-HERE.md:75, DOCS/01-PARADIGM.md:317, DOCS/02-ARCHITECTURE.md:40
 - Факт кода: engine/internal/bank/bank.go:610 — UPDATE bank_pool SET usage_count (literary.db) при каждой выдаче банка в живом ходе
 - Вердикт: расхождение
+- Исправлено (T-37-17): DOCS/00-START-HERE.md, DOCS/01-PARADIGM.md, DOCS/02-ARCHITECTURE.md, DOCS/MECHANICS.md — живой ход пишет в `world(name).db`, а в `literary.db` обновляет только `bank_pool.usage_count` (D-113)
 
 #### Документация: «глава — игровой день» против словаря
 - Заявлено: DOCS/MECHANICS.md:851 (цитата владельца) — «глава — это игровой день игрока»; GLOSSARY.md:16 — «Лог сессии … одна сессия — одна глава, даже при нескольких игровых днях»; README.md:9 — «Когда сессия заканчивается — у тебя готовая глава»
 - Вердикт: расхождение (два определения в каноне)
+- Исправлено (T-37-17): DOCS/00-START-HERE.md, DOCS/01-PARADIGM.md, DOCS/MECHANICS.md — глава = лог сессии, одна сессия — одна глава; цитата владельца в MECHANICS.md помечена примечанием
 
 #### Документация: 5.6 ток/с — «канон» или «рабочее»
 - Заявлено: DOCS/00-START-HERE.md:9 и DOCS/01-PARADIGM.md:79 — «(канон)»; DOCS/03-LIVE-TURN.md:315 и DOCS/09-QUICK-REFERENCE.md:109 — «рабочее значение»; замера в репозитории нет
 - Вердикт: расхождение
+- Исправлено (T-37-17): 5.6 ток/с помечено «рабочее значение (замера в репозитории нет)» в DOCS/00-START-HERE.md, DOCS/01-PARADIGM.md, DOCS/MECHANICS.md, DOCS/03-LIVE-TURN.md, DOCS/09-QUICK-REFERENCE.md
 
 #### Документация: MECHANICS.md вне карты DOCS/00
 - Заявлено: DOCS/00-START-HERE.md — карта разделов не включает DOCS/MECHANICS.md (481+ строк канона)
 - Вердикт: расхождение
+- Исправлено (T-37-17): DOCS/MECHANICS.md добавлен в таблицу разделов DOCS/00-START-HERE.md
 
 ## 1. Стадии анализа хода — internal/turn (return, cut, troupe, secret, tools, prepath, confirm)
 
@@ -1005,6 +1011,7 @@
 - Наблюдение: world_meta получает 16 ключей; обязательны slug, synopsis, social_order (ancketa.go:170-221); форма UI несёт все поля (interface/worlds.html:199-230) — «четыре поля» не существует ни в коде, ни в форме
 - Тест: нет (тестов на «четыре поля» нет; проверяется только 16-польная валидация — birth/birth_test.go)
 - Вердикт: расхождение
+- Исправлено (T-37-17): DOCS/00-START-HERE.md — анкета рождения из 16 полей
 
 #### Подбор якоря по синопсису (векторная близость)
 - Заявлено: DOCS/00-START-HERE.md:17 — «подбирает якорь — большую сюжетную дугу, ближайшую к синопсису»; GLOSSARY.md:70 — «Нарратив из base.db, выбранный из сценарной рамки ближайшим к синопсису»; digest/modules/M-07-internal-birth.md:28 — «подбор якоря по векторам и леммам, порог 0.65, пометка forced»
@@ -1675,6 +1682,7 @@
 - Наблюдение: `world_meta`; замороженный набор — engine/internal/webapi/world_readonly.go:22-38 (15 полей без `favorite_books`)
 - Тест: нет — тесты состав «ровно 15 ключей» не сверяют (engine/internal/webapi/handlers_atlas_test.go, birth-тесты)
 - Вердикт: расхождение
+- Исправлено (T-37-17): engine/internal/webapi/ROUTES.md — 16 ключей (слаг и 15 смысловых полей)
 
 #### Статика фронта: диск/embed и дрейф хэшей
 - Заявлено: digest/modules/M-40-internal-webapi.md:12 — «Фронт: страницы с диска, если каталог фронта полон, иначе встроенная копия»; :59-60 — «Статика с диска — только при полном составе фронта, иначе встроенная; расхождение хэшей пишется событием»

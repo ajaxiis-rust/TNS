@@ -37,7 +37,7 @@
 | GET | `/api/atlas/worlds/map` | query `world=<slug>` | `{"world":"…","places":[{"id","name","kind","x","y","known","distance_km","days"}],"paths":[…],"hero":{"place_id","x","y"},"rings":[…]}` | `method_not_allowed`, `bad_request`, `not_found`, `internal` |
 | GET | `/api/atlas/worlds/graph` | query `world=<slug>` | `{"world":"…","nodes":[{"id","name"}],"edges":[{"id","a_character_id","b_character_id","relation","weight"}]}` | `method_not_allowed`, `bad_request`, `not_found`, `internal` |
 | GET | `/api/atlas/birth` | — | `{"genres":[…],"social_orders":[…],"travel_modes":[…],"economy_mods":[…],"ratings":[…],"langs":[…]}` — канонические перечни анкеты рождения | `method_not_allowed`, `internal` |
-| POST | `/api/atlas/worlds/birth` | анкета рождения (15 ключей); `description` не длиннее 2000 токенов (IMP-7), отказ — `bad_request` с `fields` | `{"status":"ok","world":{"slug","title"}}` | `method_not_allowed`, `bad_request`, `conflict`, `internal` |
+| POST | `/api/atlas/worlds/birth` | анкета рождения (16 ключей); `description` не длиннее 2000 токенов (IMP-7), отказ — `bad_request` с `fields` | `{"status":"ok","world":{"slug","title"}}` | `method_not_allowed`, `bad_request`, `conflict`, `internal` |
 | POST | `/api/atlas/worlds/active` | `{"world":"<slug>"}` | `{"status":"ok","active":"<slug>"}` | `method_not_allowed`, `bad_request` |
 | POST | `/api/atlas/worlds/replay` | анкета переигровки (тот же `slug`); `description` не длиннее 2000 токенов (IMP-7) | `{"status":"ok","world":{"slug","title"}}` | `method_not_allowed`, `bad_request`, `not_found`, `conflict`, `internal` |
 | DELETE | `/api/atlas/worlds/delete` | query `world=<slug>&confirm=<slug>` | `{"status":"ok"}` | `method_not_allowed`, `bad_request`, `not_found`, `internal` |
@@ -177,7 +177,7 @@ HTTP-код плюс тело:
 ## Анкета рождения (Атлас)
 
 POST `/api/atlas/worlds/birth` и POST `/api/atlas/worlds/replay` принимают
-анкету рождения — ровно 15 ключей (слаг латиницей и 14 смысловых полей,
+анкету рождения — ровно 16 ключей (слаг латиницей и 15 смысловых полей,
 T-02-01):
 
 ```text
