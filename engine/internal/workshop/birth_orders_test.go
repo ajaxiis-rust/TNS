@@ -428,3 +428,73 @@ func TestExecuteBirthOrdersNoSlot(t *testing.T) {
 		}
 	}
 }
+
+// TestExecuteBirthOrdersCheckpoint — продолжение forge_plan с места остановки
+// (D-201): сбой записи world_meta после генерации возвращает ответ чекпойнтом,
+// воркер ставит заказ обратно в очередь, а продолжение пишет ответ без
+// повторного вызова слота.
+func TestExecuteBirthOrdersCheckpoint(t *testing.T) {
+	core, forge := newBirthWorld(t)
+	analysisAnswer := `{"psychotype": {"code": "ENTJ", "axes": {}, "metrics": {}}, "voice": {}}`
+	planAnswer := `{"premise": "пропавший брат"}`
+	if err := workshop.EnqueueBirthOrders(core); err != nil {
+		t.Fatalf("EnqueueBirthOrders: %v", err)
+	}
+	slot := testkit.NewFakeSlot()
+	slot.SetResponse("analysis", analysisAnswer)
+	slot.SetResponse("forge_plan", planAnswer)
+
+	// Сбой записи world_meta для forge_plan: генерация прошла, запись нет.
+	if _, err := forge.Exec("world_meta",
+		`CREATE TRIGGER fail_forge_plan_meta BEFORE INSERT ON world_meta
+		 WHEN NEW."key" = 'forge_plan' BEGIN SELECT RAISE(ABORT, 'сбой записи'); END`); err != nil {
+		t.Fatalf("CREATE TRIGGER: %v", err)
+	}
+
+	clk := testkit.NewClock()
+	startClock(clk)
+	s := workshop.NewScheduler(core, clk, nil, nil)
+	s.SetOrderRunners(workshop.NewOrderRunners(),
+		workshop.RunnerDeps{World: core, Forge: forge, Slot: slot})
+	clk.Advance(4 * time.Hour)
+
+	if err := s.Run(context.Background(), false); err != nil {
+		t.Fatalf("Run(сбой записи): %v", err)
+	}
+	var planID int64
+	if err := core.QueryRow(`SELECT id FROM workshop_queue WHERE kind = ?`,
+		string(workshop.KindForgePlan)).Scan(&planID); err != nil {
+		t.Fatalf("SELECT forge_plan: %v", err)
+	}
+	status, attempts, checkpoint := orderLifecycle(t, core, planID)
+	if status != string(workshop.StatusQueued) || checkpoint != planAnswer {
+		t.Fatalf("после сбоя записи status=%q checkpoint=%q, want queued/%q", status, checkpoint, planAnswer)
+	}
+	if attempts != 1 {
+		t.Fatalf("attempts после сбоя = %d, want 1", attempts)
+	}
+	if got := slot.Calls(); got != 2 {
+		t.Fatalf("вызовов слота после сбоя = %d, want 2 (analysis и forge_plan)", got)
+	}
+
+	// Запись восстановлена: продолжение читает чекпойнт без новой генерации.
+	if _, err := forge.Exec("world_meta", `DROP TRIGGER fail_forge_plan_meta`); err != nil {
+		t.Fatalf("DROP TRIGGER: %v", err)
+	}
+	if err := s.Run(context.Background(), false); err != nil {
+		t.Fatalf("Run(продолжение): %v", err)
+	}
+	status, attempts, checkpoint = orderLifecycle(t, core, planID)
+	if status != string(workshop.StatusDone) || checkpoint != planAnswer {
+		t.Fatalf("после продолжения status=%q checkpoint=%q, want done/%q", status, checkpoint, planAnswer)
+	}
+	if attempts != 2 {
+		t.Fatalf("attempts после продолжения = %d, want 2", attempts)
+	}
+	if got := slot.Calls(); got != 2 {
+		t.Fatalf("продолжение вызвало слот: %d, want 2", got)
+	}
+	if got := worldMetaValue(t, forge, workshop.MetaKeyForgePlan); got != planAnswer {
+		t.Fatalf("world_meta.%s = %q, want %q", workshop.MetaKeyForgePlan, got, planAnswer)
+	}
+}

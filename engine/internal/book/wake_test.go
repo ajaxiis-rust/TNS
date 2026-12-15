@@ -391,8 +391,8 @@ func TestRunWakeupOrder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RunWakeupOrder: %v", err)
 	}
-	if got != strconv.FormatInt(ch.ID, 10) {
-		t.Fatalf("чекпойнт = %q, want id главы %d", got, ch.ID)
+	if got != text {
+		t.Fatalf("чекпойнт = %q, want скованный текст %q", got, text)
 	}
 	w, err := LoadWakeup(world, ch.ID)
 	if err != nil {
@@ -402,6 +402,22 @@ func TestRunWakeupOrder(t *testing.T) {
 		t.Fatalf("пробуждение = %+v, want ready с текстом и delivered_at", w)
 	}
 
+	// Продолжение с места остановки (D-201): чекпойнт с текстом не зовёт слот
+	// повторно, а сразу доводит запись до готовности.
+	calls := slot.Calls()
+	order.Checkpoint = "Готовый текст из чекпойнта."
+	if _, err := RunWakeupOrder(context.Background(), workshop.RunnerDeps{World: world, Slot: slot}, order); err != nil {
+		t.Fatalf("RunWakeupOrder(чекпойнт): %v", err)
+	}
+	if slot.Calls() != calls {
+		t.Fatalf("читение чекпойнта вызвало слот: %d → %d", calls, slot.Calls())
+	}
+	if w, err := LoadWakeup(world, ch.ID); err != nil || w.Text != order.Checkpoint {
+		t.Fatalf("пробуждение из чекпойнта = %+v (%v), want %q", w, err, order.Checkpoint)
+	}
+	text = order.Checkpoint
+	order.Checkpoint = ""
+
 	// Крючок в тексте — отказ гейта, запись остаётся ready прежней.
 	slot.SetResponse("wakeup", "Тебя ждёт неожиданность?")
 	if _, err := RunWakeupOrder(context.Background(), workshop.RunnerDeps{World: world, Slot: slot}, order); !errors.Is(err, ErrWakeHooks) {
@@ -409,5 +425,67 @@ func TestRunWakeupOrder(t *testing.T) {
 	}
 	if w, err := LoadWakeup(world, ch.ID); err != nil || w.Text != text {
 		t.Fatalf("пробуждение после крючка = %+v (%v), want прежний текст", w, err)
+	}
+}
+
+// TestWakeupHookOrderFailsTerminal — отказ гейта крючков через воркер (D-201):
+// возобновляемый заказ wakeup не уходит в бесконечный requeue с отвергнутым
+// текстом, а закрывается failed; повторный прогон заказ не переисполняет.
+func TestWakeupHookOrderFailsTerminal(t *testing.T) {
+	workshop.SetSlot(nil)
+	defer workshop.SetSlot(nil)
+	world := newWakeWorld(t, "Раннее утро в порту.")
+	ch, err := OpenChapter(world, 1, "2026-10-27T07:00:00Z")
+	if err != nil {
+		t.Fatalf("OpenChapter: %v", err)
+	}
+	if err := EnqueueWakeForge(world, ch.ID); err != nil {
+		t.Fatalf("EnqueueWakeForge: %v", err)
+	}
+	slot := testkit.NewFakeSlot()
+	slot.SetResponse("wakeup", "Тебя ждёт неожиданность?")
+
+	clk := testkit.NewClock()
+	start := time.Since(time.Unix(0, 0).UTC()) + time.Minute
+	clk.Advance(start)
+	s := workshop.NewScheduler(world, clk, nil, nil)
+	s.SetOrderRunners(map[workshop.Kind]workshop.OrderRunner{
+		workshop.KindWakeup: RunWakeupOrder,
+	}, workshop.RunnerDeps{World: world, Slot: slot})
+	clk.Advance(4 * time.Hour)
+
+	for i := 1; i <= 2; i++ {
+		if err := s.Run(context.Background(), false); err != nil {
+			t.Fatalf("Run(%d): %v", i, err)
+		}
+	}
+	var status, checkpoint string
+	var attempts, resumable int
+	if err := world.QueryRow(
+		`SELECT status, attempts, resumable, COALESCE(checkpoint_json, '') FROM workshop_queue WHERE kind = ?`,
+		string(workshop.KindWakeup)).Scan(&status, &attempts, &resumable, &checkpoint); err != nil {
+		t.Fatalf("SELECT заказа wakeup: %v", err)
+	}
+	if status != string(workshop.StatusFailed) {
+		t.Fatalf("статус заказа wakeup = %q, want failed", status)
+	}
+	if checkpoint != "" {
+		t.Fatalf("чекпойнт отвергнутого текста = %q, want пусто", checkpoint)
+	}
+	if attempts != 1 {
+		t.Fatalf("attempts = %d, want 1", attempts)
+	}
+	if resumable != 1 {
+		t.Fatalf("resumable = %d, want 1", resumable)
+	}
+	if got := slot.Calls(); got != 1 {
+		t.Fatalf("слот вызван %d раз, want 1", got)
+	}
+	w, err := LoadWakeup(world, ch.ID)
+	if err != nil {
+		t.Fatalf("LoadWakeup: %v", err)
+	}
+	if w.Status != WakeForging {
+		t.Fatalf("статус пробуждения = %q, want forging", w.Status)
 	}
 }

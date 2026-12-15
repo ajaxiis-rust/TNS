@@ -116,22 +116,29 @@ func RunPythia(ctx context.Context, world *db.Handle, literary *db.Handle, day i
 	return nil
 }
 
-// RunNightPythia — ночной прогон Пифии (T-21-06): воркер вызывает его на каждом
-// тике, а прогон идёт только в ночном окне. День берётся из книги — последняя
-// глава закрытого дня; повтор в тот же день новых строк не даёт
-// (идемпотентность по дню внутри RunPythia).
-func RunNightPythia(world, literary *db.Handle, night bool) error {
+// EnsurePythiaDemand — ночной спрос на прогон Пифии (T-21-06, D-195): в ночном
+// окне воркер ставит заказ KindPythia за день последней главы книги. День уже
+// пополнен или заказ дня жив — новый не ставится; повторы дублей не создают.
+func EnsurePythiaDemand(world *db.Handle, night bool) (bool, error) {
 	if !night {
-		return nil
+		return false, nil
 	}
 	var day int
 	if err := world.QueryRow(`SELECT COALESCE(MAX(day), 0) FROM book_chapters`).Scan(&day); err != nil {
-		return err
+		return false, err
 	}
 	if day <= 0 {
-		return nil
+		return false, nil
 	}
-	return RunPythia(context.Background(), world, literary, day)
+	var rows int
+	if err := world.QueryRow(`SELECT COUNT(*) FROM player_atlas WHERE day = ?`, day).Scan(&rows); err != nil {
+		return false, err
+	}
+	if rows > 0 {
+		return false, nil
+	}
+	key := fmt.Sprintf("pythia:%d", day)
+	return enqueueKeyed(world, KindPythia, DefaultProvider, key, PythiaOrderPayload{Day: day})
 }
 
 // heroBirth читает стартовые данные карты игрока из world_meta.hero_birth

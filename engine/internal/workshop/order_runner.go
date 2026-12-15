@@ -51,6 +51,19 @@ func NewOrderRunners() map[Kind]OrderRunner {
 	}
 }
 
+// keyRing — ключ дедупа заказа кольца: живой заказ один на очередь колец.
+const keyRing = "ring"
+
+// EnsureRingOrder — спрос на ковку кольца (T-26-01, D-195): очередь колец
+// просит шаг — в очередь мастерской ставится заказ KindRing. Живой заказ
+// кольца один, повтор тика дублей не создаёт.
+func EnsureRingOrder(h *db.Handle) (bool, error) {
+	if h == nil {
+		return false, nil
+	}
+	return ensureOrderOnce(h, KindRing, keyRing, map[string]string{"kind": string(KindRing)})
+}
+
 // PythiaOrderPayload — payload заказа pythia: день ночного прогона.
 type PythiaOrderPayload struct {
 	Day int `json:"day"`

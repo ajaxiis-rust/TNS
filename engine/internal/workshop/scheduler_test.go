@@ -442,9 +442,10 @@ func TestSchedulerUnregisteredKindFails(t *testing.T) {
 	}
 }
 
-// TestSchedulerNightPythia — ночной прогон Пифии из воркера (T-21-06): вне
-// ночного окна RunPythia не вызывается, в ночном — пополняет карту за день
-// последней главы; повтор тика в тот же день слот не дёргает.
+// TestSchedulerNightPythia — ночной заказ Пифии (T-21-06, D-195): вне ночного
+// окна заказ не ставится, в ночном — в очередь встаёт KindPythia за день
+// последней главы и исполнитель пополняет карту; повтор тика в тот же день
+// заказ не дублирует и слот не дёргает.
 func TestSchedulerNightPythia(t *testing.T) {
 	dir := t.TempDir()
 	worldPath := filepath.Join(dir, "world(a).db")
@@ -480,14 +481,22 @@ func TestSchedulerNightPythia(t *testing.T) {
 	clk := testkit.NewClock()
 	startClock(clk)
 	s := workshop.NewScheduler(world, clk, nil, nil)
+	s.SetOrderRunners(workshop.NewOrderRunners(), workshop.RunnerDeps{World: world, Literary: lit, Slot: slot})
 
-	// Простой 10 минут: ночного прогона нет.
+	// Простой 10 минут: ночного заказа нет.
 	clk.Advance(10 * time.Minute)
 	if night := workshop.NightWindow(s.Idle(), true); night {
 		t.Fatalf("простой %v при закрытой главе — ночное окно, want нет", s.Idle())
 	}
-	if err := workshop.RunNightPythia(world, lit, workshop.NightWindow(s.Idle(), true)); err != nil {
-		t.Fatalf("RunNightPythia(день): %v", err)
+	if placed, err := workshop.EnsurePythiaDemand(world, workshop.NightWindow(s.Idle(), true)); err != nil || placed {
+		t.Fatalf("EnsurePythiaDemand(день) = (%v, %v), want (false, nil)", placed, err)
+	}
+	var orders int
+	if err := world.QueryRow(`SELECT COUNT(*) FROM workshop_queue WHERE kind = ?`, string(workshop.KindPythia)).Scan(&orders); err != nil {
+		t.Fatalf("COUNT(workshop_queue): %v", err)
+	}
+	if orders != 0 {
+		t.Fatalf("вне ночного окна заказов pythia = %d, want 0", orders)
 	}
 	if got := countAtlasDay(t, world, day); got != 0 {
 		t.Fatalf("вне ночного окна карта дня пополнена: %d строк, want 0", got)
@@ -496,25 +505,43 @@ func TestSchedulerNightPythia(t *testing.T) {
 		t.Fatalf("вне ночного окна слот Пифии вызван %d раз, want 0", got)
 	}
 
-	// Ночное окно: прогон за день последней главы книги.
+	// Ночное окно: заказ за день последней главы книги и его исполнение.
 	clk.Advance(8 * time.Hour)
 	if night := workshop.NightWindow(s.Idle(), true); !night {
 		t.Fatalf("простой %v при закрытой главе — не ночное окно", s.Idle())
 	}
-	if err := workshop.RunNightPythia(world, lit, workshop.NightWindow(s.Idle(), true)); err != nil {
-		t.Fatalf("RunNightPythia(ночь): %v", err)
+	if placed, err := workshop.EnsurePythiaDemand(world, workshop.NightWindow(s.Idle(), true)); err != nil || !placed {
+		t.Fatalf("EnsurePythiaDemand(ночь) = (%v, %v), want (true, nil)", placed, err)
+	}
+	if err := world.QueryRow(`SELECT COUNT(*) FROM workshop_queue WHERE kind = ?`, string(workshop.KindPythia)).Scan(&orders); err != nil {
+		t.Fatalf("COUNT(workshop_queue): %v", err)
+	}
+	if orders != 1 {
+		t.Fatalf("в ночном окне заказов pythia = %d, want 1", orders)
+	}
+	if err := s.Run(context.Background(), true); err != nil {
+		t.Fatalf("Run: %v", err)
 	}
 	rows := countAtlasDay(t, world, day)
 	if rows == 0 {
-		t.Fatal("в ночном окне RunPythia не пополнил карту дня")
+		t.Fatal("в ночном окне заказ pythia не пополнил карту дня")
 	}
 	if got := slot.Calls(); got != 1 {
 		t.Fatalf("в ночном окне слот Пифии вызван %d раз, want 1", got)
 	}
 
-	// Повтор ночного тика карту не дублирует и слот не дёргает.
-	if err := workshop.RunNightPythia(world, lit, workshop.NightWindow(s.Idle(), true)); err != nil {
-		t.Fatalf("RunNightPythia(повтор): %v", err)
+	// Повтор ночного тика карту не дублирует, заказ не ставит и слот не дёргает.
+	if placed, err := workshop.EnsurePythiaDemand(world, workshop.NightWindow(s.Idle(), true)); err != nil || placed {
+		t.Fatalf("EnsurePythiaDemand(повтор) = (%v, %v), want (false, nil)", placed, err)
+	}
+	if err := world.QueryRow(`SELECT COUNT(*) FROM workshop_queue WHERE kind = ?`, string(workshop.KindPythia)).Scan(&orders); err != nil {
+		t.Fatalf("COUNT(workshop_queue): %v", err)
+	}
+	if orders != 1 {
+		t.Fatalf("после повтора заказов pythia = %d, want 1", orders)
+	}
+	if err := s.Run(context.Background(), true); err != nil {
+		t.Fatalf("Run(повтор): %v", err)
 	}
 	if got := countAtlasDay(t, world, day); got != rows {
 		t.Fatalf("повторный ночной тик добавил строк карты: %d → %d", rows, got)
@@ -593,5 +620,105 @@ func TestSchedulerPrune(t *testing.T) {
 		if !alive(id) {
 			t.Fatalf("%s удалён уборкой", name)
 		}
+	}
+}
+
+// TestSchedulerWakeupPriority — приоритет 1 очереди (D-201): пробуждение
+// выбирается раньше заказа с более ранним not_before.
+func TestSchedulerWakeupPriority(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "world(a).db")
+	newDB(t, path, "world", "shared")
+
+	world, err := db.OpenWriterAs(path, db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(world): %v", err)
+	}
+	defer world.Close()
+
+	base := time.Now().UTC().Add(-time.Hour)
+	style := insertQueueOrder(t, world, workshop.KindStyle,
+		base.Format(time.RFC3339), base.Format(time.RFC3339))
+	wakeup := insertQueueOrder(t, world, workshop.KindWakeup,
+		base.Add(30*time.Minute).Format(time.RFC3339), base.Add(30*time.Minute).Format(time.RFC3339))
+
+	clk := testkit.NewClock()
+	startClock(clk)
+	s := workshop.NewScheduler(world, clk, nil, nil)
+	clk.Advance(4 * time.Hour)
+
+	got, err := s.Next(false)
+	if err != nil {
+		t.Fatalf("Next: %v", err)
+	}
+	if got == nil || got.ID != wakeup {
+		t.Fatalf("Next = %+v, want пробуждение %d раньше style %d", got, wakeup, style)
+	}
+}
+
+// TestSchedulerRequeueCheckpoint — продолжение с места остановки (D-201):
+// возобновляемый заказ после сбоя с чекпойнтом возвращается в очередь
+// (RequeueAllowed), следующий тик получает чекпойнт и продолжает; работа с
+// resumable=0 при сбое закрывается failed.
+func TestSchedulerRequeueCheckpoint(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "world(a).db")
+	newDB(t, path, "world", "shared")
+
+	world, err := db.OpenWriterAs(path, db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(world): %v", err)
+	}
+	defer world.Close()
+
+	res, err := world.Exec("workshop_queue",
+		`INSERT INTO workshop_queue (kind, payload_json, status, resumable, attempts, created_at, not_before) VALUES (?, '{}', 'queued', 1, 0, ?, ?)`,
+		string(workshop.KindWakeup), "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z")
+	if err != nil {
+		t.Fatalf("INSERT workshop_queue: %v", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		t.Fatalf("workshop_queue id: %v", err)
+	}
+
+	calls := 0
+	runners := map[workshop.Kind]workshop.OrderRunner{
+		workshop.KindWakeup: func(_ context.Context, _ workshop.RunnerDeps, o *workshop.Order) (string, error) {
+			calls++
+			if calls == 1 {
+				return "частичный текст", errors.New("сбой после чекпойнта")
+			}
+			if o.Checkpoint != "частичный текст" {
+				return "", errors.New("чекпойнт не прочитан")
+			}
+			return "готовый текст", nil
+		},
+	}
+
+	clk := testkit.NewClock()
+	startClock(clk)
+	s := workshop.NewScheduler(world, clk, nil, nil)
+	s.SetOrderRunners(runners, workshop.RunnerDeps{})
+	clk.Advance(4 * time.Hour)
+
+	if err := s.Run(context.Background(), false); err != nil {
+		t.Fatalf("Run(1): %v", err)
+	}
+	status, attempts, checkpoint := orderLifecycle(t, world, id)
+	if status != string(workshop.StatusQueued) || checkpoint != "частичный текст" {
+		t.Fatalf("после сбоя status=%q checkpoint=%q, want queued/частичный текст", status, checkpoint)
+	}
+	if attempts != 1 {
+		t.Fatalf("attempts = %d, want 1", attempts)
+	}
+
+	if err := s.Run(context.Background(), false); err != nil {
+		t.Fatalf("Run(2): %v", err)
+	}
+	status, attempts, checkpoint = orderLifecycle(t, world, id)
+	if status != string(workshop.StatusDone) || checkpoint != "готовый текст" {
+		t.Fatalf("после продолжения status=%q checkpoint=%q, want done/готовый текст", status, checkpoint)
+	}
+	if attempts != 2 {
+		t.Fatalf("attempts = %d, want 2", attempts)
 	}
 }

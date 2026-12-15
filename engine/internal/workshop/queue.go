@@ -194,6 +194,13 @@ func Enqueue(h *db.Handle, kind Kind, provider Provider, payload any) error {
 	return err
 }
 
+// kindResumable — виды, чей заказ возобновляем (D-201): пробуждение и
+// forge_plan умеют продолжать с места остановки по чекпойнту, прочие — нет.
+var kindResumable = map[Kind]bool{
+	KindWakeup:    true,
+	KindForgePlan: true,
+}
+
 // enqueueKeyed — общая постановка заказа: key — ключ дедупа (пустой пишется NULL,
 // дедуп не задан), not_before — nowUTC() плюс задержка вида. true — строка
 // поставлена; живая строка с тем же key пропускается частичным UNIQUE
@@ -203,9 +210,13 @@ func enqueueKeyed(h *db.Handle, kind Kind, provider Provider, key string, payloa
 	if err != nil {
 		return false, fmt.Errorf("workshop: payload заказа %s: %w", kind, err)
 	}
+	resumable := 0
+	if kindResumable[kind] {
+		resumable = 1
+	}
 	res, err := h.Exec("workshop_queue",
 		`INSERT INTO workshop_queue (kind, payload_json, status, resumable, attempts, created_at, key, not_before) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(key) WHERE status IN ('queued','running') DO NOTHING`,
-		string(kind), string(raw), string(StatusQueued), 0, 0, nowUTC(), nullKey(key), notBefore(kind))
+		string(kind), string(raw), string(StatusQueued), resumable, 0, nowUTC(), nullKey(key), notBefore(kind))
 	if err != nil {
 		return false, err
 	}
@@ -329,9 +340,13 @@ func bindSlot(h *db.Handle, kind Kind, provider Provider) error {
 	return nil
 }
 
-// kindDelay — задержка готовности строки по видам заказа (T-28-02): сейчас нули
-// у всех видов, карта — место будущих задержек. not_before строки — nowUTC()
-// плюс эта задержка.
+// wakeupPriorityShift — сдвиг срока готовности пробуждения (D-201): приоритет 1
+// очереди. not_before пробуждения уходит раньше остальных заказов на этот сдвиг.
+const wakeupPriorityShift = 24 * time.Hour
+
+// kindDelay — задержка готовности строки по видам заказа (T-28-02): отрицательный
+// сдвиг пробуждения даёт ему преимущество в not_before (D-201). not_before строки
+// — nowUTC() плюс эта задержка.
 var kindDelay = map[Kind]time.Duration{
 	KindAnalysis:   0,
 	KindForgePlan:  0,
@@ -343,7 +358,7 @@ var kindDelay = map[Kind]time.Duration{
 	KindStyle:      0,
 	KindSediment:   0,
 	KindRing:       0,
-	KindWakeup:     0,
+	KindWakeup:     -wakeupPriorityShift,
 }
 
 // notBefore — срок готовности строки очереди в RFC3339 UTC.

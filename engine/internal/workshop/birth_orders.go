@@ -69,18 +69,23 @@ func ExecuteBirthOrders(ctx context.Context, deps RunnerDeps, o *Order) (string,
 	if !ok {
 		return "", fmt.Errorf("workshop: вид %s не заказ рождения", o.Kind)
 	}
-	prompt, err := birthOrderPrompt(deps.Forge, o.Kind)
-	if err != nil {
-		return "", err
+	out, resumed := checkpointOutput(o)
+	if !resumed {
+		prompt, err := birthOrderPrompt(deps.Forge, o.Kind)
+		if err != nil {
+			return "", err
+		}
+		out, err = deps.Slot.Generate(ctx, string(o.Kind), prompt)
+		if err != nil {
+			return "", err
+		}
+		out = strings.TrimSpace(out)
 	}
-	out, err := deps.Slot.Generate(ctx, string(o.Kind), prompt)
-	if err != nil {
-		return "", err
-	}
-	out = strings.TrimSpace(out)
 	if _, err := deps.Forge.ExecContext(ctx, "world_meta",
 		`INSERT OR REPLACE INTO world_meta ("key", value) VALUES (?, ?)`, metaKey, out); err != nil {
-		return "", err
+		// Ответ уже получен: он уходит чекпойнтом, чтобы продолжение
+		// forge_plan дошло до записи без повторной генерации (D-201).
+		return out, err
 	}
 	// Анализ после записи ответа доходит до профиля героя и банка (D-008), в том
 	// числе после скачка времени (turn/timejump.go): банк дедуплицирован. Отказ

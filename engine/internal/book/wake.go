@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -395,21 +394,29 @@ func RunWakeupOrder(ctx context.Context, deps workshop.RunnerDeps, o *workshop.O
 		return "", err
 	}
 
-	ctx, cancel := slotContext(ctx)
-	defer cancel()
-	text, err := deps.Slot.Generate(ctx, "wakeup", wakePrompt(ch))
-	if err != nil {
-		return "", err
+	// Чекпойнт — уже скованный текст пробуждения (D-201): продолжение с места
+	// остановки не зовёт модель повторно, а доводит запись до готовности.
+	text := strings.TrimSpace(o.Checkpoint)
+	if text == "" {
+		ctx, cancel := slotContext(ctx)
+		defer cancel()
+		var err error
+		text, err = deps.Slot.Generate(ctx, "wakeup", wakePrompt(ch))
+		if err != nil {
+			return "", err
+		}
 	}
+	// Отказ гейта крючков (CB-01.5) терминален: отвергнутый текст не уходит в
+	// чекпойнт, иначе возобновляемый заказ крутился бы с ним без конца.
 	if err := ForgeWakeup(deps.World, ch.ID, text, nowUTC()); err != nil {
 		return "", err
 	}
 	// Пробуждение подано игроку воркером: delivered_at закрывает ожидание.
 	if _, err := deps.World.Exec("wakeups",
 		`UPDATE wakeups SET delivered_at = ? WHERE chapter_id = ?`, nowUTC(), ch.ID); err != nil {
-		return "", err
+		return text, err
 	}
-	return strconv.FormatInt(ch.ID, 10), nil
+	return text, nil
 }
 
 // loadWakeChapter читает главу заказа wakeup: промпт ковки несёт её день.

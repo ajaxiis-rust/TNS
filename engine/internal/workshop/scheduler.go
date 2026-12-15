@@ -116,6 +116,7 @@ func (s *Scheduler) Now() time.Time {
 
 // Next — следующий допустимый заказ очереди: строка готова по сроку
 // (not_before), а простой мира не меньше порога вида (min_idle); порядок —
+// пробуждение первым (приоритет 1, сдвиг not_before при постановке), далее
 // (not_before, created_at, id). Возвращает nil, когда допустимых заказов нет.
 // Состояние главы на допуск не влияет, но входит в контракт тика (Run).
 func (s *Scheduler) Next(chapterClosed bool) (*Order, error) {
@@ -130,11 +131,12 @@ func (s *Scheduler) next(skip map[int64]bool, chapterClosed bool) (*Order, error
 	}
 	idle := s.Idle()
 	now := s.Now().UTC().Format(time.RFC3339)
+	wakeupNow := s.Now().UTC().Add(wakeupPriorityShift).Format(time.RFC3339)
 	rows, err := s.db.Query(
 		`SELECT id, kind, not_before, payload_json, resumable, checkpoint_json, created_at
 		 FROM workshop_queue
-		 WHERE status = 'queued' AND not_before <= ?
-		 ORDER BY not_before ASC, created_at ASC, id ASC`, now)
+		 WHERE status = 'queued' AND (not_before <= ? OR (kind = 'wakeup' AND not_before <= ?))
+		 ORDER BY CASE WHEN kind = 'wakeup' THEN 0 ELSE 1 END, not_before ASC, created_at ASC, id ASC`, now, wakeupNow)
 	if err != nil {
 		return nil, err
 	}
@@ -307,11 +309,18 @@ func (s *Scheduler) markRunning(o *Order) error {
 }
 
 // markFinished закрывает заказ исходом: успех — done, ошибка — failed; ответ
-// или исход оседания ложится чекпойнтом (D-077). Исполненный заказ в очередь не
-// вернётся.
+// или исход оседания ложится чекпойнтом (D-077). Возврат заказа в очередь по
+// чекпойнту (продолжение с места остановки) разрешён только возобновляемому
+// заказу (RequeueAllowed, D-201); исполненный заказ в очередь не вернётся.
 func (s *Scheduler) markFinished(o *Order, checkpoint string, runErr error) error {
 	if s.db == nil {
 		return nil
+	}
+	if runErr != nil && checkpoint != "" && o.RequeueAllowed() {
+		_, err := s.db.Exec("workshop_queue",
+			`UPDATE workshop_queue SET status = ?, started_at = NULL, finished_at = NULL, checkpoint_json = ?, not_before = ? WHERE id = ?`,
+			string(StatusQueued), checkpoint, notBefore(o.Kind), o.ID)
+		return err
 	}
 	status := StatusDone
 	if runErr != nil {

@@ -359,6 +359,74 @@ func TestBirthOrders(t *testing.T) {
 	}
 }
 
+// TestQueueWakeupPriorityResumable — постановка пробуждения (D-201): приоритет 1
+// выражается сдвигом not_before раньше прочих видов, а resumable=1 разрешает
+// продолжение с места остановки; заказ кольца ставится один раз на живой.
+func TestQueueWakeupPriorityResumable(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "world(a).db")
+	newDB(t, path, "world", "shared")
+
+	world, err := db.OpenWriterAs(path, db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(world): %v", err)
+	}
+	defer world.Close()
+
+	if err := workshop.Enqueue(world, workshop.KindStyle, workshop.DefaultProvider, map[string]string{"draft": "x"}); err != nil {
+		t.Fatalf("Enqueue(style): %v", err)
+	}
+	if err := workshop.Enqueue(world, workshop.KindWakeup, workshop.DefaultProvider, map[string]int64{"chapter_id": 1}); err != nil {
+		t.Fatalf("Enqueue(wakeup): %v", err)
+	}
+
+	var wakeNB, styleNB string
+	var wakeResumable int
+	if err := world.QueryRow(`SELECT not_before, resumable FROM workshop_queue WHERE kind = ?`,
+		string(workshop.KindWakeup)).Scan(&wakeNB, &wakeResumable); err != nil {
+		t.Fatalf("SELECT wakeup: %v", err)
+	}
+	if wakeResumable != 1 {
+		t.Fatalf("resumable заказа wakeup = %d, want 1", wakeResumable)
+	}
+	if err := world.QueryRow(`SELECT not_before FROM workshop_queue WHERE kind = ?`,
+		string(workshop.KindStyle)).Scan(&styleNB); err != nil {
+		t.Fatalf("SELECT style: %v", err)
+	}
+	wakeT, err := time.Parse(time.RFC3339, wakeNB)
+	if err != nil {
+		t.Fatalf("not_before wakeup %q: %v", wakeNB, err)
+	}
+	styleT, err := time.Parse(time.RFC3339, styleNB)
+	if err != nil {
+		t.Fatalf("not_before style %q: %v", styleNB, err)
+	}
+	if !wakeT.Before(styleT) {
+		t.Fatalf("not_before wakeup %v не раньше style %v (приоритет 1)", wakeT, styleT)
+	}
+
+	// Спрос кольца: живой заказ один, повтор дублей не создаёт.
+	if placed, err := workshop.EnsureRingOrder(world); err != nil || !placed {
+		t.Fatalf("EnsureRingOrder = (%v, %v), want (true, nil)", placed, err)
+	}
+	if placed, err := workshop.EnsureRingOrder(world); err != nil || placed {
+		t.Fatalf("повтор EnsureRingOrder = (%v, %v), want (false, nil)", placed, err)
+	}
+	var n int
+	if err := world.QueryRow(`SELECT COUNT(*) FROM workshop_queue WHERE kind = ?`, string(workshop.KindRing)).Scan(&n); err != nil {
+		t.Fatalf("COUNT(ring): %v", err)
+	}
+	if n != 1 {
+		t.Fatalf("заказов ring = %d, want 1", n)
+	}
+	var key string
+	if err := world.QueryRow(`SELECT key FROM workshop_queue WHERE kind = ?`, string(workshop.KindRing)).Scan(&key); err != nil {
+		t.Fatalf("SELECT key(ring): %v", err)
+	}
+	if key != "ring" {
+		t.Errorf("key заказа ring = %q, want ring", key)
+	}
+}
+
 func TestQueueKinds(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "world(a).db")

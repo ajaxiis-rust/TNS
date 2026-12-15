@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -8,6 +9,7 @@ import (
 	"tns65/internal/db"
 	"tns65/internal/paganel"
 	"tns65/internal/testkit"
+	"tns65/internal/workshop"
 )
 
 // testForgeJSON — строгий выход ковки кольца для подставного слота: одно место
@@ -57,9 +59,20 @@ func enqueueTestRing(t *testing.T, w *workshopWorker) paganel.Ring {
 	return r
 }
 
-// TestRingStep — один шаг ковки кольца в тике воркера (T-26-01, D-001): кольцо
-// доходит до done, счётчики заполнены, черновик продвинут в baked; отказ слота
-// возвращает кольцо в очередь и не валит воркер; без слота шаг пропускается.
+// ringOrderID — единственный заказ кольца в очереди мастерской.
+func ringOrderID(t *testing.T, h *db.Handle) int64 {
+	t.Helper()
+	var id int64
+	if err := h.QueryRow(`SELECT id FROM workshop_queue WHERE kind = ? ORDER BY id DESC LIMIT 1`, string(workshop.KindRing)).Scan(&id); err != nil {
+		t.Fatalf("SELECT заказа ring: %v", err)
+	}
+	return id
+}
+
+// TestRingStep — один шаг ковки кольца через заказ KindRing (T-26-01, D-195):
+// тик ставит заказ, обработчик доводит кольцо до done и заполняет счётчики;
+// отказ слота возвращает кольцо в очередь и не валит воркер; без слота шаг
+// пропускается.
 func TestRingStep(t *testing.T) {
 	t.Run("ковка в тике доводит кольцо до finished", func(t *testing.T) {
 		slot := testkit.NewFakeSlot()
@@ -69,6 +82,12 @@ func TestRingStep(t *testing.T) {
 
 		if err := w.ringStep(); err != nil {
 			t.Fatalf("ringStep: %v", err)
+		}
+		orderID := ringOrderID(t, w.world)
+		if _, err := runRingOrder(context.Background(),
+			workshop.RunnerDeps{World: w.world, Forge: w.forge, Slot: slot},
+			&workshop.Order{ID: orderID, Kind: workshop.KindRing}); err != nil {
+			t.Fatalf("runRingOrder: %v", err)
 		}
 		got, err := paganel.ReadRing(w.world, r.ID)
 		if err != nil {
@@ -107,7 +126,13 @@ func TestRingStep(t *testing.T) {
 		w := newRingStepWorker(t, slot)
 		r := enqueueTestRing(t, w)
 
-		if err := w.ringStep(); err == nil {
+		if err := w.ringStep(); err != nil {
+			t.Fatalf("ringStep: %v", err)
+		}
+		orderID := ringOrderID(t, w.world)
+		deps := workshop.RunnerDeps{World: w.world, Forge: w.forge, Slot: slot}
+		if _, err := runRingOrder(context.Background(), deps,
+			&workshop.Order{ID: orderID, Kind: workshop.KindRing}); err == nil {
 			t.Fatal("отказ слота не вернул ошибку шага")
 		}
 		if got, err := paganel.ReadRing(w.world, r.ID); err != nil || got.Status != paganel.RingQueued {
@@ -118,6 +143,10 @@ func TestRingStep(t *testing.T) {
 		slot.SetResponse(paganel.ForgeRole, testForgeJSON)
 		if err := w.ringStep(); err != nil {
 			t.Fatalf("повторный ringStep: %v", err)
+		}
+		if _, err := runRingOrder(context.Background(), deps,
+			&workshop.Order{ID: ringOrderID(t, w.world), Kind: workshop.KindRing}); err != nil {
+			t.Fatalf("повторный runRingOrder: %v", err)
 		}
 		if got, err := paganel.ReadRing(w.world, r.ID); err != nil || got.Status != paganel.RingDone {
 			t.Fatalf("кольцо после повтора = (%+v, %v), want done", got, err)
@@ -133,6 +162,13 @@ func TestRingStep(t *testing.T) {
 		}
 		if got, err := paganel.ReadRing(w.world, r.ID); err != nil || got.Status != paganel.RingQueued {
 			t.Fatalf("кольцо без слота = (%+v, %v), want queued", got, err)
+		}
+		var orders int
+		if err := w.world.QueryRow(`SELECT COUNT(*) FROM workshop_queue WHERE kind = ?`, string(workshop.KindRing)).Scan(&orders); err != nil {
+			t.Fatalf("COUNT(workshop_queue): %v", err)
+		}
+		if orders != 0 {
+			t.Fatalf("заказ ring без слота поставлен: %d, want 0", orders)
 		}
 	})
 

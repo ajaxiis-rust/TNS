@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"tns65/internal/db"
@@ -32,6 +33,20 @@ const (
 	DailyBlanksMin = 2
 	DailyBlanksMax = 5
 )
+
+// checkpointOutput — продолжение заказа forge_plan (и прочих заказов рождения)
+// с места остановки (D-201): готовый ответ из чекпойнта не перегенерируется,
+// а сразу доводится до записи.
+func checkpointOutput(o *Order) (string, bool) {
+	if o == nil {
+		return "", false
+	}
+	out := strings.TrimSpace(o.Checkpoint)
+	if out == "" {
+		return "", false
+	}
+	return out, true
+}
 
 // ForgeBlank — payload заказа-заготовки (W-02): цель ковки и тема из плана
 // ковки. Заказ без цели планом не управляется — им распоряжается вид-владелец.

@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -1048,9 +1049,9 @@ func (w *workshopWorker) tick(ctx context.Context) {
 	if err := ensureComplementDemand(w.world, heavy); err != nil {
 		w.event("workshop.worker_complement", err)
 	}
-	// Ночное окно — прогон Пифии за прошедший день книги (T-21-06); повтор тика
-	// в тот же день карту не дублирует. Сбой прогона не валит воркер.
-	if err := workshop.RunNightPythia(w.world, w.lit, night); err != nil {
+	// Ночное окно — заказ Пифии за прошедший день книги (T-21-06, D-195);
+	// повтор тика в тот же день заказ не дублирует. Сбой постановки не валит воркер.
+	if _, err := workshop.EnsurePythiaDemand(w.world, night); err != nil {
 		w.event("workshop.worker_pythia", err)
 	}
 	// Рост карты (T-26-01, D-001): один шаг ковки кольца за тик — очередь
@@ -1069,11 +1070,10 @@ func (w *workshopWorker) tick(ctx context.Context) {
 	}
 }
 
-// ringStep — один шаг ковки кольца Паганеля между ходами (T-26-01, D-001):
-// queued → running → Forge → Promote → счётчики → done. Слот, мир или хэндл
-// forge не подключены — шаг пропускается; несобранная ковка видна событием
-// (D-105). Сбой шага возвращает кольцо в очередь, чтобы отказ модели не
-// застревал на одном кольце.
+// ringStep — постановка заказа ковки кольца Паганеля (T-26-01, D-195):
+// готовое к ковке кольцо ставится в очередь мастерской заказом KindRing, шаг
+// ковки исполняет зарегистрированный обработчик. Слот, мир или хэндл forge не
+// подключены — шаг пропускается; несобранная ковка видна событием (D-105).
 func (w *workshopWorker) ringStep() error {
 	if w.forgeSlot == nil {
 		w.warnRingUnwired()
@@ -1082,32 +1082,49 @@ func (w *workshopWorker) ringStep() error {
 	if w.world == nil || w.forge == nil {
 		return nil
 	}
-	ring, ok, err := paganel.NextQueuedRing(w.world)
+	if _, ok, err := paganel.NextQueuedRing(w.world); err != nil || !ok {
+		return err
+	}
+	_, err := workshop.EnsureRingOrder(w.world)
+	return err
+}
+
+// runRingOrder — исполнитель заказа ring в мастерской (D-195): один шаг ковки
+// кольца Паганеля между ходами (T-26-01, D-001): queued → running → Forge →
+// Promote → счётчики → done. Сбой шага возвращает кольцо в очередь, чтобы отказ
+// модели не застревал на одном кольце; чекпойнт — id скованного кольца.
+func runRingOrder(_ context.Context, deps workshop.RunnerDeps, _ *workshop.Order) (string, error) {
+	if deps.World == nil || deps.Forge == nil || deps.Slot == nil {
+		return "", errors.New("workshop: заказ ring без мира, forge и слота мастерской")
+	}
+	ring, ok, err := paganel.NextQueuedRing(deps.World)
 	if err != nil || !ok {
-		return err
+		return "", err
 	}
-	if _, err := paganel.StartRing(w.world, ring.ID); err != nil {
-		return err
+	if _, err := paganel.StartRing(deps.World, ring.ID); err != nil {
+		return "", err
 	}
-	fr := paganel.NewForgeRing(w.forge, w.forgeSlot, nil)
+	fr := paganel.NewForgeRing(deps.Forge, deps.Slot, nil)
 	forged, err := fr.Forge()
 	if err != nil {
-		_, _ = paganel.RequeueRing(w.world, ring.ID)
-		return err
+		_, _ = paganel.RequeueRing(deps.World, ring.ID)
+		return "", err
 	}
 	if _, err := fr.Promote(); err != nil {
-		_, _ = paganel.RequeueRing(w.world, ring.ID)
-		return err
+		_, _ = paganel.RequeueRing(deps.World, ring.ID)
+		return "", err
 	}
-	if _, err := paganel.UpdateRingCounters(w.world, ring.ID, paganel.RingCounters{
+	if _, err := paganel.UpdateRingCounters(deps.World, ring.ID, paganel.RingCounters{
 		Places: int64(len(forged.Places)),
 		Paths:  int64(len(forged.Paths)),
 	}); err != nil {
-		_, _ = paganel.RequeueRing(w.world, ring.ID)
-		return err
+		_, _ = paganel.RequeueRing(deps.World, ring.ID)
+		return "", err
 	}
-	_, err = paganel.FinishRing(w.world, ring.ID, 1.0)
-	return err
+	if _, err := paganel.FinishRing(deps.World, ring.ID, 1.0); err != nil {
+		return "", err
+	}
+	return strconv.FormatInt(ring.ID, 10), nil
 }
 
 // warnRingUnwired пишет одно событие о пропущенном шаге кольца: ковка не
@@ -1171,6 +1188,7 @@ func (w *workshopWorker) openWorld(slug string) error {
 	runners := workshop.NewOrderRunners()
 	runners[workshop.KindWakeup] = book.RunWakeupOrder
 	runners[workshop.KindEdit] = book.RunEditOrder
+	runners[workshop.KindRing] = runRingOrder
 	sched.SetOrderRunners(runners, workshop.RunnerDeps{
 		World: world, Literary: lit, Forge: forge, Slot: w.slot,
 		Embedder: w.embedder,
