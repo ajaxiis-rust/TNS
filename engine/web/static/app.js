@@ -89,6 +89,12 @@
     bookButton: "book-button",
     bookClose: "book-close",
     bookDigest: "book-digest",
+    bookClaimDrift: "book-claim-drift",
+    bookClaimDriftFill: "book-claim-drift-fill",
+    bookClaimDriftValue: "book-claim-drift-value",
+    bookClaimText: "book-claim-text",
+    bookClaimApprove: "book-claim-approve",
+    bookClaimStatus: "book-claim-status",
     bookToc: "book-toc",
     bookChapterTitle: "book-chapter-title",
     bookChapterText: "book-chapter-text",
@@ -1731,6 +1737,7 @@
   var bookLoaded = false;
   var bookWindow = null;
   var bookChapterID = 0;
+  var bookClaim = null;
 
   function openBookWindow() {
     if (bookLoaded) {
@@ -1802,6 +1809,10 @@
     if (editForm) {
       addBookEditRow();
     }
+    var claimApprove = byId(IDS.bookClaimApprove);
+    if (claimApprove) {
+      claimApprove.addEventListener("click", submitBookClaim);
+    }
   }
 
   function switchBookTab(name) {
@@ -1835,6 +1846,8 @@
     if (digest) {
       digest.textContent = data.digest || "";
     }
+    renderBookClaimDrift(data.claim_drift);
+    loadBookClaim();
 
     var toc = byId(IDS.bookToc);
     if (toc) {
@@ -1885,6 +1898,95 @@
         }).join("");
       }
     }
+  }
+
+  function renderBookClaimDrift(value) {
+    var box = byId(IDS.bookClaimDrift);
+    if (!box) {
+      return;
+    }
+    if (value === null || value === undefined || isNaN(Number(value))) {
+      box.hidden = true;
+      return;
+    }
+    var v = Number(value);
+    box.hidden = false;
+    var fill = byId(IDS.bookClaimDriftFill);
+    if (fill) {
+      fill.style.width = Math.max(0, Math.min(100, v * 100)).toFixed(1) + "%";
+    }
+    var label = byId(IDS.bookClaimDriftValue);
+    if (label) {
+      label.textContent = v.toFixed(2);
+    }
+  }
+
+  function loadBookClaim() {
+    var dict = window.I18N || {};
+    var statusEl = byId(IDS.bookClaimStatus);
+    apiJSON("/api/book/claim?world=" + encodeURIComponent(activeSlugValue())).then(function (data) {
+      bookClaim = data || {};
+      var source = bookClaim.proposal || bookClaim.claim;
+      var input = byId(IDS.bookClaimText);
+      if (input) {
+        input.value = source ? source.text : "";
+      }
+      renderBookClaimDrift(bookClaim.claim_drift);
+      if (statusEl) {
+        if (bookClaim.proposal) {
+          statusEl.textContent = dict["book.claim.proposal"] || "Предложение ждёт решения: утвердите или поправьте текст.";
+        } else if (bookClaim.claim) {
+          statusEl.textContent = dict["book.claim.approved"] || "Заявка утверждена.";
+        } else {
+          statusEl.textContent = dict["book.claim.empty"] || "Заявка не задана — напишите 1–3 предложения.";
+        }
+      }
+    }).catch(function (err) {
+      if (statusEl) {
+        statusEl.textContent = err.message;
+      }
+    });
+  }
+
+  function submitBookClaim() {
+    var dict = window.I18N || {};
+    var statusEl = byId(IDS.bookClaimStatus);
+    var input = byId(IDS.bookClaimText);
+    var text = input ? input.value.trim() : "";
+    var current = bookClaim || {};
+    var claimID = current.proposal ? current.proposal.id : (current.claim ? current.claim.id : 0);
+    if (!text && !claimID) {
+      if (statusEl) {
+        statusEl.textContent = dict["book.claim.empty"] || "Заявка не задана — напишите 1–3 предложения.";
+      }
+      return;
+    }
+    var payload = { world: activeSlugValue() };
+    if (claimID) {
+      payload.claim_id = claimID;
+    }
+    if (text) {
+      payload.text = text;
+    }
+    if (statusEl) {
+      statusEl.textContent = "";
+    }
+    postJSON("/api/book/claim/approve", payload).then(function (res) {
+      bookClaim = res || {};
+      var field = byId(IDS.bookClaimText);
+      if (field && bookClaim.claim) {
+        field.value = bookClaim.claim.text;
+      }
+      renderBookClaimDrift(bookClaim.claim_drift);
+      if (statusEl) {
+        statusEl.textContent = dict["book.claim.done"] || "Заявка утверждена.";
+      }
+      loadBookData();
+    }).catch(function (err) {
+      if (statusEl) {
+        statusEl.textContent = (dict["book.claim.error"] || "Не удалось утвердить: ") + err.message;
+      }
+    });
   }
 
   function submitBookExport() {

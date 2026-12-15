@@ -20,6 +20,8 @@
 | GET | `/api/state` | query `world=<slug>` | `{"world":"…","world_state":{…},"hero":{place_id,mood,status,health,health_known,place,place_kind},"system":{mode,session_id,started_at},"return_summary":"…","return_news":["…"],"prologue":"…","turns":[…]}` — `return_news` — вести последнего возврата из журнала событий `events.kind=news`; `[]` — вестей не было; `prologue` — текст пролога мира, первое сообщение чата | `method_not_allowed`, `bad_request`, `not_found`, `internal` |
 | POST | `/api/scene/{id}/signal` | `{"kind":"like|dislike"}` | `{"status":"ok"}` | `method_not_allowed`, `bad_request`, `not_found`, `internal` |
 | GET | `/api/book/window` | query `world=<slug>` | `{"window_id":"book","tabs":[…],"digest_state":"…","digest":"…","claim_drift":N,"toc":[…],"chapter":{…},"censor_cuts":[…],"raw_log":[…]}` — окно «Моя книга»: вкладки, содержание, последняя обработанная глава, правки Цензора и сырой лог | `method_not_allowed`, `bad_request`, `not_found`, `internal` |
+| GET | `/api/book/claim` | query `world=<slug>` | `{"world":"…","claim":{"id","text","status","vector_id","created_at"}|null,"proposal":{…}|null,"claim_drift":N}` — просмотр действующей заявки книги и предложения, ждущего решения игрока; `claim_drift` — зазор «заявка ↔ книга» | `method_not_allowed`, `bad_request`, `not_found`, `internal` |
+| POST | `/api/book/claim/approve` | `{"world":"<slug>","claim_id":N,"text":"…"}` — `claim_id` и/или `text` (1–3 предложения, не длиннее 2000 токенов, IMP-7) | `{"world":"…","claim":{…},"proposal":{…}|null,"claim_drift":N}` — утверждение предложения и/или правка текста заявки: правленый текст пишет новую утверждённую заявку с вектором смысла | `method_not_allowed`, `bad_request`, `not_found`, `internal` |
 | GET | `/api/book/digest` | query `world=<slug>` | `{"world":"…","digest_state":"digest|no_digest","digest":"…","claim_drift":N}` — полоса дайджеста последней обработанной главы | `method_not_allowed`, `bad_request`, `not_found`, `internal` |
 | GET | `/api/book/censor-cuts` | query `world=<slug>` | `{"world":"…","cuts":[{"chapter_id","before","after","reason","status"}]}` — правки Цензора «было → стало» | `method_not_allowed`, `bad_request`, `not_found`, `internal` |
 | GET | `/api/book/export` | query `world=<slug>&format=md&scope=book|chapter[&chapter=N]` | `{"world":"…","scope":"book|chapter","format":"md","path":"<slug>-book.md"}` — выгрузка MD в `<root>/worlds/<slug>/export/` | `method_not_allowed`, `bad_request`, `not_found`, `internal` |
@@ -96,6 +98,8 @@ POST /api/chelnok
 GET /api/state
 POST /api/scene/
 GET /api/book/window
+GET /api/book/claim
+POST /api/book/claim/approve
 GET /api/book/digest
 GET /api/book/censor-cuts
 GET /api/book/export

@@ -1375,6 +1375,107 @@ a {
   white-space: nowrap;
 }
 
+.book-claim {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 14px;
+  background: @bg-secondary;
+  .panel-border(bottom);
+}
+
+.book-claim__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: @text-muted;
+}
+
+.book-claim__label {
+  color: @text-muted;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.book-claim__digest {
+  color: @text-normal;
+  overflow-wrap: anywhere;
+}
+
+.book-claim__drift {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: @text-normal;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.book-claim__track {
+  display: inline-block;
+  width: 84px;
+  height: 5px;
+  overflow: hidden;
+  background: @border-color;
+  border-radius: 3px;
+}
+
+.book-claim__track i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: @accent;
+  transition: width 0.2s ease;
+}
+
+.book-claim__value {
+  color: @text-normal;
+  font-family: @font-mono;
+  font-size: 11px;
+}
+
+.book-claim__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.book-claim__form textarea {
+  flex: 1 1 260px;
+  min-width: 0;
+  padding: 6px 8px;
+  color: @text-normal;
+  background: @bg-primary;
+  border: 1px solid @border-color;
+  border-radius: 4px;
+  resize: vertical;
+}
+
+.book-claim__approve {
+  padding: 6px 12px;
+  color: @text-normal;
+  background: @active-bg;
+  border: 1px solid @border-color;
+  border-radius: 4px;
+  cursor: pointer;
+
+  &:hover {
+    background: @hover-bg;
+  }
+}
+
+.book-claim__status {
+  min-height: 14px;
+  color: @text-muted;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
 .book-scroll {
   flex: 1;
   min-height: 0;

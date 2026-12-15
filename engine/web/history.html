@@ -7,6 +7,17 @@
   <div class="book-digest">
     <span class="book-digest__label" data-i18n="book.digest.label">Дайджест последней обработанной главы:</span>
     <p class="book-digest__text" id="book-digest"></p>
+    <div class="book-claim-drift" id="book-claim-drift" hidden>
+      <span class="book-digest__label" data-i18n="book.claim.drift">Зазор заявки:</span>
+      <span class="book-claim-drift__track"><i id="book-claim-drift-fill"></i></span>
+      <span class="book-claim-drift__value" id="book-claim-drift-value"></span>
+    </div>
+    <div class="book-claim">
+      <label class="book-claim__label" for="book-claim-text" data-i18n="book.claim.label">Заявка книги:</label>
+      <textarea class="book-claim__text" id="book-claim-text" rows="2" placeholder="О чём книга — 1–3 предложения"></textarea>
+      <button type="button" class="book-claim__approve" id="book-claim-approve" data-i18n="book.claim.approve">Утвердить</button>
+      <span class="book-claim__status" id="book-claim-status" role="status"></span>
+    </div>
   </div>
 
   <div class="book-tabs" role="tablist">

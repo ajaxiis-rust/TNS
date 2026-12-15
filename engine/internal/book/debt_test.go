@@ -2,6 +2,7 @@ package book
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -120,6 +121,128 @@ func TestWindowClaimDrift(t *testing.T) {
 	if *win.ClaimDrift < 0 {
 		t.Fatalf("ClaimDrift = %v, want >= 0", *win.ClaimDrift)
 	}
+}
+
+// TestClaimApproveAndEdit — T-37-13 (D-203): предложение заявки
+// просматривается, утверждается и правится; правка пишет новую утверждённую
+// заявку с вектором смысла, а зазор «заявка ↔ книга» виден в полосе дайджеста.
+func TestClaimApproveAndEdit(t *testing.T) {
+	t.Run("просмотр и утверждение предложения", func(t *testing.T) {
+		world := newBookWorld(t)
+		embed := testkit.NewFakeEmbed()
+		seedAndPublishChapter(t, world, insertOpenSession(t, world), 1, "Глава 1")
+
+		prop, err := SaveClaim(context.Background(), world, embed, proposalText, ClaimProposed)
+		if err != nil {
+			t.Fatalf("SaveClaim(proposed): %v", err)
+		}
+		if _, err := CurrentClaim(world); !errors.Is(err, ErrNoClaim) {
+			t.Fatalf("CurrentClaim до утверждения = %v, want ErrNoClaim", err)
+		}
+		got, err := ProposedClaim(world)
+		if err != nil {
+			t.Fatalf("ProposedClaim: %v", err)
+		}
+		if got.ID != prop.ID || got.Text != proposalText || got.Status != ClaimProposed {
+			t.Fatalf("ProposedClaim = %+v, want предложение %d", got, prop.ID)
+		}
+
+		approved, err := ApproveClaimText(context.Background(), world, embed, prop.ID, "")
+		if err != nil {
+			t.Fatalf("ApproveClaimText: %v", err)
+		}
+		if approved.ID != prop.ID || approved.Status != ClaimApproved || approved.Text != proposalText {
+			t.Fatalf("ApproveClaimText = %+v, want утверждённое предложение %d", approved, prop.ID)
+		}
+		cur, err := CurrentClaim(world)
+		if err != nil || cur.ID != prop.ID {
+			t.Fatalf("CurrentClaim = %+v, %v, want id %d", cur, err, prop.ID)
+		}
+		if _, err := ProposedClaim(world); !errors.Is(err, ErrNoClaim) {
+			t.Fatalf("ProposedClaim после утверждения = %v, want ErrNoClaim", err)
+		}
+
+		// Повторное утверждение уже утверждённой заявки без правки идемпотентно.
+		again, err := ApproveClaimText(context.Background(), world, embed, prop.ID, "")
+		if err != nil || again.ID != prop.ID {
+			t.Fatalf("ApproveClaimText(повтор) = %+v, %v, want id %d", again, err, prop.ID)
+		}
+
+		win, err := OpenWindow(world, EntryBookButton)
+		if err != nil {
+			t.Fatalf("OpenWindow: %v", err)
+		}
+		if win.ClaimDrift == nil {
+			t.Fatal("ClaimDrift = nil после утверждения заявки")
+		}
+	})
+
+	t.Run("правка текста пишет новую заявку с вектором", func(t *testing.T) {
+		world := newBookWorld(t)
+		embed := testkit.NewFakeEmbed()
+		seedAndPublishChapter(t, world, insertOpenSession(t, world), 1, "Глава 1")
+
+		prop, err := SaveClaim(context.Background(), world, embed, proposalText, ClaimProposed)
+		if err != nil {
+			t.Fatalf("SaveClaim(proposed): %v", err)
+		}
+		editedText := "Герой возвращается домой. Дорога ведёт через лес."
+		edited, err := ApproveClaimText(context.Background(), world, embed, prop.ID, editedText)
+		if err != nil {
+			t.Fatalf("ApproveClaimText(правка): %v", err)
+		}
+		if edited.ID == prop.ID || edited.Status != ClaimApproved || edited.Text != editedText {
+			t.Fatalf("ApproveClaimText(правка) = %+v, want новую approved заявку %q", edited, editedText)
+		}
+		if edited.VectorID <= 0 {
+			t.Fatalf("VectorID = %d, want > 0", edited.VectorID)
+		}
+
+		var sourceText string
+		var blob []byte
+		if err := world.QueryRow(
+			`SELECT source_text, vec FROM vectors WHERE owner_table = 'book_claim' AND owner_id = ?`, edited.ID).
+			Scan(&sourceText, &blob); err != nil {
+			t.Fatalf("SELECT vectors: %v", err)
+		}
+		if sourceText != editedText {
+			t.Fatalf("source_text = %q, want %q", sourceText, editedText)
+		}
+		vec, err := decodeVectorBlob(blob)
+		if err != nil {
+			t.Fatalf("decodeVectorBlob: %v", err)
+		}
+		wantVec, err := embed.Embed(context.Background(), editedText)
+		if err != nil {
+			t.Fatalf("Embed: %v", err)
+		}
+		if len(vec) != len(wantVec) || vec[0] != wantVec[0] {
+			t.Fatal("вектор правки не совпал с эмбеддингом текста")
+		}
+
+		cur, err := CurrentClaim(world)
+		if err != nil || cur.ID != edited.ID || cur.Text != editedText {
+			t.Fatalf("CurrentClaim = %+v, %v, want правку id %d", cur, err, edited.ID)
+		}
+		if _, err := ProposedClaim(world); !errors.Is(err, ErrNoClaim) {
+			t.Fatalf("ProposedClaim после правки = %v, want ErrNoClaim (предложение снято)", err)
+		}
+		win, err := OpenWindow(world, EntryBookButton)
+		if err != nil {
+			t.Fatalf("OpenWindow: %v", err)
+		}
+		if win.ClaimDrift == nil {
+			t.Fatal("ClaimDrift = nil, want зазор по утверждённой заявке")
+		}
+
+		// Текст не из 1–3 предложений — отказ, действующая заявка не меняется.
+		if _, err := ApproveClaimText(context.Background(), world, embed, edited.ID, "Раз. Два. Три. Четыре."); !errors.Is(err, ErrClaimSentences) {
+			t.Fatalf("ApproveClaimText(4 предложения) = %v, want ErrClaimSentences", err)
+		}
+		if _, err := ApproveClaimText(context.Background(), world, embed, 9999, ""); !errors.Is(err, ErrClaimNotFound) {
+			t.Fatalf("ApproveClaimText(чужой id) = %v, want ErrClaimNotFound", err)
+		}
+	})
 }
 
 // TestBookConfigSections — D-026: секции wakeup/deepread читаются одним

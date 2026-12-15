@@ -9,8 +9,10 @@ package e2e
 import (
 	"bytes"
 	"database/sql"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -281,6 +283,212 @@ func TestVerne(t *testing.T) {
 	}
 	if last.Degraded != 1 {
 		t.Fatalf("деградация цензора = %d, want 1", last.Degraded)
+	}
+
+	// Заявка книги (T-37-13): предложение просматривается, утверждается и
+	// правится; полоса дайджеста показывает зазор «заявка ↔ книга».
+	verneSeedPublishedChapter(t, worldDB)
+	verneClaimFlow(t, c, worldDB, slug)
+}
+
+// Фикстуры заявки книги (T-37-13): предложение модели, правленый текст и
+// дайджест опубликованной главы, по векторам которой считается зазор.
+const (
+	verneProposalText  = "Герой ищет дорогу домой. Путь его лежит через кольцо гор."
+	verneEditedClaim   = "Герой возвращается домой. Дорога ведёт через лес."
+	verneChapterText   = "Текст первой главы."
+	verneChapterDigest = "Первое предложение. Второе предложение. Третье предложение. Четвёртое предложение. Пятое предложение."
+)
+
+// verneClaimView — заявка книги в JSON маршрутов /api/book/claim*.
+type verneClaimView struct {
+	ID     int64  `json:"id"`
+	Text   string `json:"text"`
+	Status string `json:"status"`
+}
+
+// verneClaimResponse — ответ GET /api/book/claim и POST /api/book/claim/approve.
+type verneClaimResponse struct {
+	World      string          `json:"world"`
+	Claim      *verneClaimView `json:"claim"`
+	Proposal   *verneClaimView `json:"proposal"`
+	ClaimDrift *float64        `json:"claim_drift"`
+}
+
+// verneDigestResponse — полоса дайджеста окна книги.
+type verneDigestResponse struct {
+	DigestState string   `json:"digest_state"`
+	Digest      string   `json:"digest"`
+	ClaimDrift  *float64 `json:"claim_drift"`
+}
+
+// verneSeedPublishedChapter сеет опубликованную главу с вектором смысла:
+// без векторов глав зазор «заявка ↔ книга» не вычислим.
+func verneSeedPublishedChapter(t *testing.T, worldDB string) {
+	t.Helper()
+	h, err := db.OpenWriterAs(worldDB, db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		t.Fatalf("открыть базу мира для главы: %v", err)
+	}
+	defer h.Close()
+	res, err := h.Exec("book_chapters",
+		`INSERT INTO book_chapters (day, title, status, kind, digest) VALUES (99, 'Глава 1', 'published', 'chapter', ?)`,
+		verneChapterDigest)
+	if err != nil {
+		t.Fatalf("INSERT book_chapters: %v", err)
+	}
+	chapterID, err := res.LastInsertId()
+	if err != nil {
+		t.Fatalf("LastInsertId главы: %v", err)
+	}
+	if _, err := h.Exec("book_text",
+		`INSERT INTO book_text (chapter_id, version, text, edited_by, published) VALUES (?, 1, ?, 'player', 1)`,
+		chapterID, verneChapterText); err != nil {
+		t.Fatalf("INSERT book_text: %v", err)
+	}
+	vec := make([]byte, 1024*4)
+	binary.LittleEndian.PutUint32(vec[:4], math.Float32bits(1))
+	if _, err := h.Exec("vectors",
+		`INSERT INTO vectors (owner_table, owner_id, model, dim, lang, source_text, vec, created_at)
+		 VALUES ('book_chapters', ?, 'bge-m3', 1024, 'ru', ?, ?, '2026-01-01T00:00:00Z')`,
+		chapterID, verneChapterText, vec); err != nil {
+		t.Fatalf("INSERT vectors главы: %v", err)
+	}
+}
+
+// verneSeedClaimProposal сеет предложение заявки с вектором смысла так, как
+// его пишет ночная постановка ProposeClaim, и возвращает её id.
+func verneSeedClaimProposal(t *testing.T, worldDB, text string) int64 {
+	t.Helper()
+	h, err := db.OpenWriterAs(worldDB, db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		t.Fatalf("открыть базу мира для заявки: %v", err)
+	}
+	defer h.Close()
+	res, err := h.Exec("book_claim",
+		`INSERT INTO book_claim (text, vector_id, status, created_at) VALUES (?, 0, 'proposed', '2026-01-01T00:00:00Z')`,
+		text)
+	if err != nil {
+		t.Fatalf("INSERT book_claim: %v", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		t.Fatalf("LastInsertId заявки: %v", err)
+	}
+	vec := make([]byte, 1024*4)
+	binary.LittleEndian.PutUint32(vec[4:8], math.Float32bits(1))
+	vres, err := h.Exec("vectors",
+		`INSERT INTO vectors (owner_table, owner_id, model, dim, lang, source_text, vec, created_at)
+		 VALUES ('book_claim', ?, 'bge-m3', 1024, 'ru', ?, ?, '2026-01-01T00:00:00Z')`,
+		id, text, vec)
+	if err != nil {
+		t.Fatalf("INSERT vectors заявки: %v", err)
+	}
+	vectorID, err := vres.LastInsertId()
+	if err != nil {
+		t.Fatalf("LastInsertId вектора заявки: %v", err)
+	}
+	if _, err := h.Exec("book_claim", `UPDATE book_claim SET vector_id = ? WHERE id = ?`, vectorID, id); err != nil {
+		t.Fatalf("UPDATE vector_id заявки: %v", err)
+	}
+	return id
+}
+
+// verneClaimFlow проверяет e2e-вход заявки: просмотр предложения, утверждение,
+// правку текста и зазор в полосе дайджеста.
+func verneClaimFlow(t *testing.T, c *verneCore, worldDB, slug string) {
+	t.Helper()
+	propID := verneSeedClaimProposal(t, worldDB, verneProposalText)
+
+	var view verneClaimResponse
+	c.getJSON(t, "/api/book/claim?world="+slug, &view)
+	if view.Proposal == nil || view.Proposal.ID != propID || view.Proposal.Text != verneProposalText {
+		t.Fatalf("предложение заявки = %+v, want id %d", view.Proposal, propID)
+	}
+	if view.Claim != nil {
+		t.Fatalf("действующая заявка до утверждения = %+v, want nil", view.Claim)
+	}
+
+	var approved verneClaimResponse
+	c.postJSON(t, "/api/book/claim/approve", map[string]any{
+		"world":    slug,
+		"claim_id": propID,
+	}, &approved)
+	if approved.Claim == nil || approved.Claim.ID != propID || approved.Claim.Text != verneProposalText || approved.Claim.Status != "approved" {
+		t.Fatalf("утверждение заявки = %+v, want id %d approved", approved.Claim, propID)
+	}
+	if approved.Proposal != nil {
+		t.Fatalf("предложение после утверждения = %+v, want nil", approved.Proposal)
+	}
+	if approved.ClaimDrift == nil || *approved.ClaimDrift < 0 {
+		t.Fatalf("зазор после утверждения = %v, want >= 0", approved.ClaimDrift)
+	}
+
+	var edited verneClaimResponse
+	c.postJSON(t, "/api/book/claim/approve", map[string]any{
+		"world":    slug,
+		"claim_id": propID,
+		"text":     verneEditedClaim,
+	}, &edited)
+	if edited.Claim == nil || edited.Claim.Text != verneEditedClaim || edited.Claim.Status != "approved" {
+		t.Fatalf("правка заявки = %+v, want approved %q", edited.Claim, verneEditedClaim)
+	}
+	if edited.Claim.ID == propID {
+		t.Fatalf("правка заявки переписала строку %d, want новую утверждённую заявку", propID)
+	}
+
+	var afterEdit verneClaimResponse
+	c.getJSON(t, "/api/book/claim?world="+slug, &afterEdit)
+	if afterEdit.Claim == nil || afterEdit.Claim.Text != verneEditedClaim {
+		t.Fatalf("действующая заявка после правки = %+v, want %q", afterEdit.Claim, verneEditedClaim)
+	}
+	if afterEdit.Proposal != nil {
+		t.Fatalf("предложение после правки = %+v, want nil", afterEdit.Proposal)
+	}
+
+	var digest verneDigestResponse
+	c.getJSON(t, "/api/book/digest?world="+slug, &digest)
+	if digest.DigestState != "digest" || digest.Digest != verneChapterDigest {
+		t.Fatalf("дайджест = (%q, %q), want (digest, %q)", digest.DigestState, digest.Digest, verneChapterDigest)
+	}
+	if digest.ClaimDrift == nil || *digest.ClaimDrift < 0 {
+		t.Fatalf("зазор в дайджесте = %v, want >= 0", digest.ClaimDrift)
+	}
+}
+
+// getJSON читает JSON-ответ ядра по GET.
+func (c *verneCore) getJSON(t *testing.T, path string, out any) {
+	t.Helper()
+	resp, err := c.client.Get(c.url + path)
+	if err != nil {
+		t.Fatalf("GET %s: %v", path, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET %s: status %d", path, resp.StatusCode)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		t.Fatalf("GET %s: разбор JSON: %v", path, err)
+	}
+}
+
+// postJSON отправляет JSON-тело POST и читает JSON-ответ ядра.
+func (c *verneCore) postJSON(t *testing.T, path string, payload, out any) {
+	t.Helper()
+	body, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatalf("POST %s: тело: %v", path, err)
+	}
+	resp, err := c.client.Post(c.url+path, "application/json", bytes.NewReader(body))
+	if err != nil {
+		t.Fatalf("POST %s: %v", path, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("POST %s: status %d", path, resp.StatusCode)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		t.Fatalf("POST %s: разбор JSON: %v", path, err)
 	}
 }
 

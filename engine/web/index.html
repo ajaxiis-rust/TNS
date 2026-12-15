@@ -167,6 +167,23 @@
             </button>
           </div>
         </header>
+        <div class="book-claim" id="book-claim" aria-label="Заявка книги">
+          <div class="book-claim__bar">
+            <span class="book-claim__label">Дайджест:</span>
+            <span class="book-claim__digest" id="book-digest"></span>
+            <span class="book-claim__drift" id="book-claim-drift" hidden>
+              <span class="book-claim__label">Зазор заявки:</span>
+              <span class="book-claim__track"><i id="book-claim-drift-fill"></i></span>
+              <span class="book-claim__value" id="book-claim-drift-value"></span>
+            </span>
+          </div>
+          <div class="book-claim__form">
+            <label class="book-claim__label" for="book-claim-text">Заявка книги (1–3 предложения):</label>
+            <textarea id="book-claim-text" rows="2" spellcheck="false" placeholder="О чём книга — 1–3 предложения"></textarea>
+            <button type="button" class="book-claim__approve" id="book-claim-approve">Утвердить</button>
+          </div>
+          <span class="book-claim__status" id="book-claim-status" role="status"></span>
+        </div>
         <header class="tab-bar" id="tab-bar" data-wex-slot="tabs"></header>
         <div class="book-scroll">
           <article class="book-leaf" id="editor-pane" data-wex-slot="editor">

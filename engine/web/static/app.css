@@ -1155,6 +1155,74 @@ body {
   overflow-wrap: anywhere;
 }
 
+.book-claim-drift {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.book-claim-drift[hidden] {
+  display: none;
+}
+
+.book-claim-drift__track {
+  display: inline-block;
+  width: 84px;
+  height: 5px;
+  overflow: hidden;
+  background: var(--border, #23262c);
+  border-radius: 3px;
+}
+
+.book-claim-drift__track i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--accent, #7f6df2);
+  transition: width 0.2s ease;
+}
+
+.book-claim-drift__value {
+  font-family: var(--font-mono, monospace);
+}
+
+.book-claim {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.book-claim__label {
+  flex-basis: 100%;
+}
+
+.book-claim__text {
+  flex: 1 1 260px;
+  min-width: 0;
+  padding: 5px 7px;
+  color: var(--fg, #e8e8ea);
+  background: var(--bg, #0e1013);
+  border: 1px solid var(--border, #23262c);
+  border-radius: 4px;
+  resize: vertical;
+}
+
+.book-claim__approve {
+  padding: 5px 10px;
+  cursor: pointer;
+}
+
+.book-claim__status {
+  flex-basis: 100%;
+  font-size: 0.68rem;
+  color: var(--muted, #6f717a);
+  overflow-wrap: anywhere;
+}
+
 .book-tabs {
   display: flex;
   flex-wrap: wrap;

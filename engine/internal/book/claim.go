@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 
 	"tns65/internal/db"
 	"tns65/internal/models"
@@ -231,6 +232,62 @@ func ApproveClaim(h *db.Handle, claimID int64) error {
 	})
 }
 
+// ApproveClaimText утверждает заявку с правкой текста (маршрут
+// POST /api/book/claim/approve, T-37-13): пустой или совпадающий с
+// предложением текст утверждает предложение как есть; иной текст пишет новую
+// утверждённую заявку с вектором смысла и снимает предложение. Повторное
+// утверждение уже утверждённой заявки без правки идемпотентно.
+func ApproveClaimText(ctx context.Context, h *db.Handle, embedder models.Embedder, claimID int64, text string) (Claim, error) {
+	if h == nil {
+		return Claim{}, errors.New("book: нет хэндла мира")
+	}
+	if claimID <= 0 {
+		return Claim{}, errors.New("book: id заявки не задан")
+	}
+	claim, err := claimByID(h, claimID)
+	if err != nil {
+		return Claim{}, err
+	}
+	text = strings.TrimSpace(text)
+	if text == "" || text == claim.Text {
+		if claim.Status == ClaimApproved {
+			return claim, nil
+		}
+		if err := ApproveClaim(h, claimID); err != nil {
+			return Claim{}, err
+		}
+		claim.Status = ClaimApproved
+		return claim, nil
+	}
+	saved, err := SaveClaim(ctx, h, embedder, text, ClaimApproved)
+	if err != nil {
+		return Claim{}, err
+	}
+	if claim.Status == ClaimProposed {
+		if err := ApproveClaim(h, claimID); err != nil && !errors.Is(err, ErrClaimNotFound) {
+			return Claim{}, err
+		}
+	}
+	return saved, nil
+}
+
+// claimByID читает заявку по id; нет строки — ErrClaimNotFound.
+func claimByID(h *db.Handle, claimID int64) (Claim, error) {
+	var claim Claim
+	var status string
+	err := h.QueryRow(
+		`SELECT id, text, vector_id, status, created_at FROM book_claim WHERE id = ?`, claimID).
+		Scan(&claim.ID, &claim.Text, &claim.VectorID, &status, &claim.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Claim{}, ErrClaimNotFound
+	}
+	if err != nil {
+		return Claim{}, err
+	}
+	claim.Status = ClaimStatus(status)
+	return claim, nil
+}
+
 // CurrentClaim возвращает действующую (утверждённую) заявку книги; без неё —
 // ErrNoClaim. Книга без заявки функционирует.
 func CurrentClaim(h *db.Handle) (Claim, error) {
@@ -273,6 +330,13 @@ func pendingClaim(h *db.Handle) (Claim, error) {
 	}
 	claim.Status = ClaimStatus(status)
 	return claim, nil
+}
+
+// ProposedClaim возвращает последнее предложение заявки, ждущее решения
+// игрока (статус proposed); без него — ErrNoClaim. Читатель — маршрут
+// GET /api/book/claim (T-37-13).
+func ProposedClaim(h *db.Handle) (Claim, error) {
+	return pendingClaim(h)
 }
 
 // NightForgePriority — приоритет заказа темы заявки при ночной ковке: +30 к

@@ -33,13 +33,21 @@
   const wordCount = document.getElementById('word-count');
   const saveStatus = document.getElementById('save-status');
   const saveButton = document.getElementById('save-chapter');
+  const bookClaim = document.getElementById('book-claim');
+  const bookDigest = document.getElementById('book-digest');
+  const bookClaimDrift = document.getElementById('book-claim-drift');
+  const bookClaimDriftFill = document.getElementById('book-claim-drift-fill');
+  const bookClaimDriftValue = document.getElementById('book-claim-drift-value');
+  const bookClaimText = document.getElementById('book-claim-text');
+  const bookClaimApprove = document.getElementById('book-claim-approve');
+  const bookClaimStatus = document.getElementById('book-claim-status');
   const llmSelect = document.getElementById('llm-select');
   const llmStatus = document.getElementById('llm-status');
   const palette = document.getElementById('command-palette');
   const paletteInput = document.getElementById('palette-input');
   const paletteList = document.getElementById('palette-list');
 
-  const state = { world: '', chapters: [], tabs: [], active: 0, selected: 0 };
+  const state = { world: '', chapters: [], tabs: [], active: 0, selected: 0, claim: null, proposal: null };
 
   // --- Панели: ширина, свёрнутость, ресайз ---
   function restoreLayout() {
@@ -83,6 +91,8 @@
       }) ? last : state.chapters[0].id;
       openChapter(target);
     }
+    loadBookDigest();
+    loadBookClaim();
     requestAnimationFrame(function () {
       if (editorContent) editorContent.focus();
     });
@@ -329,6 +339,107 @@
     renderTree();
     renderOutline();
     editorPane.focus();
+  }
+
+  // --- Заявка книги и полоса дрейфа (T-37-13) ---
+  function renderClaimDrift(value) {
+    if (!bookClaimDrift) return;
+    if (value === null || value === undefined) {
+      bookClaimDrift.hidden = true;
+      if (bookClaimDriftFill) bookClaimDriftFill.style.width = '0%';
+      if (bookClaimDriftValue) bookClaimDriftValue.textContent = '';
+      return;
+    }
+    const v = Number(value);
+    if (isNaN(v)) {
+      bookClaimDrift.hidden = true;
+      return;
+    }
+    bookClaimDrift.hidden = false;
+    if (bookClaimDriftFill) {
+      const width = Math.max(0, Math.min(100, v * 100));
+      bookClaimDriftFill.style.width = width.toFixed(1) + '%';
+    }
+    if (bookClaimDriftValue) bookClaimDriftValue.textContent = v.toFixed(2);
+  }
+
+  function loadBookDigest() {
+    if (!state.world) return Promise.resolve();
+    return fetch('/api/book/digest?world=' + encodeURIComponent(state.world))
+      .then(function (response) {
+        if (!response.ok) throw new Error(String(response.status));
+        return response.json();
+      })
+      .then(function (data) {
+        if (bookDigest) bookDigest.textContent = data.digest || '';
+        renderClaimDrift(data.claim_drift);
+      })
+      .catch(function () {});
+  }
+
+  function loadBookClaim() {
+    if (!state.world) return Promise.resolve();
+    return fetch('/api/book/claim?world=' + encodeURIComponent(state.world))
+      .then(function (response) {
+        if (!response.ok) throw new Error(String(response.status));
+        return response.json();
+      })
+      .then(function (data) {
+        state.claim = data.claim || null;
+        state.proposal = data.proposal || null;
+        const source = state.proposal || state.claim;
+        if (bookClaimText) bookClaimText.value = source ? source.text : '';
+        renderClaimDrift(data.claim_drift);
+        if (bookClaimStatus) {
+          if (state.proposal) {
+            bookClaimStatus.textContent = 'Предложение ждёт решения: утвердите или поправьте текст.';
+          } else if (state.claim) {
+            bookClaimStatus.textContent = 'Заявка утверждена.';
+          } else {
+            bookClaimStatus.textContent = 'Заявка не задана — напишите 1–3 предложения.';
+          }
+        }
+      })
+      .catch(function (err) {
+        if (bookClaimStatus) bookClaimStatus.textContent = 'Заявка недоступна: ' + err.message;
+      });
+  }
+
+  function approveBookClaim() {
+    if (!state.world) return;
+    const text = bookClaimText ? bookClaimText.value.trim() : '';
+    const claimID = state.proposal ? state.proposal.id : (state.claim ? state.claim.id : 0);
+    if (!text && !claimID) {
+      if (bookClaimStatus) bookClaimStatus.textContent = 'Заявка — 1–3 предложения.';
+      return;
+    }
+    const body = { world: state.world };
+    if (claimID) body.claim_id = claimID;
+    if (text) body.text = text;
+    if (bookClaimStatus) bookClaimStatus.textContent = 'Сохраняю…';
+    fetch('/api/book/claim/approve', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(body),
+    }).then(function (response) {
+      return response.json().catch(function () {
+        return {};
+      }).then(function (data) {
+        if (!response.ok) {
+          throw new Error((data && data.error && data.error.message) || String(response.status));
+        }
+        return data;
+      });
+    }).then(function (data) {
+      state.claim = data.claim || null;
+      state.proposal = data.proposal || null;
+      if (bookClaimText && state.claim) bookClaimText.value = state.claim.text;
+      renderClaimDrift(data.claim_drift);
+      if (bookClaimStatus) bookClaimStatus.textContent = 'Заявка утверждена.';
+      loadBookDigest();
+    }).catch(function (err) {
+      if (bookClaimStatus) bookClaimStatus.textContent = 'Не удалось утвердить: ' + err.message;
+    });
   }
 
   // --- Бэкенд ---
@@ -1039,6 +1150,7 @@
   bindGraphics();
   bindChatComposer();
   if (bookBackdrop) bookBackdrop.addEventListener('click', closeBook);
+  if (bookClaimApprove) bookClaimApprove.addEventListener('click', approveBookClaim);
   editorContent.addEventListener('input', updateWordCount);
   updateWordCount();
 

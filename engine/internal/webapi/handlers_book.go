@@ -20,13 +20,15 @@ import (
 // world_lexicon и book_chapters.
 
 const (
-	bookWindowPath   = "/api/book/window"
-	bookDigestPath   = "/api/book/digest"
-	bookCutsPath     = "/api/book/censor-cuts"
-	bookExportPath   = "/api/book/export"
-	bookEditsPath    = "/api/book/edits"
-	exportScopeBook  = "book"
-	exportScopeChapt = "chapter"
+	bookWindowPath       = "/api/book/window"
+	bookClaimPath        = "/api/book/claim"
+	bookClaimApprovePath = "/api/book/claim/approve"
+	bookDigestPath       = "/api/book/digest"
+	bookCutsPath         = "/api/book/censor-cuts"
+	bookExportPath       = "/api/book/export"
+	bookEditsPath        = "/api/book/edits"
+	exportScopeBook      = "book"
+	exportScopeChapt     = "chapter"
 )
 
 // openBookWriter открывает оперативную базу мира хэндлом core: правки игрока
@@ -53,6 +55,32 @@ type bookWindowResponse struct {
 	Chapter     *BookChapter      `json:"chapter"`
 	CensorCuts  []bookCutResponse `json:"censor_cuts"`
 	RawLog      []BookRawLogEntry `json:"raw_log"`
+}
+
+// bookClaimDTO — заявка книги в JSON окна: текст, статус и вектор смысла.
+type bookClaimDTO struct {
+	ID        int64  `json:"id"`
+	Text      string `json:"text"`
+	Status    string `json:"status"`
+	VectorID  int64  `json:"vector_id"`
+	CreatedAt string `json:"created_at"`
+}
+
+// bookClaimResponse — просмотр заявки книги (T-37-13): действующая заявка,
+// ждущее решения предложение и зазор «заявка ↔ книга» для полосы дайджеста.
+type bookClaimResponse struct {
+	World      string        `json:"world"`
+	Claim      *bookClaimDTO `json:"claim"`
+	Proposal   *bookClaimDTO `json:"proposal"`
+	ClaimDrift *float64      `json:"claim_drift,omitempty"`
+}
+
+// bookClaimApproveRequest — утверждение заявки: id предложения или заявки и
+// необязательный правленый текст (1–3 предложения).
+type bookClaimApproveRequest struct {
+	World   string `json:"world"`
+	ClaimID int64  `json:"claim_id"`
+	Text    string `json:"text"`
 }
 
 // bookCutResponse — одна правка Цензора «было → стало» (применённая или
@@ -159,6 +187,131 @@ func (sv *Service) handleBookWindow(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// handleBookClaim — GET /api/book/claim?world=<slug>: просмотр предложения
+// заявки и действующей заявки книги (T-37-13). Зазор «заявка ↔ книга» несёт
+// полоса дайджеста окна.
+func (sv *Service) handleBookClaim(w http.ResponseWriter, r *http.Request) {
+	slug := strings.TrimSpace(r.URL.Query().Get("world"))
+	if slug == "" {
+		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
+		return
+	}
+
+	h, err := sv.openBookReader(slug)
+	if err != nil {
+		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
+		return
+	}
+	defer h.Close()
+
+	out, err := readBookClaim(h, slug)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, codeInternal, "book claim failed")
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// handleBookClaimApprove — POST /api/book/claim/approve: утверждение
+// предложения и/или правка текста заявки (T-37-13). Заявка игрока без
+// claim_id пишется через SaveClaim со статусом approved и вектором смысла;
+// правленый текст с claim_id — новой утверждённой заявкой (ApproveClaimText).
+func (sv *Service) handleBookClaimApprove(w http.ResponseWriter, r *http.Request) {
+	var req bookClaimApproveRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, codeBadRequest, "bad claim body")
+		return
+	}
+	slug := strings.TrimSpace(req.World)
+	if slug == "" {
+		writeError(w, http.StatusBadRequest, codeBadRequest, "world slug required")
+		return
+	}
+	text := strings.TrimSpace(req.Text)
+	if req.ClaimID <= 0 && text == "" {
+		writeError(w, http.StatusBadRequest, codeBadRequest, "claim_id or text required")
+		return
+	}
+	if text != "" {
+		if err := textlimit.Check(textlimit.KindPlayerMessage, text, sv.Limits.PlayerMessage); err != nil {
+			writeError(w, http.StatusBadRequest, codeBadRequest, err.Error())
+			return
+		}
+	}
+
+	h, err := sv.openBookWriter(slug)
+	if err != nil {
+		writeError(w, http.StatusNotFound, codeNotFound, "world not found")
+		return
+	}
+	defer h.Close()
+
+	if req.ClaimID > 0 {
+		if _, err := book.ApproveClaimText(r.Context(), h, sv.Embedder, req.ClaimID, text); err != nil {
+			writeClaimError(w, err)
+			return
+		}
+	} else {
+		if _, err := book.SaveClaim(r.Context(), h, sv.Embedder, text, book.ClaimApproved); err != nil {
+			writeClaimError(w, err)
+			return
+		}
+	}
+
+	out, err := readBookClaim(h, slug)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, codeInternal, "book claim failed")
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// readBookClaim собирает ответ заявки книги: действующую заявку, предложение
+// и зазор «заявка ↔ книга» (без векторов глав зазор не показывается).
+func readBookClaim(h *db.Handle, slug string) (bookClaimResponse, error) {
+	out := bookClaimResponse{World: slug}
+	if cur, err := book.CurrentClaim(h); err == nil {
+		dto := claimDTO(cur)
+		out.Claim = &dto
+		if drift, err := book.ClaimDrift(h, cur.ID); err == nil {
+			out.ClaimDrift = &drift
+		}
+	} else if !errors.Is(err, book.ErrNoClaim) {
+		return bookClaimResponse{}, err
+	}
+	if prop, err := book.ProposedClaim(h); err == nil {
+		dto := claimDTO(prop)
+		out.Proposal = &dto
+	} else if !errors.Is(err, book.ErrNoClaim) {
+		return bookClaimResponse{}, err
+	}
+	return out, nil
+}
+
+// claimDTO — проекция доменной заявки на JSON-контракт webapi.
+func claimDTO(c book.Claim) bookClaimDTO {
+	return bookClaimDTO{
+		ID:        c.ID,
+		Text:      c.Text,
+		Status:    string(c.Status),
+		VectorID:  c.VectorID,
+		CreatedAt: c.CreatedAt,
+	}
+}
+
+// writeClaimError — отказы маршрута заявки: не 1–3 предложения — 400,
+// заявка не найдена — 404, остальное — 500.
+func writeClaimError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, book.ErrClaimSentences):
+		writeError(w, http.StatusBadRequest, codeBadRequest, err.Error())
+	case errors.Is(err, book.ErrClaimNotFound):
+		writeError(w, http.StatusNotFound, codeNotFound, err.Error())
+	default:
+		writeError(w, http.StatusInternalServerError, codeInternal, "book claim failed")
+	}
 }
 
 // handleBookDigest — GET /api/book/digest?world=<slug>: полоса дайджеста окна.

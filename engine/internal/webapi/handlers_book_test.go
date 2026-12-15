@@ -1,8 +1,11 @@
 package webapi
 
 import (
+	"context"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,7 +13,9 @@ import (
 	"strings"
 	"testing"
 
+	"tns65/internal/book"
 	"tns65/internal/db"
+	"tns65/internal/testkit"
 )
 
 // seedBookWorld создаёт базу мира alpha по раскладке <root>/worlds/<slug>/<slug>.db,
@@ -157,6 +162,183 @@ func TestBookWindow(t *testing.T) {
 	}
 	if out.DigestState != "digest" || out.Digest != "Дайджест 2." {
 		t.Fatalf("digest = (%q, %q), want (digest, Дайджест 2.)", out.DigestState, out.Digest)
+	}
+}
+
+// seedBookClaim пишет заявку книги с вектором смысла (owner_table='book_claim')
+// писателем core и возвращает её id.
+func seedBookClaim(t *testing.T, path, text string, status book.ClaimStatus, embed *testkit.FakeEmbed) int64 {
+	t.Helper()
+	core, err := db.OpenWriterAs(path, db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(core): %v", err)
+	}
+	defer core.Close()
+	claim, err := book.SaveClaim(context.Background(), core, embed, text, status)
+	if err != nil {
+		t.Fatalf("SaveClaim(%s): %v", status, err)
+	}
+	return claim.ID
+}
+
+// seedBookChapterVector пишет вектор смысла опубликованной главы
+// (owner_table='book_chapters') — вход зазора «заявка ↔ книга».
+func seedBookChapterVector(t *testing.T, path string, chapterID int64, text string, embed *testkit.FakeEmbed) {
+	t.Helper()
+	vec, err := embed.Embed(context.Background(), text)
+	if err != nil {
+		t.Fatalf("Embed главы: %v", err)
+	}
+	buf := make([]byte, len(vec)*4)
+	for i, v := range vec {
+		binary.LittleEndian.PutUint32(buf[i*4:], math.Float32bits(v))
+	}
+	core, err := db.OpenWriterAs(path, db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(core): %v", err)
+	}
+	defer core.Close()
+	if _, err := core.Exec("vectors",
+		`INSERT INTO vectors (owner_table, owner_id, model, dim, lang, source_text, vec, created_at)
+		 VALUES ('book_chapters', ?, 'bge-m3', 1024, 'ru', ?, ?, '2026-01-01T00:00:00Z')`,
+		chapterID, text, buf); err != nil {
+		t.Fatalf("INSERT vectors главы: %v", err)
+	}
+}
+
+// TestBookClaim — «Проверка» T-37-13: предложение заявки просматривается,
+// утверждается и правится; утверждённая заявка даёт зазор «заявка ↔ книга» в
+// полосе дайджеста окна.
+func TestBookClaim(t *testing.T) {
+	path := seedBookWorld(t)
+	embed := testkit.NewFakeEmbed()
+	oldEmbed := testSvc.Embedder
+	testSvc.Embedder = embed
+	t.Cleanup(func() { testSvc.Embedder = oldEmbed })
+
+	chapterText := "Текст первой главы."
+	ch := seedBookChapter(t, path, 1, "Глава 1", chapterText, "Дайджест 1.")
+	seedBookChapterVector(t, path, ch, chapterText, embed)
+	proposalText := "Герой ищет дорогу домой. Путь его лежит через кольцо гор."
+	propID := seedBookClaim(t, path, proposalText, book.ClaimProposed, embed)
+
+	// GET /api/book/claim: предложение видно, действующей заявки и зазора нет.
+	rr := bookRequest(t, testSvc.handleBookClaim, bookClaimPath+"?world=alpha")
+	if rr.Code != http.StatusOK {
+		t.Fatalf("GET %s: status = %d, want 200; body=%s", bookClaimPath, rr.Code, rr.Body.String())
+	}
+	var view bookClaimResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &view); err != nil {
+		t.Fatalf("bad JSON: %v (body=%s)", err, rr.Body.String())
+	}
+	if view.World != "alpha" {
+		t.Fatalf("world = %q, want alpha", view.World)
+	}
+	if view.Claim != nil {
+		t.Fatalf("claim = %+v, want nil до утверждения", view.Claim)
+	}
+	if view.Proposal == nil || view.Proposal.ID != propID || view.Proposal.Text != proposalText || view.Proposal.Status != "proposed" {
+		t.Fatalf("proposal = %+v, want предложение %d", view.Proposal, propID)
+	}
+	if view.ClaimDrift != nil {
+		t.Fatalf("claim_drift = %v, want nil без утверждённой заявки", *view.ClaimDrift)
+	}
+
+	// POST /api/book/claim/approve: предложение утверждается, зазор появляется.
+	body := fmt.Sprintf(`{"world":"alpha","claim_id":%d}`, propID)
+	rr = bookPost(t, testSvc.handleBookClaimApprove, bookClaimApprovePath, body)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("POST %s: status = %d, want 200; body=%s", bookClaimApprovePath, rr.Code, rr.Body.String())
+	}
+	var approved bookClaimResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &approved); err != nil {
+		t.Fatalf("bad JSON: %v (body=%s)", err, rr.Body.String())
+	}
+	if approved.Claim == nil || approved.Claim.ID != propID || approved.Claim.Text != proposalText || approved.Claim.Status != "approved" {
+		t.Fatalf("claim = %+v, want утверждённое предложение %d", approved.Claim, propID)
+	}
+	if approved.Proposal != nil {
+		t.Fatalf("proposal = %+v, want nil после утверждения", approved.Proposal)
+	}
+	if approved.ClaimDrift == nil || *approved.ClaimDrift < 0 {
+		t.Fatalf("claim_drift = %v, want зазор >= 0", approved.ClaimDrift)
+	}
+
+	// Полоса дайджеста окна показывает зазор утверждённой заявки.
+	rr = bookRequest(t, testSvc.handleBookDigest, bookDigestPath+"?world=alpha")
+	if rr.Code != http.StatusOK {
+		t.Fatalf("GET %s: status = %d, want 200; body=%s", bookDigestPath, rr.Code, rr.Body.String())
+	}
+	var digest bookDigestResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &digest); err != nil {
+		t.Fatalf("bad JSON digest: %v", err)
+	}
+	if digest.ClaimDrift == nil || *digest.ClaimDrift != *approved.ClaimDrift {
+		t.Fatalf("digest claim_drift = %v, want %v", digest.ClaimDrift, *approved.ClaimDrift)
+	}
+
+	// Правка текста: пишет новую утверждённую заявку с вектором смысла.
+	editedText := "Герой возвращается домой. Дорога ведёт через лес."
+	body = fmt.Sprintf(`{"world":"alpha","claim_id":%d,"text":%q}`, propID, editedText)
+	rr = bookPost(t, testSvc.handleBookClaimApprove, bookClaimApprovePath, body)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("POST %s (правка): status = %d, want 200; body=%s", bookClaimApprovePath, rr.Code, rr.Body.String())
+	}
+	var edited bookClaimResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &edited); err != nil {
+		t.Fatalf("bad JSON: %v (body=%s)", err, rr.Body.String())
+	}
+	if edited.Claim == nil || edited.Claim.ID == propID || edited.Claim.Text != editedText || edited.Claim.Status != "approved" {
+		t.Fatalf("claim = %+v, want новую утверждённую заявку %q", edited.Claim, editedText)
+	}
+	if edited.Claim.VectorID <= 0 {
+		t.Fatalf("vector_id = %d, want > 0", edited.Claim.VectorID)
+	}
+	if edited.Proposal != nil {
+		t.Fatalf("proposal = %+v, want nil после правки", edited.Proposal)
+	}
+	if edited.ClaimDrift == nil || *edited.ClaimDrift < 0 {
+		t.Fatalf("claim_drift = %v, want зазор >= 0 после правки", edited.ClaimDrift)
+	}
+
+	// Заявка игрока без предложения: текст пишется сразу утверждённым.
+	writtenText := "Новая заявка игрока. Второе предложение."
+	body = fmt.Sprintf(`{"world":"alpha","text":%q}`, writtenText)
+	rr = bookPost(t, testSvc.handleBookClaimApprove, bookClaimApprovePath, body)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("POST %s (текст игрока): status = %d, want 200; body=%s", bookClaimApprovePath, rr.Code, rr.Body.String())
+	}
+	var written bookClaimResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &written); err != nil {
+		t.Fatalf("bad JSON: %v (body=%s)", err, rr.Body.String())
+	}
+	if written.Claim == nil || written.Claim.Text != writtenText || written.Claim.Status != "approved" {
+		t.Fatalf("claim = %+v, want утверждённую заявку игрока %q", written.Claim, writtenText)
+	}
+
+	// Отказы: тело, мир, текст, id и отсутствие мира.
+	if rr := bookRequest(t, testSvc.handleBookClaim, bookClaimPath); rr.Code != http.StatusBadRequest {
+		t.Fatalf("GET без слага: status = %d, want 400", rr.Code)
+	}
+	if rr := bookRequest(t, testSvc.handleBookClaim, bookClaimPath+"?world=nope"); rr.Code != http.StatusNotFound {
+		t.Fatalf("GET несуществующего мира: status = %d, want 404", rr.Code)
+	}
+	cases := []struct {
+		name string
+		body string
+		want int
+	}{
+		{"bad json", `{`, http.StatusBadRequest},
+		{"no world", fmt.Sprintf(`{"claim_id":%d}`, propID), http.StatusBadRequest},
+		{"nothing to approve", `{"world":"alpha"}`, http.StatusBadRequest},
+		{"too many sentences", `{"world":"alpha","text":"Раз. Два. Три. Четыре."}`, http.StatusBadRequest},
+		{"unknown claim", `{"world":"alpha","claim_id":9999}`, http.StatusNotFound},
+		{"no world file", `{"world":"nope","text":"Одна заявка."}`, http.StatusNotFound},
+	}
+	for _, c := range cases {
+		if rr := bookPost(t, testSvc.handleBookClaimApprove, bookClaimApprovePath, c.body); rr.Code != c.want {
+			t.Errorf("%s: status = %d, want %d; body=%s", c.name, rr.Code, c.want, rr.Body.String())
+		}
 	}
 }
 

@@ -76,6 +76,8 @@ func (sv *Service) routeSpecs() []routeSpec {
 		{method: http.MethodGet, path: "/api/state", handle: sv.handleChatState},
 		{method: http.MethodPost, path: "/api/scene/", handle: sv.handleChatSignal},
 		{method: http.MethodGet, path: bookWindowPath, handle: sv.handleBookWindow},
+		{method: http.MethodGet, path: bookClaimPath, handle: sv.handleBookClaim},
+		{method: http.MethodPost, path: bookClaimApprovePath, handle: sv.handleBookClaimApprove},
 		{method: http.MethodGet, path: bookDigestPath, handle: sv.handleBookDigest},
 		{method: http.MethodGet, path: bookCutsPath, handle: sv.handleBookCuts},
 		{method: http.MethodGet, path: bookExportPath, handle: sv.handleBookExport},
