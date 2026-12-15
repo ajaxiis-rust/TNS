@@ -64,8 +64,10 @@ func CanPublish(h *db.Handle, chapterID int64) bool {
 		return false
 	}
 
-	// Правки прогнаны через Цензора (T-07-05): версия edited_by='player'.
-	if !exists(h, `SELECT 1 FROM book_text WHERE chapter_id = ? AND edited_by = 'player'`, chapterID) {
+	// Правки прогнаны через Цензора (T-07-05): версия edited_by='player',
+	// прошедшая контур правок (censor_passed=1, T-37-14); запись в обход
+	// Цензора гейт не публикует.
+	if !exists(h, `SELECT 1 FROM book_text WHERE chapter_id = ? AND edited_by = 'player' AND censor_passed = 1`, chapterID) {
 		return false
 	}
 

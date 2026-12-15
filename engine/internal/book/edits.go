@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 	"unicode"
@@ -251,12 +252,19 @@ func foldWord(s string) string {
 // ErrChapterNotFound — главы с таким id нет в книге мира.
 var ErrChapterNotFound = errors.New("book: глава не найдена")
 
+// ErrCensorRejected — сохранение полного текста отклонено Цензором правок
+// (T-37-14, D-210): допустимы только правки орфографии/пунктуации.
+var ErrCensorRejected = errors.New("book: только правки орфографии/пунктуации")
+
 // SaveChapterText сохраняет полный текст главы версией игрока (T-32-01,
 // рабочее пространство): версия = максимальная + 1, edited_by='player',
-// published=0 — тот же контур, что у правок T-27-01. После записи глава
-// проходит гейт публикации (T-26-08), когда эмбеддер подключён; держащий гейт
-// ошибкой не считается — глава опубликуется, когда сложатся прочие условия.
-// Возвращает номер записанной версии.
+// published=0 — тот же контур, что у правок T-27-01. Полный текст проходит тот
+// же Цензор правок (workshop.Validate), что и правки 1:1: допустимы только
+// орфография/пунктуация, переписывание прозы — брак с подсказкой (T-37-14,
+// D-210). Эпилог (kind='epilogue') минует Цензор: чистое авторство игрока.
+// После записи глава проходит гейт публикации (T-26-08), когда эмбеддер
+// подключён; держащий гейт ошибкой не считается — глава опубликуется, когда
+// сложатся прочие условия. Возвращает номер записанной версии.
 func SaveChapterText(h *db.Handle, chapterID int64, text string, embedder models.Embedder) (int64, error) {
 	if h == nil {
 		return 0, errors.New("book: нет хэндла мира")
@@ -268,12 +276,29 @@ func SaveChapterText(h *db.Handle, chapterID int64, text string, embedder models
 		return 0, errors.New("book: пустой текст главы")
 	}
 
-	var one int
-	if err := h.QueryRow(`SELECT 1 FROM book_chapters WHERE id = ?`, chapterID).Scan(&one); err != nil {
+	var kind string
+	if err := h.QueryRow(`SELECT kind FROM book_chapters WHERE id = ?`, chapterID).Scan(&kind); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return 0, ErrChapterNotFound
 		}
 		return 0, err
+	}
+
+	// Диф полного текста — против текущей версии главы; Цензор правок сверяет
+	// слова 1:1. Эпилог пишется без Цензора (CB-13).
+	var before string
+	err := h.QueryRow(
+		`SELECT text FROM book_text WHERE chapter_id = ? ORDER BY version DESC LIMIT 1`,
+		chapterID).Scan(&before)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, err
+	}
+	censorPassed := 0
+	if kind != string(KindEpilogue) {
+		if ok, reason := workshop.Validate(h, before, text); !ok {
+			return 0, fmt.Errorf("%w: %s", ErrCensorRejected, reason)
+		}
+		censorPassed = 1
 	}
 
 	var maxVersion int64
@@ -283,8 +308,8 @@ func SaveChapterText(h *db.Handle, chapterID int64, text string, embedder models
 	version := maxVersion + 1
 	if err := h.Tx(db.WriterCore, func(tx *db.Tx) error {
 		_, err := tx.Exec("book_text",
-			`INSERT INTO book_text (chapter_id, version, text, edited_by, published) VALUES (?, ?, ?, 'player', 0)`,
-			chapterID, version, text)
+			`INSERT INTO book_text (chapter_id, version, text, edited_by, published, censor_passed) VALUES (?, ?, ?, 'player', 0, ?)`,
+			chapterID, version, text, censorPassed)
 		return err
 	}); err != nil {
 		return 0, err
@@ -327,7 +352,7 @@ func writePlayerEdits(h *db.Handle, chapterID, nextVersion int64, text, newDiges
 		}
 
 		if _, err := tx.Exec("book_text",
-			`INSERT INTO book_text (chapter_id, version, text, edited_by, published) VALUES (?, ?, ?, 'player', 0)`,
+			`INSERT INTO book_text (chapter_id, version, text, edited_by, published, censor_passed) VALUES (?, ?, ?, 'player', 0, 1)`,
 			chapterID, nextVersion, text); err != nil {
 			return err
 		}

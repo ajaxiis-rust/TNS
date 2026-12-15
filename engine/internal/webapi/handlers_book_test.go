@@ -103,7 +103,7 @@ func seedBookChapter(t *testing.T, path string, day int64, title, text, digest s
 		t.Fatalf("LastInsertId: %v", err)
 	}
 	if _, err := core.Exec("book_text",
-		`INSERT INTO book_text (chapter_id, version, text, edited_by, published) VALUES (?, 3, ?, 'player', 1)`,
+		`INSERT INTO book_text (chapter_id, version, text, edited_by, published, censor_passed) VALUES (?, 3, ?, 'player', 1, 1)`,
 		id, text); err != nil {
 		t.Fatalf("INSERT book_text: %v", err)
 	}

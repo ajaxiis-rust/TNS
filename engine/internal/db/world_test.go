@@ -72,13 +72,14 @@ func TestWorldSchema(t *testing.T) {
 	// мира — одиннадцатой, счётчики дрейфа — двенадцатой, пересборка профиля
 	// игрока — тринадцатой, категория банка заявки — четырнадцатой, UNIQUE имени
 	// места — пятнадцатой, поля очереди мастерской — шестнадцатой, удаление
-	// priority/step — семнадцатой (user_version == 17).
+	// priority/step — семнадцатой, пометка Цензора правок — восемнадцатой
+	// (user_version == 18).
 	var uv int
 	if err := w.QueryRow(`PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("PRAGMA user_version: %v", err)
 	}
-	if uv != 17 {
-		t.Errorf("user_version = %d, want 17", uv)
+	if uv != 18 {
+		t.Errorf("user_version = %d, want 18", uv)
 	}
 
 	type migration struct {
@@ -99,7 +100,7 @@ func TestWorldSchema(t *testing.T) {
 	}
 	mrows.Close()
 
-	wantMigs := []migration{{1, "0001_init"}, {2, "0002_vectors"}, {3, "0003_workshop_queue"}, {4, "0004_saw"}, {5, "0005_scene_signals"}, {6, "0006_paganel"}, {7, "0007_book_wakeup"}, {8, "0008_book_deepread"}, {9, "0009_book_claim"}, {10, "0010_book_epilogue"}, {11, "0011_world_lexicon"}, {12, "0012_structural_drift"}, {13, "0013_player_profile"}, {14, "0014_book_claim_kind"}, {15, "0015_places_name_unique"}, {16, "0016_workshop_queue_fields"}, {17, "0017_workshop_queue_drop"}}
+	wantMigs := []migration{{1, "0001_init"}, {2, "0002_vectors"}, {3, "0003_workshop_queue"}, {4, "0004_saw"}, {5, "0005_scene_signals"}, {6, "0006_paganel"}, {7, "0007_book_wakeup"}, {8, "0008_book_deepread"}, {9, "0009_book_claim"}, {10, "0010_book_epilogue"}, {11, "0011_world_lexicon"}, {12, "0012_structural_drift"}, {13, "0013_player_profile"}, {14, "0014_book_claim_kind"}, {15, "0015_places_name_unique"}, {16, "0016_workshop_queue_fields"}, {17, "0017_workshop_queue_drop"}, {18, "0018_book_text_censor_passed"}}
 	if !slices.Equal(gotMigs, wantMigs) {
 		t.Errorf("schema_migrations = %v, want %v", gotMigs, wantMigs)
 	}
@@ -357,7 +358,11 @@ func TestWorldSchema(t *testing.T) {
 	}
 
 	// 14. Контракт DDL эпилога и меток пиков (T-07-13): колонки book_peaks и
-	// CHECK kind IN ('scene','chapter').
+	// CHECK kind IN ('scene','chapter'). Миграция 0018 (T-37-14) добавляет
+	// book_text.censor_passed с умолчанием 0.
+	if got := colsOf(t, w, "book_text"); !slices.Equal(got, []string{"id", "chapter_id", "version", "text", "edited_by", "published", "censor_passed"}) {
+		t.Errorf("book_text columns = %v", got)
+	}
 	if got := colsOf(t, w, "book_peaks"); !slices.Equal(got, []string{"id", "chapter_id", "scene_id", "kind", "note", "created_at"}) {
 		t.Errorf("book_peaks columns = %v", got)
 	}

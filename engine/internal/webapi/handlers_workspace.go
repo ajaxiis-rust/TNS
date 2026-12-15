@@ -210,6 +210,10 @@ func (sv *Service) handleBookSave(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, codeNotFound, "chapter not found")
 		return
 	}
+	if errors.Is(err, book.ErrCensorRejected) {
+		writeError(w, http.StatusBadRequest, codeBadRequest, err.Error())
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, codeInternal, "chapter save failed")
 		return

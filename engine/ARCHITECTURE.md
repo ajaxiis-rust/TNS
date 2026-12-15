@@ -77,6 +77,7 @@
 | 0015_places_name_unique | world | T-24-01 |
 | 0016_workshop_queue_fields | world | T-28-01 |
 | 0017_workshop_queue_drop | world | T-28-04 |
+| 0018_book_text_censor_passed | world | T-37-14 |
 
 Общая миграция `0002_vectors` (shared) подключается к базам base и world; с
 T-14-02 — и к literary: векторы разбора лежат в литературной базе (D-20.2).

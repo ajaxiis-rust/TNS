@@ -22,11 +22,11 @@ const (
 )
 
 // insertPlayerVersion помечает текст главы правкой игрока, прошедшей Цензора
-// (edited_by='player', T-07-05).
+// (edited_by='player', censor_passed=1, T-07-05, T-37-14).
 func insertPlayerVersion(t *testing.T, h *db.Handle, chapterID int64, text string) {
 	t.Helper()
 	if _, err := h.Exec("book_text",
-		`INSERT INTO book_text (chapter_id, version, text, edited_by, published) VALUES (?, 3, ?, 'player', 0)`,
+		`INSERT INTO book_text (chapter_id, version, text, edited_by, published, censor_passed) VALUES (?, 3, ?, 'player', 0, 1)`,
 		chapterID, text); err != nil {
 		t.Fatalf("INSERT book_text (player): %v", err)
 	}
@@ -154,6 +154,34 @@ func TestPublishGate(t *testing.T) {
 		}
 		if err := Process(context.Background(), world, testkit.NewFakeEmbed(), ch.ID); !errors.Is(err, ErrChapterNotProcessed) {
 			t.Fatalf("Process(без Цензора) = %v, want ErrChapterNotProcessed", err)
+		}
+	})
+
+	t.Run("ложен при версии игрока вне Цензора", func(t *testing.T) {
+		world := newBookWorld(t)
+		sessionID := insertOpenSession(t, world)
+		ch := insertOpenChapter(t, world, sessionID)
+		insertJournal(t, world, sessionID)
+		if err := ch.Close(world, "2026-10-27T22:00:00Z"); err != nil {
+			t.Fatalf("Close: %v", err)
+		}
+		if err := AssembleChapter(world, ch); err != nil {
+			t.Fatalf("AssembleChapter: %v", err)
+		}
+		insertEditorVersion(t, world, ch.ID, gateEditorText)
+		setChapterDigest(t, world, ch.ID, gateDigest)
+		// Строка игрока в обход Цензора: censor_passed=0 по умолчанию (D-210).
+		if _, err := world.Exec("book_text",
+			`INSERT INTO book_text (chapter_id, version, text, edited_by, published) VALUES (?, 3, ?, 'player', 0)`,
+			ch.ID, gatePlayerText); err != nil {
+			t.Fatalf("INSERT book_text (player без Цензора): %v", err)
+		}
+
+		if CanPublish(world, ch.ID) {
+			t.Fatal("CanPublish = true при версии игрока вне Цензора, want false")
+		}
+		if err := Process(context.Background(), world, testkit.NewFakeEmbed(), ch.ID); !errors.Is(err, ErrChapterNotProcessed) {
+			t.Fatalf("Process(вне Цензора) = %v, want ErrChapterNotProcessed", err)
 		}
 	})
 

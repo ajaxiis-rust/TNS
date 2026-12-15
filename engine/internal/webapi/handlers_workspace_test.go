@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 
+	"tns65/internal/book"
 	"tns65/internal/db"
 )
 
@@ -106,13 +108,15 @@ func TestWorkspaceChapter(t *testing.T) {
 	}
 }
 
-// TestWorkspaceSave — «Проверка» T-32-01: полный текст главы пишется новой
-// версией игрока; пустой текст и несуществующая глава отклоняются.
+// TestWorkspaceSave — «Проверка» T-32-01 и T-37-14: полный текст главы проходит
+// Цензор правок (орфография/пунктуация — можно, переписывание прозы — брак),
+// пишется новой версией игрока с censor_passed=1; пустой текст и
+// несуществующая глава отклоняются.
 func TestWorkspaceSave(t *testing.T) {
 	path := seedBookWorld(t)
 	chapterID := seedBookChapter(t, path, 1, "Глава 1", "Текст первой главы.", "Дайджест 1.")
 
-	body := fmt.Sprintf(`{"world":"alpha","chapter_id":%d,"text":"Новый полный текст главы."}`, chapterID)
+	body := fmt.Sprintf(`{"world":"alpha","chapter_id":%d,"text":"Текст первой главы!"}`, chapterID)
 	rr := mcpRequest(t, testSvc.handleBookSave, http.MethodPost, bookSavePath, []byte(body), "application/json")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("POST %s: status = %d, want 200; body=%s", bookSavePath, rr.Code, rr.Body.String())
@@ -131,14 +135,31 @@ func TestWorkspaceSave(t *testing.T) {
 	}
 	defer core.Close()
 	var text, editedBy string
-	var published int
+	var published, censorPassed int
 	if err := core.QueryRow(
-		`SELECT text, edited_by, published FROM book_text WHERE chapter_id = ? AND version = 4`,
-		chapterID).Scan(&text, &editedBy, &published); err != nil {
+		`SELECT text, edited_by, published, censor_passed FROM book_text WHERE chapter_id = ? AND version = 4`,
+		chapterID).Scan(&text, &editedBy, &published, &censorPassed); err != nil {
 		t.Fatalf("SELECT book_text v4: %v", err)
 	}
-	if text != "Новый полный текст главы." || editedBy != "player" || published != 0 {
-		t.Fatalf("версия 4 = (%q, %q, %d), want (Новый полный текст главы., player, 0)", text, editedBy, published)
+	if text != "Текст первой главы!" || editedBy != "player" || published != 0 || censorPassed != 1 {
+		t.Fatalf("версия 4 = (%q, %q, %d, %d), want (Текст первой главы!, player, 0, 1)", text, editedBy, published, censorPassed)
+	}
+
+	// Переписывание прозы через POST /api/book/save — брак Цензора правок.
+	rewriteBody := fmt.Sprintf(`{"world":"alpha","chapter_id":%d,"text":"Новый полный текст главы."}`, chapterID)
+	rr = mcpRequest(t, testSvc.handleBookSave, http.MethodPost, bookSavePath, []byte(rewriteBody), "application/json")
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("переписывание прозы: status = %d, want 400; body=%s", rr.Code, rr.Body.String())
+	}
+	if !strings.Contains(rr.Body.String(), "только правки орфографии/пунктуации") {
+		t.Fatalf("брак Цензора: body=%s, want подсказку", rr.Body.String())
+	}
+	var maxVersion int64
+	if err := core.QueryRow(`SELECT COALESCE(MAX(version), 0) FROM book_text WHERE chapter_id = ?`, chapterID).Scan(&maxVersion); err != nil {
+		t.Fatalf("SELECT MAX(version): %v", err)
+	}
+	if maxVersion != 4 {
+		t.Fatalf("MAX(version) после брака = %d, want 4 (брак не пишется)", maxVersion)
 	}
 
 	emptyBody := fmt.Sprintf(`{"world":"alpha","chapter_id":%d,"text":"  "}`, chapterID)
@@ -151,6 +172,37 @@ func TestWorkspaceSave(t *testing.T) {
 	}
 	if rr := mcpRequest(t, testSvc.handleBookSave, http.MethodPost, bookSavePath, []byte(`{`), "application/json"); rr.Code != http.StatusBadRequest {
 		t.Fatalf("битое тело: status = %d, want 400", rr.Code)
+	}
+}
+
+// TestWorkspaceSaveEpilogue — «Проверка» T-37-14: эпилог (kind='epilogue')
+// через POST /api/book/save сохраняется без Цензора правок.
+func TestWorkspaceSaveEpilogue(t *testing.T) {
+	path := seedBookWorld(t)
+	core, err := db.OpenWriterAs(path, db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(core): %v", err)
+	}
+	ep, err := book.SaveEpilogue(core, "Эпилог", "Старый текст эпилога.")
+	if err != nil {
+		core.Close()
+		t.Fatalf("SaveEpilogue: %v", err)
+	}
+	if err := core.Close(); err != nil {
+		t.Fatalf("Close(core): %v", err)
+	}
+
+	body := fmt.Sprintf(`{"world":"alpha","chapter_id":%d,"text":"Совершенно новый текст эпилога игрока."}`, ep.ID)
+	rr := mcpRequest(t, testSvc.handleBookSave, http.MethodPost, bookSavePath, []byte(body), "application/json")
+	if rr.Code != http.StatusOK {
+		t.Fatalf("POST %s (эпилог): status = %d, want 200; body=%s", bookSavePath, rr.Code, rr.Body.String())
+	}
+	var out workspaceSaveResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
+		t.Fatalf("bad JSON: %v", err)
+	}
+	if out.Version != 2 {
+		t.Fatalf("версия эпилога = %d, want 2", out.Version)
 	}
 }
 
