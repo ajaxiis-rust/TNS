@@ -51,9 +51,11 @@ func (w Whitelist) Allows(addr netip.AddrPort) bool {
 	return ok
 }
 
-// Socket — слушающий сокет процесса ядра или его ребёнка.
+// Socket — слушающий сокет процесса ядра или его ребёнка; Foreign — слушатель
+// чужого процесса (D-211).
 type Socket struct {
-	Addr netip.AddrPort
+	Addr    netip.AddrPort
+	Foreign bool
 }
 
 // Result — решение гейта.
@@ -67,6 +69,14 @@ type Result struct {
 func Evaluate(wl Whitelist, sockets []Socket) Result {
 	res := Result{}
 	for _, s := range sockets {
+		if s.Foreign {
+			// D-211: чужой слушатель на порту белого списка займёт порт ядра —
+			// отказ старта кодом 3; чужие сокеты вне списка гейту безразличны.
+			if _, ok := wl.ports[s.Addr.Port()]; ok {
+				res.Denied = append(res.Denied, s)
+			}
+			continue
+		}
 		if !wl.Allows(s.Addr) {
 			res.Denied = append(res.Denied, s)
 		}

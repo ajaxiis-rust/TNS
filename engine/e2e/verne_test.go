@@ -335,6 +335,10 @@ func TestVerne(t *testing.T) {
 		t.Fatal("коридоров в базе 0: движение героя не записало коридор (D-204)")
 	}
 
+	// Порт-гейт (T-37-16/D-211): чужой слушатель на белом порте — отказ старта
+	// кодом 3 с событием portgate.deny, а не падение Listen с кодом 1.
+	verneForeignListenerDenied(t, bin, srv.URL)
+
 	// Заявка книги (T-37-13): предложение просматривается, утверждается и
 	// правится; полоса дайджеста показывает зазор «заявка ↔ книга».
 	verneSeedPublishedChapter(t, worldDB)
@@ -739,6 +743,42 @@ func verneLaunchCore(t *testing.T, dir, bin, slotURL string, port int) (*verneCo
 			return nil, fmt.Errorf("ядро не поднялось на %s\n%s", addr, verneLogTail(logPath))
 		}
 		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// verneForeignListenerDenied — T-37-16/D-211: чужой слушатель на порту белого
+// списка — отказ старта кодом 3 и событие portgate.deny. Слушатель открыт в
+// процессе теста: для ядра-потомка он чужой (не ядро и не его потомок).
+func verneForeignListenerDenied(t *testing.T, bin, slotURL string) {
+	t.Helper()
+	dir := t.TempDir()
+	raw, err := os.ReadFile(filepath.Join(verneEngineRoot(t), "config.yaml"))
+	if err != nil {
+		t.Fatalf("config.yaml: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), raw, 0o644); err != nil {
+		t.Fatalf("config.yaml прогона: %v", err)
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("чужой слушатель: %v", err)
+	}
+	defer l.Close()
+	port := l.Addr().(*net.TCPAddr).Port
+	verneSetWebPort(t, dir, port)
+
+	_, stderr, code := verneRun(t, dir, bin, "--fake-clock", "--fake-embed", "--fake-slot", slotURL)
+	if code != 3 {
+		t.Fatalf("старт с чужим слушателем на порту %d: код %d, want 3 (ExitDeny)\nstderr=%s", port, code, stderr)
+	}
+	jpath := filepath.Join(dir, "state", "journal", "engine.log")
+	jraw, err := os.ReadFile(jpath)
+	if err != nil {
+		t.Fatalf("журнал ядра %s: %v", jpath, err)
+	}
+	addr := fmt.Sprintf("127.0.0.1:%d", port)
+	if !strings.Contains(string(jraw), "portgate.deny") || !strings.Contains(string(jraw), addr) {
+		t.Fatalf("в журнале нет portgate.deny для чужого слушателя %s:\n%s", addr, jraw)
 	}
 }
 

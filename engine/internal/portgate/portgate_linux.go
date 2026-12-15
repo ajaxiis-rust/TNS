@@ -17,9 +17,10 @@ func init() {
 	platformCollect = collectLinux
 }
 
-// collectLinux собирает слушающие сокеты процессов ядра и его детей: читает
-// /proc/net/tcp, tcp6, udp и udp6, оставляет записи со state LISTEN (0A) для
-// TCP и привязанные, но не подключённые сокеты для UDP; inode каждого сокета
+// collectLinux собирает слушающие сокеты процессов ядра и его детей, а также
+// чужих TCP-слушателей на портах белого списка (D-211): читает /proc/net/tcp,
+// tcp6, udp и udp6, оставляет записи со state LISTEN (0A) для TCP и
+// привязанные, но не подключённые сокеты для UDP; inode каждого сокета
 // привязывается к ядру или его детям через /proc/<pid>/fd (D-140).
 func collectLinux() ([]Socket, error) {
 	ours := ourInodes()
@@ -41,7 +42,20 @@ func collectLinux() ([]Socket, error) {
 		return nil, err
 	}
 
-	return matchSockets(string(tcp), string(tcp6), string(udp), string(udp6), ours), nil
+	return collectFromProc(string(tcp), string(tcp6), string(udp), string(udp6), ours), nil
+}
+
+// collectFromProc собирает сокеты из содержимого файлов /proc: свои — по
+// списку inode ours, чужие TCP-слушатели — с флагом Foreign (D-211).
+func collectFromProc(tcp, tcp6, udp, udp6 string, ours map[uint64]struct{}) []Socket {
+	out := matchSockets(tcp, tcp6, udp, udp6, ours)
+	for _, addr := range parseProcNetForeign(tcp, ours) {
+		out = append(out, Socket{Addr: addr, Foreign: true})
+	}
+	for _, addr := range parseProcNetForeign(tcp6, ours) {
+		out = append(out, Socket{Addr: addr, Foreign: true})
+	}
+	return out
 }
 
 // matchSockets объединяет записи /proc/net/tcp, tcp6, udp и udp6, оставляя
@@ -68,6 +82,25 @@ func matchSockets(tcp, tcp6, udp, udp6 string, ours map[uint64]struct{}) []Socke
 // берутся только строки со state LISTEN (0A); для UDP — только не подключённые
 // сокеты (нулевой rem_address).
 func parseProcNet(data string, ours map[uint64]struct{}, listenOnly bool) []netip.AddrPort {
+	return parseProcNetFilter(data, listenOnly, func(inode uint64) bool {
+		_, ok := ours[inode]
+		return ok
+	})
+}
+
+// parseProcNetForeign разбирает содержимое /proc/net/tcp или tcp6: возвращает
+// слушающие сокеты чужих процессов (inode вне ours) — по ним гейт узнаёт
+// занятый порт белого списка (D-211).
+func parseProcNetForeign(data string, ours map[uint64]struct{}) []netip.AddrPort {
+	return parseProcNetFilter(data, true, func(inode uint64) bool {
+		_, ok := ours[inode]
+		return !ok
+	})
+}
+
+// parseProcNetFilter разбирает /proc/net/tcp или /proc/net/udp, оставляя
+// сокеты, для которых keep(inode) истинно.
+func parseProcNetFilter(data string, listenOnly bool, keep func(uint64) bool) []netip.AddrPort {
 	var out []netip.AddrPort
 	sc := bufio.NewScanner(strings.NewReader(data))
 	for sc.Scan() {
@@ -91,7 +124,7 @@ func parseProcNet(data string, ours map[uint64]struct{}, listenOnly bool) []neti
 		if err != nil {
 			continue
 		}
-		if _, ok := ours[inode]; !ok {
+		if !keep(inode) {
 			continue
 		}
 		addr, err := parseLocalAddr(f[1])

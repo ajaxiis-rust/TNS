@@ -249,3 +249,78 @@ func TestLoadWhitelistStrict(t *testing.T) {
 		})
 	}
 }
+
+func TestForeignWhitelistedListenerDenied(t *testing.T) {
+	wl := defaultWhitelist()
+
+	tcp := procNetHeader + "\n" +
+		procNetLine(localAddr("127.0.0.1", 5002), "0A", "1001") + "\n" + // свой на белом порту
+		procNetLine(localAddr("127.0.0.1", 8720), "0A", "2001") + "\n" + // чужой на белом порту
+		procNetLine(localAddr("127.0.0.1", 9999), "0A", "2002") + "\n" + // чужой вне белого списка
+		procNetLine(localAddr("127.0.0.1", 8720), "01", "2003") // чужой, но не LISTEN
+	tcp6 := procNetHeader + "\n" +
+		procNetLine(localAddr("::1", 5001), "0A", "2004") // чужой на белом порту в tcp6
+
+	ours := map[uint64]struct{}{1001: {}}
+	sockets := collectFromProc(tcp, tcp6, "", "", ours)
+	res := Evaluate(wl, sockets)
+	if res.Code != ExitDeny {
+		t.Fatalf("code = %d, want ExitDeny (%d); denied=%v", res.Code, ExitDeny, res.Denied)
+	}
+	if len(res.Denied) != 2 {
+		t.Fatalf("denied = %d, want 2 (%v)", len(res.Denied), res.Denied)
+	}
+	want := map[string]bool{
+		netip.MustParseAddrPort("127.0.0.1:8720").String(): false,
+		netip.MustParseAddrPort("[::1]:5001").String():     false,
+	}
+	for _, s := range res.Denied {
+		if !s.Foreign {
+			t.Fatalf("отказан свой сокет %s, want чужой", s.Addr)
+		}
+		if _, ok := want[s.Addr.String()]; !ok {
+			t.Fatalf("неожиданный отказ: %s", s.Addr)
+		}
+		want[s.Addr.String()] = true
+	}
+	for addr, found := range want {
+		if !found {
+			t.Fatalf("не отказан чужой слушатель: %s", addr)
+		}
+	}
+
+	// Чужой слушатель пишется в журнал событием portgate.deny с адресом.
+	dir := t.TempDir()
+	logger, err := journal.New(filepath.Join(dir, "engine.log"))
+	if err != nil {
+		t.Fatalf("journal.New: %v", err)
+	}
+	code := run(wl, logger, func() ([]Socket, error) { return sockets, nil })
+	if code != ExitDeny {
+		t.Fatalf("run code = %d, want ExitDeny (%d)", code, ExitDeny)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "engine.log"))
+	if err != nil {
+		t.Fatalf("read journal: %v", err)
+	}
+	if !strings.Contains(string(data), "portgate.deny") ||
+		!strings.Contains(string(data), "127.0.0.1:8720") {
+		t.Fatalf("в журнале нет portgate.deny для чужого слушателя:\n%s", data)
+	}
+}
+
+func TestForeignOutsideWhitelistAllowed(t *testing.T) {
+	wl := defaultWhitelist()
+
+	tcp := procNetHeader + "\n" +
+		procNetLine(localAddr("127.0.0.1", 5002), "0A", "1001") + "\n" + // свой на белом порту
+		procNetLine(localAddr("127.0.0.1", 9999), "0A", "2001") // чужой вне белого списка
+	tcp6 := procNetHeader + "\n"
+
+	ours := map[uint64]struct{}{1001: {}}
+	sockets := collectFromProc(tcp, tcp6, "", "", ours)
+	res := Evaluate(wl, sockets)
+	if res.Code != 0 {
+		t.Fatalf("code = %d, want 0 (чужой вне белого списка); denied=%v", res.Code, res.Denied)
+	}
+}
