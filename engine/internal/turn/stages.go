@@ -54,6 +54,9 @@ type TurnState struct {
 	PackDir string
 	// Cut — результат резки реплики (T-03-02) в памяти хода.
 	Cut Cut
+	// EarlyVectors — ранние векторы слов реплики (T-37-05, D-198): читаются
+	// стадией выбора пути как факт скоринга момента Селектора.
+	EarlyVectors []WordVector
 	// Prepath — результат предварительного пути (T-03-03): намерение, настроение,
 	// рамка сцены, предвыбор и собранный промпт без токенов-заменителей.
 	Prepath Prepath
@@ -309,6 +312,7 @@ func (s *cutStage) Run(ctx context.Context, st *TurnState) error {
 		st.TurnID = nextTurnID()
 	}
 	cut := Cut{TurnID: st.TurnID}
+	st.EarlyVectors = nil
 
 	segments := cutReplica(st.Input.PlayerText)
 	embedder := st.Embedder
@@ -352,7 +356,9 @@ func (s *cutStage) Run(ctx context.Context, st *TurnState) error {
 			if v, err := embedder.Embed(ctx, w); err != nil {
 				s.degrade(st, err)
 			} else {
-				cut.Words = append(cut.Words, WordVector{Word: w, Vector: v})
+				vec := WordVector{Word: w, Vector: v}
+				cut.Words = append(cut.Words, vec)
+				st.EarlyVectors = append(st.EarlyVectors, vec)
 			}
 		}
 	}
@@ -669,15 +675,27 @@ func (s *selectStage) Run(_ context.Context, st *TurnState) error {
 	st.WillHook = hasWill
 	// Завещание — крючок следующей сцены (T-19-03): сцена с ним уникальна, поэтому
 	// в таблицу решений она уходит эмоцией/уникальностью, а не повторяемой.
+	// Вердикты издёвки и флирта (T-37-05, D-198): детекторы предпути читает
+	// стадия выбора пути — эмоциональная реплика уходит Ткачу.
+	verdict := st.Prepath.Sarcasm.Verdict()
+	flirt := st.Prepath.Flirt.Verdict()
+	verdict.Flirt = flirt.Flirt
+	verdict.Erotica = flirt.Erotica
+	// Ранние векторы слов — факт скоринга момента Селектора (T-37-05, D-198).
+	early := make([][]float32, 0, len(st.EarlyVectors))
+	for _, w := range st.EarlyVectors {
+		early = append(early, w.Vector)
+	}
 	in := selector.Input{
 		Command:      s.commandName(st),
 		Stop:         st.Confirm.Decision == DecisionReask,
 		HardFallback: s.slotDead() && s.bankEmpty(),
 		Repeatable:   s.repeatable(st) && !st.WillHook,
-		Emotional:    isEmotional(st) || st.WillHook,
+		Emotional:    isEmotional(st) || st.WillHook || verdict.Emotional(),
 		Saw:          rec,
 		BankEmpty:    s.bankEmpty(),
-		Scene:        selector.SceneFactsOf(st.SceneBoundary, st.SceneArc),
+		Scene:        selector.SceneFactsOf(st.SceneBoundary, st.SceneArc).WithEarlyVectors(early),
+		Preselect:    st.Prepath.Preselect.SelectorPath(),
 	}
 	dec := selector.Select(in)
 	st.Path = string(dec.Path)

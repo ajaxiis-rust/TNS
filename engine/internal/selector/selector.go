@@ -76,12 +76,16 @@ type Input struct {
 	Emotional    bool           // эмоция или уникальность реплики (LT-05.4).
 	Saw          Recommendation // рекомендация Пилы (T-03-06); советник, не судья.
 	BankEmpty    bool           // банк пуст: неопределённость падает на страховку.
-	Scene        SceneFacts     // факты сцены (D-192): граница сцены и арка.
+	Scene        SceneFacts     // факты сцены (D-192): граница сцены, арка и ранние векторы.
+	// Preselect — предвыбор предпути (T-37-05, D-198): заготовка банки или Ткача.
+	// Читается в неопределённости: заготовленный Ткач уводит ход на генерацию.
+	Preselect Path
 }
 
 // Select применяет таблицу решений по порядку (T-03-09, шаг 1): стоп-кран →
 // слеш-команда → жёсткое ограничение → повторяемое → эмоция/уникальность →
-// рекомендация Пилы → неопределённость. Первое сработавшее правило выигрывает;
+// рекомендация Пилы → неопределённость (предвыбор Ткача, Челнок или страховка).
+// Первое сработавшее правило выигрывает;
 // рекомендация Пилы не обязательна к исполнению (LT-05.6) — её опережают
 // повторяемое и эмоция.
 func Select(in Input) Decision {
@@ -109,6 +113,9 @@ func Select(in Input) Decision {
 	case saw == RecommendBank:
 		return Decision{Path: PathBank, Rule: RuleSawRecommendation}
 	default:
+		if in.Preselect == PathWeaver {
+			return Decision{Path: PathWeaver, Rule: RuleUncertain}
+		}
 		if in.BankEmpty {
 			return Decision{Path: PathFallback, Rule: RuleUncertain}
 		}

@@ -91,6 +91,21 @@ type SarcasmVerdict struct {
 	Markers   []string
 }
 
+// Verdict — сводный вердикт детекторов издёвки и флирта для стадии хода
+// (T-37-05, D-198): эмоциональная окраска реплики поднимает ход до Ткача.
+type Verdict struct {
+	Sarcastic bool
+	Flirt     bool
+	Erotica   bool
+}
+
+// Emotional — реплика эмоционально окрашена: издёвка, флирт или эротика.
+func (v Verdict) Emotional() bool { return v.Sarcastic || v.Flirt || v.Erotica }
+
+// Verdict — перевод вердикта детектора издёвки в сводный вердикт стадии
+// (T-37-05, D-198).
+func (v SarcasmVerdict) Verdict() Verdict { return Verdict{Sarcastic: v.Sarcastic} }
+
 // sarcasmCompiled — словарь, разрезанный на слова один раз при первом скоринге.
 type sarcasmCompiled struct {
 	categories []sarcasmCategory

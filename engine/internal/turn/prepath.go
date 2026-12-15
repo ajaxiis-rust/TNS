@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"tns65/internal/prompts"
+	"tns65/internal/selector"
 	"unicode"
 )
 
@@ -699,6 +700,10 @@ func heroToolsFactor(frame SceneFrame) string {
 	return "Инструменты героя (опоры): " + strings.Join(names, ", ") + "."
 }
 
+// FlirtVerdict — перевод вердикта детектора флирта в сводный вердикт стадии
+// (T-37-05, D-198).
+func (v FlirtVerdict) Verdict() Verdict { return Verdict{Flirt: v.Flirt, Erotica: v.Erotica} }
+
 // Preselect — решение предвыбора: запись из пула банка или преднабор промпта
 // Ткача. Окончательное решение пути — за Селектором (T-03-09), предвыбор лишь
 // готовит заготовку.
@@ -708,6 +713,19 @@ const (
 	PreselectBank   Preselect = "bank"
 	PreselectWeaver Preselect = "weaver"
 )
+
+// SelectorPath — предвыбор в форме пути Селектора (T-37-05, D-198): стадия
+// выбора читает заготовку предпути как факт решения.
+func (p Preselect) SelectorPath() selector.Path {
+	switch p {
+	case PreselectWeaver:
+		return selector.PathWeaver
+	case PreselectBank:
+		return selector.PathBank
+	default:
+		return ""
+	}
+}
 
 // Prepath — результат предварительного пути: гипотеза намерения, настроение,
 // рамка сцены, предвыбор и собранный шаблон ответа. Template — с токенами

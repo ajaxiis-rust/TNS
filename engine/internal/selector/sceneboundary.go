@@ -122,12 +122,22 @@ func (a *SceneArc) Reset() error {
 // Value — текущее значение арки сцены.
 func (a *SceneArc) Value() float64 { return a.value }
 
-// SceneFacts — факты сцены для Селектора (D-192): сигнал границы сцены (флаг
-// смены признака) и значение арки (скор момента). Читатель фактов — Селектор:
-// граница обнуляет повторяемость, пик арки входит в скоринг момента.
+// Вклад ранних векторов слов в скор момента (T-37-05, D-198): каждый
+// непустой вектор слова поддерживает глубину момента на 0.01, сумма не выше
+// 0.1 — векторы слов не подменяют арку сцены.
+const (
+	vectorMomentWeight = 0.01
+	vectorMomentCap    = 0.1
+)
+
+// SceneFacts — факты сцены для Селектора (D-192, T-37-05): сигнал границы сцены
+// (флаг смены признака), значение арки и ранние векторы слов реплики (скор
+// момента). Читатель фактов — Селектор: граница обнуляет повторяемость, пик
+// арки и векторы входят в скоринг момента.
 type SceneFacts struct {
-	Boundary Boundary
-	Arc      float64
+	Boundary     Boundary
+	Arc          float64
+	EarlyVectors [][]float32
 }
 
 // NewSceneFacts читает сигнал границы и значение арки сцены в факты Селектора;
@@ -145,11 +155,31 @@ func SceneFactsOf(b Boundary, arc float64) SceneFacts {
 	return SceneFacts{Boundary: b, Arc: clamp01(arc)}
 }
 
+// WithEarlyVectors добавляет ранние векторы слов реплики в факты Селектора
+// (T-37-05, D-198): промежуточные векторы кормят скоринг момента.
+func (f SceneFacts) WithEarlyVectors(vectors [][]float32) SceneFacts {
+	f.EarlyVectors = vectors
+	return f
+}
+
 // Changed — флаг границы сцены: сменился хотя бы один признак.
 func (f SceneFacts) Changed() bool { return f.Boundary.Changed }
 
-// Score — скор момента по арке сцены в [0,1].
-func (f SceneFacts) Score() float64 { return clamp01(f.Arc) }
+// Score — скор момента по арке сцены и ранним векторам слов в [0,1].
+func (f SceneFacts) Score() float64 {
+	boost := 0.0
+	for _, v := range f.EarlyVectors {
+		if len(v) == 0 {
+			continue
+		}
+		boost += vectorMomentWeight
+		if boost >= vectorMomentCap {
+			boost = vectorMomentCap
+			break
+		}
+	}
+	return clamp01(f.Arc + boost)
+}
 
 // Peak — арка сцены на пике (порог пика — default-конфиг Пилы).
 func (f SceneFacts) Peak() bool { return f.Score() >= DefaultSawConfig().Peak }

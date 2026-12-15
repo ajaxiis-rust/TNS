@@ -55,3 +55,69 @@ func TestSceneFactsSignal(t *testing.T) {
 		t.Fatalf("Select без фактов сцены = %q/%v, want bank/repeatable", got.Path, got.Rule)
 	}
 }
+
+// TestSceneFactsEarlyVectors — T-37-05 (D-198): ранние векторы слов входят в
+// факты Селектора и в скор момента: каждый непустой вектор слова добавляет
+// 0.01, вклад ограничен 0.1; пустые векторы не считаются.
+func TestSceneFactsEarlyVectors(t *testing.T) {
+	base := selector.SceneFactsOf(selector.Boundary{}, 0.72)
+	if base.Peak() {
+		t.Fatalf("Peak() = true при арке %v без векторов", base.Score())
+	}
+
+	vectors := make([][]float32, 10)
+	for i := range vectors {
+		vectors[i] = []float32{1}
+	}
+	with := base.WithEarlyVectors(vectors)
+	if !near(with.Score(), 0.82, 1e-9) {
+		t.Fatalf("Score() с векторами = %v, want 0.82", with.Score())
+	}
+	if !with.Peak() {
+		t.Fatal("Peak() = false: векторы слов не подняли скор момента")
+	}
+
+	many := make([][]float32, 100)
+	for i := range many {
+		many[i] = []float32{1}
+	}
+	if capped := base.WithEarlyVectors(many); !near(capped.Score(), 0.82, 1e-9) {
+		t.Fatalf("Score() с избытком векторов = %v, want потолок 0.82", capped.Score())
+	}
+
+	if empty := base.WithEarlyVectors([][]float32{{}}); !near(empty.Score(), 0.72, 1e-9) {
+		t.Fatalf("Score() с пустым вектором = %v, want 0.72", empty.Score())
+	}
+}
+
+// TestSelectorPreselect — T-37-05 (D-198): предвыбор Ткача уводит
+// неопределённость на Ткача, предвыбор банки — прежний путь.
+func TestSelectorPreselect(t *testing.T) {
+	cases := []struct {
+		name string
+		in   selector.Input
+		want selector.Path
+		rule selector.Rule
+	}{
+		{"предвыбор Ткача в неопределённости",
+			selector.Input{Preselect: selector.PathWeaver},
+			selector.PathWeaver, selector.RuleUncertain},
+		{"предвыбор Ткача при пустом банке",
+			selector.Input{Preselect: selector.PathWeaver, BankEmpty: true},
+			selector.PathWeaver, selector.RuleUncertain},
+		{"предвыбор банки в неопределённости",
+			selector.Input{Preselect: selector.PathBank},
+			selector.PathBank, selector.RuleUncertain},
+		{"предвыбор банки при пустом банке",
+			selector.Input{Preselect: selector.PathBank, BankEmpty: true},
+			selector.PathFallback, selector.RuleUncertain},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := selector.Select(c.in)
+			if got.Path != c.want || got.Rule != c.rule {
+				t.Fatalf("Select() = %q/%v, want %q/%v", got.Path, got.Rule, c.want, c.rule)
+			}
+		})
+	}
+}
