@@ -8,7 +8,9 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -123,6 +125,85 @@ func TestStartTelegramLifecycle(t *testing.T) {
 			t.Fatal("testSvc.botRunning stayed true after cancel")
 		}
 		time.Sleep(2 * time.Millisecond)
+	}
+}
+
+// TestStationNewsToTelegram — «Проверка» T-37-15: событие жизненного цикла
+// журнала станка публикуется в station.news и пересылается ботом в Telegram.
+func TestStationNewsToTelegram(t *testing.T) {
+	hub := NewHub()
+	dir := t.TempDir()
+	logger, err := journal.New(filepath.Join(dir, "engine.log"))
+	if err != nil {
+		t.Fatalf("journal.New: %v", err)
+	}
+
+	tgCh := make(chan requestCapture, 16)
+	tgSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "sendMessage") {
+			b, _ := io.ReadAll(r.Body)
+			select {
+			case tgCh <- requestCapture{method: r.Method, path: r.URL.Path, body: string(b)}:
+			default:
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": []telegramUpdate{}})
+	}))
+	defer tgSrv.Close()
+
+	var loopSrv *httptest.Server
+	svc := NewService(Deps{
+		Hub: hub,
+		Log: logger,
+		NewBot: func(cfg TunnelConfig, l *journal.Logger) *TelegramBot {
+			return &TelegramBot{
+				cfg:          cfg,
+				logger:       l,
+				telegramBase: tgSrv.URL,
+				localBase:    loopSrv.URL,
+				telegram:     tgSrv.Client(),
+				local:        loopSrv.Client(),
+				dial:         (&net.Dialer{}).DialContext,
+			}
+		},
+	})
+	loopSrv = httptest.NewServer(svc.httpHandler(Config{}))
+	defer loopSrv.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cfg := TunnelConfig{Local: loopSrv.URL, TelegramToken: "tok", TelegramChatID: "42"}
+	if err := svc.StartTelegram(ctx, cfg, logger); err != nil {
+		t.Fatalf("StartTelegram: %v", err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for !wsSubscribed(hub, newsTopic) {
+		if time.Now().After(deadline) {
+			t.Fatal("bot did not subscribe to station.news")
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+
+	if err := logger.Event("supervisor", journal.EventTurnDegraded,
+		journal.Field{Key: "reason", Value: "slot"}); err != nil {
+		t.Fatalf("journal.Event: %v", err)
+	}
+
+	select {
+	case got := <-tgCh:
+		vals, err := url.ParseQuery(got.body)
+		if err != nil {
+			t.Fatalf("parse telegram form: %v", err)
+		}
+		if text := vals.Get("text"); !strings.Contains(text, journal.EventTurnDegraded) {
+			t.Fatalf("telegram news text = %q, want event %q", text, journal.EventTurnDegraded)
+		}
+		if vals.Get("chat_id") != "42" {
+			t.Fatalf("telegram chat_id = %q, want 42", vals.Get("chat_id"))
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("station news not forwarded to telegram")
 	}
 }
 

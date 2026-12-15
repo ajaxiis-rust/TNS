@@ -40,9 +40,57 @@ func (sv *Service) broadcastMonitor(eventType string) {
 	})
 }
 
+// broadcastNews рассылает весть станка подписчикам топика station.news: бот
+// пересылает её в Telegram-чат владельца.
+func (sv *Service) broadcastNews(event string) {
+	if sv.Hub == nil {
+		return
+	}
+	payload, _ := json.Marshal(map[string]string{
+		"event": event,
+		"text":  stationNewsText(event),
+	})
+	sv.Hub.Broadcast(WSMessage{Topic: newsTopic, EventType: event, Payload: payload})
+}
+
+// stationNewsText — текст вести станка по имени события журнала. «Вести»
+// мира (GLOSSARY.md) — другая механика, сюда не относятся.
+func stationNewsText(event string) string {
+	switch event {
+	case eventTunnelConnect:
+		return "Станок: туннель подключён (" + event + ")"
+	case eventTelegramConnect:
+		return "Станок: Telegram подключён (" + event + ")"
+	case eventModelChildStarted:
+		return "Станок: дочерняя модель поднята (" + event + ")"
+	case eventModelChildRolledBack:
+		return "Станок: откат дочерней модели (" + event + ")"
+	case eventModelChildFail:
+		return "Станок: дочерняя модель упала (" + event + ")"
+	case journal.EventTurnDegraded:
+		return "Станок: деградация хода (" + event + ")"
+	default:
+		return "Станок: " + event
+	}
+}
+
+// isStationNews сообщает, идёт ли событие журнала в вести станка: подъём,
+// откат и падение дочерних моделей, подключение туннеля и Telegram,
+// деградации хода.
+func isStationNews(event string) bool {
+	switch event {
+	case eventTunnelConnect, eventTelegramConnect,
+		eventModelChildStarted, eventModelChildFail, eventModelChildRolledBack,
+		journal.EventTurnDegraded:
+		return true
+	}
+	return false
+}
+
 // bindMonitorJournal подключает наблюдателя журнала станка к WS-хабу: события
-// деградации хода (напр. turn.degraded) рассылаются подписчикам мониторинга.
-// Журнал только читается экраном, сам экран управляющих маршрутов не имеет.
+// деградации хода (напр. turn.degraded) рассылаются подписчикам мониторинга,
+// а события жизненного цикла — ещё и в вести станка (station.news). Журнал
+// только читается экраном, сам экран управляющих маршрутов не имеет.
 func (sv *Service) bindMonitorJournal(logger *journal.Logger) {
 	if logger == nil {
 		return
@@ -50,6 +98,9 @@ func (sv *Service) bindMonitorJournal(logger *journal.Logger) {
 	logger.OnEvent(func(event string) {
 		if event == journal.EventTurnDegraded {
 			sv.broadcastMonitor(event)
+		}
+		if isStationNews(event) {
+			sv.broadcastNews(event)
 		}
 	})
 }

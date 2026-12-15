@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"tns65/internal/journal"
 )
@@ -190,6 +191,111 @@ func TestMonitorRolesAndLimit(t *testing.T) {
 	}
 	if !strings.Contains(rr.Body.String(), `"limit_remaining":"1234"`) {
 		t.Fatalf("в ответе нет поля limit_remaining: %s", rr.Body.String())
+	}
+}
+
+// TestStationNewsPublished — «Проверка» T-37-15: события жизненного цикла
+// журнала (подъём/откат/падение дочерних моделей, подключение туннеля и
+// Telegram, деградации хода) публикуются в station.news; деградация хода
+// по-прежнему идёт и в monitor WS, чужие события в вести не попадают.
+func TestStationNewsPublished(t *testing.T) {
+	dir := t.TempDir()
+	logger, err := journal.New(filepath.Join(dir, "engine.log"))
+	if err != nil {
+		t.Fatalf("journal.New: %v", err)
+	}
+	hub := NewHub()
+	svc := NewService(Deps{Hub: hub, Log: logger})
+	srv := httptest.NewServer(svc.httpHandler(Config{}))
+	defer srv.Close()
+
+	conn, br := dialTestWS(t, srv.URL, []string{newsTopic, monitorTopic})
+	defer conn.Close()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for !wsSubscribed(hub, newsTopic) || !wsSubscribed(hub, monitorTopic) {
+		if time.Now().After(deadline) {
+			t.Fatal("WS client did not subscribe to station.news and monitor")
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+
+	wantNews := map[string]bool{
+		eventTunnelConnect:        true,
+		eventTelegramConnect:      true,
+		eventModelChildStarted:    true,
+		eventModelChildRolledBack: true,
+		eventModelChildFail:       true,
+		journal.EventTurnDegraded: true,
+	}
+	for event := range wantNews {
+		if err := logger.Event("test", event); err != nil {
+			t.Fatalf("journal.Event(%q): %v", event, err)
+		}
+	}
+
+	readMsg := func() WSMessage {
+		if err := conn.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+			t.Fatalf("SetReadDeadline: %v", err)
+		}
+		for {
+			op, data, err := readWSFrame(br, false)
+			if err != nil {
+				t.Fatalf("readWSFrame: %v", err)
+			}
+			if op != opText {
+				continue
+			}
+			var msg WSMessage
+			if err := json.Unmarshal(data, &msg); err != nil {
+				t.Fatalf("WSMessage JSON: %v", err)
+			}
+			return msg
+		}
+	}
+
+	gotNews := map[string]bool{}
+	gotMonitor := false
+	for len(gotNews) < len(wantNews) || !gotMonitor {
+		msg := readMsg()
+		switch msg.Topic {
+		case newsTopic:
+			if !wantNews[msg.EventType] {
+				t.Fatalf("unexpected station.news event %q", msg.EventType)
+			}
+			if gotNews[msg.EventType] {
+				t.Fatalf("duplicate station.news event %q", msg.EventType)
+			}
+			gotNews[msg.EventType] = true
+			var p struct {
+				Event string `json:"event"`
+				Text  string `json:"text"`
+			}
+			if err := json.Unmarshal(msg.Payload, &p); err != nil {
+				t.Fatalf("station.news payload: %v", err)
+			}
+			if p.Event != msg.EventType || strings.TrimSpace(p.Text) == "" ||
+				!strings.Contains(p.Text, msg.EventType) {
+				t.Fatalf("station.news payload = %+v, want event and text with %q", p, msg.EventType)
+			}
+		case monitorTopic:
+			if msg.EventType != journal.EventTurnDegraded {
+				t.Fatalf("unexpected monitor event %q", msg.EventType)
+			}
+			gotMonitor = true
+		default:
+			t.Fatalf("unexpected WS topic %q", msg.Topic)
+		}
+	}
+
+	if err := logger.Event("supervisor", journal.EventChildOutput); err != nil {
+		t.Fatalf("journal.Event(child.output): %v", err)
+	}
+	if err := conn.SetReadDeadline(time.Now().Add(150 * time.Millisecond)); err != nil {
+		t.Fatalf("SetReadDeadline: %v", err)
+	}
+	if op, data, err := readWSFrame(br, false); err == nil {
+		t.Fatalf("non-lifecycle event published: op=%d data=%s", op, data)
 	}
 }
 

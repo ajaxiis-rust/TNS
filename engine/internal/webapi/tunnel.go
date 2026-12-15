@@ -52,16 +52,21 @@ const longPollTimeoutSeconds = 25
 // Telegram; активный мир привязывает хэндлер чата (T-08-15).
 const chatPath = "/api/turn"
 
-// newsTopic — топик WS loopback-сервера, по которому бот забирает вести станка
-// (исходящее подключение к /ws, входящих сокетов у бота нет).
+// newsTopic — топик WS loopback-сервера, по которому наблюдатель журнала
+// публикует вести станка, а бот забирает их для пересылки в Telegram
+// (исходящее подключение к /ws, входящих сокетов у бота нет). Это не «Вести»
+// мира из GLOSSARY.md (запаздывающие известия хода) — другая механика.
 const newsTopic = "station.news"
 
-// События подключения каналов (Писатель T-08-03: события подключения — в
-// журнал станка). Имена событий — константы, строковые литералы запрещены
-// (T-01-03, шаг 2).
+// События жизненного цикла станка, идущие в вести (Писатель T-08-03: события
+// подключения — в журнал станка). Имена событий — константы, строковые
+// литералы запрещены (T-01-03, шаг 2).
 const (
-	eventTunnelConnect   = "tunnel.connect"
-	eventTelegramConnect = "telegram.connect"
+	eventTunnelConnect        = "tunnel.connect"
+	eventTelegramConnect      = "telegram.connect"
+	eventModelChildStarted    = "model.child.started"
+	eventModelChildFail       = "model.child.fail"
+	eventModelChildRolledBack = "model.child.rolled_back"
 )
 
 // ErrExternalBind — в конфигурации туннеля задан внешний слушающий адрес.
@@ -327,7 +332,12 @@ func (sv *Service) StartTelegram(ctx context.Context, cfg TunnelConfig, logger *
 			if err := json.Unmarshal(msg.Payload, &p); err != nil {
 				return nil //nolint:nilerr // битое сообщение новостей пропускаем.
 			}
-			return bot.SendNews(runCtx, p.Text)
+			if strings.TrimSpace(p.Text) == "" {
+				return nil // пустая весть в Telegram не уходит.
+			}
+			// Сбой одной отправки не рвёт подписку: следующая весть дойдёт.
+			_ = bot.SendNews(runCtx, p.Text)
+			return nil
 		})
 	}()
 
