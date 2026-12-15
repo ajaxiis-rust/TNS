@@ -1411,22 +1411,36 @@ const (
 	// чанк ковки ≤4000 рун + промпт-задание + ответ и не даёт серверу взять
 	// контекст из модели (Qwen3.5 объявляет 156 672 токена → KV ~3 ГБ → своп).
 	defaultGenContext   = 8192
-	defaultEmbedThreads = 4 // BGE-M3 лёгкий, четырёх потоков достаточно.
+	defaultEmbedThreads = 3 // BGE-M3: лучший pp эмбеддера на 3 потоках (замеры 26.11).
 )
 
-// genThreadsDefault — потоки генерации по дефолту: физические ядра минус одно
-// (одно ядро остаётся системе), минимум один поток (gen_threads: 0 в config.yaml).
-// На Linux физические ядра считаются по /proc/cpuinfo; иначе — логические минус
-// одно. SMT-машина (4 ядра/8 потоков) даёт 3, а не 7: прогон 2026-11-24 показал,
-// что 7 потоков режут генерацию 3.8→2.2 tok/s, 3 потока держат 3.3 tok/s.
-func genThreadsDefault() int {
-	if n := physicalCPUs(); n > 1 {
-		return n - 1
+// genStationFlags — флаги бенча gen-станции (замеры 26.11 и 03–04.12):
+// -tb 8 — потоки батча, -fa on — flash-attention, mmap+mlock — загрузка модели,
+// KV-кэш f16 вместо дефолтного q8_0 держит качество на длинном контексте.
+var genStationFlags = []string{
+	"-tb", "8", "-fa", "on",
+	"--load-mode", "mmap+mlock",
+	"--cache-type-k", "f16", "--cache-type-v", "f16",
+}
+
+// genThreadsFrom — дефолт потоков генерации: физические ядра, при неизвестных
+// физических — логические, минимум один поток.
+func genThreadsFrom(physical, logical int) int {
+	if physical > 0 {
+		return physical
 	}
-	if n := runtime.NumCPU(); n > 1 {
-		return n - 1
+	if logical > 0 {
+		return logical
 	}
 	return 1
+}
+
+// genThreadsDefault — потоки генерации по дефолту: физические ядра, а не
+// ядра−1 (gen_threads: 0 в config.yaml). На 4-ядерной SMT-машине это 4:
+// замеры 03–04.12 дали оптимум 4, SMT-потоки (8) режут генерацию. Физические
+// ядра считаются по /proc/cpuinfo; иначе — логические.
+func genThreadsDefault() int {
+	return genThreadsFrom(physicalCPUs(), runtime.NumCPU())
 }
 
 // physicalCPUs — число физических ядер по /proc/cpuinfo (уникальные пары
@@ -1589,15 +1603,17 @@ func (sv *Service) buildModelChildSpec(role, file, bin string, llm llmSettings) 
 	if parallel <= 0 {
 		parallel = 1
 	}
+	args := []string{
+		"--model", file, "--host", host, "--port", strconv.Itoa(port),
+		"-c", strconv.Itoa(ctx),
+		"--threads", strconv.Itoa(threads),
+		"--parallel", strconv.Itoa(parallel),
+	}
+	args = append(args, genStationFlags...)
 	return supervisor.Config{
-		Name: genModelChild,
-		Cmd:  bin,
-		Args: []string{
-			"--model", file, "--host", host, "--port", strconv.Itoa(port),
-			"-c", strconv.Itoa(ctx),
-			"--threads", strconv.Itoa(threads),
-			"--parallel", strconv.Itoa(parallel),
-		},
+		Name:       genModelChild,
+		Cmd:        bin,
+		Args:       args,
 		Port:       port,
 		HealthPath: "/health",
 	}

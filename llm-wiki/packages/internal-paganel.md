@@ -27,6 +27,8 @@
 | `ScoutEnabled` | method |
 | `ScoutGate` | method |
 | `Keep` | method |
+| `Run` | method |
+| `BirthScout` | method |
 | `Fetch` | method |
 | `Routed` | method |
 | `Run` | method |
@@ -64,6 +66,7 @@
 | `DeepScoutConfig` | struct |
 | `DefaultPaganelConfig` | function |
 | `DefaultScoutConfig` | function |
+| `EndpointSlot` | interface |
 | `EnqueueRing` | function |
 | `EnsureRingForPlace` | function |
 | `EnsureRingOnEdge` | function |
@@ -137,6 +140,7 @@
 | `RingRunning` | const |
 | `RingThresholdDays` | const |
 | `RoleScout` | const |
+| `RoutedBirthScout` | struct |
 | `RoutedScout` | struct |
 | `ScoutBudgetDefault` | const |
 | `ScoutConfig` | struct |
@@ -172,6 +176,9 @@
 | `TestRingQueue` | function |
 | `TestRingTriggerGuard` | function |
 | `TestRings` | function |
+| `TestRoutedScoutBirthScout` | function |
+| `TestRoutedScoutEndpointFollowsClient` | function |
+| `TestRoutedScoutSettingsFailure` | function |
 | `TestRoutedScoutTimeout` | function |
 | `TestRoutedScoutTravelModeRoute` | function |
 | `TestRoutedScoutWithoutKeys` | function |
@@ -186,5 +193,5 @@
 | `Waypoint` | struct |
 | `WorldDBPath` | function |
 
-**Internal symbols:** 122 (run `gograph focus internal/paganel` for details)
+**Internal symbols:** 119 (run `gograph focus internal/paganel` for details)
 

@@ -50,7 +50,7 @@
     "BaseFixture": 0,
     "BaseSchema": 0,
     "NewClock": 1,
-    "NewFakeEmbed": 1,
+    "NewFakeEmbed": 2,
     "NewFakeSlot": 0,
     "NewSlotSpy": 0
   },
@@ -87,6 +87,7 @@
     "internal/book/debt_test.go",
     "internal/book/deepread_test.go",
     "internal/book/digest_test.go",
+    "internal/book/edits_test.go",
     "internal/book/export_test.go",
     "internal/book/publish_gate_test.go",
     "internal/book/toc_test.go",

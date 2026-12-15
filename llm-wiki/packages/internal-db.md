@@ -8,16 +8,20 @@
 |--------|------|
 | `Error` | method |
 | `Is` | method |
+| `BeginTx` | method |
 | `Close` | method |
 | `EnsureMigrated` | method |
 | `Exec` | method |
+| `ExecContext` | method |
 | `Query` | method |
+| `QueryContext` | method |
 | `QueryRow` | method |
+| `QueryRowContext` | method |
 | `Tx` | method |
 | `Exec` | method |
+| `ExecContext` | method |
 | `BaseRoot` | var |
 | `DB` | type |
-| `DBBase` | const |
 | `DBLiterary` | const |
 | `DBWorld` | const |
 | `ErrForeignWriter` | var |
@@ -31,29 +35,33 @@
 | `TestBankTagsBackfill` | function |
 | `TestBaseRootDefault` | function |
 | `TestBaseRootParametrized` | function |
-| `TestBaseSchema` | function |
-| `TestBaseWritersBakeOnly` | function |
+| `TestBeginTxCanceled` | function |
 | `TestEnsureMigratedOnOpen` | function |
 | `TestEnsureMigratedPlayerProfile` | function |
 | `TestEnsureMigratedUnknownDB` | function |
+| `TestExecContextCanceled` | function |
 | `TestLiteraryDeepreadSchema` | function |
 | `TestLiteraryGefestRename` | function |
 | `TestLiterarySchema` | function |
 | `TestLiteraryVectors` | function |
+| `TestMigrateErrorNamesFile` | function |
 | `TestPoolNamesSchema` | function |
+| `TestQueryContextCanceled` | function |
+| `TestTxExecCanceled` | function |
 | `TestTxRollback` | function |
+| `TestWorldDBPath` | function |
 | `TestWorldPlacesNameUniqueMigration` | function |
 | `TestWorldSchema` | function |
 | `TestWorldWorkshopQueueFieldsMigration` | function |
 | `TestWriterMap` | function |
 | `TestWriterMapCoverage` | function |
 | `Tx` | struct |
+| `WorldDBPath` | function |
 | `WorldsRoot` | var |
 | `Writer` | type |
-| `WriterBake` | const |
 | `WriterCore` | const |
 | `WriterForge` | const |
 | `WriterSediment` | const |
 
-**Internal symbols:** 18 (run `gograph focus internal/db` for details)
+**Internal symbols:** 23 (run `gograph focus internal/db` for details)
 

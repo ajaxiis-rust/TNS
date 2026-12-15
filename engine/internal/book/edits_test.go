@@ -1,10 +1,13 @@
 package book
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
+	"tns65/internal/db"
 	"tns65/internal/lemmarpc"
+	"tns65/internal/testkit"
 	"tns65/internal/workshop"
 )
 
@@ -211,5 +214,83 @@ func TestEdits(t *testing.T) {
 	}
 	if playerVersions != 1 {
 		t.Fatalf("версий игрока = %d, want 1 (правка лексикона не создаёт версию)", playerVersions)
+	}
+}
+
+// TestSaveChapterText — «Проверка» T-32-01 (книга): полный текст главы пишется
+// новой версией игрока (edited_by='player', published=0), версия растёт, а гейт
+// публикации публикует сохранённый текст, когда сложились прочие условия.
+func TestSaveChapterText(t *testing.T) {
+	oldRoot := db.WorldsRoot
+	db.WorldsRoot = t.TempDir()
+	t.Cleanup(func() { db.WorldsRoot = oldRoot })
+
+	world := newBookWorld(t)
+	sessionID := insertOpenSession(t, world)
+	ch := insertOpenChapter(t, world, sessionID)
+	insertJournal(t, world, sessionID)
+	if err := ch.Close(world, "2026-10-27T22:00:00Z"); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	// Версия Редактора — условие гейта публикации (T-26-08).
+	if _, err := world.Exec("book_text",
+		`INSERT INTO book_text (chapter_id, version, text, edited_by, published) VALUES (?, 1, ?, 'editor', 0)`,
+		ch.ID, "Черновик литературной правки."); err != nil {
+		t.Fatalf("INSERT book_text v1: %v", err)
+	}
+
+	version, err := SaveChapterText(world, ch.ID, "Текст, сохранённый игроком.", nil)
+	if err != nil {
+		t.Fatalf("SaveChapterText: %v", err)
+	}
+	if version != 2 {
+		t.Fatalf("версия = %d, want 2 (максимальная + 1)", version)
+	}
+
+	var text, editedBy string
+	var published int
+	if err := world.QueryRow(
+		`SELECT text, edited_by, published FROM book_text WHERE chapter_id = ? AND version = ?`,
+		ch.ID, version).Scan(&text, &editedBy, &published); err != nil {
+		t.Fatalf("SELECT book_text: %v", err)
+	}
+	if text != "Текст, сохранённый игроком." || editedBy != "player" || published != 0 {
+		t.Fatalf("версия = (%q, %q, %d), want (Текст, сохранённый игроком., player, 0)", text, editedBy, published)
+	}
+
+	if _, err := SaveChapterText(world, ch.ID, "   ", nil); err == nil {
+		t.Fatal("пустой текст: ошибки нет")
+	}
+	if _, err := SaveChapterText(world, 9999, "Текст.", nil); !errors.Is(err, ErrChapterNotFound) {
+		t.Fatalf("несуществующая глава: err = %v, want ErrChapterNotFound", err)
+	}
+
+	// Дайджест и версия игрока сложились — гейт публикует сохранённый текст.
+	if _, err := world.Exec("book_chapters",
+		`UPDATE book_chapters SET digest = ? WHERE id = ?`, "Краткое содержание главы.", ch.ID); err != nil {
+		t.Fatalf("UPDATE digest: %v", err)
+	}
+	version, err = SaveChapterText(world, ch.ID, "Глава после сохранения игроком.", testkit.NewFakeEmbed())
+	if err != nil {
+		t.Fatalf("SaveChapterText (гейт): %v", err)
+	}
+	if version != 3 {
+		t.Fatalf("версия = %d, want 3", version)
+	}
+
+	got, err := OpenChapterText(world, ch.ID)
+	if err != nil {
+		t.Fatalf("OpenChapterText: %v", err)
+	}
+	if got != "Глава после сохранения игроком." {
+		t.Fatalf("текст главы = %q, want сохранённый", got)
+	}
+	toc, err := List(world)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(toc) != 1 || toc[0].ChapterID != ch.ID {
+		t.Fatalf("содержание = %+v, want одну главу %d", toc, ch.ID)
 	}
 }

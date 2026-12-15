@@ -6,6 +6,7 @@
 
 | Symbol | Kind |
 |--------|------|
+| `Endpoint` | method |
 | `LimitRemaining` | method |
 | `ProviderName` | method |
 | `Stream` | method |
@@ -15,9 +16,8 @@
 | `ProviderName` | method |
 | `Stream` | method |
 | `StreamParams` | method |
-| `Error` | method |
-| `RetryAfter` | method |
 | `RouteFor` | method |
+| `BuildRoute` | function |
 | `ChatWeaver` | function |
 | `ClientFactory` | type |
 | `DefaultChatWeaver` | function |
@@ -42,6 +42,7 @@
 | `TaskSources` | const |
 | `TaskSourcesMap` | const |
 | `Tasks` | function |
+| `TestBuildRoute` | function |
 | `TestChatWeaverFailoverTwoProviders` | function |
 | `TestChatWeaverNoKeys` | function |
 | `TestChatWeaverRotation` | function |
@@ -50,6 +51,7 @@
 | `TestLoadSettingsMissingSettings` | function |
 | `TestLoadSettingsRoutes` | function |
 | `TestParseRoute` | function |
+| `TestReadSettingsKeysStrict` | function |
 | `TestRouteForFallbacks` | function |
 | `TestRouterAfterFirstChunkNoRepeat` | function |
 | `TestRouterAllFail` | function |
@@ -67,6 +69,8 @@
 | `TestRouterTaskCursorIsolation` | function |
 | `TestRouterUnknownProviderDropped` | function |
 | `TestShippedConfigRoutes` | function |
+| `TestSlotEndpointFollowsClient` | function |
+| `TestStatusAndRetryAfterFromField` | function |
 
-**Internal symbols:** 42 (run `gograph focus internal/providerroute` for details)
+**Internal symbols:** 41 (run `gograph focus internal/providerroute` for details)
 

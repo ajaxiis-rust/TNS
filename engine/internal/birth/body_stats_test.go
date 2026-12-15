@@ -66,3 +66,42 @@ func TestBodyStats(t *testing.T) {
 		}
 	})
 }
+
+// TestBirthSeedsHeroState — рождение сеет слой state героя (T-33-01, B-07.1):
+// восемь статов покоя пишутся в той же Tx, что и профиль, а мировая минута
+// применения движения стартует от рождения мира.
+func TestBirthSeedsHeroState(t *testing.T) {
+	core, forge := newAnalysisWorld(t)
+	if _, err := StoreAnalysis(core, forge, analysisRaw(t, analysisPayload(t, "ENTJ", 0.5))); err != nil {
+		t.Fatalf("StoreAnalysis: %v", err)
+	}
+
+	var raw string
+	if err := core.QueryRow(
+		`SELECT payload_json FROM character_layers WHERE character_id = 0 AND layer = 'state'`).Scan(&raw); err != nil {
+		t.Fatalf("слой state героя не засеян: %v", err)
+	}
+	var got struct {
+		Health     int   `json:"health"`
+		Hunger     int   `json:"hunger"`
+		Thirst     int   `json:"thirst"`
+		Fatigue    int   `json:"fatigue"`
+		Comfort    int   `json:"comfort"`
+		Spirit     int   `json:"spirit"`
+		Bladder    int   `json:"bladder"`
+		Bowel      int   `json:"bowel"`
+		AppliedMin int64 `json:"applied_min"`
+	}
+	if err := json.Unmarshal([]byte(raw), &got); err != nil {
+		t.Fatalf("разбор слоя state: %v", err)
+	}
+	if got.Health != 100 || got.Comfort != 100 || got.Spirit != 100 {
+		t.Fatalf("здоровье/комфорт/дух = %d/%d/%d, want 100/100/100", got.Health, got.Comfort, got.Spirit)
+	}
+	if got.Hunger != 0 || got.Thirst != 0 || got.Fatigue != 0 || got.Bladder != 0 || got.Bowel != 0 {
+		t.Fatalf("нужды при рождении не покой: %+v", got)
+	}
+	if got.AppliedMin != 0 {
+		t.Fatalf("applied_min = %d, want 0 (world_start_min рождения)", got.AppliedMin)
+	}
+}

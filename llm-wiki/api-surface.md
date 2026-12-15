@@ -6,9 +6,20 @@ Exported symbols only. Bodies stripped.
 
 ```go
 func (packCensor) Check(text string) (bool, []string)
+func TestAwaitCoreStop(t *testing.T)
+func TestBuildWorldPrefilter(t *testing.T)
+func TestChildTaskJournal(t *testing.T)
 func TestForgeBookWritesSharedLiterary(t *testing.T)
 func TestNamePoolFillWritesSharedLiterary(t *testing.T)
 func TestRingStep(t *testing.T)
+func TestRingStepWithoutForge(t *testing.T)
+func TestRunLangBuildRollback(t *testing.T)
+func TestRunLangPin(t *testing.T)
+func TestSwarmOperatorTasks(t *testing.T)
+func TestSwarmTaskTimeout(t *testing.T)
+func TestSwitchModelSingleSupervisor(t *testing.T)
+func TestWireRingHook(t *testing.T)
+func TestWireSedimentSettings(t *testing.T)
 ```
 
 ## `e2e`
@@ -21,36 +32,61 @@ func TestVerne(t *testing.T)
 
 ```go
 const Budget
+const DefaultPatternLimit
 func (*Bank) PatternHits(p ScenePattern) (int)
 func (*Bank) PatternKnown(p ScenePattern) (bool)
 func (*Bank) Pick(tags []string) (Record, error)
+func (*Bank) PickContext(ctx context.Context, tags []string) (Record, error)
 func (*Bank) PickScene(p ScenePattern) (Record, error)
+func (*Bank) PickSceneContext(ctx context.Context, p ScenePattern) (Record, error)
+func (*PatternCache) Evicted() (int)
 func (*PatternCache) Hits(key string) (int)
 func (*PatternCache) Known(key string) (bool)
 func (*PatternCache) Len() (int)
+func (*PatternCache) Limit() (int)
 func (*PatternCache) Lookup(key string) (Record, bool)
 func (*PatternCache) Remember(key string, rec Record)
+func (*Recent) Len() (int)
+func (*State) Options() ([]Option)
+func (*State) TagIndex() (*TagIndex)
+func (*TagIndex) Loads() (int)
 func (ScenePattern) Key() (string)
 func (ScenePattern) Tags() ([]string)
 func (mapBinder) Bind(text string) (string)
 func DefaultPatternCache() (*PatternCache)
 func New(reader *db.Handle, clock Clock, slot Slot, binder Binder, opts ...Option) (*Bank)
 func NewPatternCache() (*PatternCache)
+func NewPatternCacheLimit(limit int) (*PatternCache)
+func NewRecent() (*Recent)
+func NewState() (*State)
+func NewTagIndex() (*TagIndex)
 func TestBank(t *testing.T)
 func TestBankDefaultRoutineWithoutOverlap(t *testing.T)
 func TestBankEmptyReturnsErrNoRecord(t *testing.T)
 func TestBankSelectsByTags(t *testing.T)
+func TestPatternCacheLimitEvictsLeastHit(t *testing.T)
+func TestPickContextBudget(t *testing.T)
+func TestRecentWindowSharedAcrossBanks(t *testing.T)
 func TestScenePattern(t *testing.T)
 func TestScenePatternDefaultFallback(t *testing.T)
+func TestTagIndexCachesPool(t *testing.T)
+func TestUsageCountGrowsInPool(t *testing.T)
 func WithPatternCache(c *PatternCache) (Option)
+func WithRecent(r *Recent) (Option)
+func WithTagIndex(x *TagIndex) (Option)
+func WithUsageWriter(h *db.Handle) (Option)
 interface Binder
 interface Clock
 interface Slot
 struct Bank
 struct PatternCache
+struct Recent
 struct Record
 struct ScenePattern
+struct State
+struct TagIndex
 type Option
+var ErrBudget
 var ErrEmptyPattern
 var ErrNoReader
 var ErrNoRecord
@@ -128,6 +164,7 @@ func TestBirthLocalPreset(t *testing.T)
 func TestBirthOnShippedBases(t *testing.T)
 func TestBirthReplacesCreatingDir(t *testing.T)
 func TestBirthRollback(t *testing.T)
+func TestBirthSeedsHeroState(t *testing.T)
 func TestBirthSourceBookBinding(t *testing.T)
 func TestBirthSourceBookRequired(t *testing.T)
 func TestBodyStats(t *testing.T)
@@ -307,6 +344,7 @@ func Publish(h *db.Handle, chapterID, version int64) (error)
 func ReadyDir(root, slug string) (string)
 func RunEditOrder(ctx context.Context, deps workshop.RunnerDeps, o *workshop.Order) (string, error)
 func RunWakeupOrder(ctx context.Context, deps workshop.RunnerDeps, o *workshop.Order) (string, error)
+func SaveChapterText(h *db.Handle, chapterID int64, text string, embedder models.Embedder) (int64, error)
 func SaveClaim(ctx context.Context, h *db.Handle, embedder models.Embedder, text string, status ClaimStatus) (Claim, error)
 func SaveEpilogue(h *db.Handle, title, text string) (Chapter, error)
 func ScenePeaks(h *db.Handle, sceneID int64) ([]Peak, error)
@@ -337,6 +375,7 @@ func TestProposeClaimIdempotent(t *testing.T)
 func TestPublish(t *testing.T)
 func TestPublishGate(t *testing.T)
 func TestRunWakeupOrder(t *testing.T)
+func TestSaveChapterText(t *testing.T)
 func TestSlotContextDeadline(t *testing.T)
 func TestToc(t *testing.T)
 func TestTrigger(t *testing.T)
@@ -387,6 +426,7 @@ type Format
 type PeakKind
 type WakeStatus
 type WindowEntry
+var ErrChapterNotFound
 var ErrChapterNotOpen
 var ErrChapterNotProcessed
 var ErrChapterNotPublished
@@ -541,6 +581,8 @@ var ErrChunkNotFound
 ## `internal/censor`
 
 ```go
+func (*Cache) Check(text string, lang string) (bool, []string)
+func (*Cache) Close()
 func (*Checker) Check(text string) (bool, []string)
 func (*Checker) CheckErr(text string) (bool, []string, error)
 func (*Detector) Refusal(text string) (bool, string)
@@ -548,12 +590,14 @@ func (errLemmatizer) Lemmatize(string) ([]lemmarpc.Token, error)
 func (fakeLemmatizer) Lemmatize(text string) ([]lemmarpc.Token, error)
 func Check(text string, lang string) (bool, []string)
 func Close()
+func DefaultCache() (*Cache)
 func HasNameTag(tags []string) (bool)
 func IsRefusal(text, lang string) (bool, string)
 func LoadRefusals(packDir string) ([]string, error)
 func LoadStoplist(packDir string) ([]string, error)
 func LoadStoplistProfile(packDir, rating string) ([]string, error)
 func New(lemmatizer Lemmatizer, stoplist []string) (*Checker)
+func NewCache() (*Cache)
 func NewDetector(markers []string) (*Detector)
 func TestCheck(t *testing.T)
 func TestCheckErr(t *testing.T)
@@ -563,6 +607,7 @@ func TestLemmaForms(t *testing.T)
 func TestLoadStoplistProfile(t *testing.T)
 func TestLoadStoplistProfileMissing16(t *testing.T)
 func TestLoadStoplistProfileMissing21(t *testing.T)
+func TestPackLemmatizerBinary(t *testing.T)
 func TestRealProfileCensor(t *testing.T)
 func TestRealRefusals(t *testing.T)
 func TestRealStoplistProfile(t *testing.T)
@@ -570,6 +615,7 @@ func TestRefusal(t *testing.T)
 func TestRefusalCachePerLanguage(t *testing.T)
 func TestStoplistGolden(t *testing.T)
 interface Lemmatizer
+struct Cache
 struct Checker
 struct Detector
 ```
@@ -610,22 +656,25 @@ var DefaultScheduler
 ## `internal/db`
 
 ```go
-const DBBase
 const DBLiterary
 const DBWorld
-const WriterBake
 const WriterCore
 const WriterForge
 const WriterSediment
 func (*ForeignWriterError) Error() (string)
 func (*ForeignWriterError) Is(target error) (bool)
+func (*Handle) BeginTx(ctx context.Context, writer Writer, fn func(...)) (error)
 func (*Handle) Close() (error)
 func (*Handle) EnsureMigrated() (error)
 func (*Handle) Exec(table, query string, args ...any) (sql.Result, error)
+func (*Handle) ExecContext(ctx context.Context, table, query string, args ...any) (sql.Result, error)
 func (*Handle) Query(query string, args ...any) (*sql.Rows, error)
+func (*Handle) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 func (*Handle) QueryRow(query string, args ...any) (*sql.Row)
+func (*Handle) QueryRowContext(ctx context.Context, query string, args ...any) (*sql.Row)
 func (*Handle) Tx(writer Writer, fn func(...)) (error)
 func (*Tx) Exec(table, query string, args ...any) (sql.Result, error)
+func (*Tx) ExecContext(ctx context.Context, table, query string, args ...any) (sql.Result, error)
 func Migrate(db *sql.DB, dirs ...string) (error)
 func OpenReader(path string) (*sql.DB, error)
 func OpenReaderAs(path string, dbName DB, writer Writer, logger *journal.Logger) (*Handle, error)
@@ -634,22 +683,27 @@ func OpenWriterAs(path string, dbName DB, writer Writer, logger *journal.Logger)
 func TestBankTagsBackfill(t *testing.T)
 func TestBaseRootDefault(t *testing.T)
 func TestBaseRootParametrized(t *testing.T)
-func TestBaseSchema(t *testing.T)
-func TestBaseWritersBakeOnly(t *testing.T)
+func TestBeginTxCanceled(t *testing.T)
 func TestEnsureMigratedOnOpen(t *testing.T)
 func TestEnsureMigratedPlayerProfile(t *testing.T)
 func TestEnsureMigratedUnknownDB(t *testing.T)
+func TestExecContextCanceled(t *testing.T)
 func TestLiteraryDeepreadSchema(t *testing.T)
 func TestLiteraryGefestRename(t *testing.T)
 func TestLiterarySchema(t *testing.T)
 func TestLiteraryVectors(t *testing.T)
+func TestMigrateErrorNamesFile(t *testing.T)
 func TestPoolNamesSchema(t *testing.T)
+func TestQueryContextCanceled(t *testing.T)
+func TestTxExecCanceled(t *testing.T)
 func TestTxRollback(t *testing.T)
+func TestWorldDBPath(t *testing.T)
 func TestWorldPlacesNameUniqueMigration(t *testing.T)
 func TestWorldSchema(t *testing.T)
 func TestWorldWorkshopQueueFieldsMigration(t *testing.T)
 func TestWriterMap(t *testing.T)
 func TestWriterMapCoverage(t *testing.T)
+func WorldDBPath(root, slug string) (string)
 struct ForeignWriterError
 struct Handle
 struct Tx
@@ -951,6 +1005,16 @@ struct Spec
 struct Status
 ```
 
+## `internal/enginepath`
+
+```go
+func Root() (string, error)
+func RootFrom(dir string) (string, error)
+func TestRoot(t *testing.T)
+func TestRootFrom(t *testing.T)
+func TestRootFromMissing(t *testing.T)
+```
+
 ## `internal/geo`
 
 ```go
@@ -1053,17 +1117,31 @@ var ErrNoWriter
 ## `internal/langpack`
 
 ```go
+const DefaultBatchSize
+const DefaultBuildTimeout
+const DefaultLang
 func (*BrokenFilesError) Error() (string)
 func Build(ctx context.Context, packDir, version string, pools []Pool, opts BuildOptions) (error)
+func Dir(root, lang string) (string)
 func List(packsDir string) ([]Listing, error)
 func LoadManifest(path string) (*Manifest, error)
 func Open(dir string) (*Pack, error)
+func Pin(packDir string, names []string, check bool) ([]string, error)
 func Rollback(packDir string) (string, error)
+func TestBuildBatchTranslate(t *testing.T)
+func TestBuildBatchTranslateDegrade(t *testing.T)
+func TestBuildDeadline(t *testing.T)
 func TestBuildHasTranslate(t *testing.T)
+func TestBuildKeepsLemmatizerFields(t *testing.T)
 func TestBuildTranslateDegrade(t *testing.T)
 func TestBuildTranslateSlot(t *testing.T)
+func TestDirEmptyLang(t *testing.T)
+func TestLoadManifestLemmatizerBinary(t *testing.T)
 func TestManifest(t *testing.T)
 func TestManifestBrokenFile(t *testing.T)
+func TestPin(t *testing.T)
+func TestPinMissingFile(t *testing.T)
+func TestPinUnknownName(t *testing.T)
 func TestRollback(t *testing.T)
 func TestRollbackBrokenTarget(t *testing.T)
 struct BrokenFilesError
@@ -1073,6 +1151,7 @@ struct Listing
 struct Manifest
 struct Pack
 struct Pool
+type BatchTranslateFunc
 type TranslateFunc
 ```
 
@@ -1153,6 +1232,8 @@ func TestParseRoleConfig(t *testing.T)
 func TestParseSettingsEmbed(t *testing.T)
 func TestParseSettingsKeys(t *testing.T)
 func TestParseSettingsScalars(t *testing.T)
+func TestParseSettingsSlots(t *testing.T)
+func TestParseSettingsTemperatureUnset(t *testing.T)
 func TestResolvePriority(t *testing.T)
 func Timeout() (time.Duration)
 struct Config
@@ -1162,13 +1243,13 @@ struct RoleConfig
 ## `internal/models`
 
 ```go
+const DefaultCallJournalPath
 const DefaultEmbedModel
 const DefaultGeminiModel
 const DefaultGeminiProModel
 const DefaultProvider
 const DefaultWeaverURL
 const EmbedDim
-const PathFallback
 const ProviderGeminiFlash
 const ProviderGeminiPro
 const ProviderLocal
@@ -1185,29 +1266,27 @@ func (*ProviderClient) ProviderName() (string)
 func (*ProviderClient) SetProvider(name string)
 func (*ProviderClient) Stream(ctx context.Context, prompt string) (chan string, error)
 func (*ProviderClient) StreamParams(ctx context.Context, prompt string, params GenerateParams) (chan string, error)
-func (*Usage) AddCall(n int64)
-func (*Usage) AddCost(n int64)
-func (*Usage) AddTokens(n int64)
+func (*ProviderStatusError) Error() (string)
+func (*ProviderStatusError) Unwrap() (error)
 func (*Weaver) LimitRemaining() (string)
 func (*Weaver) ProviderName() (string)
 func (*Weaver) SetProvider(name string)
 func (*Weaver) Stream(ctx context.Context, prompt string) (chan string, error)
 func (*Weaver) StreamParams(ctx context.Context, prompt string, params GenerateParams) (chan string, error)
 func (*countWriter) Write(p []byte) (int, error)
-func (*fakeChat) Stream(ctx context.Context, _ string) (chan string, error)
 func (*fetchServer) ServeHTTP(w http.ResponseWriter, r *http.Request)
 func (*geminiDataReader) Read(p []byte) (int, error)
 func (GenerateParams) Empty() (bool)
+func (ProviderConfig) CallJournal() (string)
 func (fatalErr) Error() (string)
 func (fatalErr) Unwrap() (error)
 func AppendCall(path string, rec CallRecord) (error)
-func AppendUsage(path, role string, u Usage) (error)
 func BuildPrompt(facts, instruction string) (string)
-func CompleteChat(ctx context.Context, chat Chat, prompt, path string, usage *Usage, logger *journal.Logger, usagePath string) (text string, outPath string)
+func DefaultProviderConfig() (ProviderConfig)
 func DefaultSlotsConfig() (SlotsConfig)
 func DownloadFile(ctx context.Context, spec DownloadSpec) (DownloadResult, error)
 func HasReplacementTokens(text string) (bool)
-func ListOpenAIModels(ctx context.Context, baseURL, key string) ([]string, error)
+func ListOpenAIModels(ctx context.Context, baseURL, key string, timeout time.Duration) ([]string, error)
 func LoadSlotsConfig(path string) (SlotsConfig, error)
 func ModelFor(p Provider) (string)
 func ModelSettingsKey(p Provider) (string)
@@ -1220,21 +1299,22 @@ func NewProviderClientTimeout(baseURL, model, apiKey string, timeout time.Durati
 func NewWeaver(weaverURL string) (*Weaver, error)
 func NewWeaverTimeout(weaverURL string, timeout time.Duration) (*Weaver, error)
 func ProviderByName(name string) (Provider)
-func ProviderPresets() ([]Provider)
 func ReadCalls(path string) ([]CallRecord)
-func ResetProvider() (Provider)
 func TestEmbedV1(t *testing.T)
 func TestEmbedV1ModelFromConfig(t *testing.T)
 func TestEmbedV1Normalized(t *testing.T)
 func TestEmbedV1WrongDim(t *testing.T)
+func TestEmbedZeroVector(t *testing.T)
 func TestFetchDropMidSegment(t *testing.T)
 func TestFetchNoRange(t *testing.T)
 func TestFetchRangedParallel(t *testing.T)
 func TestFetchResumeFromPart(t *testing.T)
 func TestFetchRetriesExhausted(t *testing.T)
+func TestGeminiKeyRejected(t *testing.T)
 func TestGeminiRequestParams(t *testing.T)
 func TestGeminiStreamJSON(t *testing.T)
 func TestListOpenAIModels(t *testing.T)
+func TestListOpenAIModelsTimeout(t *testing.T)
 func TestNewOpenAIClientRejectsBadURL(t *testing.T)
 func TestOpenAIChunkText(t *testing.T)
 func TestOpenAIProviderReasoningEffort(t *testing.T)
@@ -1242,9 +1322,11 @@ func TestOpenAIRequestParams(t *testing.T)
 func TestOpenAIStream(t *testing.T)
 func TestOpenAIStreamKeyRejected(t *testing.T)
 func TestOpenAITimeout(t *testing.T)
+func TestParseRetryAfter(t *testing.T)
 func TestPresetDefault(t *testing.T)
 func TestProviderContract(t *testing.T)
 func TestProviderDeniedHost(t *testing.T)
+func TestProviderStatusErrorFields(t *testing.T)
 func TestWeaverCancellation(t *testing.T)
 func TestWeaverInstructionNoInternalRoles(t *testing.T)
 func TestWeaverPath(t *testing.T)
@@ -1261,11 +1343,11 @@ struct DownloadSpec
 struct GenerateParams
 struct OpenAIClient
 struct ProviderClient
+struct ProviderConfig
+struct ProviderStatusError
 struct SlotsConfig
-struct Usage
 struct Weaver
 type Provider
-var CallJournalPath
 var ErrNetwork
 var ErrProviderKeyRejected
 var ErrProviderOutOfCredit
@@ -1365,6 +1447,8 @@ func (*LocalMode) ScoutConfig(cfg ScoutConfig) (ScoutConfig)
 func (*LocalMode) ScoutEnabled(switchEnabled bool) (bool)
 func (*LocalMode) ScoutGate(switchEnabled bool) (bool)
 func (*Prefilter) Keep(scene sediment.Scene) (bool)
+func (*RoutedBirthScout) Run(ctx context.Context, topics []string) (string, error)
+func (*RoutedScout) BirthScout(mode TravelMode) (*RoutedBirthScout)
 func (*RoutedScout) Fetch(ctx context.Context, h *db.Handle, topic string) (string, error)
 func (*RoutedScout) Routed(mode TravelMode) (bool)
 func (*RoutedScout) Run(ctx context.Context, mode TravelMode, topics []string) (string, error)
@@ -1446,6 +1530,9 @@ func TestRingJournal(t *testing.T)
 func TestRingQueue(t *testing.T)
 func TestRingTriggerGuard(t *testing.T)
 func TestRings(t *testing.T)
+func TestRoutedScoutBirthScout(t *testing.T)
+func TestRoutedScoutEndpointFollowsClient(t *testing.T)
+func TestRoutedScoutSettingsFailure(t *testing.T)
 func TestRoutedScoutTimeout(t *testing.T)
 func TestRoutedScoutTravelModeRoute(t *testing.T)
 func TestRoutedScoutWithoutKeys(t *testing.T)
@@ -1455,6 +1542,7 @@ func UpdateRingCounters(h *db.Handle, id int64, c RingCounters) (Ring, error)
 func ValidPathType(pathType string) (error)
 func WorldDBPath(root, slug string) (string)
 interface Censor
+interface EndpointSlot
 interface ScoutSlot
 interface Slot
 struct AtlasHero
@@ -1489,6 +1577,7 @@ struct Ring
 struct RingCounters
 struct RingJournal
 struct RingJournalEntry
+struct RoutedBirthScout
 struct RoutedScout
 struct ScoutConfig
 struct Stop
@@ -1511,8 +1600,11 @@ func Evaluate(wl Whitelist, sockets []Socket) (Result)
 func LoadWhitelist(path string) (Whitelist, error)
 func ParseWhitelist(entries []string) (Whitelist)
 func Run(wl Whitelist, logger *journal.Logger) (int)
+func TestCollectErrorLogged(t *testing.T)
 func TestFixtureExternal(t *testing.T)
 func TestFixtureLoopback(t *testing.T)
+func TestLoadWhitelistStrict(t *testing.T)
+func TestUDPExternal(t *testing.T)
 func TestV6Loopback(t *testing.T)
 struct Result
 struct Socket
@@ -1583,6 +1675,7 @@ const TaskScoutMixed
 const TaskScoutReal
 const TaskSources
 const TaskSourcesMap
+func (*RoutedProseSlot) Endpoint() (string)
 func (*RoutedProseSlot) LimitRemaining() (string)
 func (*RoutedProseSlot) ProviderName() (string)
 func (*RoutedProseSlot) Stream(ctx context.Context, prompt string) (chan string, error)
@@ -1592,15 +1685,15 @@ func (*fakeClient) LimitRemaining() (string)
 func (*fakeClient) ProviderName() (string)
 func (*fakeClient) Stream(ctx context.Context, prompt string) (chan string, error)
 func (*fakeClient) StreamParams(_ context.Context, _ string, params models.GenerateParams) (chan string, error)
-func (*retryAfterFake) Error() (string)
-func (*retryAfterFake) RetryAfter() (time.Duration)
 func (Settings) RouteFor(task Task) (Route)
+func BuildRoute(settings Settings, task Task, fallback string, cat providercfg.Config) (Route, bool)
 func ChatWeaver(configPath, settingsPath, providersPath string, logger *journal.Logger) (*RoutedProseSlot)
 func DefaultChatWeaver(logger *journal.Logger) (turn.ProseSlot)
 func LoadSettings(configPath, settingsPath string) (Settings, error)
 func NewRouter(cfg Settings, cat providercfg.Config, logger *journal.Logger) (*Router)
 func ParseRoute(s string) (Route)
 func Tasks() ([]Task)
+func TestBuildRoute(t *testing.T)
 func TestChatWeaverFailoverTwoProviders(t *testing.T)
 func TestChatWeaverNoKeys(t *testing.T)
 func TestChatWeaverRotation(t *testing.T)
@@ -1609,6 +1702,7 @@ func TestLoadSettingsMissingConfig(t *testing.T)
 func TestLoadSettingsMissingSettings(t *testing.T)
 func TestLoadSettingsRoutes(t *testing.T)
 func TestParseRoute(t *testing.T)
+func TestReadSettingsKeysStrict(t *testing.T)
 func TestRouteForFallbacks(t *testing.T)
 func TestRouterAfterFirstChunkNoRepeat(t *testing.T)
 func TestRouterAllFail(t *testing.T)
@@ -1626,6 +1720,8 @@ func TestRouterRotation(t *testing.T)
 func TestRouterTaskCursorIsolation(t *testing.T)
 func TestRouterUnknownProviderDropped(t *testing.T)
 func TestShippedConfigRoutes(t *testing.T)
+func TestSlotEndpointFollowsClient(t *testing.T)
+func TestStatusAndRetryAfterFromField(t *testing.T)
 interface ProviderClient
 struct RoutedProseSlot
 struct Router
@@ -1656,6 +1752,7 @@ type Matrix
 const EscalationNone
 const EscalationRollback
 const EscalationSoft
+const EventAutocriticDegraded
 const EventAutocriticVerdict
 const EventCensorReject
 const EventClean
@@ -1760,8 +1857,8 @@ const RuleSawRecommendation
 const RuleStopCrane
 const RuleUncertain
 func (*BoundaryDetector) Check(s SceneSign) (Boundary)
-func (*Saw) PhaseBreak()
-func (*Saw) Step(threadID int64, link MoodLink) (Recommendation, error)
+func (*Saw) PhaseBreak() (error)
+func (*Saw) Step(threadID int64, link MoodLink, mult ...float64) (Recommendation, error)
 func (*Saw) ThreadValue(threadID int64) (float64)
 func (*Saw) Total() (float64)
 func (*SceneArc) Grow(rise float64) (error)
@@ -1772,12 +1869,17 @@ func (Rule) Name() (string)
 func DefaultSawConfig() (SawConfig)
 func K(p Profile) (float64)
 func LoadSawConfig(path string) (SawConfig, error)
+func MoodMultiplier(weight float64) (float64)
 func NewBoundaryDetector() (*BoundaryDetector)
 func NewSaw(profile Profile, cfg SawConfig, charID int64, h *db.Handle, logger *journal.Logger) (*Saw)
 func NewSceneArc(sceneID int64, h *db.Handle) (*SceneArc)
 func RecommendationCode(r Recommendation) (int)
 func Select(in Input) (Decision)
+func TestMoodMultiplier(t *testing.T)
+func TestPhaseBreakError(t *testing.T)
 func TestSaw(t *testing.T)
+func TestSawResume(t *testing.T)
+func TestSawStepMultiplier(t *testing.T)
 func TestSawTable(t *testing.T)
 func TestSceneBoundary(t *testing.T)
 func TestSelector(t *testing.T)
@@ -1806,19 +1908,22 @@ const MinMargin
 const MinScore
 const WindowRadius
 func (*Dictionary) Resolve(tokens []Token) ([]Decision)
-func (*Dictionary) ResolveWithVectors(tokens []Token, text string, layer *VectorLayer) ([]Decision)
+func (*Dictionary) ResolveWithVectors(tokens []Token, layer *VectorLayer) ([]Decision)
 func (*VectorLayer) Weight() (float64)
 func (*failEmbed) Embed(context.Context, string) ([]float32, error)
+func Categories() ([]string)
 func Load(path string) (*Dictionary, error)
 func LoadContexts(path string, dict *Dictionary) (*Contexts, error)
 func NewVectorLayer(dict *Dictionary, contexts *Contexts, embed models.Embedder, weight float64) (*VectorLayer)
+func TestCategoriesCopy(t *testing.T)
+func TestHasProperNoun(t *testing.T)
 func TestLoadSenses(t *testing.T)
 func TestResolveAmbiguous(t *testing.T)
 func TestResolveSenses(t *testing.T)
 func TestSenseVectors(t *testing.T)
 func TestSenseVectorsFallback(t *testing.T)
 func TestSensesFile(t *testing.T)
-func WindowText(text string, tokens []Token, at int) (string)
+func TestWindowTextFromTokens(t *testing.T)
 struct Contexts
 struct Decision
 struct Dictionary
@@ -1827,7 +1932,6 @@ struct SenseContexts
 struct Token
 struct Trigger
 struct VectorLayer
-var Categories
 ```
 
 ## `internal/structural`
@@ -1838,16 +1942,21 @@ const DefaultForceEvery
 const ScopeBook
 const ScopeChapter
 func (Composition) Validate() (error)
-func BumpUsage(h *db.Handle, scope, family string, now string) (error)
+func AdjacentPairs() ([][]string)
+func BumpUsage(w usageWriter, scope, family string, now string) (error)
 func DefaultConfig() (Config)
 func FamiliesPath(engineRoot string) (string)
 func IsAdjacentPair(primary, secondary string) (bool)
 func LoadCompositionConfig(path string) (Config, error)
 func LoadFamilies(path string) ([]Family, error)
+func MoralStances() ([]string)
 func RegistrySHA256(fams []Family) (string)
-func ResetScope(h *db.Handle, scope, now string) (error)
+func ResetScope(h *db.Handle, scope string) (error)
 func Score(c Candidate, q Query, cfg Config) (float64)
+func Techniques() ([]string)
 func TestAdjacentPairs(t *testing.T)
+func TestBumpUsageInTx(t *testing.T)
+func TestCanonCopies(t *testing.T)
 func TestCompositionConfigLoaded(t *testing.T)
 func TestCompositionValidate(t *testing.T)
 func TestDriftCounters(t *testing.T)
@@ -1865,9 +1974,6 @@ struct Composition
 struct Config
 struct Family
 struct Query
-var AdjacentPairs
-var MoralStances
-var Techniques
 ```
 
 ## `internal/supervisor`
@@ -1875,19 +1981,26 @@ var Techniques
 ```go
 const DefaultPollInterval
 const DefaultReadyTimeout
+const DefaultStopTimeout
 func (*Lock) Release() (error)
 func (*Supervisor) Run()
 func (*Supervisor) Status() ([]ChildStatus)
 func (*Supervisor) Stop()
 func (*Supervisor) StopChild(name string) (error)
 func (*Supervisor) SwitchModel(name string, args []string) (error)
+func (*execProcess) Kill() (error)
 func (*execProcess) Stop() (error)
 func (*execProcess) Wait() (error)
 func (*fakeClock) After(d time.Duration) (chan time.Time)
 func (*fakeClock) Now() (time.Time)
+func (*fakeProcess) Kill() (error)
 func (*fakeProcess) Stop() (error)
 func (*fakeProcess) Wait() (error)
 func (*fakeRunner) Start(spec Config, stdout, stderr io.Writer) (Process, error)
+func (*singleRunner) Start(Config, io.Writer, io.Writer) (Process, error)
+func (*stubbornProcess) Kill() (error)
+func (*stubbornProcess) Stop() (error)
+func (*stubbornProcess) Wait() (error)
 func (execRunner) Start(spec Config, stdout, stderr io.Writer) (Process, error)
 func (wallClock) After(d time.Duration) (chan time.Time)
 func (wallClock) Now() (time.Time)
@@ -1897,15 +2010,20 @@ func CheckPortFree(port int) (error)
 func Load(path string) ([]Config, error)
 func New(logger *journal.Logger, specs []Config, opts ...Option) (*Supervisor)
 func TestCheckHealth(t *testing.T)
+func TestCheckHealthTimeout(t *testing.T)
 func TestCheckPortFree(t *testing.T)
+func TestChildJournalClosed(t *testing.T)
+func TestChildLogOpenErrorEvent(t *testing.T)
 func TestChildLogPath(t *testing.T)
 func TestLoadChildren(t *testing.T)
+func TestLockErrorNotBusy(t *testing.T)
 func TestNoShortReadyBudget(t *testing.T)
 func TestRestart(t *testing.T)
 func TestSecondInstance(t *testing.T)
 func TestStatus(t *testing.T)
 func TestStopChild(t *testing.T)
 func TestStopOrder(t *testing.T)
+func TestStopTimeoutKills(t *testing.T)
 func TestSwitchModel(t *testing.T)
 func TestSwitchModelRollback(t *testing.T)
 func WithClock(c Clock) (Option)
@@ -1962,6 +2080,8 @@ func (*FakeSlot) SetResponse(role, text string)
 func (*SlotSpy) Calls() (int)
 func (*SlotSpy) Generate(ctx context.Context, role, prompt string) (string, error)
 func (*SlotSpy) Timeouts() (int)
+func BaseFixture(t *testing.T, dir string) (string)
+func BaseSchema() (string)
 func NewClock() (*Clock)
 func NewFakeEmbed() (*FakeEmbed)
 func NewFakeSlot() (*FakeSlot)
@@ -2039,6 +2159,8 @@ const TokenPlace
 const ToolBond
 const ToolItem
 const ToolSkill
+func (*BankBinder) Attach(roster *Roster, text string, place *Place)
+func (*BankBinder) Bind(text string) (string)
 func (*Lexicon) DetectFlirt(text string) (FlirtVerdict)
 func (*Lexicon) DetectSarcasm(text string) (SarcasmVerdict)
 func (*Pipeline) Run(ctx context.Context, in TurnInput) (TurnOutput, error)
@@ -2063,9 +2185,11 @@ func (*WorldClock) ElapsedMinutes() (int64)
 func (*WorldClock) Now() (int64)
 func (*auditStage) Name() (string)
 func (*auditStage) Run(_ context.Context, st *TurnState) (error)
+func (*bodyStatsStage) Name() (string)
+func (*bodyStatsStage) Run(_ context.Context, st *TurnState) (error)
 func (*captureNewsSlot) Generate(_ context.Context, role, prompt string) (string, error)
 func (*commitStage) Name() (string)
-func (*commitStage) Run(_ context.Context, st *TurnState) (error)
+func (*commitStage) Run(ctx context.Context, st *TurnState) (error)
 func (*compositionStage) Name() (string)
 func (*compositionStage) Run(_ context.Context, st *TurnState) (error)
 func (*confirmStage) Name() (string)
@@ -2100,10 +2224,13 @@ func (*runawayClock) After(d time.Duration) (chan time.Time)
 func (*runawayClock) Now() (time.Time)
 func (*safetyStage) Name() (string)
 func (*safetyStage) Run(_ context.Context, st *TurnState) (error)
+func (*sceneStage) Name() (string)
+func (*sceneStage) Run(_ context.Context, st *TurnState) (error)
 func (*secretStage) Name() (string)
 func (*secretStage) Run(_ context.Context, st *TurnState) (error)
 func (*selectStage) Name() (string)
 func (*selectStage) Run(_ context.Context, st *TurnState) (error)
+func (*senseEmbedder) Embed(ctx context.Context, text string) ([]float32, error)
 func (*timejumpStage) Name() (string)
 func (*timejumpStage) Run(_ context.Context, st *TurnState) (error)
 func (*toolsStage) Name() (string)
@@ -2132,6 +2259,7 @@ func LoadLexicon(dir string) (*Lexicon, error)
 func LoadTimeConfig(path string) (TimeConfig, error)
 func LoadTimeDetector(dir string) (*TimeDetector, error)
 func MatchSceneHoroscope(ctx context.Context, world, literary *db.Handle, sceneID int64, text string, emb models.Embedder, candidate SedimentCandidate) (string, error)
+func NewBankBinder() (*BankBinder)
 func NewSecrets(h *db.Handle) (*Secrets)
 func NewSlotBinder(r Roster) (*SlotBinder)
 func NewTroupe(h *db.Handle) (*Troupe)
@@ -2145,9 +2273,14 @@ func SetRingQueueHook(hook RingQueueHook)
 func SpeechAllowed(tags []string, speech string) (bool)
 func TestAbsence(t *testing.T)
 func TestAudit(t *testing.T)
+func TestBankBinderClosesForm(t *testing.T)
 func TestBankPicksRecordByScenePhrase(t *testing.T)
+func TestBankScenePattern(t *testing.T)
+func TestBodyStatsMove(t *testing.T)
+func TestBodyStatsStageWire(t *testing.T)
 func TestChapterClosesOnSleepAfterCommit(t *testing.T)
 func TestCommitStageAfterCommitFailure(t *testing.T)
+func TestCommitTurnContextCanceled(t *testing.T)
 func TestCommitTurnWritesPosition(t *testing.T)
 func TestCommitTurnWritesWorldDay(t *testing.T)
 func TestCompositionBookBoost(t *testing.T)
@@ -2163,6 +2296,7 @@ func TestDetectMoodPack(t *testing.T)
 func TestDetectMoodVectors(t *testing.T)
 func TestDigest(t *testing.T)
 func TestDigestSpawn(t *testing.T)
+func TestExecuteBankSubstitutesFacts(t *testing.T)
 func TestFeedbackEscalation(t *testing.T)
 func TestFinaleMenu(t *testing.T)
 func TestFireDeferred(t *testing.T)
@@ -2177,9 +2311,9 @@ func TestNewsSceneDegradation(t *testing.T)
 func TestNewsSceneDelivery(t *testing.T)
 func TestNewsScenePrompt(t *testing.T)
 func TestNewsSceneRegistered(t *testing.T)
-func TestObservePsychotype(t *testing.T)
 func TestPackDirFromConfig(t *testing.T)
 func TestPipelineBookPoolNames(t *testing.T)
+func TestPipelineCompositionConfig(t *testing.T)
 func TestPipelineDelivers(t *testing.T)
 func TestPipelineOnChunk(t *testing.T)
 func TestPosition(t *testing.T)
@@ -2190,10 +2324,11 @@ func TestPrepathLexiconFromPackDir(t *testing.T)
 func TestPrepathVerdicts(t *testing.T)
 func TestProviderSlotProtocols(t *testing.T)
 func TestPsychotypeDriftAccumulates(t *testing.T)
-func TestPsychotypeDriftChanceGate(t *testing.T)
+func TestPsychotypeDriftAtMostTwoMetrics(t *testing.T)
 func TestPsychotypeDriftDoesNotBlockTurn(t *testing.T)
+func TestPsychotypeDriftEmaClamp(t *testing.T)
+func TestPsychotypeDriftEmptyReply(t *testing.T)
 func TestPsychotypeDriftMovesMetrics(t *testing.T)
-func TestPsychotypeDriftNeutral(t *testing.T)
 func TestPsychotypeDriftPreservesBirthSnapshot(t *testing.T)
 func TestPsychotypeMatrixFromWorldMeta(t *testing.T)
 func TestPsychotypeMatrixTurn(t *testing.T)
@@ -2205,11 +2340,19 @@ func TestSarcasmCoefficients(t *testing.T)
 func TestSarcasmMarkers(t *testing.T)
 func TestSarcasmOptional(t *testing.T)
 func TestSarcasmRealPack(t *testing.T)
+func TestSawLinkOf(t *testing.T)
+func TestSawThreadOf(t *testing.T)
+func TestSawWiredTurn(t *testing.T)
+func TestSceneBoundaryDetectorKind(t *testing.T)
+func TestSceneBoundaryTurn(t *testing.T)
 func TestSceneCategoryTags(t *testing.T)
+func TestSceneTagLayersUseTurnEmbedder(t *testing.T)
 func TestSecrets(t *testing.T)
 func TestSedimentCandidateTagsReachBank(t *testing.T)
 func TestSelectAssignsSecret(t *testing.T)
+func TestSelectStageRepeatableAsksPatternCache(t *testing.T)
 func TestSelectorTurns(t *testing.T)
+func TestSignalsOf(t *testing.T)
 func TestSilenceThreshold(t *testing.T)
 func TestSlashCommands(t *testing.T)
 func TestSlotBinder(t *testing.T)
@@ -2240,6 +2383,7 @@ interface ProseSlot
 interface Stage
 struct AbsenceReport
 struct AssignedSecret
+struct BankBinder
 struct Binding
 struct Command
 struct ConfirmConfig
@@ -2426,6 +2570,7 @@ func TestChatStateReturnNews(t *testing.T)
 func TestChatStateReturnNewsAfterAbsence(t *testing.T)
 func TestChatWorldClock(t *testing.T)
 func TestChelnokBank(t *testing.T)
+func TestChelnokBankBindsFacts(t *testing.T)
 func TestChelnokWakeup(t *testing.T)
 func TestChildEmbedRollback(t *testing.T)
 func TestChildModelLLMFlags(t *testing.T)
@@ -2433,6 +2578,7 @@ func TestChildModelSpecs(t *testing.T)
 func TestChildStartAfterInstall(t *testing.T)
 func TestCoeffsJournal(t *testing.T)
 func TestCoeffsMath(t *testing.T)
+func TestCoeffsSawFromSelector(t *testing.T)
 func TestCommandHelp(t *testing.T)
 func TestCommandModelBadProvider(t *testing.T)
 func TestCommandModelBadRole(t *testing.T)
@@ -2453,9 +2599,12 @@ func TestFirstRunNoFileHashing(t *testing.T)
 func TestFirstRunRejectsBadStep(t *testing.T)
 func TestFirstRunStartsIncomplete(t *testing.T)
 func TestFirstRunStepIdempotent(t *testing.T)
+func TestForgeBookRunMissingFamilies(t *testing.T)
 func TestForgeDash(t *testing.T)
 func TestForgeStageCard(t *testing.T)
+func TestGenStationBenchFlags(t *testing.T)
 func TestGenThreadsDefault(t *testing.T)
+func TestGenThreadsFrom(t *testing.T)
 func TestHealth(t *testing.T)
 func TestHealthWord(t *testing.T)
 func TestLLMSettingsConfig(t *testing.T)
@@ -2564,6 +2713,7 @@ func TestTelegramBotSignalErrorAnswer(t *testing.T)
 func TestTelegramBotStaleTurnReplyNotSent(t *testing.T)
 func TestTelegramBotSubscribeNews(t *testing.T)
 func TestTelegramBotUnknownCallbackDataIgnored(t *testing.T)
+func TestTelegramClientTimeout(t *testing.T)
 func TestTunablesRoute(t *testing.T)
 func TestTunablesWrite(t *testing.T)
 func TestTunnelOutboundOnly(t *testing.T)
@@ -2583,6 +2733,10 @@ func TestWizardCheckDotHasNoCircle(t *testing.T)
 func TestWizardScreenServed(t *testing.T)
 func TestWizardStationChecksUseGlyphs(t *testing.T)
 func TestWizardTextsForOwner(t *testing.T)
+func TestWorkspaceChapter(t *testing.T)
+func TestWorkspaceLLMSelect(t *testing.T)
+func TestWorkspaceSave(t *testing.T)
+func TestWorkspaceToc(t *testing.T)
 func TestWriteSettingsKeysMode(t *testing.T)
 interface WorkshopScheduler
 struct BookCensorCut
@@ -2849,6 +3003,8 @@ func TestConfigUnknownKeyJournal(t *testing.T)
 func TestEditCensor(t *testing.T)
 func TestEditCensorNameTags(t *testing.T)
 func TestEditChapterThroughEditorRoute(t *testing.T)
+func TestEditPackBinary(t *testing.T)
+func TestEditPackBinaryNoManifest(t *testing.T)
 func TestEditor(t *testing.T)
 func TestEditorJournal(t *testing.T)
 func TestEditorJournalRefuse(t *testing.T)

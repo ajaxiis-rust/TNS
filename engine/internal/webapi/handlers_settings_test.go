@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -1437,6 +1438,61 @@ func TestGenThreadsDefault(t *testing.T) {
 	}
 	if n > runtime.NumCPU() {
 		t.Fatalf("genThreadsDefault = %d > NumCPU %d", n, runtime.NumCPU())
+	}
+}
+
+// TestGenStationBenchFlags — «Проверка» T-34-01: спавн gen-станции несёт
+// флаги бенча 26.11 и 03–04.12 наряду с прежними, argv эмбеддера не меняется.
+func TestGenStationBenchFlags(t *testing.T) {
+	spec := testSvc.buildModelChildSpec("weaver", "model.gguf", "/bin/llama-server", llmSettings{})
+	for _, pair := range [][2]string{
+		{"--model", "model.gguf"},
+		{"--port", "5001"},
+		{"-c", "8192"},
+		{"--parallel", "1"},
+		{"-tb", "8"},
+		{"-fa", "on"},
+		{"--load-mode", "mmap+mlock"},
+		{"--cache-type-k", "f16"},
+		{"--cache-type-v", "f16"},
+	} {
+		if !hasFlagPair(spec.Args, pair[0], pair[1]) {
+			t.Errorf("генерация args = %v, want %s %s", spec.Args, pair[0], pair[1])
+		}
+	}
+	if !hasFlagPair(spec.Args, "--threads", strconv.Itoa(genThreadsDefault())) {
+		t.Errorf("генерация args = %v, want --threads %d", spec.Args, genThreadsDefault())
+	}
+
+	embed := testSvc.buildModelChildSpec("embed", "bge.gguf", "/bin/llama-server", llmSettings{})
+	for _, flag := range []string{"-tb", "-fa", "--load-mode", "--cache-type-k", "--cache-type-v"} {
+		for _, arg := range embed.Args {
+			if arg == flag {
+				t.Errorf("эмбеддер args = %v, want без флага %s", embed.Args, flag)
+			}
+		}
+	}
+	if !hasFlagPair(embed.Args, "--threads", "3") {
+		t.Errorf("эмбеддер args = %v, want --threads 3", embed.Args)
+	}
+}
+
+// TestGenThreadsFrom — «Проверка» T-34-01: дефолт gen-потоков — физические
+// ядра, при неизвестных физических — логические, минимум один поток.
+func TestGenThreadsFrom(t *testing.T) {
+	cases := []struct{ phys, logical, want int }{
+		{4, 8, 4},
+		{0, 8, 8},
+		{0, 1, 1},
+		{-1, 0, 1},
+	}
+	for _, c := range cases {
+		if got := genThreadsFrom(c.phys, c.logical); got != c.want {
+			t.Errorf("genThreadsFrom(%d, %d) = %d, want %d", c.phys, c.logical, got, c.want)
+		}
+	}
+	if defaultEmbedThreads != 3 {
+		t.Errorf("defaultEmbedThreads = %d, want 3", defaultEmbedThreads)
 	}
 }
 

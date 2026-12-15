@@ -108,6 +108,7 @@
 | `TestBirthOnShippedBases` | function |
 | `TestBirthReplacesCreatingDir` | function |
 | `TestBirthRollback` | function |
+| `TestBirthSeedsHeroState` | function |
 | `TestBirthSourceBookBinding` | function |
 | `TestBirthSourceBookRequired` | function |
 | `TestBodyStats` | function |
@@ -157,5 +158,5 @@
 | `WorldFrozenFields` | var |
 | `WorldReaskedFields` | var |
 
-**Internal symbols:** 208 (run `gograph focus internal/birth` for details)
+**Internal symbols:** 214 (run `gograph focus internal/birth` for details)
 

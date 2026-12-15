@@ -22,5 +22,5 @@
 | `TestCheckOK` | function |
 | `TestChild` | function |
 
-**Internal symbols:** 11 (run `gograph focus internal/embedserver` for details)
+**Internal symbols:** 12 (run `gograph focus internal/embedserver` for details)
 

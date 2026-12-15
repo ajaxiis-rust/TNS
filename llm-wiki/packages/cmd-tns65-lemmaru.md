@@ -6,5 +6,5 @@
 
 _No exported symbols._
 
-**Internal symbols:** 9 (run `gograph focus cmd/tns65-lemmaru` for details)
+**Internal symbols:** 7 (run `gograph focus cmd/tns65-lemmaru` for details)
 

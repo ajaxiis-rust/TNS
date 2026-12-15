@@ -26,6 +26,7 @@
 | `MoodCounterpoint` | const |
 | `MoodEcho` | const |
 | `MoodLink` | type |
+| `MoodMultiplier` | function |
 | `MoodNeutral` | const |
 | `NewBoundaryDetector` | function |
 | `NewSaw` | function |
@@ -58,12 +59,16 @@
 | `SceneArc` | struct |
 | `SceneSign` | struct |
 | `Select` | function |
+| `TestMoodMultiplier` | function |
+| `TestPhaseBreakError` | function |
 | `TestSaw` | function |
+| `TestSawResume` | function |
+| `TestSawStepMultiplier` | function |
 | `TestSawTable` | function |
 | `TestSceneBoundary` | function |
 | `TestSelector` | function |
 | `TestSelectorEncode` | function |
 | `TestSelectorPriority` | function |
 
-**Internal symbols:** 10 (run `gograph focus internal/selector` for details)
+**Internal symbols:** 13 (run `gograph focus internal/selector` for details)
 

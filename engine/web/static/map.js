@@ -222,22 +222,30 @@
     window.addEventListener("resize", scheduleRedraw);
   }
 
-  function loadMap() {
+  function loadFor(slug) {
+    if (!slug) {
+      drawMap({ places: [] });
+      return Promise.resolve();
+    }
+    return apiJSON("/api/atlas/worlds/map?world=" + encodeURIComponent(slug)).then(drawMap);
+  }
+
+  // loadMap рисует карту выбранного мира. Без аргумента берётся мир рабочего
+  // пространства (window.__activeSlug), иначе активный мир Атласа.
+  function loadMap(world) {
     if (!byId(IDS.canvas)) {
       return;
     }
     observeViewport();
+    var slug = world || window.__activeSlug || "";
+    if (slug) {
+      loadFor(slug).catch(function (err) {
+        setStatus(err.message);
+      });
+      return;
+    }
     apiJSON("/api/atlas/worlds").then(function (worlds) {
-      var slug = activeSlug(worlds);
-      if (!slug) {
-        drawMap({ places: [] });
-        return null;
-      }
-      return apiJSON("/api/atlas/worlds/map?world=" + encodeURIComponent(slug));
-    }).then(function (data) {
-      if (data) {
-        drawMap(data);
-      }
+      return loadFor(activeSlug(worlds));
     }).catch(function (err) {
       setStatus(err.message);
     });

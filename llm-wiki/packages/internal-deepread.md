@@ -273,5 +273,5 @@
 | `WriteScenes` | function |
 | `WriteStagingCandidates` | function |
 
-**Internal symbols:** 352 (run `gograph focus internal/deepread` for details)
+**Internal symbols:** 351 (run `gograph focus internal/deepread` for details)
 

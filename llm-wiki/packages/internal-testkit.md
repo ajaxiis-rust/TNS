@@ -22,6 +22,8 @@
 | `Calls` | method |
 | `Generate` | method |
 | `Timeouts` | method |
+| `BaseFixture` | function |
+| `BaseSchema` | function |
 | `Clock` | struct |
 | `EmbedDim` | const |
 | `ErrCallLimit` | var |
@@ -40,5 +42,5 @@
 | `TestFakeSlotCallLimit` | function |
 | `TestSlotSpy` | function |
 
-**Internal symbols:** 5 (run `gograph focus internal/testkit` for details)
+**Internal symbols:** 7 (run `gograph focus internal/testkit` for details)
 

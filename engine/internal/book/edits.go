@@ -248,6 +248,56 @@ func foldWord(s string) string {
 	return b.String()
 }
 
+// ErrChapterNotFound — главы с таким id нет в книге мира.
+var ErrChapterNotFound = errors.New("book: глава не найдена")
+
+// SaveChapterText сохраняет полный текст главы версией игрока (T-32-01,
+// рабочее пространство): версия = максимальная + 1, edited_by='player',
+// published=0 — тот же контур, что у правок T-27-01. После записи глава
+// проходит гейт публикации (T-26-08), когда эмбеддер подключён; держащий гейт
+// ошибкой не считается — глава опубликуется, когда сложатся прочие условия.
+// Возвращает номер записанной версии.
+func SaveChapterText(h *db.Handle, chapterID int64, text string, embedder models.Embedder) (int64, error) {
+	if h == nil {
+		return 0, errors.New("book: нет хэндла мира")
+	}
+	if chapterID <= 0 {
+		return 0, errors.New("book: id главы не задан")
+	}
+	if strings.TrimSpace(text) == "" {
+		return 0, errors.New("book: пустой текст главы")
+	}
+
+	var one int
+	if err := h.QueryRow(`SELECT 1 FROM book_chapters WHERE id = ?`, chapterID).Scan(&one); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, ErrChapterNotFound
+		}
+		return 0, err
+	}
+
+	var maxVersion int64
+	if err := h.QueryRow(`SELECT COALESCE(MAX(version), 0) FROM book_text WHERE chapter_id = ?`, chapterID).Scan(&maxVersion); err != nil {
+		return 0, err
+	}
+	version := maxVersion + 1
+	if err := h.Tx(db.WriterCore, func(tx *db.Tx) error {
+		_, err := tx.Exec("book_text",
+			`INSERT INTO book_text (chapter_id, version, text, edited_by, published) VALUES (?, ?, ?, 'player', 0)`,
+			chapterID, version, text)
+		return err
+	}); err != nil {
+		return 0, err
+	}
+
+	if embedder != nil {
+		if err := Process(context.Background(), h, embedder, chapterID); err != nil && !errors.Is(err, ErrChapterNotProcessed) {
+			return version, err
+		}
+	}
+	return version, nil
+}
+
 // writePlayerEdits пишет итог правок писателем core: отклонённые в book_cuts,
 // кандидатов в world_lexicon, одобренную новую версию в book_text и пометку
 // «возможно намеренное» в book_chapters.digest.

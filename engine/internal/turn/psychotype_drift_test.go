@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"math"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -29,8 +30,8 @@ type driftWorld struct {
 }
 
 // newDriftWorld поднимает базу мира с профилем рождения (оси, 14 нулевых метрик
-// и голос уже разобраны T-22-13) и конвейер с детерминированным броском ГПСЧ.
-func newDriftWorld(t *testing.T, draw func() float64) *driftWorld {
+// и голос уже разобраны T-22-13) и конвейер подстройки психотипа.
+func newDriftWorld(t *testing.T) *driftWorld {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "world(drift).db")
 
@@ -76,7 +77,7 @@ func newDriftWorld(t *testing.T, draw func() float64) *driftWorld {
 	}
 
 	return &driftWorld{
-		pipeline: &Pipeline{DB: core, ForgeDB: forge, Draw: draw},
+		pipeline: &Pipeline{DB: core, ForgeDB: forge},
 		core:     core,
 		forge:    forge,
 	}
@@ -117,23 +118,23 @@ func (w *driftWorld) run(t *testing.T, text string) {
 // driftCloseEnough сравнивает значения метрик с точностью шага.
 func driftCloseEnough(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
 
-// TestPsychotypeDriftMovesMetrics — реплика с явным признаком (вопрос) двигает
-// ровно две метрики на заданный шаг, остальные не меняет; матрица пересчитана и
-// записана в world_meta.
+// TestPsychotypeDriftMovesMetrics — реплика длины 60 слов двигает
+// expressiveness по EMA со сдвигом не больше ±0.10, остальные метрики не
+// меняет; матрица пересчитана и записана в world_meta.
 func TestPsychotypeDriftMovesMetrics(t *testing.T) {
-	w := newDriftWorld(t, func() float64 { return 0 })
-	w.run(t, "Почему небо красное?")
+	w := newDriftWorld(t)
+	w.run(t, strings.Repeat("слово ", signalWordsFull))
 
-	want := map[string]float64{"analysis": psychotypeDriftStep, "intuition": psychotypeDriftStep}
+	want := signalWeight * psychotypeEmaAlpha // 0.4·0.25 = 0.10
 	got := w.metrics(t)
 	if len(got) != len(driftMetrics) {
 		t.Fatalf("метрик профиля: %d, want %d", len(got), len(driftMetrics))
 	}
 	shifted := 0
 	for name, v := range got {
-		expected, ok := want[name]
-		if !ok {
-			expected = 0
+		expected := 0.0
+		if name == "expressiveness" {
+			expected = want
 		}
 		if !driftCloseEnough(v, expected) {
 			t.Errorf("метрика %s = %v, want %v", name, v, expected)
@@ -142,16 +143,19 @@ func TestPsychotypeDriftMovesMetrics(t *testing.T) {
 			shifted++
 		}
 	}
-	if shifted != 2 {
-		t.Fatalf("сдвинутых метрик: %d, want 2", shifted)
+	if shifted != 1 {
+		t.Fatalf("сдвинутых метрик: %d, want 1", shifted)
+	}
+	if got := got["expressiveness"]; got > psychotypeMaxShift+1e-9 {
+		t.Errorf("сдвиг expressiveness = %v, want ≤ %v", got, psychotypeMaxShift)
 	}
 
 	matrix := psychotype.Read(w.forge)
 	if len(matrix) != len(driftMetrics) {
 		t.Fatalf("ключей матрицы: %d, want %d", len(matrix), len(driftMetrics))
 	}
-	if got := matrix["analysis"]; !driftCloseEnough(got, (psychotypeDriftStep+1)/2) {
-		t.Errorf("вес analysis = %v, want %v", got, (psychotypeDriftStep+1)/2)
+	if got := matrix["expressiveness"]; !driftCloseEnough(got, (want+1)/2) {
+		t.Errorf("вес expressiveness = %v, want %v", got, (want+1)/2)
 	}
 	if got := matrix["structure"]; !driftCloseEnough(got, 0.5) {
 		t.Errorf("вес structure = %v, want 0.5", got)
@@ -159,25 +163,28 @@ func TestPsychotypeDriftMovesMetrics(t *testing.T) {
 
 	// Следующий ход читает пересчитанную матрицу в состояние.
 	st := w.pipeline.newTurnState(TurnInput{SessionID: 1, PlayerText: "Я иду."}, time.Now())
-	if got := st.Psychotype["intuition"]; !driftCloseEnough(got, (psychotypeDriftStep+1)/2) {
-		t.Errorf("вес intuition в состоянии хода = %v, want %v", got, (psychotypeDriftStep+1)/2)
+	if got := st.Psychotype["expressiveness"]; !driftCloseEnough(got, (want+1)/2) {
+		t.Errorf("вес expressiveness в состоянии хода = %v, want %v", got, (want+1)/2)
 	}
 }
 
-// TestPsychotypeDriftAccumulates — подстройка приращивает метрики, а не
+// TestPsychotypeDriftAccumulates — подстройка приращивает метрики по EMA, а не
 // пересчитывает профиль заново: второй ход даёт второй шаг (B-06.2).
 func TestPsychotypeDriftAccumulates(t *testing.T) {
-	w := newDriftWorld(t, func() float64 { return 0 })
-	w.run(t, "Почему небо красное?")
-	w.run(t, "Почему вода мокрая?")
+	w := newDriftWorld(t)
+	long := strings.Repeat("слово ", signalWordsFull)
+	w.run(t, long)
+	w.run(t, long)
 
+	// Первый ход: 0 → 0.1. Второй: ema = 0.1·0.75 + 0.4·0.25 = 0.175.
+	first := signalWeight * psychotypeEmaAlpha
+	want := first*0.75 + signalWeight*psychotypeEmaAlpha
 	got := w.metrics(t)
-	want := 2 * psychotypeDriftStep
-	if !driftCloseEnough(got["analysis"], want) {
-		t.Errorf("метрика analysis = %v, want %v", got["analysis"], want)
+	if !driftCloseEnough(got["expressiveness"], want) {
+		t.Errorf("метрика expressiveness = %v, want %v", got["expressiveness"], want)
 	}
-	if !driftCloseEnough(got["intuition"], want) {
-		t.Errorf("метрика intuition = %v, want %v", got["intuition"], want)
+	if got["expressiveness"] <= first {
+		t.Errorf("метрика expressiveness не накопилась: %v ≤ %v", got["expressiveness"], first)
 	}
 	if got := got["extraversion"]; got != 0 {
 		t.Errorf("метрика extraversion = %v, want 0", got)
@@ -188,8 +195,8 @@ func TestPsychotypeDriftAccumulates(t *testing.T) {
 // рождения (D-22-2): подстройка трогает только метрики, код выводится из знаков
 // осей и не меняется.
 func TestPsychotypeDriftPreservesBirthSnapshot(t *testing.T) {
-	w := newDriftWorld(t, func() float64 { return 0 })
-	w.run(t, "Почему небо красное?")
+	w := newDriftWorld(t)
+	w.run(t, strings.Repeat("слово ", signalWordsFull))
 
 	layer := w.layer(t)
 	var axes map[string]float64
@@ -211,51 +218,80 @@ func TestPsychotypeDriftPreservesBirthSnapshot(t *testing.T) {
 	}
 }
 
-// TestPsychotypeDriftNeutral — нейтральная реплика профиль не меняет: матрицы
-// в world_meta нет, метрики на нуле.
-func TestPsychotypeDriftNeutral(t *testing.T) {
-	w := newDriftWorld(t, func() float64 { return 0 })
-	w.run(t, "Я иду по дороге к городу.")
+// TestPsychotypeDriftEmptyReply — пустая реплика сигналов не даёт: профиль не
+// меняется, матрицы в world_meta нет.
+func TestPsychotypeDriftEmptyReply(t *testing.T) {
+	w := newDriftWorld(t)
+	stage := &psychotypeDriftStage{db: w.core, forge: w.forge}
+	if err := stage.Run(context.Background(), &TurnState{Input: TurnInput{PlayerText: "   "}}); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
 
 	for name, v := range w.metrics(t) {
 		if v != 0 {
-			t.Errorf("метрика %s = %v после нейтральной реплики, want 0", name, v)
+			t.Errorf("метрика %s = %v после пустой реплики, want 0", name, v)
 		}
 	}
 	if matrix := psychotype.Read(w.forge); len(matrix) != 0 {
-		t.Errorf("матрица после нейтральной реплики = %v, want пусто", matrix)
+		t.Errorf("матрица после пустой реплики = %v, want пусто", matrix)
 	}
 }
 
-// TestPsychotypeDriftChanceGate — подстройка — умеренно редкое событие: бросок
-// выше вероятности оставляет профиль прежним; шанс и шаг — из механики №39.
-func TestPsychotypeDriftChanceGate(t *testing.T) {
-	if psychotypeDriftChance != 0.15 {
-		t.Fatalf("вероятность подстройки = %v, want 0.15", psychotypeDriftChance)
+// TestPsychotypeDriftAtMostTwoMetrics — реплика с вопросом двигает не больше
+// двух метрик: expressiveness (длина) и sociability («?»).
+func TestPsychotypeDriftAtMostTwoMetrics(t *testing.T) {
+	w := newDriftWorld(t)
+	w.run(t, strings.Repeat("слово ", signalWordsFull)+"?")
+
+	shifted := 0
+	for name, v := range w.metrics(t) {
+		if v == 0 {
+			continue
+		}
+		shifted++
+		if name != "expressiveness" && name != "sociability" {
+			t.Errorf("метрика %s = %v сдвинута, want только expressiveness/sociability", name, v)
+		}
 	}
-	if psychotypeDriftStep != 0.05 {
-		t.Fatalf("шаг подстройки = %v, want 0.05", psychotypeDriftStep)
+	if shifted != 2 {
+		t.Fatalf("сдвинутых метрик: %d, want 2", shifted)
+	}
+}
+
+// TestPsychotypeDriftEmaClamp — шаг EMA зажат к ±0.10: сильный сигнал не
+// проскакивает предел, метрика на границе не меняется.
+func TestPsychotypeDriftEmaClamp(t *testing.T) {
+	metrics := map[string]float64{"expressiveness": 0}
+	strong := []signal{{metric: "expressiveness", value: 1}}
+	if shifted := shiftMetrics(metrics, strong, psychotypeMaxMetrics); len(shifted) != 1 {
+		t.Fatalf("сдвинутых метрик: %d, want 1", len(shifted))
+	}
+	if got := metrics["expressiveness"]; !driftCloseEnough(got, psychotypeMaxShift) {
+		t.Errorf("сдвиг expressiveness = %v, want кламп %v", got, psychotypeMaxShift)
+	}
+	// Второй шаг: ema = 0.1·0.75 + 1·0.25 = 0.325, Δ = 0.225 → кламп 0.1.
+	shiftMetrics(metrics, strong, psychotypeMaxMetrics)
+	if got := metrics["expressiveness"]; !driftCloseEnough(got, 2*psychotypeMaxShift) {
+		t.Errorf("сдвиг expressiveness = %v, want %v", got, 2*psychotypeMaxShift)
 	}
 
-	w := newDriftWorld(t, func() float64 { return psychotypeDriftChance })
-	w.run(t, "Почему небо красное?")
-
-	if got := w.metrics(t)["analysis"]; got != 0 {
-		t.Errorf("метрика analysis = %v при несработавшей вероятности, want 0", got)
+	atLimit := map[string]float64{"expressiveness": 1}
+	if shifted := shiftMetrics(atLimit, strong, psychotypeMaxMetrics); len(shifted) != 0 {
+		t.Errorf("метрика на границе сдвинута: %v", shifted)
 	}
 }
 
 // TestPsychotypeDriftDoesNotBlockTurn — сбой записи матрицы ход не валит:
 // профиль обновлён хэндлом core, ответ игроку доставлен.
 func TestPsychotypeDriftDoesNotBlockTurn(t *testing.T) {
-	w := newDriftWorld(t, func() float64 { return 0 })
+	w := newDriftWorld(t)
 	if err := w.forge.Close(); err != nil {
 		t.Fatalf("Close forge: %v", err)
 	}
 
 	out, err := w.pipeline.Run(context.Background(), TurnInput{
 		SessionID:  1,
-		PlayerText: "Почему небо красное?",
+		PlayerText: strings.Repeat("слово ", signalWordsFull),
 		At:         time.Now(),
 	})
 	if err != nil {
@@ -264,40 +300,50 @@ func TestPsychotypeDriftDoesNotBlockTurn(t *testing.T) {
 	if out.ReplyText == "" {
 		t.Fatal("ответ игроку пуст")
 	}
-	if got := w.metrics(t)["analysis"]; !driftCloseEnough(got, psychotypeDriftStep) {
-		t.Errorf("метрика analysis = %v, want %v", got, psychotypeDriftStep)
+	want := signalWeight * psychotypeEmaAlpha
+	if got := w.metrics(t)["expressiveness"]; !driftCloseEnough(got, want) {
+		t.Errorf("метрика expressiveness = %v, want %v", got, want)
 	}
 }
 
-// TestObservePsychotype — таблица семи признаков реплики: первый по приоритету,
-// нейтральная реплика без признака, слово сверяется целиком.
-func TestObservePsychotype(t *testing.T) {
-	if len(psychotypeSignals) != 7 {
-		t.Fatalf("признаков реплики: %d, want 7", len(psychotypeSignals))
+// TestSignalsOf — сигналы реплики: пустая реплика их не даёт, длина 60 слов
+// даёт полный expressiveness, «?» — sociability, «!» и CAPS — expressiveness;
+// значения зажаты к [−1,1].
+func TestSignalsOf(t *testing.T) {
+	if got := signalsOf(""); len(got) != 0 {
+		t.Errorf("signalsOf(пусто) = %v, want пусто", got)
 	}
-	for _, sig := range psychotypeSignals {
-		if len(sig.delta) == 0 || len(sig.delta) > 2 {
-			t.Errorf("признак %q двигает %d метрик, want 1–2", sig.name, len(sig.delta))
-		}
+	if got := signalsOf("   "); len(got) != 0 {
+		t.Errorf("signalsOf(пробелы) = %v, want пусто", got)
 	}
 
-	cases := []struct {
-		text string
-		want string
-	}{
-		{"Почему небо красное?", "вопрос"},
-		{"Иди за мной немедленно.", "приказ"},
-		{"Сначала собери вещи, затем выходи.", "план"},
-		{"Представь, что дверь открыта.", "воображение"},
-		{"Мне грустно.", "чувство"},
-		{"Спасибо, друг.", "общение"},
-		{"Значит, это факт.", "вывод"},
-		{"Я иду по дороге к городу.", ""},
-		{"Мысль о доме не уходит.", ""},
+	if got := signalValue(t, signalsOf(strings.Repeat("слово ", signalWordsFull)), "expressiveness"); !driftCloseEnough(got, signalWeight) {
+		t.Errorf("сигнал длины = %v, want %v", got, signalWeight)
 	}
-	for _, c := range cases {
-		if got := observePsychotype(c.text).name; got != c.want {
-			t.Errorf("признак реплики %q = %q, want %q", c.text, got, c.want)
+	if got := signalValue(t, signalsOf("Почему небо красное?"), "sociability"); got <= 0 {
+		t.Errorf("сигнал вопроса = %v, want > 0", got)
+	}
+	if got := signalValue(t, signalsOf("Стой!"), "expressiveness"); got <= 0 {
+		t.Errorf("сигнал восклицания = %v, want > 0", got)
+	}
+	if got := signalValue(t, signalsOf("СТОЙ"), "expressiveness"); got <= 0 {
+		t.Errorf("сигнал капса = %v, want > 0", got)
+	}
+	for _, sig := range signalsOf(strings.Repeat("слово ", 1000) + "?!") {
+		if sig.value < -1 || sig.value > 1 {
+			t.Errorf("сигнал %s = %v, want [−1,1]", sig.metric, sig.value)
 		}
 	}
+}
+
+// signalValue — значение сигнала метрики; метрики нет — провал теста.
+func signalValue(t *testing.T, signals []signal, metric string) float64 {
+	t.Helper()
+	for _, sig := range signals {
+		if sig.metric == metric {
+			return sig.value
+		}
+	}
+	t.Fatalf("сигнала %s нет в %v", metric, signals)
+	return 0
 }

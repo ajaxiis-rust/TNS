@@ -1,0 +1,4 @@
+# Ложное срабатывание generic-api-key в тесте WebSocket-рукопожатия:
+# ключ dGhlIHNhbXBsZSBub25jZQ== — публичный пример nonce из RFC 6455 (раздел 1.3),
+# тест TestWSAcceptKnownKey сверяет wsAccept с эталонным ответом RFC.
+7a3e65005833223160d6583f4c38973a0f2e7596:engine/internal/webapi/wsframe_test.go:generic-api-key:13
