@@ -177,3 +177,73 @@ func TestRollCheckpointAdvances(t *testing.T) {
 		t.Fatalf("ReplayRolls совпало %d бросков, want 2", matched)
 	}
 }
+
+// TestRecordRollPoint — точка входа удачи (D-194): имя точки и лицо пишутся в
+// payload события luck_roll хэндлом core, а поток ГСЧ продолжается снапшотом
+// forge: последовательные броски разные, ReplayRolls воспроизводит журнал.
+func TestRecordRollPoint(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "world(a).db")
+
+	w, err := db.OpenWriter(path)
+	if err != nil {
+		t.Fatalf("OpenWriter: %v", err)
+	}
+	if err := db.Migrate(w, "world", "shared"); err != nil {
+		w.Close()
+		t.Fatalf("Migrate: %v", err)
+	}
+	w.Close()
+
+	core, err := db.OpenWriterAs(path, db.DBWorld, db.WriterCore, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(core): %v", err)
+	}
+	defer core.Close()
+	forge, err := db.OpenWriterAs(path, db.DBWorld, db.WriterForge, nil)
+	if err != nil {
+		t.Fatalf("OpenWriterAs(forge): %v", err)
+	}
+	defer forge.Close()
+
+	luck := workshop.NewLuck(forge, "a")
+	first, err := luck.RollCheckpoint(0.4)
+	if err != nil {
+		t.Fatalf("RollCheckpoint(1): %v", err)
+	}
+	if err := workshop.RecordRollPoint(core, 3, workshop.LuckPointEncounter, 7, 0.4, first); err != nil {
+		t.Fatalf("RecordRollPoint(1): %v", err)
+	}
+	second, err := luck.RollCheckpoint(0.4)
+	if err != nil {
+		t.Fatalf("RollCheckpoint(2): %v", err)
+	}
+	if err := workshop.RecordRollPoint(core, 4, workshop.LuckPointSecret, 7, 0.4, second); err != nil {
+		t.Fatalf("RecordRollPoint(2): %v", err)
+	}
+	if first.R == second.R {
+		t.Fatalf("последовательные броски совпали (R=%v): поток ГСЧ не продвинулся", first.R)
+	}
+
+	events, err := workshop.LoadRollEvents(core)
+	if err != nil {
+		t.Fatalf("LoadRollEvents: %v", err)
+	}
+	if len(events) != 2 {
+		t.Fatalf("событий luck_roll = %d, want 2", len(events))
+	}
+	got := events[0]
+	if got.Day != 3 || got.Point != workshop.LuckPointEncounter || got.CharacterID != 7 ||
+		got.P != 0.4 || got.R != first.R || got.Fired != first.Fired {
+		t.Fatalf("событие точки = %+v", got)
+	}
+	c, ok, err := luck.LoadCheckpoint()
+	if err != nil {
+		t.Fatalf("LoadCheckpoint: %v", err)
+	}
+	if !ok || c.Draws != 2 {
+		t.Fatalf("снапшот ГСЧ = (%+v, %v), want Draws=2", c, ok)
+	}
+	if matched := workshop.ReplayRolls(workshop.Checkpoint{Seed: c.Seed}, events); matched != len(events) {
+		t.Fatalf("ReplayRolls совпало %d бросков из %d", matched, len(events))
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	"tns65/internal/db"
+	"tns65/internal/journal"
 )
 
 // luckKey — ключ world_meta параметра globalLuck (W-18.1, UI-08).
@@ -18,8 +19,23 @@ const luckKey = "globalLuck"
 // prngKey — ключ world_meta снапшота ГСЧ мира (T-19-05).
 const prngKey = "prng"
 
-// rollEventKind — вид события журнала мира: бросок удачи (T-19-05).
-const rollEventKind = "luck_roll"
+// rollEventKind — вид события журнала мира: бросок удачи (T-19-05, D-194).
+const rollEventKind = journal.EventLuckRoll
+
+// Точки входа удачи мира (D-194): имя точки пишется в событие luck_roll,
+// чтобы по журналу было видно, какая вероятность сработала.
+const (
+	LuckPointSecret    = "secret"    // повторное обращение к лицу — назначение тайны
+	LuckPointEncounter = "encounter" // встреча/появление нового лица
+	LuckPointSurvival  = "survival"  // дожитие NPC при прогоне отсутствия
+)
+
+// Рабочие вероятности трёх точек входа (D-194): вес считается Weight(p, L).
+const (
+	LuckSecretChance    = 0.5
+	LuckEncounterChance = 0.5
+	LuckSurvivalChance  = 0.8
+)
 
 // DefaultLuck — нейтральное значение globalLuck (T-05-11, шаг 1): 0.5.
 const DefaultLuck = 0.5
@@ -211,19 +227,29 @@ func (l *Luck) LoadCheckpoint() (Checkpoint, bool, error) {
 
 // RollEvent — запись броска удачи в журнале событий мира (T-19-05).
 type RollEvent struct {
-	Day   int     `json:"day"`
-	P     float64 `json:"p"`
-	R     float64 `json:"r"`
-	Fired bool    `json:"fired"`
+	Day         int     `json:"day"`
+	Point       string  `json:"point,omitempty"`
+	CharacterID int64   `json:"character_id,omitempty"`
+	P           float64 `json:"p"`
+	R           float64 `json:"r"`
+	Fired       bool    `json:"fired"`
 }
 
 // RecordRoll — запись броска в журнал событий (kind='luck_roll', писатель core):
 // материал реплея от снапшота.
 func RecordRoll(h *db.Handle, day int, p float64, r Roll) error {
+	return RecordRollPoint(h, day, "", 0, p, r)
+}
+
+// RecordRollPoint — запись броска точки входа (D-194): имя точки и лицо (если
+// бросок за лицо) сохраняются в payload рядом с исходом.
+func RecordRollPoint(h *db.Handle, day int, point string, characterID int64, p float64, r Roll) error {
 	if h == nil {
 		return errors.New("workshop: нет хэндла журнала событий")
 	}
-	raw, err := json.Marshal(RollEvent{Day: day, P: p, R: r.R, Fired: r.Fired})
+	raw, err := json.Marshal(RollEvent{
+		Day: day, Point: point, CharacterID: characterID, P: p, R: r.R, Fired: r.Fired,
+	})
 	if err != nil {
 		return fmt.Errorf("workshop: сериализация броска: %w", err)
 	}

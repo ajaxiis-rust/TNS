@@ -6,6 +6,7 @@ import (
 
 	"tns65/internal/book"
 	"tns65/internal/db"
+	"tns65/internal/workshop"
 )
 
 // Пауза без заморозки (T-03-13, LT-11): в отсутствие игрока мир живёт той же
@@ -38,6 +39,12 @@ type AbsenceReport struct {
 // и мировым минутам world. Мир продвигается той же скоростью, что и при игре;
 // LLM не вызывается.
 func advanceAbsence(h *db.Handle, clock ClockSource, world *WorldClock, lastActive time.Time) (AbsenceReport, error) {
+	return advanceAbsenceWithForge(h, nil, clock, world, lastActive)
+}
+
+// advanceAbsenceWithForge — прогон паузы с forge-хэндлом для снапшота ГСЧ мира
+// (D-194): дожитие NPC идёт через продолжаемый поток удачи.
+func advanceAbsenceWithForge(h, forge *db.Handle, clock ClockSource, world *WorldClock, lastActive time.Time) (AbsenceReport, error) {
 	var r AbsenceReport
 	now := time.Now()
 	if clock != nil {
@@ -61,6 +68,16 @@ func advanceAbsence(h *db.Handle, clock ClockSource, world *WorldClock, lastActi
 		return r, err
 	}
 	r.FatesAdvanced = n
+
+	// Дожитие NPC дальнего круга (D-194): при прогоне отсутствия на каждое
+	// лицо из ранга орбиты — бросок удачи, исход событием luck_roll.
+	if order, err := orbitOrder(h); err == nil {
+		for _, id := range order {
+			if err := luckRoll(h, forge, worldMin, workshop.LuckPointSurvival, id, workshop.LuckSurvivalChance); err != nil {
+				return r, err
+			}
+		}
+	}
 
 	fired, err := fireDeferred(h, worldMin)
 	if err != nil {

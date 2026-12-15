@@ -29,6 +29,7 @@ import (
 	"tns65/internal/db"
 	"tns65/internal/netgate"
 	"tns65/internal/turn"
+	"tns65/internal/workshop"
 )
 
 // Пороги метрик harness (шаг 2): прогон зелёный, пока метрики в допуске.
@@ -271,6 +272,12 @@ func TestVerne(t *testing.T) {
 
 	// Цензор живого хода (T-37-02): ответ слота с запретной леммой профиля 16+
 	// не доставляется игроку — брак уводит живой ход на путь fallback.
+	// Удача мира (T-37-11, D-194): сдвиг часов даёт прогон отсутствия на
+	// следующем ходе — срабатывает точка дожития NPC (журнал пополнен luck_roll).
+	var clockResp struct {
+		Status string `json:"status"`
+	}
+	c.postJSON(t, "/api/e2e/clock", map[string]int64{"advance_seconds": 60}, &clockResp)
 	forceForbidden.Store(true)
 	c.postTurn(t, slug, verneBook[0])
 	after := verneTurnsFromDB(t, wdb)
@@ -283,6 +290,19 @@ func TestVerne(t *testing.T) {
 	}
 	if last.Degraded != 1 {
 		t.Fatalf("деградация цензора = %d, want 1", last.Degraded)
+	}
+
+	// Удача мира (T-37-11, D-194): три точки входа сработали, журнал пополнен
+	// событиями luck_roll.
+	luckPoints := verneLuckPoints(t, wdb)
+	for _, want := range []string{
+		workshop.LuckPointEncounter,
+		workshop.LuckPointSecret,
+		workshop.LuckPointSurvival,
+	} {
+		if luckPoints[want] == 0 {
+			t.Fatalf("точка удачи %q не сработала: %v", want, luckPoints)
+		}
 	}
 
 	// Заявка книги (T-37-13): предложение просматривается, утверждается и
@@ -891,6 +911,60 @@ func verneMemory(t *testing.T, wdb *sql.DB) map[int64]int {
 	}
 	if err := rows.Err(); err != nil {
 		t.Fatalf("память NPC: %v", err)
+	}
+	return out
+}
+
+// verneLuckPoints — сработавшие точки входа удачи (T-37-11, D-194) из событий
+// luck_roll: имя точки → число бросков. Заодно проверяет продолжаемый поток ГСЧ:
+// последовательные r различны, снапшот вырос на число бросков, ReplayRolls
+// воспроизводит весь журнал от сохранённого семени.
+func verneLuckPoints(t *testing.T, wdb *sql.DB) map[string]int {
+	t.Helper()
+	rows, err := wdb.Query(`SELECT payload_json FROM events WHERE kind = 'luck_roll' ORDER BY id`)
+	if err != nil {
+		t.Fatalf("броски удачи: %v", err)
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	var events []workshop.RollEvent
+	rs := map[float64]bool{}
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			t.Fatalf("строка luck_roll: %v", err)
+		}
+		var ev workshop.RollEvent
+		if err := json.Unmarshal([]byte(raw), &ev); err != nil {
+			t.Fatalf("payload luck_roll: %v", err)
+		}
+		out[ev.Point]++
+		events = append(events, ev)
+		rs[ev.R] = true
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("броски удачи: %v", err)
+	}
+	if len(events) == 0 {
+		t.Fatal("cобытий luck_roll нет")
+	}
+	if len(rs) != len(events) {
+		t.Fatalf("поток ГСЧ заморожен: событий %d, различных r %d", len(events), len(rs))
+	}
+
+	var rawSnap string
+	if err := wdb.QueryRow(`SELECT value FROM world_meta WHERE "key" = 'prng'`).Scan(&rawSnap); err != nil {
+		t.Fatalf("снапшот ГСЧ мира: %v", err)
+	}
+	var snap workshop.Checkpoint
+	if err := json.Unmarshal([]byte(rawSnap), &snap); err != nil {
+		t.Fatalf("снапшот ГСЧ мира: %v", err)
+	}
+	if snap.Draws != uint64(len(events)) {
+		t.Fatalf("снапшот ГСЧ Draws=%d, событий luck_roll=%d", snap.Draws, len(events))
+	}
+	if matched := workshop.ReplayRolls(workshop.Checkpoint{Seed: snap.Seed}, events); matched != len(events) {
+		t.Fatalf("ReplayRolls совпало %d бросков из %d", matched, len(events))
 	}
 	return out
 }

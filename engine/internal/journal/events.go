@@ -77,3 +77,6 @@ const (
 	// (FIX-6): текущий реестр разошёлся с отпечатком рождения мира.
 	FieldRegistryChanged = "registry_changed"
 )
+
+// EventLuckRoll — вид события журнала событий мира: бросок удачи (D-194).
+const EventLuckRoll = "luck_roll"

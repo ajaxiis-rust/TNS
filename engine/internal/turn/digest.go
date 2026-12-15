@@ -9,6 +9,7 @@ import (
 
 	"tns65/internal/book"
 	"tns65/internal/db"
+	"tns65/internal/workshop"
 )
 
 // Разделение сводки и вести (T-03-14, LT-13): при возврате игрока мир доставляет
@@ -106,8 +107,9 @@ func writeDigestEvents(h *db.Handle, d Digest, day int64) error {
 // ночи. Выбранная весть может подаваться сценой с диалогом НПС (IMP-5); сцена
 // недоступна — весть остаётся текстом.
 type digestStage struct {
-	db  *db.Handle
-	cfg TimeConfig // порог ночи; нулевое значение заменяется дефолтом.
+	db    *db.Handle
+	forge *db.Handle // forge: снапшот ГСЧ мира при появлении нового лица (D-194).
+	cfg   TimeConfig // порог ночи; нулевое значение заменяется дефолтом.
 	// scene — слот мастерской для сцены вести (IMP-5); nil — слот не подключён,
 	// вести подаются только текстом.
 	scene NewsSceneSlot
@@ -141,7 +143,9 @@ func (s *digestStage) Run(ctx context.Context, st *TurnState) error {
 	// книги (LT-16.1, D-051): пустое имя карточки назначает пул имён.
 	if idx := sceneNewsIndex(d.News, s.sceneCfg); idx >= 0 {
 		if newsSceneActor(st.Roster) == nil {
-			s.spawnNewsFace(st)
+			if err := s.spawnNewsFace(st); err != nil {
+				return err
+			}
 		}
 		if scene, ok := s.makeNewsScene(ctx, st, d.News[idx], idx); ok {
 			st.DigestScene = scene
@@ -156,9 +160,9 @@ func (s *digestStage) Run(ctx context.Context, st *TurnState) error {
 // D-051): первая карточка без имени из труппы получает имя из пула и становится
 // действующим лицом сцены вести. Появление — украшение сводки: сбой карточки или
 // пустой пул оставляют весть текстом, ход не валится.
-func (s *digestStage) spawnNewsFace(st *TurnState) {
+func (s *digestStage) spawnNewsFace(st *TurnState) error {
 	if st.Troupe == nil || st.Roster == nil {
-		return
+		return nil
 	}
 	for i := range st.Roster.NPCs {
 		npc := &st.Roster.NPCs[i]
@@ -167,11 +171,13 @@ func (s *digestStage) spawnNewsFace(st *TurnState) {
 		}
 		spawned, err := st.Troupe.Spawn(npc.ID)
 		if err != nil || spawned.Name == "" {
-			return
+			return nil
 		}
 		*npc = spawned
-		return
+		// Удача мира (D-194): появление нового лица из вести мира — точка встречи.
+		return luckRoll(s.db, s.forge, st.WorldMin, workshop.LuckPointEncounter, npc.ID, workshop.LuckEncounterChance)
 	}
+	return nil
 }
 
 // makeNewsScene пишет сцену вести штатным путём в scenes хэндлом core; false —

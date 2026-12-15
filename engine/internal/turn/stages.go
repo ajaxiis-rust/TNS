@@ -179,13 +179,13 @@ func (p *Pipeline) stages() []Stage {
 	profile, cfg := p.heroProfile(), p.sawConfig()
 	saw := selector.NewSaw(profile, cfg, heroCharacterID, p.DB, p.Logger)
 	return []Stage{
-		&returnStage{db: p.DB, clock: p.Clock, world: p.World, lastActive: p.LastActive,
+		&returnStage{db: p.DB, forge: p.ForgeDB, clock: p.Clock, world: p.World, lastActive: p.LastActive,
 			slot: workshop.GenerationSlot(), logger: p.Logger},
 		&cutStage{logger: p.Logger},
 		&troupeStage{db: p.DB, lit: p.LitDB, logger: p.Logger},
 		&secretStage{db: p.DB},
 		&toolsStage{db: p.DB},
-		&prepathStage{db: p.DB},
+		&prepathStage{db: p.DB, forge: p.ForgeDB},
 		&sceneStage{db: p.DB, forge: p.ForgeDB, cfg: cfg, profile: profile},
 		&compositionStage{lit: p.LitDB, world: p.DriftDB, logger: p.Logger, root: p.engineRoot(), cfg: p.compositionConfig()},
 		&confirmStage{configPath: "config.yaml"},
@@ -195,7 +195,7 @@ func (p *Pipeline) stages() []Stage {
 		&censorStage{db: p.worldHandle(), packDir: p.packDir(), censor: p.Censor},
 		&timejumpStage{db: p.DB},
 		&safetyStage{},
-		&digestStage{db: p.DB, scene: workshop.GenerationSlot(), sceneCfg: DefaultNewsSceneConfig()},
+		&digestStage{db: p.DB, forge: p.ForgeDB, scene: workshop.GenerationSlot(), sceneCfg: DefaultNewsSceneConfig()},
 		&positionStage{db: p.DB},
 		&deathStage{db: p.DB},
 		&finaleStage{db: p.DB},
@@ -213,6 +213,7 @@ func (p *Pipeline) stages() []Stage {
 // книга (T-07-01), здесь — крючок без ложного продвижения.
 type returnStage struct {
 	db         *db.Handle
+	forge      *db.Handle // forge: снапшот ГСЧ мира при прогоне паузы (D-194).
 	clock      ClockSource
 	world      *WorldClock
 	lastActive time.Time
@@ -232,7 +233,7 @@ func (s *returnStage) Run(_ context.Context, st *TurnState) error {
 	if s.lastActive.IsZero() {
 		return nil
 	}
-	rep, err := advanceAbsence(s.db, s.clock, s.world, s.lastActive)
+	rep, err := advanceAbsenceWithForge(s.db, s.forge, s.clock, s.world, s.lastActive)
 	if err != nil {
 		return err
 	}
@@ -449,6 +450,7 @@ func (s *secretStage) Run(_ context.Context, st *TurnState) error {
 // подтверждения.
 type prepathStage struct {
 	db      *db.Handle
+	forge   *db.Handle // forge: снапшот ГСЧ мира (world_meta.prng, D-194).
 	lexicon *Lexicon
 	binder  *SlotBinder
 }
@@ -503,6 +505,17 @@ func (s *prepathStage) Run(_ context.Context, st *TurnState) error {
 	// встреча читает запись в полосе отношения.
 	if st.Troupe != nil {
 		for _, n := range detectMentions(binder.Roster(), st.Input.PlayerText) {
+			// Удача мира (D-194): повторное обращение к лицу — точка назначения
+			// тайны, первая встреча/появление лица — точка встречи.
+			if metBefore(s.db, n.ID) {
+				if err := luckRoll(s.db, s.forge, st.WorldMin, workshop.LuckPointSecret, n.ID, workshop.LuckSecretChance); err != nil {
+					return err
+				}
+			} else {
+				if err := luckRoll(s.db, s.forge, st.WorldMin, workshop.LuckPointEncounter, n.ID, workshop.LuckEncounterChance); err != nil {
+					return err
+				}
+			}
 			_ = st.Troupe.RecordMeeting(n.ID, ReactionIgnored)
 		}
 	}
@@ -522,6 +535,56 @@ func (s *prepathStage) Run(_ context.Context, st *TurnState) error {
 	st.HypothesisLemmas = intentLemmas(lex, intent.Name)
 	st.Bindings = append(st.Bindings, bindings...)
 	return nil
+}
+
+// luckRoll — бросок удачи мира в точке входа (D-194): поток ГСЧ продолжается
+// через снапшот мира (world_meta.prng пишет forge), исход пишется событием
+// luck_roll хэндлом core. Без forge-хэндла поток продолжается по числу уже
+// записанных luck_roll; сбой возвращается вызывающему, а не теряет бросок.
+func luckRoll(h, forge *db.Handle, worldMin int64, point string, characterID int64, p float64) error {
+	if h == nil {
+		return nil
+	}
+	slug := metaText(h, "slug")
+	day := int(book.DayOfWorld(worldMin))
+	var r workshop.Roll
+	if forge != nil {
+		luck := workshop.NewLuck(forge, slug)
+		var err error
+		r, err = luck.RollCheckpoint(p)
+		if err != nil {
+			return err
+		}
+	} else {
+		// Запасной путь без world_meta-писателя: позиция потока — число уже
+		// записанных бросков, чтобы последовательные R не замерзали.
+		luck := workshop.NewLuck(h, slug)
+		prev, err := workshop.LoadRollEvents(h)
+		if err != nil {
+			return err
+		}
+		for i := 0; i < len(prev); i++ {
+			luck.Draw()
+		}
+		var errRoll error
+		r, errRoll = luck.Roll(p)
+		if errRoll != nil {
+			return errRoll
+		}
+	}
+	return workshop.RecordRollPoint(h, day, point, characterID, p, r)
+}
+
+// metBefore — лицо уже встречалось игроку (запись в памяти реакций memory_topics).
+func metBefore(h *db.Handle, characterID int64) bool {
+	if h == nil || characterID == 0 {
+		return false
+	}
+	var n int
+	if err := h.QueryRow(`SELECT COUNT(*) FROM memory_topics WHERE character_id = ?`, characterID).Scan(&n); err != nil {
+		return false
+	}
+	return n > 0
 }
 
 // closeChapterOnSleep распознаёт закрытие главы явной репликой игрока (D-019):
