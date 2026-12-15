@@ -116,6 +116,8 @@
   `ladder` передают их в `slot.Generate`.
 - `RoutedWorkshopSlot` и `providerroute.RoutedProseSlot.Stream` прокидывают params
   в клиент (`turn.ProviderSlot` → клиент).
+- Живой ход Ткача (`turn/weaver_path.go`) зовёт `StreamParams` с параметрами,
+  разрешёнными по роли `weaver` (`llmparams.Resolve` через снимок настроек).
 - Чтение источника значений (П3-конфиг): `roleConfig` из `world_meta` (роль) →
   `config.yaml llm:` (станок). Чтение `roleConfig` вынести из webapi в общий
   пакет (например `internal/llmparams`), webapi остаётся потребителем.

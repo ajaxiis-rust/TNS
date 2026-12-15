@@ -96,7 +96,7 @@
 | MCP — `time.night_threshold_min` | MCP → Коэффициенты | `config.yaml` | `480` | нет | порог ночи, минуты |
 | MCP — переключатель лемматизатора | MCP → Инструменты станка → Лемматизатор | `settings.toml` `lemmatizer_enabled` | включён | нет | `false` — режим без лемматизатора |
 
-> Параметры `llm.gen_*` доходят до тела запроса генерации: `gen_max_tokens` → `n_predict` на локальном слоте и `max_tokens` у OpenAI-маршрута, `gen_temperature` → `temperature`, `gen_top_p`/`gen_top_k` → `top_p`/`top_k`, `gen_reasoning` → `reasoning_budget`, у OpenAI-маршрута — `reasoning_effort`. `0` у `gen_temperature`/`gen_top_p`/`gen_top_k` и `-1` у `gen_reasoning` поле не отправляют — работает дефолт модели. Температура роли из `world_meta` главнее станковой.
+> Параметры `llm.gen_*` доходят до тела запроса генерации: `gen_max_tokens` → `n_predict` на локальном слоте и `max_tokens` у OpenAI-маршрута, `gen_temperature` → `temperature`, `gen_top_p`/`gen_top_k` → `top_p`/`top_k`, `gen_reasoning` → `reasoning_budget`, у OpenAI-маршрута — `reasoning_effort`. `0` у `gen_temperature`/`gen_top_p`/`gen_top_k` и `-1` у `gen_reasoning` поле не отправляют — работает дефолт модели. Температура роли из `world_meta` главнее станковой. В живом ходе Ткач получает параметры по роли `weaver` (`slot.StreamParams`), температура роли `weaver` главнее станковой.
 
 > \* Канал: параметры `tunnel.edge`/`tunnel.local` читаются при каждом запуске туннеля (`tns65 tunnel`/`scripts/tunnel.sh`); Telegram-бот перечитывает токен и `chat_id` при сохранении Канала (`PUT /api/settings/channel` перезапускает канал) и при старте ядра.
 
