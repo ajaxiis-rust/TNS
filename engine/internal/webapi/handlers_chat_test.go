@@ -20,6 +20,7 @@ import (
 	"unicode"
 
 	"tns65/internal/book"
+	"tns65/internal/core"
 	"tns65/internal/db"
 	"tns65/internal/lemmarpc"
 	"tns65/internal/models"
@@ -864,6 +865,127 @@ func TestTurnStream(t *testing.T) {
 	}
 	if st.Turns[0].ReplyText != reply {
 		t.Fatalf("reply_text состояния = %q, want %q", st.Turns[0].ReplyText, reply)
+	}
+}
+
+// turnGuardSlot — слот Ткача, который держит ход открытым: Stream сообщает о
+// входе и ждёт release, чтобы тест проверил семафор планировщика в живом ходе.
+type turnGuardSlot struct {
+	started chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (s *turnGuardSlot) Stream(_ context.Context, _ string) (<-chan string, error) {
+	ch := make(chan string)
+	go func() {
+		defer close(ch)
+		s.once.Do(func() { close(s.started) })
+		ch <- "Он смотрит "
+		<-s.release
+		ch <- "в твою сторону."
+	}()
+	return ch, nil
+}
+
+// TestTurnHoldsSchedulerGuard — живой ход держит страж планировщика (D-208):
+// пока POST /api/turn в конвейере, слот мастерской не выдаётся; после конца
+// хода слот освобождается и ковка продолжает работу.
+func TestTurnHoldsSchedulerGuard(t *testing.T) {
+	seedChatWorld(t)
+
+	t.Chdir("../..")
+	oldLemmatizer := testSvc.Lemmatizer
+	testSvc.Lemmatizer = chatTestLemmatizer{}
+	t.Cleanup(func() { testSvc.Lemmatizer = oldLemmatizer })
+
+	slot := &turnGuardSlot{
+		started: make(chan struct{}),
+		release: make(chan struct{}),
+	}
+	oldSlot := testSvc.Weaver
+	testSvc.Weaver = slot
+	t.Cleanup(func() { testSvc.Weaver = oldSlot })
+
+	h := newTestHandler(Config{})
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		rr := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, chatTurnPath,
+			strings.NewReader(`{"world":"alpha","text":"Он идёт. Ветер стих. Дорога пуста."}`))
+		req.Header.Set("Content-Type", "application/json")
+		h.ServeHTTP(rr, req)
+		done <- rr
+	}()
+
+	var releaseOnce sync.Once
+	releaseSlot := func() { releaseOnce.Do(func() { close(slot.release) }) }
+	acquired := make(chan func(), 1)
+	var probeStarted, probeDone bool
+	finished := false
+	defer func() {
+		releaseSlot()
+		if !finished {
+			select {
+			case <-done:
+			case <-time.After(2 * time.Second):
+			}
+		}
+		if probeStarted && !probeDone {
+			select {
+			case release := <-acquired:
+				release()
+			case <-time.After(2 * time.Second):
+			}
+		}
+	}()
+
+	select {
+	case <-slot.started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("ход не дошёл до слота Ткача")
+	}
+
+	probeStarted = true
+	go func() { acquired <- core.DefaultScheduler.AcquireWorkshop() }()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for core.DefaultScheduler.WorkshopWaiting() == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("задача мастерской не дошла до семафора")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	select {
+	case release := <-acquired:
+		probeDone = true
+		release()
+		t.Fatal("слот мастерской выдан во время живого хода")
+	case <-time.After(100 * time.Millisecond):
+	}
+	if got := core.DefaultScheduler.WorkshopBusy(); got != 0 {
+		t.Fatalf("занятых слотов во время хода = %d, want 0", got)
+	}
+
+	releaseSlot()
+	rr := <-done
+	finished = true
+	if rr.Code != http.StatusOK {
+		t.Fatalf("POST /api/turn: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
+	}
+
+	select {
+	case release := <-acquired:
+		probeDone = true
+		release()
+	case <-time.After(2 * time.Second):
+		t.Fatal("слот мастерской не выдан после конца хода")
+	}
+	if got := core.DefaultScheduler.WorkshopWaiting(); got != 0 {
+		t.Fatalf("ожидающих слот после хода = %d, want 0", got)
+	}
+	if got := core.DefaultScheduler.WorkshopBusy(); got != 0 {
+		t.Fatalf("занятых слотов в конце = %d, want 0", got)
 	}
 }
 

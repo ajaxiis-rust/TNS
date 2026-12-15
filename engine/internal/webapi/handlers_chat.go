@@ -13,6 +13,7 @@ import (
 
 	"tns65/internal/bank"
 	"tns65/internal/book"
+	"tns65/internal/core"
 	"tns65/internal/db"
 	"tns65/internal/journal"
 	"tns65/internal/models"
@@ -214,6 +215,10 @@ func (sv *Service) handleChatTurn(w http.ResponseWriter, r *http.Request) {
 	// Черновые порции генерации (D-061) уходят по ходу: строки turns ещё нет,
 	// поэтому идентификатор потока — stream_id, а не turn_id.
 	streamID := sv.newTurnStreamID()
+	// D-208: страж планировщика на время живого хода — семафор мастерской сжат
+	// до нуля, ковка не получает слоты, пока ход не завершён.
+	turnGuard := core.DefaultScheduler.BeginTurn()
+	defer turnGuard.End()
 	_, err = (&turn.Pipeline{
 		Logger:     sv.Log,
 		DB:         h,
