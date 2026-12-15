@@ -1,4 +1,4 @@
-# Волна P37 «Живой ход» (T-37-01…T-37-17)
+# Волна P37 «Живой ход» (T-37-01…T-37-18)
 
 REG-T37, 14.12.2026. Источник — реестр долга `work/AUDIT-REGISTRY-20261214.md`, 22 открытые записи D-190…D-211 (2 высокая, 15 средняя, 5 низкая). Волна закрывает 17 атомарных задач в двух очередях workflow `tns65-debt-wave`:
 
@@ -377,6 +377,26 @@ REG-T37, 14.12.2026. Источник — реестр долга `work/AUDIT-RE
 
 ---
 
+### T-37-18. Словарь выбытия сцены в языковой пакет (хвост T-37-03, D-193)
+
+- **Атомы:** D-193 (хвост ревью T-37-03 + решение владельца 15.12 «это должен быть отдельный файл, у нас же не будет работать русский код в других языках»).
+- **Выдержки атомов:** словари выбытия живут картами Go в коде — `engine/internal/turn/scene.go`: `departureVerbs` (леммы и формы глаголов выбытия, включая расширение 9df4a5d: отъехать/отбыть/убежать/выйти/выскользнуть/отправиться/удалиться/отключиться/заснуть), `stateExitVerbs` (потерять/лишиться/впасть), `stateExitNouns` (сознание/беспамятство/чувства), `stateExitPhrase`. Русский язык захардкожен в коде — для другого языка словарь не заменяется; аналогия — D-093 (захардкоженный packs/ru, закрыт T-29-02: `loadLexicon(st.PackDir)`). Глаголы движения уже в пакете: `packs/ru/lexicon_intents.jsonl` (намерение «перемещение»), манифест `packs/ru/manifest.json` пинит sha256 каждого файла (пересчёт — `tns65 lang pin`, D-124).
+- **Зависит от:** нет (T-37-03 закрыт, словарь расширен 9df4a5d — содержимое переносится как есть).
+- **Читать:** `engine/internal/turn/scene.go` (departureVerbs, stateExitVerbs, stateExitNouns, stateExitPhrase, sceneParticipants); `engine/internal/turn/prepath.go:187` (loadIntentEntries — образец загрузки из пакета); `engine/internal/turn/stages.go:595` (loadLexicon — деградация при пустом PackDir); `engine/packs/ru/manifest.json`; `engine/internal/langpack/pin.go`.
+- **Создаём:** файл словаря в языковом пакете `engine/packs/ru/lexicon_scene.json` — один JSON-объект с тремя списками: `depart_verbs` (леммы и формы глаголов выбытия), `state_verbs` (глаголы состояния, работают только фразой), `state_nouns` (существительные выбытия). Код `turn/scene.go` читает словарь из `st.PackDir` (загрузчик `loadSceneDict` по образцу `loadLexicon`: пустой каталог или ошибка — словарь nil, детекция выбытия не срабатывает, ход не прерывается). Go-карты русских слов из кода удаляются.
+- **Правится:** `engine/internal/turn/scene.go`; `engine/packs/ru/lexicon_scene.json` (новый); `engine/packs/ru/manifest.json` (пин); `engine/internal/turn/scene_canon_test.go` (тесты пишут словарь во временный PackDir или читают реальный `packs/ru/lexicon_scene.json` — по образцу `loadRealLexicon`, prepath_test.go:312).
+- **Писатель:** `core` (живой ход) + `langpack` (манифест).
+- **Шаги:**
+  1. Создать `engine/packs/ru/lexicon_scene.json` с тремя списками; содержимое — точный перенос карт из `scene.go` (коммит 9df4a5d — источник истины).
+  2. В `engine/internal/turn/scene.go` — тип `sceneDict` с загрузчиком из `st.PackDir`; `sceneParticipants` и `stateExitPhrase` работают по загруженному словарю; карты Go удалить. Тесты `scene_canon_test.go` (TestSceneCastCanon, TestSceneExitVerbsCanon) — подавать словарь через временный PackDir или реальный пакет.
+  3. Пересчитать пин манифеста: `cd engine && go run ./cmd/tns65 lang pin` (или собрать бинарь); проверить `tns65 lang pin --check`.
+  4. Запустить `gates.sh` (включая langpack-гейт и проверку пакета build.sh) — зелёный.
+- **Проверка:** `cd engine && go build ./... && go test ./internal/turn/ -count=1 -timeout 10m` → TestSceneExitVerbsCanon зелёный со словарём из пакета; `grep -n "покинуть\|отключиться\|сознание" engine/internal/turn/scene.go` → пусто (русских слов в коде нет); `go run ./cmd/tns65 lang pin --check` → ok.
+- **Документы:** зеркало `DOCS/10-STATION-SETTINGS.md` не требуется; отметить в `digest/modules/M-38-internal-turn.md` при закрытии (оркестратор).
+- **Исполнитель:** `code`.
+
+---
+
 ### Зависимости между задачами P37
 
 - T-37-01 закрывает сцены → зависимость для T-37-02 (цензор на живом ходе работает, когда сцены закрыты).
@@ -384,5 +404,6 @@ REG-T37, 14.12.2026. Источник — реестр долга `work/AUDIT-RE
 - T-37-04 (тайны/инструменты) → независимые, параллельно.
 - T-37-05 (параметры Ткача) → зависимость для e2e-Verne проверки всехwave.
 - T-37-09–T-37-17: параллельные группы внутри этапа B, зависимости внутри указаны в каждом атоме.
+- T-37-18: трогает только scene.go, scene_canon_test.go, packs/ru/{lexicon_scene.json,manifest.json} — параллелен всем задачам этапа Б.
 
 ---
