@@ -7,7 +7,9 @@
 | Symbol | Kind |
 |--------|------|
 | `Check` | method |
+| `CheckProfileIn` | method |
 | `Close` | method |
+| `ProfileChecker` | method |
 | `Check` | method |
 | `CheckErr` | method |
 | `Refusal` | method |
@@ -37,6 +39,7 @@
 | `TestLoadStoplistProfileMissing16` | function |
 | `TestLoadStoplistProfileMissing21` | function |
 | `TestPackLemmatizerBinary` | function |
+| `TestProfileCheckerCache` | function |
 | `TestRealProfileCensor` | function |
 | `TestRealRefusals` | function |
 | `TestRealStoplistProfile` | function |
@@ -44,5 +47,5 @@
 | `TestRefusalCachePerLanguage` | function |
 | `TestStoplistGolden` | function |
 
-**Internal symbols:** 23 (run `gograph focus internal/censor` for details)
+**Internal symbols:** 24 (run `gograph focus internal/censor` for details)
 

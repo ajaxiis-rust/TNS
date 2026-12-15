@@ -21,6 +21,7 @@
 | `ActiveWakeConfig` | function |
 | `ApplyPlayerEdits` | function |
 | `ApproveClaim` | function |
+| `ApproveClaimText` | function |
 | `AssembleChapter` | function |
 | `AssembleVersion` | const |
 | `AutoClose` | function |
@@ -77,6 +78,7 @@
 | `EnsureSession` | function |
 | `EntryBookButton` | const |
 | `EntryHistoryTab` | const |
+| `ErrCensorRejected` | var |
 | `ErrChapterNotFound` | var |
 | `ErrChapterNotOpen` | var |
 | `ErrChapterNotProcessed` | var |
@@ -130,6 +132,7 @@
 | `Process` | function |
 | `PrologueText` | function |
 | `ProposeClaim` | function |
+| `ProposedClaim` | function |
 | `Publication` | struct |
 | `Publish` | function |
 | `RawLogEntry` | struct |
@@ -158,6 +161,7 @@
 | `TestBookConfigSections` | function |
 | `TestChapterDay` | function |
 | `TestClaim` | function |
+| `TestClaimApproveAndEdit` | function |
 | `TestCloseIntents` | function |
 | `TestDeepRead` | function |
 | `TestDigest` | function |
@@ -175,10 +179,12 @@
 | `TestPublishGate` | function |
 | `TestRunWakeupOrder` | function |
 | `TestSaveChapterText` | function |
+| `TestSaveChapterTextEpilogue` | function |
 | `TestSlotContextDeadline` | function |
 | `TestToc` | function |
 | `TestTrigger` | function |
 | `TestWake` | function |
+| `TestWakeupHookOrderFailsTerminal` | function |
 | `TestWindow` | function |
 | `TestWindowClaimDrift` | function |
 | `TestWindowRawLogLatestSession` | function |
@@ -202,5 +208,5 @@
 | `WorldStartedAt` | function |
 | `WriteDigest` | function |
 
-**Internal symbols:** 124 (run `gograph focus internal/book` for details)
+**Internal symbols:** 125 (run `gograph focus internal/book` for details)
 

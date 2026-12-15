@@ -56,6 +56,8 @@
 | `Generate` | method |
 | `Admit` | method |
 | `Planned` | method |
+| `MatchesOrder` | method |
+| `Targets` | method |
 | `Fetch` | method |
 | `Lemmatize` | method |
 | `Check` | method |
@@ -77,6 +79,7 @@
 | `Cancel` | function |
 | `CastRole` | const |
 | `Censor` | interface |
+| `CensorForWorld` | function |
 | `Chapter` | struct |
 | `Checkpoint` | struct |
 | `Chunk` | struct |
@@ -120,11 +123,14 @@
 | `EnsureEpochDemand` | function |
 | `EnsureHoroscopeOrder` | function |
 | `EnsurePlayerBook` | function |
+| `EnsurePythiaDemand` | function |
+| `EnsureRingOrder` | function |
 | `EnsureStyleDemand` | function |
 | `EpochFromWorld` | function |
 | `EpochOutput` | struct |
 | `EpochPrompt` | function |
 | `EpochReference` | struct |
+| `EpochReferenceText` | function |
 | `EpochRole` | const |
 | `ErrBookNotFound` | var |
 | `ErrCensorReject` | var |
@@ -154,8 +160,10 @@
 | `ForgeEpoch` | function |
 | `ForgeMaterial` | struct |
 | `ForgePlan` | struct |
+| `ForgePlanChapter` | struct |
 | `ForgePlanEntry` | struct |
 | `ForgePlanOrder` | struct |
+| `ForgePlanResult` | struct |
 | `ForgeTarget` | type |
 | `Format` | type |
 | `FormatFB2` | const |
@@ -198,6 +206,12 @@
 | `LoadStyleConfig` | function |
 | `LocalSource` | struct |
 | `Luck` | struct |
+| `LuckEncounterChance` | const |
+| `LuckPointEncounter` | const |
+| `LuckPointSecret` | const |
+| `LuckPointSurvival` | const |
+| `LuckSecretChance` | const |
+| `LuckSurvivalChance` | const |
 | `ManipulationConfig` | struct |
 | `ManipulationReport` | struct |
 | `MatchHoroscope` | function |
@@ -241,8 +255,10 @@
 | `Rating18Plus` | const |
 | `Rating21Plus` | const |
 | `ReadEpochReference` | function |
+| `ReadForgePlan` | function |
 | `ReconcileComplement` | function |
 | `RecordRoll` | function |
+| `RecordRollPoint` | function |
 | `RemeltScene` | function |
 | `ReplayRolls` | function |
 | `ResearchSource` | interface |
@@ -261,7 +277,6 @@
 | `RunForgeCard` | function |
 | `RunHoroscopeForge` | function |
 | `RunHoroscopeOrder` | function |
-| `RunNightPythia` | function |
 | `RunPythia` | function |
 | `RunPythiaOrder` | function |
 | `RunSedimentOrder` | function |
@@ -335,10 +350,13 @@
 | `TestEditorQueue` | function |
 | `TestEditorRejectsShortDigest` | function |
 | `TestEditorRetry` | function |
+| `TestEnqueueBirthOrdersForgePlanPriority` | function |
 | `TestEnsureDemandWorldMetaReadError` | function |
 | `TestEnsureEpochStyleDemand` | function |
 | `TestEpoch` | function |
 | `TestExecuteBirthOrders` | function |
+| `TestExecuteBirthOrdersCheckpoint` | function |
+| `TestExecuteBirthOrdersForgePlanUsesEpochReference` | function |
 | `TestExecuteBirthOrdersNoSlot` | function |
 | `TestExecuteBirthOrdersSlotFailure` | function |
 | `TestExecuteBirthOrdersStoreAnalysis` | function |
@@ -355,6 +373,7 @@
 | `TestForgeInput` | function |
 | `TestForgePipeline` | function |
 | `TestForgePlanDayNight` | function |
+| `TestForgePlanTargetOrdersPriority` | function |
 | `TestGenerateJSONOutputNoFrame` | function |
 | `TestGenerateWithRetryForwardsParams` | function |
 | `TestGenerateWithRetryLadder` | function |
@@ -364,6 +383,7 @@
 | `TestHoroscopeBranchBankText` | function |
 | `TestHoroscopeForge` | function |
 | `TestHoroscopeMatch` | function |
+| `TestHoroscopeSawState` | function |
 | `TestJSONContract` | function |
 | `TestManipulationDetect` | function |
 | `TestOrderRunnerRegistry` | function |
@@ -378,7 +398,9 @@
 | `TestPythia` | function |
 | `TestQueueKeyDedup` | function |
 | `TestQueueKinds` | function |
+| `TestQueueWakeupPriorityResumable` | function |
 | `TestRatingProfiles` | function |
+| `TestRecordRollPoint` | function |
 | `TestReplayEvents` | function |
 | `TestResolveCastRole` | function |
 | `TestResolveCastRoleNoSlot` | function |
@@ -395,8 +417,10 @@
 | `TestSchedulerOrderFailure` | function |
 | `TestSchedulerOrderLifecycle` | function |
 | `TestSchedulerPrune` | function |
+| `TestSchedulerRequeueCheckpoint` | function |
 | `TestSchedulerSedimentOutcome` | function |
 | `TestSchedulerUnregisteredKindFails` | function |
+| `TestSchedulerWakeupPriority` | function |
 | `TestSchedulerWorker` | function |
 | `TestSchedulerWorkerNoWorld` | function |
 | `TestSedimentRemelt` | function |
@@ -418,5 +442,5 @@
 | `WriteComplementCard` | function |
 | `WriteComplementCardIfAbsent` | function |
 
-**Internal symbols:** 478 (run `gograph focus internal/workshop` for details)
+**Internal symbols:** 485 (run `gograph focus internal/workshop` for details)
 

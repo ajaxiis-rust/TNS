@@ -30,6 +30,7 @@
 | `Run` | method |
 | `BirthScout` | method |
 | `Fetch` | method |
+| `FetchTowardEdge` | method |
 | `Routed` | method |
 | `Run` | method |
 | `Generate` | method |
@@ -72,6 +73,7 @@
 | `EnsureRingOnEdge` | function |
 | `ErrBuildBudgetExhausted` | var |
 | `ErrForgeDisabled` | var |
+| `ErrHeroNotAtPlace` | var |
 | `ErrScoutNoAnswer` | var |
 | `ErrScoutNoSlot` | var |
 | `ErrScoutNotRouted` | var |
@@ -99,7 +101,9 @@
 | `LocalMode` | struct |
 | `MarkHeroPlaceKnown` | function |
 | `MarkPlaceKnown` | function |
+| `MarkTurnPlacesKnown` | function |
 | `MixedPlace` | struct |
+| `MoveCorridor` | struct |
 | `NearEdge` | function |
 | `NewBudget` | function |
 | `NewDaysCalc` | function |
@@ -129,6 +133,7 @@
 | `ReadTravelMode` | function |
 | `RealDays` | function |
 | `RecordCorridor` | function |
+| `RecordMoveCorridor` | function |
 | `RequeueRing` | function |
 | `Ring` | struct |
 | `RingCounters` | struct |
@@ -168,16 +173,19 @@
 | `TestLoadDeepScout` | function |
 | `TestLoadPaganelConfig` | function |
 | `TestLocalMode` | function |
+| `TestMarkTurnPlacesKnown` | function |
 | `TestPaganelUnknownKey` | function |
 | `TestPlayerMap` | function |
 | `TestPosition` | function |
 | `TestPrefilterImpl` | function |
+| `TestRecordMoveCorridor` | function |
 | `TestRingJournal` | function |
 | `TestRingQueue` | function |
 | `TestRingTriggerGuard` | function |
 | `TestRings` | function |
 | `TestRoutedScoutBirthScout` | function |
 | `TestRoutedScoutEndpointFollowsClient` | function |
+| `TestRoutedScoutFetchTowardEdge` | function |
 | `TestRoutedScoutSettingsFailure` | function |
 | `TestRoutedScoutTimeout` | function |
 | `TestRoutedScoutTravelModeRoute` | function |
@@ -193,5 +201,5 @@
 | `Waypoint` | struct |
 | `WorldDBPath` | function |
 
-**Internal symbols:** 119 (run `gograph focus internal/paganel` for details)
+**Internal symbols:** 121 (run `gograph focus internal/paganel` for details)
 

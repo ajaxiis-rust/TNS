@@ -36,6 +36,7 @@
 | `EventForgeLaunchFailed` | const |
 | `EventForgeStop` | const |
 | `EventLemmaFail` | const |
+| `EventLuckRoll` | const |
 | `EventNetgateDeny` | const |
 | `EventPortgateDeny` | const |
 | `EventProviderExhausted` | const |

@@ -31,6 +31,7 @@
 | `Hijack` | method |
 | `Write` | method |
 | `WriteHeader` | method |
+| `Stream` | method |
 | `Command` | method |
 | `Validate` | method |
 | `Lemmatize` | method |
@@ -99,6 +100,7 @@
 | `TestAtlasList` | function |
 | `TestAtlasReplay` | function |
 | `TestAtlasSwitch` | function |
+| `TestBookClaim` | function |
 | `TestBookDigest` | function |
 | `TestBookEditsApply` | function |
 | `TestBookEditsBadRequest` | function |
@@ -257,6 +259,8 @@
 | `TestStaticEmbedFallback` | function |
 | `TestStaticIncompleteDirFallsBack` | function |
 | `TestStaticManifestDrift` | function |
+| `TestStationNewsPublished` | function |
+| `TestStationNewsToTelegram` | function |
 | `TestTelegramBotDislikeCallback` | function |
 | `TestTelegramBotForeignCallbackIgnored` | function |
 | `TestTelegramBotForeignChatIgnored` | function |
@@ -279,6 +283,7 @@
 | `TestTurnEndpoint` | function |
 | `TestTurnEndpointEmbedder` | function |
 | `TestTurnEndpointTooLong` | function |
+| `TestTurnHoldsSchedulerGuard` | function |
 | `TestTurnOpensChapter` | function |
 | `TestTurnStream` | function |
 | `TestTurnWritesPsychotypeMatrix` | function |
@@ -295,11 +300,12 @@
 | `TestWorkspaceChapter` | function |
 | `TestWorkspaceLLMSelect` | function |
 | `TestWorkspaceSave` | function |
+| `TestWorkspaceSaveEpilogue` | function |
 | `TestWorkspaceToc` | function |
 | `TestWriteSettingsKeysMode` | function |
 | `TunnelConfig` | struct |
 | `WSMessage` | struct |
 | `WorkshopScheduler` | interface |
 
-**Internal symbols:** 841 (run `gograph focus internal/webapi` for details)
+**Internal symbols:** 863 (run `gograph focus internal/webapi` for details)
 

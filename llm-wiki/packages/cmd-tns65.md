@@ -22,5 +22,5 @@
 | `TestWireRingHook` | function |
 | `TestWireSedimentSettings` | function |
 
-**Internal symbols:** 76 (run `gograph focus cmd/tns65` for details)
+**Internal symbols:** 78 (run `gograph focus cmd/tns65` for details)
 

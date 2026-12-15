@@ -49,7 +49,11 @@
 | `Run` | method |
 | `Name` | method |
 | `Run` | method |
+| `Name` | method |
+| `Run` | method |
+| `Check` | method |
 | `Stream` | method |
+| `FetchTowardEdge` | method |
 | `Name` | method |
 | `Run` | method |
 | `Name` | method |
@@ -59,6 +63,8 @@
 | `ProviderName` | method |
 | `Advance` | method |
 | `After` | method |
+| `Stream` | method |
+| `StreamParams` | method |
 | `Name` | method |
 | `Run` | method |
 | `Name` | method |
@@ -87,6 +93,11 @@
 | `Confirmed` | method |
 | `Regenerating` | method |
 | `RollbackReady` | method |
+| `Verdict` | method |
+| `SelectorPath` | method |
+| `Verdict` | method |
+| `Emotional` | method |
+| `Check` | method |
 | `Embed` | method |
 | `Embed` | method |
 | `Lemmatize` | method |
@@ -102,12 +113,15 @@
 | `BranchBank` | const |
 | `BranchHoroscope` | const |
 | `BranchWeaver` | const |
+| `Censor` | interface |
 | `ChooseFinale` | function |
 | `Clock` | interface |
 | `ClockSource` | interface |
 | `Command` | struct |
 | `ConfirmConfig` | struct |
 | `Confirmation` | struct |
+| `CorridorMove` | struct |
+| `CorridorRecordFunc` | type |
 | `Cut` | struct |
 | `DecisionConfirmed` | const |
 | `DecisionMargin` | const |
@@ -144,6 +158,7 @@
 | `LoadLexicon` | function |
 | `LoadTimeConfig` | function |
 | `LoadTimeDetector` | function |
+| `MarkPlacesKnownFunc` | type |
 | `MatchSceneHoroscope` | function |
 | `Mention` | struct |
 | `MinutesPerDay` | const |
@@ -182,6 +197,7 @@
 | `ReactionIgnored` | const |
 | `RingQueueHook` | type |
 | `Roster` | struct |
+| `RouteScout` | interface |
 | `SarcasmCoefficients` | struct |
 | `SarcasmContrastCategory` | struct |
 | `SarcasmDictionary` | struct |
@@ -205,9 +221,16 @@
 | `TestBankBinderClosesForm` | function |
 | `TestBankPicksRecordByScenePhrase` | function |
 | `TestBankScenePattern` | function |
+| `TestBodyStatePrompt` | function |
 | `TestBodyStatsMove` | function |
 | `TestBodyStatsStageWire` | function |
+| `TestCensorStageChecksReply` | function |
+| `TestCensorStageInRegistry` | function |
+| `TestCensorStageProfileByWorldRating` | function |
 | `TestChapterClosesOnSleepAfterCommit` | function |
+| `TestClosedLiveSceneSedimentsToDone` | function |
+| `TestCommitClosesScenesByBoundaryAndChapter` | function |
+| `TestCommitMarksPlacesKnown` | function |
 | `TestCommitStageAfterCommitFailure` | function |
 | `TestCommitTurnContextCanceled` | function |
 | `TestCommitTurnWritesPosition` | function |
@@ -219,6 +242,7 @@
 | `TestConfirm` | function |
 | `TestConfirmConfigLoaded` | function |
 | `TestCut` | function |
+| `TestCutEarlyVectors` | function |
 | `TestCutNoLLM` | function |
 | `TestDeathThreshold` | function |
 | `TestDetectMoodPack` | function |
@@ -233,7 +257,12 @@
 | `TestFlirtDictionaryGate` | function |
 | `TestFlirtRealPack` | function |
 | `TestHeroTools` | function |
+| `TestHeroToolsInModelRequest` | function |
+| `TestHeroToolsPrompt` | function |
 | `TestIdiolect` | function |
+| `TestLuckThreePoints` | function |
+| `TestMoveWithoutTimeJump` | function |
+| `TestMovementLexiconCanon` | function |
 | `TestNamePool` | function |
 | `TestNewsSceneChoiceDeterministic` | function |
 | `TestNewsSceneDegradation` | function |
@@ -270,15 +299,22 @@
 | `TestSarcasmOptional` | function |
 | `TestSarcasmRealPack` | function |
 | `TestSawLinkOf` | function |
+| `TestSawPhaseBreakFromWorldEvents` | function |
 | `TestSawThreadOf` | function |
 | `TestSawWiredTurn` | function |
 | `TestSceneBoundaryDetectorKind` | function |
 | `TestSceneBoundaryTurn` | function |
+| `TestSceneCastCanon` | function |
 | `TestSceneCategoryTags` | function |
+| `TestSceneDictDegrades` | function |
+| `TestSceneExitVerbsCanon` | function |
 | `TestSceneTagLayersUseTurnEmbedder` | function |
+| `TestSecretHintsInModelRequest` | function |
+| `TestSecretHintsPrompt` | function |
 | `TestSecrets` | function |
 | `TestSedimentCandidateTagsReachBank` | function |
 | `TestSelectAssignsSecret` | function |
+| `TestSelectReadsFacts` | function |
 | `TestSelectStageRepeatableAsksPatternCache` | function |
 | `TestSelectorTurns` | function |
 | `TestSignalsOf` | function |
@@ -291,6 +327,7 @@
 | `TestStreamSceneOnChunk` | function |
 | `TestTimeDetectorFromPackDir` | function |
 | `TestTimeJump` | function |
+| `TestTimejumpMoveWiresPaganel` | function |
 | `TestTroupe` | function |
 | `TestTroupeBookDescription` | function |
 | `TestTroupeBookDescriptionReadError` | function |
@@ -299,6 +336,7 @@
 | `TestWeaverCallJournal` | function |
 | `TestWeaverGeoGate` | function |
 | `TestWeaverGunPlan` | function |
+| `TestWeaverParamsDelivery` | function |
 | `TestWillSaved` | function |
 | `TestWillSignal` | function |
 | `TestWorldMinute` | function |
@@ -322,10 +360,11 @@
 | `TurnInput` | struct |
 | `TurnOutput` | struct |
 | `TurnState` | struct |
+| `Verdict` | struct |
 | `Will` | struct |
 | `WordVector` | struct |
 | `WorldClock` | struct |
 | `WorldMinute` | function |
 
-**Internal symbols:** 484 (run `gograph focus internal/turn` for details)
+**Internal symbols:** 523 (run `gograph focus internal/turn` for details)
 

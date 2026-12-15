@@ -7,16 +7,16 @@
 
 | Symbol | Callers | File |
 |--------|---------|------|
-| `writeError` | 291 | internal/webapi/routes.go:45 |
-| `(*Handle).QueryRow` | 133 | internal/db/open.go:96 |
-| `(*Handle).Exec` | 103 | internal/db/writers.go:157 |
-| `(*TooLongError).Error` | 93 | internal/textlimit/textlimit.go:65 |
-| `(*BrokenFilesError).Error` | 92 | internal/langpack/manifest.go:38 |
-| `(*ExitError).Error` | 92 | internal/birth/birth.go:38 |
-| `(*ForeignWriterError).Error` | 92 | internal/db/writers.go:39 |
-| `(*ProviderStatusError).Error` | 92 | internal/models/provider.go:266 |
-| `(*ValidationError).Error` | 92 | internal/birth/ancketa.go:104 |
-| `(fatalErr).Error` | 92 | internal/models/fetch.go:97 |
+| `writeError` | 304 | internal/webapi/routes.go:45 |
+| `(*Handle).QueryRow` | 141 | internal/db/open.go:96 |
+| `(*Handle).Exec` | 107 | internal/db/writers.go:157 |
+| `(*TooLongError).Error` | 99 | internal/textlimit/textlimit.go:65 |
+| `(*BrokenFilesError).Error` | 98 | internal/langpack/manifest.go:38 |
+| `(*ExitError).Error` | 98 | internal/birth/birth.go:38 |
+| `(*ForeignWriterError).Error` | 98 | internal/db/writers.go:39 |
+| `(*ProviderStatusError).Error` | 98 | internal/models/provider.go:266 |
+| `(*ValidationError).Error` | 98 | internal/birth/ancketa.go:104 |
+| `(fatalErr).Error` | 98 | internal/models/fetch.go:97 |
 
 ## Highest Complexity
 
@@ -24,7 +24,7 @@
 |--------|-------|----------|------|
 | `TestCharacterCentroids` | 103 | VERY HIGH | internal/deepread/characters_test.go:22 |
 | `TestScenes` | 103 | VERY HIGH | internal/deepread/scenes_test.go:22 |
-| `TestWorldSchema` | 82 | VERY HIGH | internal/db/world_test.go:13 |
+| `TestWorldSchema` | 83 | VERY HIGH | internal/db/world_test.go:13 |
 | `TestLiterarySchema` | 80 | VERY HIGH | internal/db/literary_test.go:11 |
 | `TestDisputeBudget` | 71 | VERY HIGH | internal/deepread/dispute_test.go:23 |
 | `TestDeepreadKey` | 68 | VERY HIGH | internal/deepread/key_test.go:24 |
@@ -39,10 +39,10 @@
 |--------|---------|--------|----------------|----------|
 | `Service` | 0 | 71 | 0 | CRITICAL |
 | `Deps` | 0 | 53 | 0 | CRITICAL |
-| `TurnState` | 0 | 42 | 0 | HIGH |
+| `TurnState` | 0 | 44 | 0 | HIGH |
+| `Pipeline` | 0 | 23 | 0 | MEDIUM |
 | `Config` | 6 | 20 | 3 | MEDIUM |
 | `Config` | 6 | 19 | 3 | MEDIUM |
-| `Pipeline` | 0 | 19 | 0 | MEDIUM |
 | `Ancketa` | 0 | 16 | 0 | MEDIUM |
 | `builder` | 0 | 16 | 0 | MEDIUM |
 | `settingsResponse` | 0 | 16 | 0 | MEDIUM |

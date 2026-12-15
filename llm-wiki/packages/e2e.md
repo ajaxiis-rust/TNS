@@ -8,5 +8,5 @@
 |--------|------|
 | `TestVerne` | function |
 
-**Internal symbols:** 37 (run `gograph focus e2e` for details)
+**Internal symbols:** 52 (run `gograph focus e2e` for details)
 

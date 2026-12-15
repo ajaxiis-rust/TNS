@@ -53,6 +53,7 @@
 | `TestBank` | function |
 | `TestBankDefaultRoutineWithoutOverlap` | function |
 | `TestBankEmptyReturnsErrNoRecord` | function |
+| `TestBankSceneTagsEpochStyle` | function |
 | `TestBankSelectsByTags` | function |
 | `TestPatternCacheLimitEvictsLeastHit` | function |
 | `TestPickContextBudget` | function |
@@ -66,5 +67,5 @@
 | `WithTagIndex` | function |
 | `WithUsageWriter` | function |
 
-**Internal symbols:** 32 (run `gograph focus internal/bank` for details)
+**Internal symbols:** 34 (run `gograph focus internal/bank` for details)
 

@@ -5,14 +5,14 @@
 ```mermaid
 %%{init: {'flowchart': {'defaultRenderer': 'elk'}}}%%
 flowchart LR
-    n0["cmd"]
-    n1["github.com/AlexMaxy/gomorphy"]
-    n2["internal"]
-    n3["modernc.org/sqlite"]
-    n4["golang.org/x/text"]
+    n0["internal"]
+    n1["modernc.org/sqlite"]
+    n2["golang.org/x/text"]
+    n3["cmd"]
+    n4["github.com/AlexMaxy/gomorphy"]
     n0 --> n1
-    n2 --> n3
-    n2 --> n4
+    n0 --> n2
+    n3 --> n4
 ```
 
 ## Package Coupling
