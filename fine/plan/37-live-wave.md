@@ -428,6 +428,7 @@ REG-T37, 14.12.2026. Источник — реестр долга `work/AUDIT-RE
 - **Проверка:** `cd engine && go build ./... && go test ./internal/turn/ ./internal/webapi/ -count=1 -timeout 10m` → BodyState в промпте; UI-меню финала вызывает маршрут; gates.sh зелёный.
 - **Документы:** зеркало `DOCS/MECHANICS.md` §55 (тело героя).
 - **Исполнитель:** `code`.
+> ✅ закрыт 2026-12-15 — коммит 5b0576a (BodyState в SceneFrame и промпте; меню финала в chat.js; ревью 1/3).
 
 ---
 
